@@ -138,8 +138,24 @@ var init_localDate = __esm({
   }
 });
 
+// utils/voyage/letter.ts
+async function matchesTripDigest(draft) {
+  if (!globalThis.crypto?.subtle) return void 0;
+  const bytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify(draft.content)));
+  return Array.from(new Uint8Array(bytes), (byte) => byte.toString(16).padStart(2, "0")).join("") === draft.digest;
+}
+var VOYAGE_INVITE_PREFIX, VOYAGE_EDITION_PREFIX, VOYAGE_CONTEXT_PREFIX;
+var init_letter = __esm({
+  "utils/voyage/letter.ts"() {
+    "use strict";
+    VOYAGE_INVITE_PREFIX = "voyage_invitation_v1/";
+    VOYAGE_EDITION_PREFIX = "voyage_review_edition_v1/";
+    VOYAGE_CONTEXT_PREFIX = "voyage_context_v1/";
+  }
+});
+
 // utils/mcpFireCore.ts
-var DEFAULT_MAX_TOOL_NAME_LEN, MCP_FIRE_NAME_PREFIX, MCP_FIRE_NAME_BUDGET, sanitizeMcpToolName, withMcpDedupeSuffix, serverSlug, buildMcpNameMap, MCP_RESULT_MAX_CHARS, formatMcpToolResult, stripTextFakedMcpCalls, escapeRegExp2, stripQuotes2, positionalKeys, coerceBySchema, splitTopLevel, parseFakedArgs, extractTextFakedMcpCalls, MCP_LATEST_HANDSHAKE_PROTOCOL_VERSION, MCP_SUPPORTED_HANDSHAKE_PROTOCOL_VERSIONS, MCP_REQUEST_TIMEOUT_MS, createMcpSessionState, buildRpcRequest, parseSse, parseResp, readSseResponse, postCore, formatMcpRpcError, initializeCore, ensureInitializedCore, isRecord, resolveLocalSchemaRef, schemaAccepts, normalizeMcpValueBySchema, normalizeMcpToolArguments, targetHost, callMcpToolCore, buildMcpDirectHeaders, filterMcpServersForChar, buildMcpFireTools, MCP_TAIL_REMINDER, buildMcpFireBlock;
+var DEFAULT_MAX_TOOL_NAME_LEN, MCP_FIRE_NAME_PREFIX, MCP_FIRE_NAME_BUDGET, sanitizeMcpToolName, withMcpDedupeSuffix, serverSlug, buildMcpNameMap, MCP_RESULT_MAX_CHARS, formatMcpToolResult, stripTextFakedMcpCalls, escapeRegExp2, stripQuotes2, positionalKeys, coerceBySchema, splitTopLevel, parseFakedArgs, extractTextFakedMcpCalls, MCP_LATEST_HANDSHAKE_PROTOCOL_VERSION, MCP_SUPPORTED_HANDSHAKE_PROTOCOL_VERSIONS, MCP_REQUEST_TIMEOUT_MS, createMcpSessionState, buildRpcRequest, parseSse, parseResp, readSseResponse, postCore, formatMcpRpcError, initializeCore, ensureInitializedCore, isRecord2, resolveLocalSchemaRef, schemaAccepts, normalizeMcpValueBySchema, normalizeMcpToolArguments, targetHost, callMcpToolCore, buildMcpDirectHeaders, filterMcpServersForChar, buildMcpFireTools, MCP_TAIL_REMINDER, buildMcpFireBlock;
 var init_mcpFireCore = __esm({
   "utils/mcpFireCore.ts"() {
     "use strict";
@@ -385,15 +401,15 @@ var init_mcpFireCore = __esm({
       };
       try {
         while (true) {
-          const { done, value } = await reader.read();
-          buffer += decoder.decode(value, { stream: !done });
+          const { done: done2, value } = await reader.read();
+          buffer += decoder.decode(value, { stream: !done2 });
           const events = buffer.split(/\r?\n\r?\n/);
           buffer = events.pop() || "";
           for (const event of events) {
             const parsed = parseEvent(event);
             if (parsed) return parsed;
           }
-          if (done) {
+          if (done2) {
             const parsed = parseEvent(buffer);
             if (parsed) return parsed;
             throw new Error("MCP SSE \u6D41\u7ED3\u675F\uFF0C\u4F46\u6CA1\u6709\u6536\u5230\u672C\u6B21\u8BF7\u6C42\u7684\u54CD\u5E94");
@@ -523,7 +539,7 @@ var init_mcpFireCore = __esm({
       }
       await session2.initPromise;
     };
-    isRecord = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
+    isRecord2 = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
     resolveLocalSchemaRef = (schema, rootSchema) => {
       const ref = typeof schema?.$ref === "string" ? schema.$ref : "";
       if (!ref.startsWith("#/")) return schema;
@@ -556,17 +572,17 @@ var init_mcpFireCore = __esm({
             break;
           }
         }
-        const decodedMatchesSchema = acceptsObject && isRecord(normalized) || acceptsArray && Array.isArray(normalized);
+        const decodedMatchesSchema = acceptsObject && isRecord2(normalized) || acceptsArray && Array.isArray(normalized);
         if (!decodedMatchesSchema) normalized = value;
       }
-      const alternatives = [...schema?.oneOf || [], ...schema?.anyOf || []];
-      if (alternatives.length) {
-        const matching = alternatives.find(
-          (item) => isRecord(normalized) && schemaAccepts(item, "object") || Array.isArray(normalized) && schemaAccepts(item, "array")
+      const alternatives2 = [...schema?.oneOf || [], ...schema?.anyOf || []];
+      if (alternatives2.length) {
+        const matching = alternatives2.find(
+          (item) => isRecord2(normalized) && schemaAccepts(item, "object") || Array.isArray(normalized) && schemaAccepts(item, "array")
         );
         if (matching) normalized = normalizeMcpValueBySchema(normalized, matching, rootSchema, depth + 1);
       }
-      if (isRecord(normalized) && acceptsObject) {
+      if (isRecord2(normalized) && acceptsObject) {
         const result = { ...normalized };
         const properties = schema?.properties || {};
         for (const [key, childSchema] of Object.entries(properties)) {
@@ -581,7 +597,7 @@ var init_mcpFireCore = __esm({
         }
         for (const item of schema?.allOf || []) {
           const merged = normalizeMcpValueBySchema(result, item, rootSchema, depth + 1);
-          if (isRecord(merged)) Object.assign(result, merged);
+          if (isRecord2(merged)) Object.assign(result, merged);
         }
         return result;
       }
@@ -986,17 +1002,6 @@ var init_userSpaces = __esm({
   }
 });
 
-// utils/voyage/letter.ts
-var VOYAGE_INVITE_PREFIX, VOYAGE_EDITION_PREFIX, VOYAGE_CONTEXT_PREFIX;
-var init_letter = __esm({
-  "utils/voyage/letter.ts"() {
-    "use strict";
-    VOYAGE_INVITE_PREFIX = "voyage_invitation_v1/";
-    VOYAGE_EDITION_PREFIX = "voyage_review_edition_v1/";
-    VOYAGE_CONTEXT_PREFIX = "voyage_context_v1/";
-  }
-});
-
 // utils/emojiOriginals.ts
 function hasEmojiCacheStorage() {
   try {
@@ -1120,12 +1125,12 @@ function readLocalCursor(db, storeName, options2 = {}) {
     try {
       const store = tx.objectStore(storeName);
       const source = options2.index ? store.index(options2.index) : store;
-      const request = source.openCursor(options2.query, options2.direction);
-      request.onerror = () => fail3(request.error || new Error("\u672C\u5730\u6570\u636E\u8BFB\u53D6\u5931\u8D25"));
-      request.onsuccess = () => {
+      const request2 = source.openCursor(options2.query, options2.direction);
+      request2.onerror = () => fail3(request2.error || new Error("\u672C\u5730\u6570\u636E\u8BFB\u53D6\u5931\u8D25"));
+      request2.onsuccess = () => {
         if (settled) return;
         try {
-          const cursor = request.result;
+          const cursor = request2.result;
           if (!cursor || rows.length >= (options2.limit ?? Infinity)) return;
           const value = cursor.value;
           if (!options2.accept || options2.accept(value)) rows.push(options2.map ? options2.map(value) : value);
@@ -1363,7 +1368,7 @@ var init_buildInfo = __esm({
   "utils/buildInfo.ts"() {
     "use strict";
     init_appVersion();
-    BUILD_LABEL = `${"main"}@${"2fb2c15c"}`;
+    BUILD_LABEL = `${"main"}@${"d9453172"}`;
   }
 });
 
@@ -1623,7 +1628,7 @@ function text4(value, label, max, required = false) {
   return result;
 }
 function validateBeautyMetadata(value) {
-  if (!isRecord2(value)) throw Error("\u5206\u4EAB\u8BF4\u660E\u683C\u5F0F\u4E0D\u6B63\u786E");
+  if (!isRecord3(value)) throw Error("\u5206\u4EAB\u8BF4\u660E\u683C\u5F0F\u4E0D\u6B63\u786E");
   if (!Array.isArray(value.platforms) || value.platforms.length < 1 || value.platforms.some((p) => !BEAUTY_PLATFORMS.includes(p))) throw Error("\u8BF7\u9009\u62E9\u53D1\u653E\u5E73\u53F0");
   if (typeof value.allowRemix !== "boolean" || typeof value.allowRedistribute !== "boolean") throw Error("\u8BF7\u8BBE\u7F6E\u4E8C\u6539\u548C\u4E8C\u6B21\u4F20\u64AD\u6743\u9650");
   if (value.bugFeedback !== "welcome" && value.bugFeedback !== "self-fix") throw Error("\u8BF7\u9009\u62E9\u53CD\u9988\u504F\u597D");
@@ -1641,7 +1646,7 @@ function validateBeautyMetadata(value) {
     message: text4(value.message, "\u4F5C\u8005\u7559\u8A00", 2e3)
   };
 }
-var BEAUTY_MAX_BYTES, BEAUTY_PLATFORMS, isRecord2;
+var BEAUTY_MAX_BYTES, BEAUTY_PLATFORMS, isRecord3;
 var init_beautyShareContract = __esm({
   "utils/beautyShareContract.ts"() {
     "use strict";
@@ -1650,7 +1655,7 @@ var init_beautyShareContract = __esm({
     init_chatProfileAppearance();
     BEAUTY_MAX_BYTES = 20 * 1024 * 1024;
     BEAUTY_PLATFORMS = ["\u7CEF\u7C73\u673A\u7F8E\u5316\u7FA4", "\u7CEF\u7C73\u673A\u5B98\u65B9DC"];
-    isRecord2 = (value) => !!value && typeof value === "object" && !Array.isArray(value);
+    isRecord3 = (value) => !!value && typeof value === "object" && !Array.isArray(value);
   }
 });
 
@@ -2048,9 +2053,9 @@ function persistCharacterWithHomeMessages(db, input, onInsert) {
       onInsert(tx2, charId, key);
     };
     let notesChanged = false;
-    const request = characters.get(id);
-    request.onsuccess = () => {
-      const previous = request.result;
+    const request2 = characters.get(id);
+    request2.onsuccess = () => {
+      const previous = request2.result;
       if (typeof input === "string" && (!previous || previous.homeContextBridgeVersion === 3)) return;
       const character2 = typeof input === "string" ? previous : input;
       const oldRecords = homeRecords(previous?.home3D), inputRecords = preserveHomeSharedIdentity(oldRecords, homeRecords(character2.home3D));
@@ -2322,21 +2327,21 @@ var init_storyTheaterTimeline = __esm({
         };
         const indexRequest = (open2) => {
           try {
-            const request = open2();
-            request.onerror = () => {
-              if (request.error?.name !== "AbortError") indexReadFailed = true;
+            const request2 = open2();
+            request2.onerror = () => {
+              if (request2.error?.name !== "AbortError") indexReadFailed = true;
             };
-            return request;
+            return request2;
           } catch (error) {
             indexReadFailed = true;
             throw error;
           }
         };
-        const scanMirrors = (request, done) => {
-          request.onsuccess = () => guarded(() => {
-            const cursor = request.result;
+        const scanMirrors = (request2, done2) => {
+          request2.onsuccess = () => guarded(() => {
+            const cursor = request2.result;
             if (!cursor) {
-              done();
+              done2();
               return;
             }
             const mirror = cursor.value;
@@ -2752,20 +2757,20 @@ var init_activeMsgStore = __esm({
     openDB = () => {
       if (dbPromise) return dbPromise;
       const promise = new Promise((resolve, reject) => {
-        const request = indexedDB.open(DB_NAME, DB_VERSION);
+        const request2 = indexedDB.open(DB_NAME, DB_VERSION);
         let settled = false;
-        request.onerror = () => {
+        request2.onerror = () => {
           if (dbPromise === promise) dbPromise = null;
           settled = true;
-          reject(request.error);
+          reject(request2.error);
         };
-        request.onblocked = () => {
+        request2.onblocked = () => {
           if (dbPromise === promise) dbPromise = null;
           settled = true;
           reject(new Error("IndexedDB open blocked \u2014 close other tabs / unregister SW and retry"));
         };
-        request.onsuccess = () => {
-          const db = request.result;
+        request2.onsuccess = () => {
+          const db = request2.result;
           if (settled) {
             try {
               db.close();
@@ -2782,8 +2787,8 @@ var init_activeMsgStore = __esm({
           };
           resolve(db);
         };
-        request.onupgradeneeded = () => {
-          const db = request.result;
+        request2.onupgradeneeded = () => {
+          const db = request2.result;
           if (!db.objectStoreNames.contains(STORE_KV)) {
             db.createObjectStore(STORE_KV, { keyPath: "id" });
           }
@@ -2808,9 +2813,9 @@ var init_activeMsgStore = __esm({
       const db = await openDB();
       return new Promise((resolve, reject) => {
         const tx = db.transaction(STORE_KV, "readonly");
-        const request = tx.objectStore(STORE_KV).get(id);
-        request.onsuccess = () => resolve(request.result?.value ?? null);
-        request.onerror = () => reject(request.error);
+        const request2 = tx.objectStore(STORE_KV).get(id);
+        request2.onsuccess = () => resolve(request2.result?.value ?? null);
+        request2.onerror = () => reject(request2.error);
       });
     };
     setKv = async (id, value) => {
@@ -2911,9 +2916,9 @@ var init_activeMsgStore = __esm({
           store.put({ id: `replacement-plan:${JSON.stringify([accountId, scriptName])}`, value: plan });
           if (plan) store.put({ id: "replacement-hint", value: { accountId, scriptName } });
           else {
-            const request = store.get("replacement-hint");
-            request.onsuccess = () => {
-              const hint = request.result?.value;
+            const request2 = store.get("replacement-hint");
+            request2.onsuccess = () => {
+              const hint = request2.result?.value;
               if (hint?.accountId === accountId && hint?.scriptName === scriptName) store.delete("replacement-hint");
             };
           }
@@ -2990,19 +2995,19 @@ var init_activeMsgStore = __esm({
           dbPromise = null;
         }
         await new Promise((resolve) => {
-          const request = indexedDB.deleteDatabase(DB_NAME);
+          const request2 = indexedDB.deleteDatabase(DB_NAME);
           const finish = () => resolve();
           const timer = setTimeout(finish, DELETE_DB_BLOCKED_TIMEOUT_MS);
           const settle = () => {
             clearTimeout(timer);
             finish();
           };
-          request.onsuccess = settle;
-          request.onerror = () => {
-            console.warn("[ActiveMsgStore] \u5220\u5E93\u5931\u8D25", request.error);
+          request2.onsuccess = settle;
+          request2.onerror = () => {
+            console.warn("[ActiveMsgStore] \u5220\u5E93\u5931\u8D25", request2.error);
             settle();
           };
-          request.onblocked = () => {
+          request2.onblocked = () => {
             console.warn("[ActiveMsgStore] \u5220\u5E93\u88AB\u5360\u7528\u65B9\u6321\u4F4F\uFF0C\u7B49\u9875\u9762\u5237\u65B0\u540E\u81EA\u884C\u5B8C\u6210");
           };
         });
@@ -3057,22 +3062,22 @@ var init_activeMsgStore = __esm({
         const db = await openDB();
         return new Promise((resolve, reject) => {
           const tx = db.transaction(STORE_INBOX, "readonly");
-          const request = tx.objectStore(STORE_INBOX).count();
-          request.onsuccess = () => resolve(request.result || 0);
-          request.onerror = () => reject(request.error);
+          const request2 = tx.objectStore(STORE_INBOX).count();
+          request2.onsuccess = () => resolve(request2.result || 0);
+          request2.onerror = () => reject(request2.error);
         });
       },
       async listInboxMessages() {
         const db = await openDB();
         return new Promise((resolve, reject) => {
           const tx = db.transaction(STORE_INBOX, "readonly");
-          const request = tx.objectStore(STORE_INBOX).getAll();
-          request.onsuccess = () => {
-            const messages2 = request.result || [];
+          const request2 = tx.objectStore(STORE_INBOX).getAll();
+          request2.onsuccess = () => {
+            const messages2 = request2.result || [];
             messages2.sort((a, b) => (a.sentAt || a.receivedAt) - (b.sentAt || b.receivedAt));
             resolve(messages2);
           };
-          request.onerror = () => reject(request.error);
+          request2.onerror = () => reject(request2.error);
         });
       },
       // 单事务原子 claim: getAll + delete 同一个 readwrite tx。IndexedDB 跨连接
@@ -3090,10 +3095,10 @@ var init_activeMsgStore = __esm({
         return new Promise((resolve, reject) => {
           const tx = db.transaction(STORE_INBOX, "readwrite");
           const store = tx.objectStore(STORE_INBOX);
-          const request = store.getAll();
+          const request2 = store.getAll();
           let messages2 = [];
-          request.onsuccess = () => {
-            messages2 = (request.result || []).filter((message) => (charId === void 0 || message.charId === charId) && !leave?.(message));
+          request2.onsuccess = () => {
+            messages2 = (request2.result || []).filter((message) => (charId === void 0 || message.charId === charId) && !leave?.(message));
             messages2.sort((a, b) => {
               const aSess = a.metadata?.sessionId;
               const bSess = b.metadata?.sessionId;
@@ -3106,7 +3111,7 @@ var init_activeMsgStore = __esm({
             });
             messages2.forEach((m) => store.delete(m.messageId));
           };
-          request.onerror = () => reject(request.error);
+          request2.onerror = () => reject(request2.error);
           tx.oncomplete = () => resolve(messages2);
           tx.onabort = () => reject(tx.error || new Error("inbox consume aborted"));
           tx.onerror = () => reject(tx.error);
@@ -3462,7 +3467,7 @@ async function runContentScan({ adapter, prefix }, opts) {
   const buckets = /* @__PURE__ */ new Map();
   let scanned = 0;
   let skipped = 0;
-  let done = 0;
+  let done2 = 0;
   for (const id of ids) {
     try {
       if (!isIdCharset(id)) {
@@ -3486,8 +3491,8 @@ async function runContentScan({ adapter, prefix }, opts) {
     } catch {
       skipped++;
     } finally {
-      done++;
-      onProgress?.(done, total);
+      done2++;
+      onProgress?.(done2, total);
     }
   }
   const byHash = /* @__PURE__ */ new Map();
@@ -3776,9 +3781,9 @@ var init_store = __esm({
       let databasePromise = collaborationConnections.get(spaceId) || null;
       if (databasePromise) return databasePromise;
       const pending = new Promise((resolve, reject) => {
-        const request = indexedDB.open(DB_NAME3, DB_VERSION2);
-        request.onupgradeneeded = () => {
-          const db = request.result;
+        const request2 = indexedDB.open(DB_NAME3, DB_VERSION2);
+        request2.onupgradeneeded = () => {
+          const db = request2.result;
           if (!db.objectStoreNames.contains(STORE_SESSIONS)) {
             const store = db.createObjectStore(STORE_SESSIONS, { keyPath: "id" });
             store.createIndex("charId", "charId", { unique: false });
@@ -3797,8 +3802,8 @@ var init_store = __esm({
             db.createObjectStore(STORE_ASSETS, { keyPath: "id" });
           }
         };
-        request.onsuccess = () => {
-          const db = request.result;
+        request2.onsuccess = () => {
+          const db = request2.result;
           db.onversionchange = () => {
             db.close();
             if (collaborationConnections.get(spaceId) === pending) collaborationConnections.delete(spaceId);
@@ -3808,11 +3813,11 @@ var init_store = __esm({
           };
           resolve(db);
         };
-        request.onerror = () => {
+        request2.onerror = () => {
           if (collaborationConnections.get(spaceId) === pending) collaborationConnections.delete(spaceId);
-          reject(request.error);
+          reject(request2.error);
         };
-        request.onblocked = () => {
+        request2.onblocked = () => {
           if (collaborationConnections.get(spaceId) === pending) collaborationConnections.delete(spaceId);
           reject(new Error("\u534F\u540C\u5DE5\u4F5C\u6570\u636E\u5E93\u88AB\u5176\u5B83\u6807\u7B7E\u9875\u5360\u7528\uFF0C\u8BF7\u5173\u95ED\u5176\u5B83\u9875\u9762\u540E\u91CD\u8BD5"));
         };
@@ -4889,13 +4894,13 @@ async function mutateFriendFeed(update) {
   await new Promise((resolve, reject) => {
     const tx = db.transaction(["assets", "characters", "messages"], "readwrite");
     const assets = tx.objectStore("assets");
-    const request = assets.get(FRIEND_FEED_KEY);
+    const request2 = assets.get(FRIEND_FEED_KEY);
     let failure;
-    request.onsuccess = () => {
+    request2.onsuccess = () => {
       const chars = tx.objectStore("characters").getAll();
       chars.onsuccess = () => {
         try {
-          const state = parseFriendFeed(request.result?.data ?? null);
+          const state = parseFriendFeed(request2.result?.data ?? null);
           normalizePublicFriendFeed(state, chars.result);
           update(state, chars.result, tx);
           normalizePublicFriendFeed(state, chars.result);
@@ -5169,9 +5174,9 @@ var init_friendFeed = __esm({
 function clearStaleMemoryMirror(transaction, charId, newId) {
   const assets = transaction.objectStore(STORE_ASSETS2);
   const key = `mp_hwm_v1_${charId}`;
-  const request = assets.get(key);
-  request.onsuccess = () => {
-    const mirror = request.result?.data;
+  const request2 = assets.get(key);
+  request2.onsuccess = () => {
+    const mirror = request2.result?.data;
     const hwm = typeof mirror === "number" ? mirror : Number(mirror?.msgId);
     if (Number.isFinite(hwm) && hwm >= newId) assets.delete(key);
   };
@@ -5183,7 +5188,7 @@ function makeSpaceOpener(DB_NAME3) {
     const promise = new Promise((resolve, reject) => {
       const diagnosticRequest = beginDatabaseOpen(DB_VERSION3);
       const openVersions = { requestedVersion: DB_VERSION3, requestId: diagnosticRequest };
-      const request = indexedDB.open(DB_NAME3, DB_VERSION3);
+      const request2 = indexedDB.open(DB_NAME3, DB_VERSION3);
       let settled = false;
       const openTimer = setTimeout(() => {
         recordDatabaseOpen("open-timeout", openVersions);
@@ -5191,9 +5196,9 @@ function makeSpaceOpener(DB_NAME3) {
         if (dbPromise2 === promise) dbPromise2 = null;
         reject(new Error("\u672C\u5730\u6570\u636E\u5E93\u8FDE\u63A5\u8D85\u65F6\uFF0C\u8BF7\u5173\u95ED\u5176\u4ED6\u7CEF\u7C73\u673A\u9875\u9762\u540E\u91CD\u8BD5\uFF1B\u65E0\u9700\u6E05\u7406\u6570\u636E"));
       }, 2e4);
-      request.onerror = () => {
+      request2.onerror = () => {
         if (settled) return;
-        const err6 = request.error;
+        const err6 = request2.error;
         if (err6?.name === "VersionError") {
           recordDatabaseOpen("versionless-fallback", openVersions, err6);
           console.warn("[DB] open VersionError \u2014\u2014 \u73B0\u6709\u7248\u672C\u9AD8\u4E8E\u5F53\u524D build, \u56DE\u9000\u5230\u4E0D\u5E26\u7248\u672C\u53F7\u6253\u5F00");
@@ -5236,9 +5241,9 @@ function makeSpaceOpener(DB_NAME3) {
         settled = true;
         reject(err6);
       };
-      request.onsuccess = () => {
+      request2.onsuccess = () => {
         clearTimeout(openTimer);
-        const db = request.result;
+        const db = request2.result;
         if (settled) {
           try {
             db.close();
@@ -5259,7 +5264,7 @@ function makeSpaceOpener(DB_NAME3) {
         };
         resolve(db);
       };
-      request.onblocked = () => {
+      request2.onblocked = () => {
         clearTimeout(openTimer);
         recordDatabaseOpen("open-blocked", openVersions);
         console.warn("[DB] open blocked \u2014\u2014 \u53E6\u4E00\u4E2A tab \u4ECD\u6301\u6709\u65E7\u7248\u672C\u8FDE\u63A5\u672A\u5173\u95ED");
@@ -5267,12 +5272,12 @@ function makeSpaceOpener(DB_NAME3) {
         settled = true;
         reject(new Error("IndexedDB open blocked \u2014\u2014 \u5173\u95ED\u5176\u5B83\u6807\u7B7E\u9875\u540E\u91CD\u8BD5"));
       };
-      request.onupgradeneeded = (event) => {
+      request2.onupgradeneeded = (event) => {
         clearTimeout(openTimer);
         const db = event.target.result;
         const upgradeVersions = { ...openVersions, fromVersion: event.oldVersion, actualVersion: db.version };
         recordDatabaseOpen("upgrade-started", upgradeVersions);
-        const upgradeTransaction = request.transaction;
+        const upgradeTransaction = request2.transaction;
         upgradeTransaction.addEventListener("complete", () => recordDatabaseOpen("upgrade-committed", upgradeVersions));
         upgradeTransaction.addEventListener("abort", () => recordDatabaseOpen("upgrade-aborted", upgradeVersions, upgradeTransaction.error));
         const createStore = (name, options2) => {
@@ -5712,9 +5717,9 @@ var init_db = __esm({
       getCharacter: async (id) => {
         const db = await openDB2();
         return new Promise((resolve, reject) => {
-          const request = db.transaction(STORE_CHARACTERS, "readonly").objectStore(STORE_CHARACTERS).get(id);
-          request.onsuccess = () => resolve(withoutRuntimeRecall(request.result));
-          request.onerror = () => reject(request.error);
+          const request2 = db.transaction(STORE_CHARACTERS, "readonly").objectStore(STORE_CHARACTERS).get(id);
+          request2.onsuccess = () => resolve(withoutRuntimeRecall(request2.result));
+          request2.onerror = () => reject(request2.error);
         });
       },
       getAllCharacters: async () => {
@@ -5722,9 +5727,9 @@ var init_db = __esm({
         return new Promise((resolve, reject) => {
           const transaction = db.transaction(STORE_CHARACTERS, "readonly");
           const store = transaction.objectStore(STORE_CHARACTERS);
-          const request = store.getAll();
-          request.onsuccess = () => resolve((request.result || []).map(withoutRuntimeRecall));
-          request.onerror = () => reject(request.error);
+          const request2 = store.getAll();
+          request2.onsuccess = () => resolve((request2.result || []).map(withoutRuntimeRecall));
+          request2.onerror = () => reject(request2.error);
         });
       },
       saveCharacter: async (character2) => {
@@ -5749,9 +5754,9 @@ var init_db = __esm({
       ensureHomeContextMessages: async (charId) => {
         const db = await openDB2();
         const migrated = await new Promise((resolve, reject) => {
-          const request = db.transaction(STORE_CHARACTERS, "readonly").objectStore(STORE_CHARACTERS).get(charId);
-          request.onsuccess = () => resolve(!request.result || request.result.homeContextBridgeVersion === 3);
-          request.onerror = () => reject(request.error);
+          const request2 = db.transaction(STORE_CHARACTERS, "readonly").objectStore(STORE_CHARACTERS).get(charId);
+          request2.onsuccess = () => resolve(!request2.result || request2.result.homeContextBridgeVersion === 3);
+          request2.onerror = () => reject(request2.error);
         });
         if (!migrated) await persistCharacterWithHomeMessages(db, charId, clearStaleMemoryMirror);
       },
@@ -5786,9 +5791,9 @@ var init_db = __esm({
             return;
           }
           const transaction = db.transaction(STORE_CHAR_GROUPS, "readonly");
-          const request = transaction.objectStore(STORE_CHAR_GROUPS).getAll();
-          request.onsuccess = () => resolve(request.result || []);
-          request.onerror = () => reject(request.error);
+          const request2 = transaction.objectStore(STORE_CHAR_GROUPS).getAll();
+          request2.onsuccess = () => resolve(request2.result || []);
+          request2.onerror = () => reject(request2.error);
         });
       },
       saveCharacterGroup: async (group) => {
@@ -5824,10 +5829,10 @@ var init_db = __esm({
           const transaction = db.transaction(STORE_MESSAGES2, sealHomeActions ? "readwrite" : "readonly");
           const store = transaction.objectStore(STORE_MESSAGES2);
           const index2 = store.index("charId");
-          const request = index2.getAll(IDBKeyRange.only(charId));
+          const request2 = index2.getAll(IDBKeyRange.only(charId));
           let snapshot = [];
-          request.onsuccess = () => {
-            let results = (request.result || []).filter((m) => !m.groupId);
+          request2.onsuccess = () => {
+            let results = (request2.result || []).filter((m) => !m.groupId);
             if (sealHomeActions) for (const message of results) {
               if (message.metadata?.source === "home" && message.metadata?.homeContextKind === "actions" && !message.metadata.homeContextSealed) {
                 message.metadata = { ...message.metadata, homeContextSealed: true };
@@ -5845,7 +5850,7 @@ var init_db = __esm({
             }
             snapshot = results;
           };
-          request.onerror = () => reject(request.error);
+          request2.onerror = () => reject(request2.error);
           transaction.oncomplete = () => resolve(snapshot);
           transaction.onerror = () => reject(transaction.error);
           transaction.onabort = () => reject(transaction.error || new Error("\u804A\u5929\u5386\u53F2\u5FEB\u7167\u672A\u80FD\u5B8C\u6210"));
@@ -5859,9 +5864,9 @@ var init_db = __esm({
         const db = await openDB2();
         return new Promise((resolve, reject) => {
           const transaction = db.transaction(STORE_MESSAGES2, "readonly");
-          const request = transaction.objectStore(STORE_MESSAGES2).index("charId").openCursor(IDBKeyRange.only(charId), "prev");
-          request.onsuccess = () => {
-            const cursor = request.result;
+          const request2 = transaction.objectStore(STORE_MESSAGES2).index("charId").openCursor(IDBKeyRange.only(charId), "prev");
+          request2.onsuccess = () => {
+            const cursor = request2.result;
             if (!cursor) return;
             const message = cursor.value;
             const messageId = message.metadata?.activeMsg2?.messageId;
@@ -5870,7 +5875,7 @@ var init_db = __esm({
             }
             if (remaining.size > 0) cursor.continue();
           };
-          request.onerror = () => reject(request.error);
+          request2.onerror = () => reject(request2.error);
           transaction.oncomplete = () => resolve(found);
           transaction.onerror = () => reject(transaction.error);
           transaction.onabort = () => reject(transaction.error || new Error("\u8865\u6536\u5386\u53F2\u6838\u5BF9\u672A\u80FD\u5B8C\u6210"));
@@ -5885,9 +5890,9 @@ var init_db = __esm({
         const db = await openDB2();
         return new Promise((resolve, reject) => {
           const transaction = db.transaction(STORE_MESSAGES2, "readonly");
-          const request = transaction.objectStore(STORE_MESSAGES2).index("charId").count(IDBKeyRange.only(charId));
-          request.onsuccess = () => resolve(request.result || 0);
-          request.onerror = () => reject(request.error);
+          const request2 = transaction.objectStore(STORE_MESSAGES2).index("charId").count(IDBKeyRange.only(charId));
+          request2.onsuccess = () => resolve(request2.result || 0);
+          request2.onerror = () => reject(request2.error);
         });
       },
       // Performance: Load only the most recent N messages for a character
@@ -6193,10 +6198,10 @@ var init_db = __esm({
           const store = transaction.objectStore(STORE_MESSAGES2);
           const timestamp2 = typeof msg.timestamp === "number" ? msg.timestamp : Date.now();
           const { timestamp: _ignored, ...payload } = msg;
-          const request = store.add({ ...payload, timestamp: timestamp2 });
-          request.onsuccess = () => clearStaleMemoryMirror(transaction, msg.charId, request.result);
+          const request2 = store.add({ ...payload, timestamp: timestamp2 });
+          request2.onsuccess = () => clearStaleMemoryMirror(transaction, msg.charId, request2.result);
           transaction.oncomplete = () => {
-            const newId = request.result;
+            const newId = request2.result;
             if (msg.metadata?.source === "story_theater_memory" && msg.metadata.theaterTimestampVersion !== 1) invalidateStoryTimelineRepair(db);
             try {
               const staleKeys = [`mp_lastMsgId_${msg.charId}`];
@@ -6209,7 +6214,7 @@ var init_db = __esm({
             }
             resolve(newId);
           };
-          request.onerror = () => reject(request.error);
+          request2.onerror = () => reject(request2.error);
           transaction.onerror = () => reject(transaction.error || new Error("\u6D88\u606F\u672A\u80FD\u4FDD\u5B58"));
           transaction.onabort = () => reject(transaction.error || new Error("\u6D88\u606F\u672A\u80FD\u4FDD\u5B58"));
         });
@@ -6237,9 +6242,9 @@ var init_db = __esm({
               cursor.continue();
               return;
             }
-            const request = store.add({ ...msg, timestamp: msg.timestamp ?? Date.now(), metadata: { ...msg.metadata, deliveryId } });
-            request.onsuccess = () => {
-              savedId = request.result;
+            const request2 = store.add({ ...msg, timestamp: msg.timestamp ?? Date.now(), metadata: { ...msg.metadata, deliveryId } });
+            request2.onsuccess = () => {
+              savedId = request2.result;
               inserted = true;
               clearStaleMemoryMirror(tx, msg.charId, savedId);
             };
@@ -6350,18 +6355,18 @@ var init_db = __esm({
         const db = await openDB2();
         return new Promise((resolve, reject) => {
           const transaction = db.transaction(STORE_MESSAGES2, "readonly");
-          const request = transaction.objectStore(STORE_MESSAGES2).get(id);
-          request.onsuccess = () => resolve(request.result || null);
-          request.onerror = () => reject(request.error);
+          const request2 = transaction.objectStore(STORE_MESSAGES2).get(id);
+          request2.onsuccess = () => resolve(request2.result || null);
+          request2.onerror = () => reject(request2.error);
         });
       },
       findImageMessageByUrl: async (charId, url) => {
         const db = await openDB2();
         return new Promise((resolve, reject) => {
           const transaction = db.transaction(STORE_MESSAGES2, "readonly");
-          const request = transaction.objectStore(STORE_MESSAGES2).index("charId").openCursor(IDBKeyRange.only(charId));
-          request.onsuccess = () => {
-            const cursor = request.result;
+          const request2 = transaction.objectStore(STORE_MESSAGES2).index("charId").openCursor(IDBKeyRange.only(charId));
+          request2.onsuccess = () => {
+            const cursor = request2.result;
             if (!cursor) {
               resolve(null);
               return;
@@ -6373,7 +6378,7 @@ var init_db = __esm({
             }
             cursor.continue();
           };
-          request.onerror = () => reject(request.error);
+          request2.onerror = () => reject(request2.error);
         });
       },
       updateMessageMetadata: async (id, updater) => {
@@ -6439,9 +6444,9 @@ var init_db = __esm({
           const transaction = db.transaction(STORE_MESSAGES2, "readwrite");
           const store = transaction.objectStore(STORE_MESSAGES2);
           const index2 = store.index("charId");
-          const request = index2.openCursor(IDBKeyRange.only(charId));
-          request.onsuccess = () => {
-            const cursor = request.result;
+          const request2 = index2.openCursor(IDBKeyRange.only(charId));
+          request2.onsuccess = () => {
+            const cursor = request2.result;
             if (cursor) {
               const m = cursor.value;
               if (!m.groupId) {
@@ -6450,7 +6455,7 @@ var init_db = __esm({
               cursor.continue();
             }
           };
-          request.onerror = () => reject(request.error);
+          request2.onerror = () => reject(request2.error);
           transaction.oncomplete = () => {
             announceSecretNotesChanged(charId);
             resolve();
@@ -6465,9 +6470,9 @@ var init_db = __esm({
         return new Promise((resolve, reject) => {
           const transaction = db.transaction(STORE_GROUPS, "readonly");
           const store = transaction.objectStore(STORE_GROUPS);
-          const request = store.getAll();
-          request.onsuccess = () => resolve(request.result || []);
-          request.onerror = () => reject(request.error);
+          const request2 = store.getAll();
+          request2.onsuccess = () => resolve(request2.result || []);
+          request2.onerror = () => reject(request2.error);
         });
       },
       saveGroup: async (group) => {
@@ -6486,9 +6491,9 @@ var init_db = __esm({
           const transaction = db.transaction(STORE_MESSAGES2, "readonly");
           const store = transaction.objectStore(STORE_MESSAGES2);
           const index2 = store.index("groupId");
-          const request = index2.getAll(IDBKeyRange.only(groupId));
-          request.onsuccess = () => resolve(request.result || []);
-          request.onerror = () => reject(request.error);
+          const request2 = index2.getAll(IDBKeyRange.only(groupId));
+          request2.onsuccess = () => resolve(request2.result || []);
+          request2.onerror = () => reject(request2.error);
         });
       },
       getRecentGroupMessagesWithCount: async (groupId, limit) => {
@@ -6522,9 +6527,9 @@ var init_db = __esm({
         return new Promise((resolve, reject) => {
           const transaction = db.transaction(STORE_SOCIAL_POSTS, "readonly");
           const store = transaction.objectStore(STORE_SOCIAL_POSTS);
-          const request = store.getAll();
-          request.onsuccess = () => resolve(request.result || []);
-          request.onerror = () => reject(request.error);
+          const request2 = store.getAll();
+          request2.onsuccess = () => resolve(request2.result || []);
+          request2.onerror = () => reject(request2.error);
         });
       },
       saveSocialPost: async (post) => {
@@ -6547,9 +6552,9 @@ var init_db = __esm({
         return new Promise((resolve, reject) => {
           const transaction = db.transaction(STORE_EMOJIS, "readonly");
           const store = transaction.objectStore(STORE_EMOJIS);
-          const request = store.getAll();
-          request.onsuccess = () => resolve(request.result || []);
-          request.onerror = () => reject(request.error);
+          const request2 = store.getAll();
+          request2.onsuccess = () => resolve(request2.result || []);
+          request2.onerror = () => reject(request2.error);
         });
       },
       saveEmoji: async (name, url, categoryId) => {
@@ -6575,9 +6580,9 @@ var init_db = __esm({
           const store = tx.objectStore(STORE_EMOJIS);
           let removed = 0;
           for (const item of items) {
-            const request = store.get(item.name);
-            request.onsuccess = () => {
-              const current = request.result;
+            const request2 = store.get(item.name);
+            request2.onsuccess = () => {
+              const current = request2.result;
               if (current && current.url === item.url && current.categoryId === item.categoryId) {
                 store.delete(item.name);
                 removed++;
@@ -6631,9 +6636,9 @@ var init_db = __esm({
           }
           const transaction = db.transaction(STORE_EMOJI_CATEGORIES, "readonly");
           const store = transaction.objectStore(STORE_EMOJI_CATEGORIES);
-          const request = store.getAll();
-          request.onsuccess = () => resolve(request.result || []);
-          request.onerror = () => reject(request.error);
+          const request2 = store.getAll();
+          request2.onsuccess = () => resolve(request2.result || []);
+          request2.onerror = () => reject(request2.error);
         });
       },
       saveEmojiCategory: async (category2) => {
@@ -6650,9 +6655,9 @@ var init_db = __esm({
         const tx = db.transaction([STORE_EMOJI_CATEGORIES, STORE_EMOJIS], "readwrite");
         tx.objectStore(STORE_EMOJI_CATEGORIES).delete(id);
         const emojiStore = tx.objectStore(STORE_EMOJIS);
-        const request = emojiStore.getAll();
-        request.onsuccess = () => {
-          const allEmojis = request.result;
+        const request2 = emojiStore.getAll();
+        request2.onsuccess = () => {
+          const allEmojis = request2.result;
           allEmojis.forEach((e) => {
             if (e.categoryId === id) {
               emojiStore.delete(e.name);
@@ -6728,9 +6733,9 @@ var init_db = __esm({
         return new Promise((resolve, reject) => {
           const transaction = db.transaction(STORE_THEMES, "readonly");
           const store = transaction.objectStore(STORE_THEMES);
-          const request = store.getAll();
-          request.onsuccess = () => resolve(request.result || []);
-          request.onerror = () => reject(request.error);
+          const request2 = store.getAll();
+          request2.onsuccess = () => resolve(request2.result || []);
+          request2.onerror = () => reject(request2.error);
         });
       },
       saveTheme: async (theme) => {
@@ -6753,9 +6758,9 @@ var init_db = __esm({
         return new Promise((resolve, reject) => {
           const transaction = db.transaction(STORE_ASSETS2, "readonly");
           const store = transaction.objectStore(STORE_ASSETS2);
-          const request = store.getAll();
-          request.onsuccess = () => resolve(request.result || []);
-          request.onerror = () => reject(request.error);
+          const request2 = store.getAll();
+          request2.onsuccess = () => resolve(request2.result || []);
+          request2.onerror = () => reject(request2.error);
         });
       },
       getAsset: async (id) => {
@@ -6763,9 +6768,9 @@ var init_db = __esm({
         return new Promise((resolve, reject) => {
           const transaction = db.transaction(STORE_ASSETS2, "readonly");
           const store = transaction.objectStore(STORE_ASSETS2);
-          const request = store.get(id);
-          request.onsuccess = () => resolve(request.result?.data || null);
-          request.onerror = () => reject(request.error);
+          const request2 = store.get(id);
+          request2.onsuccess = () => resolve(request2.result?.data || null);
+          request2.onerror = () => reject(request2.error);
         });
       },
       saveAsset: async (id, data) => {
@@ -6795,9 +6800,9 @@ var init_db = __esm({
         return new Promise((resolve, reject) => {
           const transaction = db.transaction(STORE_ASSETS2, "readonly");
           const store = transaction.objectStore(STORE_ASSETS2);
-          const request = store.get(id);
-          request.onsuccess = () => resolve(request.result?.data ?? null);
-          request.onerror = () => reject(request.error);
+          const request2 = store.get(id);
+          request2.onsuccess = () => resolve(request2.result?.data ?? null);
+          request2.onerror = () => reject(request2.error);
         });
       },
       saveAssetRaw: async (id, data) => {
@@ -6841,14 +6846,14 @@ var init_db = __esm({
         return new Promise((resolve, reject) => {
           const transaction = db.transaction(STORE_BLOB_ASSETS, "readonly");
           const store = transaction.objectStore(STORE_BLOB_ASSETS);
-          const request = store.getAllKeys();
-          request.onsuccess = () => {
-            const keys = request.result || [];
+          const request2 = store.getAllKeys();
+          request2.onsuccess = () => {
+            const keys = request2.result || [];
             resolve(keys.filter(
               (k) => typeof k === "string" && (k.startsWith("img_") || k.startsWith("b_"))
             ));
           };
-          request.onerror = () => reject(request.error);
+          request2.onerror = () => reject(request2.error);
         });
       },
       // 按主键升序分页读一个 store 的行（afterKey 传 null 从头开始）。给 GC 的引用面
@@ -6894,9 +6899,9 @@ var init_db = __esm({
         if (!db.objectStoreNames.contains(storeName)) return 0;
         return new Promise((resolve, reject) => {
           const transaction = db.transaction(storeName, "readonly");
-          const request = transaction.objectStore(storeName).count();
-          request.onsuccess = () => resolve(request.result || 0);
-          request.onerror = () => reject(request.error);
+          const request2 = transaction.objectStore(storeName).count();
+          request2.onsuccess = () => resolve(request2.result || 0);
+          request2.onerror = () => reject(request2.error);
           transaction.onabort = () => reject(transaction.error || new Error("countStoreRows aborted"));
         });
       },
@@ -6925,9 +6930,9 @@ var init_db = __esm({
         return new Promise((resolve, reject) => {
           const transaction = db.transaction(STORE_JOURNAL_STICKERS, "readonly");
           const store = transaction.objectStore(STORE_JOURNAL_STICKERS);
-          const request = store.getAll();
-          request.onsuccess = () => resolve(request.result || []);
-          request.onerror = () => reject(request.error);
+          const request2 = store.getAll();
+          request2.onsuccess = () => resolve(request2.result || []);
+          request2.onerror = () => reject(request2.error);
         });
       },
       saveJournalSticker: async (name, url) => {
@@ -6958,9 +6963,9 @@ var init_db = __esm({
           const index2 = tx.objectStore(STORE_GALLERY).index("charId");
           const counts = /* @__PURE__ */ Object.create(null);
           for (const charId of charIds) {
-            const request = index2.count(IDBKeyRange.only(charId));
-            request.onsuccess = () => {
-              counts[charId] = request.result;
+            const request2 = index2.count(IDBKeyRange.only(charId));
+            request2.onsuccess = () => {
+              counts[charId] = request2.result;
             };
           }
           tx.oncomplete = () => resolve(counts);
@@ -6972,33 +6977,33 @@ var init_db = __esm({
         return new Promise((resolve, reject) => {
           const transaction = db.transaction(STORE_GALLERY, "readonly");
           const store = transaction.objectStore(STORE_GALLERY);
-          let request;
+          let request2;
           if (charId) {
             const index2 = store.index("charId");
-            request = index2.getAll(IDBKeyRange.only(charId));
+            request2 = index2.getAll(IDBKeyRange.only(charId));
           } else {
-            request = store.getAll();
+            request2 = store.getAll();
           }
-          request.onsuccess = () => resolve(request.result || []);
-          request.onerror = () => reject(request.error);
+          request2.onsuccess = () => resolve(request2.result || []);
+          request2.onerror = () => reject(request2.error);
         });
       },
       getGalleryImageById: async (id) => {
         const db = await openDB2();
         return new Promise((resolve, reject) => {
           const transaction = db.transaction(STORE_GALLERY, "readonly");
-          const request = transaction.objectStore(STORE_GALLERY).get(id);
-          request.onsuccess = () => resolve(request.result || null);
-          request.onerror = () => reject(request.error);
+          const request2 = transaction.objectStore(STORE_GALLERY).get(id);
+          request2.onsuccess = () => resolve(request2.result || null);
+          request2.onerror = () => reject(request2.error);
         });
       },
       findGalleryImageBySourceMessageId: async (charId, messageId) => {
         const db = await openDB2();
         return new Promise((resolve, reject) => {
           const transaction = db.transaction(STORE_GALLERY, "readonly");
-          const request = transaction.objectStore(STORE_GALLERY).index("charId").openCursor(IDBKeyRange.only(charId));
-          request.onsuccess = () => {
-            const cursor = request.result;
+          const request2 = transaction.objectStore(STORE_GALLERY).index("charId").openCursor(IDBKeyRange.only(charId));
+          request2.onsuccess = () => {
+            const cursor = request2.result;
             if (!cursor) {
               resolve(null);
               return;
@@ -7010,16 +7015,16 @@ var init_db = __esm({
             }
             cursor.continue();
           };
-          request.onerror = () => reject(request.error);
+          request2.onerror = () => reject(request2.error);
         });
       },
       findGalleryImageByUrl: async (charId, url) => {
         const db = await openDB2();
         return new Promise((resolve, reject) => {
           const transaction = db.transaction(STORE_GALLERY, "readonly");
-          const request = transaction.objectStore(STORE_GALLERY).index("charId").openCursor(IDBKeyRange.only(charId));
-          request.onsuccess = () => {
-            const cursor = request.result;
+          const request2 = transaction.objectStore(STORE_GALLERY).index("charId").openCursor(IDBKeyRange.only(charId));
+          request2.onsuccess = () => {
+            const cursor = request2.result;
             if (!cursor) {
               resolve(null);
               return;
@@ -7031,7 +7036,7 @@ var init_db = __esm({
             }
             cursor.continue();
           };
-          request.onerror = () => reject(request.error);
+          request2.onerror = () => reject(request2.error);
         });
       },
       updateGalleryImageReview: async (id, review) => {
@@ -7070,9 +7075,9 @@ var init_db = __esm({
         const db = await openDB2();
         return new Promise((resolve, reject) => {
           const transaction = db.transaction(STORE_XHS_STOCK, "readonly");
-          const request = transaction.objectStore(STORE_XHS_STOCK).getAll();
-          request.onsuccess = () => resolve(request.result || []);
-          request.onerror = () => reject(request.error);
+          const request2 = transaction.objectStore(STORE_XHS_STOCK).getAll();
+          request2.onsuccess = () => resolve(request2.result || []);
+          request2.onerror = () => reject(request2.error);
         });
       },
       saveXhsStockImage: async (img) => {
@@ -7115,23 +7120,23 @@ var init_db = __esm({
           const transaction = db.transaction(STORE_XHS_ACTIVITIES, "readonly");
           const store = transaction.objectStore(STORE_XHS_ACTIVITIES);
           const index2 = store.index("characterId");
-          const request = index2.getAll(IDBKeyRange.only(characterId));
-          request.onsuccess = () => {
-            let results = request.result || [];
+          const request2 = index2.getAll(IDBKeyRange.only(characterId));
+          request2.onsuccess = () => {
+            let results = request2.result || [];
             results.sort((a, b) => b.timestamp - a.timestamp);
             if (limit) results = results.slice(0, limit);
             resolve(results);
           };
-          request.onerror = () => reject(request.error);
+          request2.onerror = () => reject(request2.error);
         });
       },
       getAllXhsActivities: async () => {
         const db = await openDB2();
         return new Promise((resolve, reject) => {
           const transaction = db.transaction(STORE_XHS_ACTIVITIES, "readonly");
-          const request = transaction.objectStore(STORE_XHS_ACTIVITIES).getAll();
-          request.onsuccess = () => resolve(request.result || []);
-          request.onerror = () => reject(request.error);
+          const request2 = transaction.objectStore(STORE_XHS_ACTIVITIES).getAll();
+          request2.onsuccess = () => resolve(request2.result || []);
+          request2.onerror = () => reject(request2.error);
         });
       },
       deleteXhsActivity: async (id) => {
@@ -7165,13 +7170,13 @@ var init_db = __esm({
         if (!db.objectStoreNames.contains(STORE_XHS_OWNED_POSTS)) return [];
         return new Promise((resolve, reject) => {
           const tx = db.transaction(STORE_XHS_OWNED_POSTS, "readonly");
-          const request = tx.objectStore(STORE_XHS_OWNED_POSTS).index("characterId").getAll(IDBKeyRange.only(characterId));
-          request.onsuccess = () => {
-            const posts = request.result || [];
+          const request2 = tx.objectStore(STORE_XHS_OWNED_POSTS).index("characterId").getAll(IDBKeyRange.only(characterId));
+          request2.onsuccess = () => {
+            const posts = request2.result || [];
             posts.sort((a, b) => b.publishedAt - a.publishedAt);
             resolve(posts);
           };
-          request.onerror = () => reject(request.error || tx.error);
+          request2.onerror = () => reject(request2.error || tx.error);
         });
       },
       getAllXhsOwnedPosts: async () => {
@@ -7179,9 +7184,9 @@ var init_db = __esm({
         if (!db.objectStoreNames.contains(STORE_XHS_OWNED_POSTS)) return [];
         return new Promise((resolve, reject) => {
           const tx = db.transaction(STORE_XHS_OWNED_POSTS, "readonly");
-          const request = tx.objectStore(STORE_XHS_OWNED_POSTS).getAll();
-          request.onsuccess = () => resolve(request.result || []);
-          request.onerror = () => reject(request.error || tx.error);
+          const request2 = tx.objectStore(STORE_XHS_OWNED_POSTS).getAll();
+          request2.onsuccess = () => resolve(request2.result || []);
+          request2.onerror = () => reject(request2.error || tx.error);
         });
       },
       saveScheduledMessage: async (msg) => {
@@ -7200,18 +7205,18 @@ var init_db = __esm({
       getScheduledDeliveryPlan: async () => {
         const db = await openDB2();
         return new Promise((resolve, reject) => {
-          const request = db.transaction(STORE_SCHEDULED).objectStore(STORE_SCHEDULED).getAll();
-          request.onsuccess = () => {
+          const request2 = db.transaction(STORE_SCHEDULED).objectStore(STORE_SCHEDULED).getAll();
+          request2.onsuccess = () => {
             const now = Date.now();
             const dueCharacters = /* @__PURE__ */ new Set();
             let nextDueAt = Infinity;
-            for (const msg of request.result) {
+            for (const msg of request2.result) {
               if (msg.dueAt <= now) dueCharacters.add(msg.charId);
               else if (msg.dueAt < nextDueAt) nextDueAt = msg.dueAt;
             }
             resolve({ dueCharacters, nextDueAt });
           };
-          request.onerror = () => reject(request.error);
+          request2.onerror = () => reject(request2.error);
         });
       },
       getDueScheduledMessages: async (charId) => {
@@ -7220,14 +7225,14 @@ var init_db = __esm({
           const transaction = db.transaction(STORE_SCHEDULED, "readonly");
           const store = transaction.objectStore(STORE_SCHEDULED);
           const index2 = store.index("charId");
-          const request = index2.getAll(IDBKeyRange.only(charId));
-          request.onsuccess = () => {
-            const all = request.result;
+          const request2 = index2.getAll(IDBKeyRange.only(charId));
+          request2.onsuccess = () => {
+            const all = request2.result;
             const now = Date.now();
             const due = all.filter((m) => m.dueAt <= now);
             resolve(due);
           };
-          request.onerror = () => reject(request.error);
+          request2.onerror = () => reject(request2.error);
         });
       },
       deleteScheduledMessage: async (id) => {
@@ -7243,8 +7248,8 @@ var init_db = __esm({
       saveUserProfile: async (profile) => {
         const db = await openDB2();
         return new Promise((resolve, reject) => {
-          const transaction = db.transaction(STORE_USER, "readwrite"), store = transaction.objectStore(STORE_USER), request = store.get("me");
-          request.onsuccess = () => store.put({ ...profile, wardrobeOutfits: request.result?.wardrobeOutfits ?? profile.wardrobeOutfits, id: "me" });
+          const transaction = db.transaction(STORE_USER, "readwrite"), store = transaction.objectStore(STORE_USER), request2 = store.get("me");
+          request2.onsuccess = () => store.put({ ...profile, wardrobeOutfits: request2.result?.wardrobeOutfits ?? profile.wardrobeOutfits, id: "me" });
           transaction.oncomplete = () => resolve();
           transaction.onerror = transaction.onabort = () => reject(transaction.error);
         });
@@ -7253,11 +7258,11 @@ var init_db = __esm({
       updateWardrobeOutfits: async (update) => {
         const db = await openDB2();
         return new Promise((resolve, reject) => {
-          const tx = db.transaction(STORE_USER, "readwrite"), store = tx.objectStore(STORE_USER), request = store.get("me");
+          const tx = db.transaction(STORE_USER, "readwrite"), store = tx.objectStore(STORE_USER), request2 = store.get("me");
           let items = [], failure;
-          request.onsuccess = () => {
+          request2.onsuccess = () => {
             try {
-              const profile = request.result ?? { id: "me", name: "\u6211", avatar: "", bio: "" };
+              const profile = request2.result ?? { id: "me", name: "\u6211", avatar: "", bio: "" };
               items = update(profile.wardrobeOutfits ?? []);
               store.put({ ...profile, wardrobeOutfits: items });
             } catch (e) {
@@ -7274,16 +7279,16 @@ var init_db = __esm({
         return new Promise((resolve, reject) => {
           const transaction = db.transaction(STORE_USER, "readonly");
           const store = transaction.objectStore(STORE_USER);
-          const request = store.get("me");
-          request.onsuccess = () => {
-            if (request.result) {
-              const { id, ...profile } = request.result;
+          const request2 = store.get("me");
+          request2.onsuccess = () => {
+            if (request2.result) {
+              const { id, ...profile } = request2.result;
               resolve(profile);
             } else {
               resolve(null);
             }
           };
-          request.onerror = () => reject(request.error);
+          request2.onerror = () => reject(request2.error);
         });
       },
       getDiariesByCharId: async (charId) => {
@@ -7292,9 +7297,9 @@ var init_db = __esm({
           const transaction = db.transaction(STORE_DIARIES, "readonly");
           const store = transaction.objectStore(STORE_DIARIES);
           const index2 = store.index("charId");
-          const request = index2.getAll(IDBKeyRange.only(charId));
-          request.onsuccess = () => resolve(request.result || []);
-          request.onerror = () => reject(request.error);
+          const request2 = index2.getAll(IDBKeyRange.only(charId));
+          request2.onsuccess = () => resolve(request2.result || []);
+          request2.onerror = () => reject(request2.error);
         });
       },
       saveDiary: async (diary) => {
@@ -7313,9 +7318,9 @@ var init_db = __esm({
         return new Promise((resolve, reject) => {
           const transaction = db.transaction(STORE_TASKS, "readonly");
           const store = transaction.objectStore(STORE_TASKS);
-          const request = store.getAll();
-          request.onsuccess = () => resolve(request.result || []);
-          request.onerror = () => reject(request.error);
+          const request2 = store.getAll();
+          request2.onsuccess = () => resolve(request2.result || []);
+          request2.onerror = () => reject(request2.error);
         });
       },
       saveTask: async (task) => {
@@ -7336,9 +7341,9 @@ var init_db = __esm({
         return new Promise((resolve, reject) => {
           const transaction = db.transaction(STORE_TASKS_V2, "readonly");
           const store = transaction.objectStore(STORE_TASKS_V2);
-          const request = store.getAll();
-          request.onsuccess = () => resolve(request.result || []);
-          request.onerror = () => reject(request.error);
+          const request2 = store.getAll();
+          request2.onsuccess = () => resolve(request2.result || []);
+          request2.onerror = () => reject(request2.error);
         });
       },
       saveTaskV2: async (task) => {
@@ -7592,9 +7597,9 @@ var init_db = __esm({
         return new Promise((resolve, reject) => {
           const transaction = db.transaction(STORE_ANNIVERSARIES, "readonly");
           const store = transaction.objectStore(STORE_ANNIVERSARIES);
-          const request = store.getAll();
-          request.onsuccess = () => resolve(request.result || []);
-          request.onerror = () => reject(request.error);
+          const request2 = store.getAll();
+          request2.onsuccess = () => resolve(request2.result || []);
+          request2.onerror = () => reject(request2.error);
         });
       },
       saveAnniversary: async (anniversary) => {
@@ -7637,9 +7642,9 @@ var init_db = __esm({
           const transaction = db.transaction(STORE_ROOM_NOTES, "readonly");
           const store = transaction.objectStore(STORE_ROOM_NOTES);
           const index2 = store.index("charId");
-          const request = index2.getAll(IDBKeyRange.only(charId));
-          request.onsuccess = () => resolve(request.result || []);
-          request.onerror = () => reject(request.error);
+          const request2 = index2.getAll(IDBKeyRange.only(charId));
+          request2.onsuccess = () => resolve(request2.result || []);
+          request2.onerror = () => reject(request2.error);
         });
       },
       saveRoomNote: async (note) => {
@@ -7677,9 +7682,9 @@ var init_db = __esm({
           if (schedule2.coverImage !== void 0) store.put(schedule2);
           else {
             const range = IDBKeyRange.bound(`${schedule2.charId}_`, `${schedule2.charId}_\uFFFF`);
-            const request = store.openCursor(range, "prev");
-            request.onsuccess = () => {
-              const cursor = request.result;
+            const request2 = store.openCursor(range, "prev");
+            request2.onsuccess = () => {
+              const cursor = request2.result;
               if (!cursor) store.put(schedule2);
               else if (cursor.value.charId === schedule2.charId && cursor.value.coverImage) {
                 store.put({ ...schedule2, coverImage: cursor.value.coverImage });
@@ -7948,9 +7953,9 @@ var init_db = __esm({
         return new Promise((resolve, reject) => {
           const transaction = db.transaction(STORE_COURSES, "readonly");
           const store = transaction.objectStore(STORE_COURSES);
-          const request = store.getAll();
-          request.onsuccess = () => resolve(request.result || []);
-          request.onerror = () => reject(request.error);
+          const request2 = store.getAll();
+          request2.onsuccess = () => resolve(request2.result || []);
+          request2.onerror = () => reject(request2.error);
         });
       },
       saveCourse: async (course) => {
@@ -7970,9 +7975,9 @@ var init_db = __esm({
         return new Promise((resolve, reject) => {
           const transaction = db.transaction(STORE_QUIZZES, "readonly");
           const store = transaction.objectStore(STORE_QUIZZES);
-          const request = store.getAll();
-          request.onsuccess = () => resolve(request.result || []);
-          request.onerror = () => reject(request.error);
+          const request2 = store.getAll();
+          request2.onsuccess = () => resolve(request2.result || []);
+          request2.onerror = () => reject(request2.error);
         });
       },
       saveQuiz: async (quiz) => {
@@ -7991,9 +7996,9 @@ var init_db = __esm({
         return new Promise((resolve, reject) => {
           const transaction = db.transaction(STORE_GAMES, "readonly");
           const store = transaction.objectStore(STORE_GAMES);
-          const request = store.getAll();
-          request.onsuccess = () => resolve(request.result || []);
-          request.onerror = () => reject(request.error);
+          const request2 = store.getAll();
+          request2.onsuccess = () => resolve(request2.result || []);
+          request2.onerror = () => reject(request2.error);
         });
       },
       saveGame: async (game) => {
@@ -8012,9 +8017,9 @@ var init_db = __esm({
         return new Promise((resolve, reject) => {
           const transaction = db.transaction(STORE_WORLDBOOKS, "readonly");
           const store = transaction.objectStore(STORE_WORLDBOOKS);
-          const request = store.getAll();
-          request.onsuccess = () => resolve(request.result || []);
-          request.onerror = () => reject(request.error);
+          const request2 = store.getAll();
+          request2.onsuccess = () => resolve(request2.result || []);
+          request2.onerror = () => reject(request2.error);
         });
       },
       saveWorldbook: async (book) => {
@@ -8038,9 +8043,9 @@ var init_db = __esm({
           const targets = new Set(ids);
           const books = [];
           const changedCharacters = [];
-          const request = library.getAll();
-          request.onsuccess = () => {
-            for (const book of request.result) {
+          const request2 = library.getAll();
+          request2.onsuccess = () => {
+            for (const book of request2.result) {
               if (!targets.has(book.id)) continue;
               if (updates === null) library.delete(book.id);
               else {
@@ -8071,9 +8076,9 @@ var init_db = __esm({
         const db = await openDB2();
         if (!db.objectStoreNames.contains(STORE_STORY_THEATERS)) return [];
         return new Promise((resolve, reject) => {
-          const request = db.transaction(STORE_STORY_THEATERS, "readonly").objectStore(STORE_STORY_THEATERS).getAll();
-          request.onsuccess = () => resolve((request.result || []).sort((a, b) => b.updatedAt - a.updatedAt));
-          request.onerror = () => reject(request.error);
+          const request2 = db.transaction(STORE_STORY_THEATERS, "readonly").objectStore(STORE_STORY_THEATERS).getAll();
+          request2.onsuccess = () => resolve((request2.result || []).sort((a, b) => b.updatedAt - a.updatedAt));
+          request2.onerror = () => reject(request2.error);
         });
       },
       saveStoryTheater: async (entry) => {
@@ -8100,9 +8105,9 @@ var init_db = __esm({
         const db = await openDB2();
         if (!db.objectStoreNames.contains(STORE_STORY_THEATER_PRESETS)) return [];
         return new Promise((resolve, reject) => {
-          const request = db.transaction(STORE_STORY_THEATER_PRESETS, "readonly").objectStore(STORE_STORY_THEATER_PRESETS).getAll();
-          request.onsuccess = () => resolve((request.result || []).sort((a, b) => b.updatedAt - a.updatedAt));
-          request.onerror = () => reject(request.error);
+          const request2 = db.transaction(STORE_STORY_THEATER_PRESETS, "readonly").objectStore(STORE_STORY_THEATER_PRESETS).getAll();
+          request2.onsuccess = () => resolve((request2.result || []).sort((a, b) => b.updatedAt - a.updatedAt));
+          request2.onerror = () => reject(request2.error);
         });
       },
       saveStoryTheaterPreset: async (preset) => {
@@ -8124,9 +8129,9 @@ var init_db = __esm({
         const db = await openDB2();
         if (!db.objectStoreNames.contains(STORE_STORY_THEATER_MASKS)) return [];
         return new Promise((resolve, reject) => {
-          const request = db.transaction(STORE_STORY_THEATER_MASKS, "readonly").objectStore(STORE_STORY_THEATER_MASKS).getAll();
-          request.onsuccess = () => resolve((request.result || []).sort((a, b) => b.updatedAt - a.updatedAt));
-          request.onerror = () => reject(request.error);
+          const request2 = db.transaction(STORE_STORY_THEATER_MASKS, "readonly").objectStore(STORE_STORY_THEATER_MASKS).getAll();
+          request2.onsuccess = () => resolve((request2.result || []).sort((a, b) => b.updatedAt - a.updatedAt));
+          request2.onerror = () => reject(request2.error);
         });
       },
       saveStoryTheaterMask: async (mask) => {
@@ -8150,9 +8155,9 @@ var init_db = __esm({
         return new Promise((resolve, reject) => {
           const transaction = db.transaction(STORE_NOVELS, "readonly");
           const store = transaction.objectStore(STORE_NOVELS);
-          const request = store.getAll();
-          request.onsuccess = () => resolve(request.result || []);
-          request.onerror = () => reject(request.error);
+          const request2 = store.getAll();
+          request2.onsuccess = () => resolve(request2.result || []);
+          request2.onerror = () => reject(request2.error);
         });
       },
       saveNovel: async (novel) => {
@@ -8211,9 +8216,9 @@ var init_db = __esm({
         const db = await openDB2();
         return new Promise((resolve, reject) => {
           const tx = db.transaction(STORE_VR_NOVELS, "readonly");
-          const request = tx.objectStore(STORE_VR_NOVELS).get(id);
-          request.onsuccess = () => resolve(request.result);
-          request.onerror = () => reject(request.error);
+          const request2 = tx.objectStore(STORE_VR_NOVELS).get(id);
+          request2.onsuccess = () => resolve(request2.result);
+          request2.onerror = () => reject(request2.error);
           tx.onabort = () => reject(tx.error || new Error("\u4E66\u7C4D\u8BFB\u53D6\u4E2D\u65AD"));
         });
       },
@@ -8222,9 +8227,9 @@ var init_db = __esm({
         if (!db.objectStoreNames.contains(STORE_VR_NOVELS)) return [];
         return new Promise((resolve, reject) => {
           const transaction = db.transaction(STORE_VR_NOVELS, "readonly");
-          const request = transaction.objectStore(STORE_VR_NOVELS).getAll();
-          request.onsuccess = () => resolve(request.result || []);
-          request.onerror = () => reject(request.error);
+          const request2 = transaction.objectStore(STORE_VR_NOVELS).getAll();
+          request2.onsuccess = () => resolve(request2.result || []);
+          request2.onerror = () => reject(request2.error);
         });
       },
       saveVRNovel: async (novel) => {
@@ -8258,9 +8263,9 @@ var init_db = __esm({
         return new Promise((resolve, reject) => {
           const transaction = db.transaction(STORE_VR_ANNOTATIONS, "readonly");
           const store = transaction.objectStore(STORE_VR_ANNOTATIONS);
-          const request = novelId ? store.index("novelId").getAll(novelId) : store.getAll();
-          request.onsuccess = () => resolve(request.result || []);
-          request.onerror = () => reject(request.error);
+          const request2 = novelId ? store.index("novelId").getAll(novelId) : store.getAll();
+          request2.onsuccess = () => resolve(request2.result || []);
+          request2.onerror = () => reject(request2.error);
         });
       },
       saveVRAnnotation: async (annotation) => {
@@ -8279,9 +8284,9 @@ var init_db = __esm({
         if (!db.objectStoreNames.contains(STORE_CC_PARTS)) return [];
         return new Promise((resolve, reject) => {
           const transaction = db.transaction(STORE_CC_PARTS, "readonly");
-          const request = transaction.objectStore(STORE_CC_PARTS).getAll();
-          request.onsuccess = () => resolve((request.result || []).sort((a, b) => a.createdAt - b.createdAt));
-          request.onerror = () => reject(request.error);
+          const request2 = transaction.objectStore(STORE_CC_PARTS).getAll();
+          request2.onsuccess = () => resolve((request2.result || []).sort((a, b) => a.createdAt - b.createdAt));
+          request2.onerror = () => reject(request2.error);
         });
       },
       saveCustomCreatorPart: async (part) => {
@@ -8305,9 +8310,9 @@ var init_db = __esm({
         if (!db.objectStoreNames.contains(STORE_VR_MUSIC)) return null;
         return new Promise((resolve) => {
           const transaction = db.transaction(STORE_VR_MUSIC, "readonly");
-          const request = transaction.objectStore(STORE_VR_MUSIC).get("state");
-          request.onsuccess = () => resolve(request.result || null);
-          request.onerror = () => resolve(null);
+          const request2 = transaction.objectStore(STORE_VR_MUSIC).get("state");
+          request2.onsuccess = () => resolve(request2.result || null);
+          request2.onerror = () => resolve(null);
         });
       },
       saveVRMusicRoom: async (state) => {
@@ -8321,9 +8326,9 @@ var init_db = __esm({
         if (!db.objectStoreNames.contains(STORE_VR_GUESTBOOK)) return null;
         return new Promise((resolve) => {
           const transaction = db.transaction(STORE_VR_GUESTBOOK, "readonly");
-          const request = transaction.objectStore(STORE_VR_GUESTBOOK).get("board");
-          request.onsuccess = () => resolve(request.result || null);
-          request.onerror = () => resolve(null);
+          const request2 = transaction.objectStore(STORE_VR_GUESTBOOK).get("board");
+          request2.onsuccess = () => resolve(request2.result || null);
+          request2.onerror = () => resolve(null);
         });
       },
       saveVRGuestbook: async (state) => {
@@ -8338,9 +8343,9 @@ var init_db = __esm({
         return new Promise((resolve, reject) => {
           const tx = db.transaction(STORE_VR_GUESTBOOK, "readwrite");
           const store = tx.objectStore(STORE_VR_GUESTBOOK);
-          const request = store.get("board");
-          request.onsuccess = () => {
-            const board = request.result || { id: "board", messages: [], updatedAt: 0 };
+          const request2 = store.get("board");
+          request2.onsuccess = () => {
+            const board = request2.result || { id: "board", messages: [], updatedAt: 0 };
             const ids = new Set(board.messages.map((m) => m.id));
             const fresh = messages2.filter((m) => {
               if (ids.has(m.id)) return false;
@@ -8369,9 +8374,9 @@ var init_db = __esm({
         return new Promise((resolve, reject) => {
           const tx = db.transaction(STORE_VR_GUESTBOOK, "readwrite");
           const store = tx.objectStore(STORE_VR_GUESTBOOK);
-          const request = store.get("board");
-          request.onsuccess = () => {
-            const board = request.result;
+          const request2 = store.get("board");
+          request2.onsuccess = () => {
+            const board = request2.result;
             if (!board) return;
             const messages2 = content === null ? board.messages.filter((m) => m.id !== id) : board.messages.map((m) => m.id === id ? { ...m, content } : m);
             store.put({ ...board, messages: messages2, updatedAt: Date.now() });
@@ -8389,9 +8394,9 @@ var init_db = __esm({
         const db = await openDB2();
         if (!db.objectStoreNames.contains(STORE_VR_SCRIPTS)) return [];
         return new Promise((resolve) => {
-          const request = db.transaction(STORE_VR_SCRIPTS, "readonly").objectStore(STORE_VR_SCRIPTS).getAll();
-          request.onsuccess = () => resolve((request.result || []).sort((a, b) => b.createdAt - a.createdAt));
-          request.onerror = () => resolve([]);
+          const request2 = db.transaction(STORE_VR_SCRIPTS, "readonly").objectStore(STORE_VR_SCRIPTS).getAll();
+          request2.onsuccess = () => resolve((request2.result || []).sort((a, b) => b.createdAt - a.createdAt));
+          request2.onerror = () => resolve([]);
         });
       },
       saveVRScript: async (script) => {
@@ -8407,9 +8412,9 @@ var init_db = __esm({
         const db = await openDB2();
         if (!db.objectStoreNames.contains(STORE_VR_PLAYS)) return [];
         return new Promise((resolve) => {
-          const request = db.transaction(STORE_VR_PLAYS, "readonly").objectStore(STORE_VR_PLAYS).getAll();
-          request.onsuccess = () => resolve((request.result || []).sort((a, b) => b.createdAt - a.createdAt));
-          request.onerror = () => resolve([]);
+          const request2 = db.transaction(STORE_VR_PLAYS, "readonly").objectStore(STORE_VR_PLAYS).getAll();
+          request2.onsuccess = () => resolve((request2.result || []).sort((a, b) => b.createdAt - a.createdAt));
+          request2.onerror = () => resolve([]);
         });
       },
       saveVRStagedPlay: async (play) => {
@@ -8425,9 +8430,9 @@ var init_db = __esm({
         const db = await openDB2();
         if (!db.objectStoreNames.contains(STORE_VR_PRESETS)) return [];
         return new Promise((resolve) => {
-          const request = db.transaction(STORE_VR_PRESETS, "readonly").objectStore(STORE_VR_PRESETS).getAll();
-          request.onsuccess = () => resolve(request.result || []);
-          request.onerror = () => resolve([]);
+          const request2 = db.transaction(STORE_VR_PRESETS, "readonly").objectStore(STORE_VR_PRESETS).getAll();
+          request2.onsuccess = () => resolve(request2.result || []);
+          request2.onerror = () => resolve([]);
         });
       },
       saveVRPreset: async (preset) => {
@@ -8471,18 +8476,18 @@ var init_db = __esm({
         const db = await openDB2();
         if (!db.objectStoreNames.contains(STORE_WORLDS)) return [];
         return new Promise((resolve, reject) => {
-          const request = db.transaction(STORE_WORLDS, "readonly").objectStore(STORE_WORLDS).getAll();
-          request.onsuccess = () => resolve((request.result || []).map(normalizeWorldRelationships).sort((a, b) => b.updatedAt - a.updatedAt));
-          request.onerror = () => reject(request.error);
+          const request2 = db.transaction(STORE_WORLDS, "readonly").objectStore(STORE_WORLDS).getAll();
+          request2.onsuccess = () => resolve((request2.result || []).map(normalizeWorldRelationships).sort((a, b) => b.updatedAt - a.updatedAt));
+          request2.onerror = () => reject(request2.error);
         });
       },
       getWorld: async (id) => {
         const db = await openDB2();
         if (!db.objectStoreNames.contains(STORE_WORLDS)) return null;
         return new Promise((resolve, reject) => {
-          const request = db.transaction(STORE_WORLDS, "readonly").objectStore(STORE_WORLDS).get(id);
-          request.onsuccess = () => resolve(request.result ? normalizeWorldRelationships(request.result) : null);
-          request.onerror = () => reject(request.error);
+          const request2 = db.transaction(STORE_WORLDS, "readonly").objectStore(STORE_WORLDS).get(id);
+          request2.onsuccess = () => resolve(request2.result ? normalizeWorldRelationships(request2.result) : null);
+          request2.onerror = () => reject(request2.error);
         });
       },
       saveWorld: async (world) => {
@@ -8500,10 +8505,10 @@ var init_db = __esm({
         return new Promise((resolve, reject) => {
           const tx = db.transaction(STORE_WORLDS, "readwrite");
           const store = tx.objectStore(STORE_WORLDS);
-          const request = store.get(id);
-          request.onsuccess = () => {
-            if (!request.result) return;
-            const current = request.result;
+          const request2 = store.get(id);
+          request2.onsuccess = () => {
+            if (!request2.result) return;
+            const current = request2.result;
             store.put({ ...current, ...typeof patch === "function" ? patch(current) : patch, id });
           };
           tx.oncomplete = () => resolve();
@@ -8534,12 +8539,12 @@ var init_db = __esm({
         if (!db.objectStoreNames.contains(STORE_WORLD_EPISODES)) return [];
         return new Promise((resolve, reject) => {
           const index2 = db.transaction(STORE_WORLD_EPISODES, "readonly").objectStore(STORE_WORLD_EPISODES).index("worldId");
-          const request = index2.getAll(IDBKeyRange.only(worldId));
-          request.onsuccess = () => {
-            const all = orderWorldEpisodes(request.result || []);
+          const request2 = index2.getAll(IDBKeyRange.only(worldId));
+          request2.onsuccess = () => {
+            const all = orderWorldEpisodes(request2.result || []);
             resolve(all.slice(0, limit));
           };
-          request.onerror = () => reject(request.error);
+          request2.onerror = () => reject(request2.error);
         });
       },
       /** 重演的正文与副作用同事务提交；请求期间的世界编辑不被旧快照覆盖。 */
@@ -8555,9 +8560,9 @@ var init_db = __esm({
             failure = new Error("\u91CD\u6F14\u671F\u95F4\u5BB6\u56ED\u8BB0\u5F55\u5DF2\u53D8\u5316\uFF0C\u8BF7\u91CD\u65B0\u91CD\u6F14");
             tx.abort();
           };
-          const request = worlds.get(world.id);
-          request.onsuccess = () => {
-            const current = request.result;
+          const request2 = worlds.get(world.id);
+          request2.onsuccess = () => {
+            const current = request2.result;
             const fields = ["storyClock", "threads", "seeds", "relationships", "feedReactions"];
             if (!current || fields.some((key) => JSON.stringify(current[key]) !== JSON.stringify(expectedWorld[key]))) {
               abort();
@@ -8848,9 +8853,9 @@ var init_db = __esm({
         return new Promise((resolve, reject) => {
           const transaction = db.transaction(STORE_BANK_TX, "readonly");
           const store = transaction.objectStore(STORE_BANK_TX);
-          const request = store.getAll();
-          request.onsuccess = () => resolve(request.result || []);
-          request.onerror = () => reject(request.error);
+          const request2 = store.getAll();
+          request2.onsuccess = () => resolve(request2.result || []);
+          request2.onerror = () => reject(request2.error);
         });
       },
       saveTransaction: async (txData) => {
@@ -8870,9 +8875,9 @@ var init_db = __esm({
         return new Promise((resolve, reject) => {
           const transaction = db.transaction(STORE_SONGS, "readonly");
           const store = transaction.objectStore(STORE_SONGS);
-          const request = store.getAll();
-          request.onsuccess = () => resolve(request.result || []);
-          request.onerror = () => reject(request.error);
+          const request2 = store.getAll();
+          request2.onsuccess = () => resolve(request2.result || []);
+          request2.onerror = () => reject(request2.error);
         });
       },
       saveSong: async (song) => {
@@ -8897,9 +8902,9 @@ var init_db = __esm({
         return new Promise((resolve, reject) => {
           const transaction = db.transaction(STORE_GUIDEBOOK, "readonly");
           const store = transaction.objectStore(STORE_GUIDEBOOK);
-          const request = store.getAll();
-          request.onsuccess = () => resolve(request.result || []);
-          request.onerror = () => reject(request.error);
+          const request2 = store.getAll();
+          request2.onsuccess = () => resolve(request2.result || []);
+          request2.onerror = () => reject(request2.error);
         });
       },
       saveGuidebookSession: async (session2) => {
@@ -8918,9 +8923,9 @@ var init_db = __esm({
         if (!db.objectStoreNames.contains(STORE_LIFE_SIM)) return null;
         return new Promise((resolve, reject) => {
           const transaction = db.transaction(STORE_LIFE_SIM, "readonly");
-          const request = transaction.objectStore(STORE_LIFE_SIM).get("main");
-          request.onsuccess = () => resolve(request.result || null);
-          request.onerror = () => reject(request.error);
+          const request2 = transaction.objectStore(STORE_LIFE_SIM).get("main");
+          request2.onsuccess = () => resolve(request2.result || null);
+          request2.onerror = () => reject(request2.error);
         });
       },
       saveLifeSimState: async (state) => {
@@ -8943,9 +8948,9 @@ var init_db = __esm({
         return new Promise((resolve, reject) => {
           const transaction = db.transaction(storeName, "readonly");
           const store = transaction.objectStore(storeName);
-          const request = store.getAll();
-          request.onsuccess = () => resolve(request.result || []);
-          request.onerror = () => reject(request.error);
+          const request2 = store.getAll();
+          request2.onsuccess = () => resolve(request2.result || []);
+          request2.onerror = () => reject(request2.error);
         });
       },
       /**
@@ -9003,7 +9008,7 @@ var init_db = __esm({
         if (!db.objectStoreNames.contains(storeName)) return;
         let lastKey = null;
         for (; ; ) {
-          const { batch, newLastKey, done } = await new Promise((resolve, reject) => {
+          const { batch, newLastKey, done: done2 } = await new Promise((resolve, reject) => {
             const tx = db.transaction(storeName, "readonly");
             const store = tx.objectStore(storeName);
             const range = lastKey !== null ? IDBKeyRange.lowerBound(lastKey, true) : void 0;
@@ -9029,7 +9034,7 @@ var init_db = __esm({
           });
           if (batch.length > 0) await onBatch(batch);
           lastKey = newLastKey;
-          if (done) break;
+          if (done2) break;
         }
       },
       exportFullData: async (options2 = {}) => {
@@ -9302,9 +9307,9 @@ var init_db = __esm({
           if (!hasStore(storeName)) return [];
           return new Promise((resolve, reject) => {
             const tx = db.transaction(storeName, "readonly");
-            const request = tx.objectStore(storeName).getAll();
-            request.onsuccess = () => resolve(request.result);
-            request.onerror = () => reject(request.error || tx.error);
+            const request2 = tx.objectStore(storeName).getAll();
+            request2.onsuccess = () => resolve(request2.result);
+            request2.onerror = () => reject(request2.error || tx.error);
             tx.onerror = () => reject(tx.error || new Error("IndexedDB read failed"));
             tx.onabort = () => reject(tx.error || new Error("IndexedDB read aborted"));
           });
@@ -10125,7 +10130,7 @@ function toAnthropicRequest(body) {
   if (system.length) system.at(-1).cache_control = { ...ephemeral };
   if (lastHistoryBlock && !["thinking", "redacted_thinking"].includes(lastHistoryBlock.type)) lastHistoryBlock.cache_control = { ...ephemeral };
   const thinking = body.thinking || body.extra_body?.thinking;
-  const request = {
+  const request2 = {
     model: body.model,
     max_tokens: body.max_tokens ?? body.max_completion_tokens ?? 8e3,
     messages: messages2,
@@ -10135,25 +10140,25 @@ function toAnthropicRequest(body) {
   };
   const adaptiveModel = /(?:opus|sonnet)[-.](?:4[-.][6-9]|[5-9])\b|(?:fable|mythos)[-.]5\b|haiku[-.]5[-.]5\b/i.test(String(body.model));
   if (thinking && thinking.type !== "disabled") {
-    request.thinking = thinking.type === "enabled" && adaptiveModel ? { type: "adaptive" } : thinking;
-    if (request.thinking.type === "adaptive" && ["low", "medium", "high"].includes(body.reasoning_effort)) {
-      request.output_config = { effort: body.reasoning_effort };
+    request2.thinking = thinking.type === "enabled" && adaptiveModel ? { type: "adaptive" } : thinking;
+    if (request2.thinking.type === "adaptive" && ["low", "medium", "high"].includes(body.reasoning_effort)) {
+      request2.output_config = { effort: body.reasoning_effort };
     }
-  } else if (!modelRejectsSamplingParams(body.model) && typeof body.temperature === "number") request.temperature = Math.max(0, Math.min(1, body.temperature));
-  if (!request.thinking && !modelRejectsSamplingParams(body.model) && typeof body.top_p === "number") request.top_p = body.top_p;
-  if (body.stop) request.stop_sequences = Array.isArray(body.stop) ? body.stop : [body.stop];
+  } else if (!modelRejectsSamplingParams(body.model) && typeof body.temperature === "number") request2.temperature = Math.max(0, Math.min(1, body.temperature));
+  if (!request2.thinking && !modelRejectsSamplingParams(body.model) && typeof body.top_p === "number") request2.top_p = body.top_p;
+  if (body.stop) request2.stop_sequences = Array.isArray(body.stop) ? body.stop : [body.stop];
   if (body.tool_choice && tools.length) {
-    request.tool_choice = typeof body.tool_choice === "string" ? { type: body.tool_choice === "required" ? "any" : body.tool_choice } : { type: "tool", name: body.tool_choice.function?.name };
+    request2.tool_choice = typeof body.tool_choice === "string" ? { type: body.tool_choice === "required" ? "any" : body.tool_choice } : { type: "tool", name: body.tool_choice.function?.name };
   }
   if (tools.length && body.parallel_tool_calls === false) {
-    request.tool_choice = { ...request.tool_choice || { type: "auto" }, disable_parallel_tool_use: true };
+    request2.tool_choice = { ...request2.tool_choice || { type: "auto" }, disable_parallel_tool_use: true };
   }
   if (body.response_format?.type === "json_object") {
-    request.system = [...system, { type: "text", text: "Return a valid JSON value only, without Markdown fences." }];
+    request2.system = [...system, { type: "text", text: "Return a valid JSON value only, without Markdown fences." }];
   } else if (body.response_format?.type === "json_schema") {
-    request.output_config = { ...request.output_config, format: { type: "json_schema", schema: body.response_format.json_schema?.schema } };
+    request2.output_config = { ...request2.output_config, format: { type: "json_schema", schema: body.response_format.json_schema?.schema } };
   }
-  return request;
+  return request2;
 }
 function anthropicUsage(usage = {}) {
   const input = usage.input_tokens || 0, read2 = usage.cache_read_input_tokens || 0, write = usage.cache_creation_input_tokens || 0;
@@ -10292,9 +10297,9 @@ async function fetchLlm(resource, init, transport = globalThis.fetch, browser = 
   if (transport.__sullyAnthropic) return transport(resource, init);
   const inputUrl = typeof resource === "string" ? resource : resource instanceof URL ? resource.href : resource.url;
   if (!isAnthropicEndpoint(inputUrl)) return transport(resource, init);
-  const request = resource instanceof Request ? resource : void 0;
-  const method = (init?.method || request?.method || "GET").toUpperCase();
-  const body = init?.body ?? (request && method === "POST" ? await request.clone().text() : void 0);
+  const request2 = resource instanceof Request ? resource : void 0;
+  const method = (init?.method || request2?.method || "GET").toUpperCase();
+  const body = init?.body ?? (request2 && method === "POST" ? await request2.clone().text() : void 0);
   let parsed;
   if (method === "POST") {
     try {
@@ -10303,15 +10308,15 @@ async function fetchLlm(resource, init, transport = globalThis.fetch, browser = 
     }
     if (typeof parsed?.model !== "string" || !Array.isArray(parsed.messages)) return transport(resource, init);
   } else if (method !== "GET" || !/\/messages\/models\/?$/.test(new URL(inputUrl).pathname)) return transport(resource, init);
-  const headers = new Headers(init?.headers || request?.headers);
+  const headers = new Headers(init?.headers || request2?.headers);
   const key = headers.get("x-api-key") || headers.get("authorization")?.replace(/^Bearer\s+/i, "") || "";
   headers.delete("authorization");
   headers.set("x-api-key", key);
   headers.set("anthropic-version", "2023-06-01");
   if (browser) headers.set("anthropic-dangerous-direct-browser-access", "true");
   const url = nativeRequestUrl(inputUrl);
-  const inherited = request ? { cache: request.cache, credentials: request.credentials, integrity: request.integrity, keepalive: request.keepalive, mode: request.mode, redirect: request.redirect, referrer: request.referrer, referrerPolicy: request.referrerPolicy } : {};
-  const options2 = { ...inherited, ...init, method, headers, signal: init?.signal || request?.signal };
+  const inherited = request2 ? { cache: request2.cache, credentials: request2.credentials, integrity: request2.integrity, keepalive: request2.keepalive, mode: request2.mode, redirect: request2.redirect, referrer: request2.referrer, referrerPolicy: request2.referrerPolicy } : {};
+  const options2 = { ...inherited, ...init, method, headers, signal: init?.signal || request2?.signal };
   if (method === "POST") {
     if (typeof body !== "string") throw Error("Anthropic \u8BF7\u6C42\u5FC5\u987B\u4E3A JSON");
     options2.body = JSON.stringify(toAnthropicRequest(parsed));
@@ -10425,6 +10430,19 @@ var recurrencePeriodMs = (recurrenceType) => recurrenceType === "daily" ? DAY_MS
 // utils/amsgFireScene.ts
 init_localDate();
 
+// utils/voyage/lifeClock.ts
+var calendars = /* @__PURE__ */ new Map();
+function voyageLocalDate(timeZone, at) {
+  let calendar = calendars.get(timeZone);
+  if (!calendar) {
+    calendar = new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" });
+    calendars.set(timeZone, calendar);
+  }
+  const parts = calendar.formatToParts(at);
+  const field = (name) => parts.find((part) => part.type === name)?.value;
+  return [field("year"), field("month"), field("day")].join("-");
+}
+
 // utils/timezone.ts
 var nowInTimeZone = (tz, base2 = /* @__PURE__ */ new Date()) => {
   if (!tz) return base2;
@@ -10498,7 +10516,7 @@ var buildScheduleInjection = (schedule2, evolvedNarrative, now = /* @__PURE__ */
   if (!schedule2 || !schedule2.slots || schedule2.slots.length === 0) return "";
   if (schedule2.voyage) {
     const { destination, outline, recent } = schedule2.voyage;
-    return "\n### \u65C5\u9014\u8FD1\u51B5\n\u4F60\u5728" + destination + "\u65C5\u884C\u3002" + (outline ? "\u4ECA\u5929\u4F59\u4E0B\u7684\u5927\u81F4\u610F\u5411\uFF1A" + outline + "\u3002" : "\u4F59\u4E0B\u65F6\u95F4\u53EF\u4EE5\u81EA\u7531\u6D3B\u52A8\u6216\u4F11\u606F\u3002") + "\n\u8BA1\u5212\u5230\u8BBF\u7684\u7AD9\u70B9\u8981\u7B49\u5B9E\u9645\u5230\u7AD9\uFF0C\u4E0D\u80FD\u5F53\u6210\u56DE\u5FC6\u3002\u65C5\u9014\u5403\u4F4F\u3001\u4EA4\u901A\u548C\u7EAA\u5FF5\u54C1\u7684\u5B9E\u9645\u6D88\u8D39\u7531\u65C5\u8FF9\u8BB0\u8D26\u3002\u5355\u804A\u4E2D\u72EC\u7ACB\u53D1\u751F\u7684\u672C\u5730\u65E5\u5E38\u6D88\u8D39\u8981\u5728 SPEND \u7528\u9014\u524D\u6807\u8BB0\u300C\u65E5\u5E38:\u300D\uFF0C\u4E3A\u5BB6\u4E2D\u53E6\u8D2D\u7528\u54C1\u8981\u5728 HOME:BUY \u7684\u623F\u95F4\u540D\u524D\u6807\u8BB0\u300C\u5BB6\u4E2D:\u300D\u3002" + (recent ? "\n\u624B\u5E10\u4E2D\u6700\u8FD1\u5DF2\u7ECF\u53D1\u751F\u7684\u4E8B\uFF1A\n" + recent : "\n\u624B\u5E10\u91CC\u8FD8\u6CA1\u6709\u5230\u7AD9\u7ECF\u5386\u3002") + (outline && options2.includeChangeInstruction ? "\n\u548C\u5BF9\u65B9\u5546\u91CF\u597D\u6539\u52A8\u65F6\uFF0C\u6309\u5730\u70B9\u539F\u540D\u5199 [[ACTION:CHANGE_SCHEDULE | \u65C5\u8FF9 | \u5730\u70B9 | \u5EF6\u81F314:30]] \u6216 [[ACTION:CHANGE_SCHEDULE | \u65C5\u8FF9 | \u5730\u70B9 | \u8DF3\u8FC7]]\u3002\u53EA\u80FD\u8C03\u6574\u4ECA\u5929\u5C1A\u672A\u5F00\u59CB\u7684\u4E00\u7AD9\uFF0C\u65F6\u95F4\u6309\u76EE\u7684\u5730\u5F53\u5730\u949F\u3002" : "") + "\n\n";
+    return "\n### \u65C5\u9014\u8FD1\u51B5\n\u4F60\u5728" + destination + "\u65C5\u884C\u3002" + (outline ? "\u4ECA\u5929\u4F59\u4E0B\u7684\u5927\u81F4\u610F\u5411\uFF1A" + outline + "\u3002" : "\u4F59\u4E0B\u65F6\u95F4\u53EF\u4EE5\u81EA\u7531\u6D3B\u52A8\u6216\u4F11\u606F\u3002") + "\n\u8BA1\u5212\u5230\u8BBF\u7684\u7AD9\u70B9\u8981\u7B49\u5B9E\u9645\u5230\u7AD9\uFF0C\u4E0D\u80FD\u5F53\u6210\u56DE\u5FC6\u3002\u65C5\u9014\u5403\u4F4F\u3001\u4EA4\u901A\u548C\u7EAA\u5FF5\u54C1\u7684\u5B9E\u9645\u6D88\u8D39\u7531\u65C5\u8FF9\u8BB0\u8D26\u3002\u5355\u804A\u4E2D\u72EC\u7ACB\u53D1\u751F\u7684\u672C\u5730\u65E5\u5E38\u6D88\u8D39\u8981\u5728 SPEND \u7528\u9014\u524D\u6807\u8BB0\u300C\u65E5\u5E38:\u300D\uFF0C\u4E3A\u5BB6\u4E2D\u53E6\u8D2D\u7528\u54C1\u8981\u5728 HOME:BUY \u7684\u623F\u95F4\u540D\u524D\u6807\u8BB0\u300C\u5BB6\u4E2D:\u300D\u3002" + (recent ? "\n\u624B\u5E10\u4E2D\u6700\u8FD1\u5DF2\u7ECF\u53D1\u751F\u7684\u4E8B\uFF1A\n" + recent : "\n\u624B\u5E10\u91CC\u8FD8\u6CA1\u6709\u5230\u7AD9\u7ECF\u5386\u3002") + (options2.includeChangeInstruction ? "\n\u4ECA\u5929\u5C1A\u672A\u5F00\u59CB\u7684\u4E00\u7AD9\u53EF\u4EE5\u7528 [[ACTION:CHANGE_SCHEDULE | \u65C5\u8FF9 | \u5730\u70B9 | \u8DF3\u8FC7]]\uFF0C\u5728\u9884\u7559\u7684\u5F39\u6027\u5185\u53EF\u5199\u300C\u5EF6\u81F314:30\u300D\u3002\u60F3\u6539\u65E5\u671F\u3001\u76EE\u7684\u5730\u6216\u9700\u8981\u91CD\u67E5\u63A5\u9A73\uFF0C\u628A\u4F60\u7684\u613F\u671B\u5199\u4F5C [[ACTION:CHANGE_SCHEDULE | \u65C5\u8FF9 | \u8BF7\u7B56\u5212 | \u60F3\u8C03\u6574\u7684\u5B89\u6392]]\u3002\u7528\u76EE\u7684\u5730\u5F53\u5730\u65F6\u95F4\u3002\u7B49\u5F85\u671F\u95F4\u4ECD\u6309\u539F\u884C\u7A0B\uFF1B\u53EA\u8BF4\u4F60\u60F3\u600E\u6837\u6539\uFF0C\u5F85\u6536\u5230\u7B56\u5212\u56DE\u4FE1\u5E76\u786E\u8BA4\u518D\u8BF4\u6539\u597D\u4E86\u3002" : "") + "\n\n";
   }
   const { current: currentSlot, next: nextSlot } = resolveScheduleSlots(schedule2, now);
   const withClock = options2.includeClock !== false;
@@ -11678,11 +11696,15 @@ function readStopPhotos(value) {
 
 // utils/voyage/reviewDates.ts
 function itineraryCalendarDays(itinerary) {
-  return Math.max(...itinerary.stops.map((stop) => {
+  return Math.max(...allVoyageStops(itinerary).map((stop) => {
     const [hours, minutes] = stop.startLocal.split(":").map(Number);
     const finalMinute = hours * 60 + minutes + stop.durationMinutes - 1;
     return stop.day + Math.floor(finalMinute / 1440);
   }));
+}
+function voyageOptionAvailableOn(option, startDate) {
+  const firstDay = calendarDay(startDate);
+  return Number.isFinite(firstDay) && option.stops.every((stop) => !stop.availableOn || stop.availableOn.some((date) => calendarDay(date) === firstDay + stop.day - 1));
 }
 function calendarDay(value) {
   if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return NaN;
@@ -11696,7 +11718,7 @@ function readTravelDates(startDate, endDate, itinerary) {
     throw new Error("\u8BF7\u89D2\u8272\u786E\u8BA4\u6709\u6548\u7684\u51FA\u53D1\u548C\u7ED3\u675F\u65E5\u671F\uFF0C\u8986\u76D6\u5B8C\u6574\u884C\u7A0B\u3002");
   for (const stop of itinerary.stops) {
     if (stop.availableOn && !stop.availableOn.some((date) => calendarDay(date) === firstDay + stop.day - 1))
-      throw new Error(stop.place + " \u7684\u5230\u8BBF\u65E5\u6CA1\u6709\u5DF2\u6838\u5B9E\u7684\u573A\u6B21\uFF0C\u8BF7\u53E6\u9009\u65E5\u671F\u6216\u63D0\u51FA\u4FEE\u6539\u3002");
+      throw new Error((stop.reviewLabel ?? stop.place) + " \u7684\u5230\u8BBF\u65E5\u6CA1\u6709\u5DF2\u6838\u5B9E\u7684\u573A\u6B21\uFF0C\u8BF7\u53E6\u9009\u65E5\u671F\u6216\u63D0\u51FA\u4FEE\u6539\u3002");
   }
   return { startDate, endDate, timeZone: itinerary.timeZone };
 }
@@ -11714,79 +11736,53 @@ var textFields = {
   placeNotes: [1800, "\u5199\u6709\u6765\u6E90\u7684\u666F\u7269\u3001\u9986\u85CF\u3001\u5F53\u671F\u6D3B\u52A8\u3001\u5730\u65B9\u751F\u6D3B\u6216\u5386\u53F2\u3002\u6307\u51FA\u503C\u5F97\u6162\u6162\u770B\u7684\u5177\u4F53\u7EC6\u8282\uFF0C\u6807\u660E\u6709\u5F85\u590D\u6838\u7684\u4E8B\u5B9E\u3002"],
   scene: [1400, "\u865A\u62DF\u5230\u7AD9\u73B0\u573A\u3002\u7528\u73B0\u5728\u65F6\u76F4\u63A5\u5199\u773C\u524D\u7684\u666F\u8C61\u3001\u58F0\u97F3\u3001\u98DF\u7269\u6216\u81EA\u7136\u7684\u5076\u9047\uFF0C\u4E5F\u53EF\u4EE5\u9759\u9759\u65E0\u4EBA\u3002\u5728\u89D2\u8272\u53EF\u4EE5\u81EA\u7531\u9009\u62E9\u7684\u5730\u65B9\u505C\u7B14\u3002\u5929\u6C14\u6761\u4EF6\u53CA\u5907\u9009\u5199\u5165 weatherPlan\u3002"]
 };
-var itinerarySchema = {
+var stopSchema = {
   type: "object",
   additionalProperties: false,
-  required: ["timeZone", "stops"],
+  required: ["day", "startLocal", "durationMinutes", ...Object.keys(textFields), "choices", "sourceNumbers", "visuals"],
   properties: {
-    timeZone: { type: "string", description: "\u76EE\u7684\u5730 IANA \u65F6\u533A\uFF0C\u4F8B\u5982 Asia/Shanghai" },
-    estimatedBudget: {
-      type: "object",
-      description: "\u81EA\u8D39\u7533\u8BF7\u5FC5\u586B\uFF0C\u7528\u94B1\u5305\u5E01\u79CD\u4F30\u8BA1\u6574\u4E2A\u65C5\u7A0B\u7684\u4EA4\u901A\u3001\u98DF\u5BBF\u3001\u95E8\u7968\u53CA\u8D2D\u7269\u603B\u989D\uFF1B\u8D39\u7528\u548C\u6765\u6E90\u5206\u7AD9\u5199\u5165 cost\u3002",
-      additionalProperties: false,
-      required: ["amount", "currency"],
-      properties: { amount: { type: "number", minimum: 0 }, currency: { type: "string", pattern: "^[A-Z]{3}$" } }
-    },
-    exchangeRates: { type: "array", maxItems: 16, description: "\u5916\u5E01\u6D88\u8D39\u6298\u7B97\u7684\u94B1\u5305\u5E01\u79CD\u6C47\u7387\u5FEB\u7167\uFF0C1 \u5355\u4F4D from \u7B49\u4E8E rate \u5355\u4F4D to\u3002\u4EC5\u4F7F\u7528\u6765\u6E90\u4E2D\u786E\u6709\u8BB0\u5F55\u7684\u62A5\u4EF7\u53CA\u65E5\u671F\u3002", items: {
+    offers: { type: "array", maxItems: 8, description: "\u4EC5\u6536\u5F55\u6709\u5BF9\u5E94\u6765\u6E90\u4E14\u6709\u660E\u786E\u5355\u4EF7\u7684\u53EF\u9009\u5546\u54C1\u3002\u4EF7\u683C\u662F\u5F53\u5730\u8D27\u5E01\u7684\u5341\u8FDB\u5236\u91D1\u989D\uFF0C\u4E0D\u5F55\u5165\u4F30\u4EF7\u3001\u533A\u95F4\u6216\u5F85\u6838\u5B9E\u4EF7\u683C\u3002", items: {
       type: "object",
       additionalProperties: false,
-      required: ["from", "to", "rate", "asOf", "sourceNumber"],
+      required: ["label", "currency", "amount", "kind"],
       properties: {
-        from: { type: "string", pattern: "^[A-Z]{3}$" },
-        to: { type: "string", pattern: "^[A-Z]{3}$" },
-        rate: { type: "number", exclusiveMinimum: 0 },
-        asOf: { type: "string", format: "date" },
-        sourceNumber: { type: "integer", minimum: 1 }
+        label: { type: "string", maxLength: 120 },
+        currency: { type: "string", pattern: "^[A-Z]{3}$" },
+        amount: { type: "number", exclusiveMinimum: 0 },
+        kind: { enum: ["souvenir", "consumable"] }
       }
     } },
-    stops: { type: "array", minItems: 1, maxItems: maxStops, items: {
-      type: "object",
-      additionalProperties: false,
-      required: ["day", "startLocal", "durationMinutes", ...Object.keys(textFields), "choices", "sourceNumbers", "visuals"],
-      properties: {
-        offers: { type: "array", maxItems: 8, description: "\u4EC5\u6536\u5F55\u6709\u5BF9\u5E94\u6765\u6E90\u4E14\u6709\u660E\u786E\u5355\u4EF7\u7684\u53EF\u9009\u5546\u54C1\u3002\u4EF7\u683C\u662F\u5F53\u5730\u8D27\u5E01\u7684\u5341\u8FDB\u5236\u91D1\u989D\uFF0C\u4E0D\u5F55\u5165\u4F30\u4EF7\u3001\u533A\u95F4\u6216\u5F85\u6838\u5B9E\u4EF7\u683C\u3002", items: {
-          type: "object",
-          additionalProperties: false,
-          required: ["label", "currency", "amount", "kind"],
-          properties: {
-            label: { type: "string", maxLength: 120 },
-            currency: { type: "string", pattern: "^[A-Z]{3}$" },
-            amount: { type: "number", exclusiveMinimum: 0 },
-            kind: { enum: ["souvenir", "consumable"] }
-          }
-        } },
-        visuals: stopPhotosSchema,
-        day: { type: "integer", minimum: 1, description: "\u65C5\u7A0B\u7B2C\u51E0\u5929\uFF0C\u4ECE 1 \u5F00\u59CB" },
-        startLocal: { type: "string", pattern: localClock.source, description: "\u5EFA\u8BAE\u62B5\u8FBE\u7684\u5F53\u5730\u65F6\u95F4 HH:mm" },
-        durationMinutes: { type: "integer", minimum: 1, maximum: 2880, description: "\u9884\u8BA1\u505C\u7559\u5206\u949F\uFF0C\u53EF\u8C03\u6574" },
-        effort: { type: "string", enum: Object.keys(travelEffortLabels), description: "\u65B0\u53CC\u5BA1\u7A3F\u5FC5\u586B\u3002\u4F9D\u636E\u6B65\u884C\u3001\u7AD9\u7ACB\u4E0E\u4F11\u606F\u6761\u4EF6\u586B\u5199\uFF1Agentle \u8F7B\u677E\uFF0Cmoderate \u9002\u4E2D\uFF0Cactive \u8F83\u8D39\u4F53\u529B\u3002" },
-        flexibleMinutes: { type: "integer", minimum: 0, maximum: 2880, description: "\u65B0\u53CC\u5BA1\u7A3F\u5FC5\u586B\u3002\u672C\u7AD9\u505C\u7559\u4E2D\u53EF\u81EA\u7531\u652F\u914D\u7684\u5206\u949F\u6570\uFF0C\u4E0D\u8D85\u8FC7 durationMinutes\uFF0C\u56FA\u5B9A\u573A\u6B21\u53EF\u4EE5\u4E3A 0\u3002" },
-        availableOn: {
-          type: "array",
-          minItems: 1,
-          maxItems: 90,
-          uniqueItems: true,
-          items: { type: "string", format: "date" },
-          description: "\u6307\u5B9A\u573A\u6B21\u6216\u9650\u65E5\u5F00\u653E\u4E14\u5DF2\u5B98\u5BA3\u65F6\uFF0C\u5217\u51FA\u5019\u9009\u65C5\u884C\u671F\u95F4\u7ECF\u6765\u6E90\u8BC1\u5B9E\u53EF\u5230\u8BBF\u7684\u5F53\u5730\u65E5\u671F\uFF08YYYY-MM-DD\uFF09\u3002\u89D2\u8272\u6309\u672C\u7AD9\u6240\u5728\u65C5\u7A0B\u65E5\u9009\u51FA\u53D1\u65E5\u3002\u4E0D\u9650\u65E5\u671F\u6216\u4ECD\u5F85\u5B98\u5BA3\u65F6\u7701\u7565\uFF0C\u5E76\u5728\u5F00\u653E\u6761\u4EF6\u4E2D\u8BF4\u660E\u3002"
-        },
-        ...Object.fromEntries(Object.entries(textFields).map(([key, [maxLength, description]]) => [key, { type: "string", minLength: 1, maxLength, description }])),
-        choices: {
-          type: "array",
-          minItems: 2,
-          maxItems: 6,
-          uniqueItems: true,
-          items: { type: "string", maxLength: 480 },
-          description: "\u81F3\u5C11\u4E24\u4E2A\u771F\u5B9E\u53EF\u9009\u65B9\u5411\uFF0C\u4E0E\u5730\u70B9\u548C\u89D2\u8272\u76F8\u5173\uFF0C\u53EF\u505C\u7559\u3001\u6539\u53D8\u4E3B\u610F\u6216\u4F11\u606F"
-        },
-        sourceNumbers: {
-          type: "array",
-          minItems: 1,
-          uniqueItems: true,
-          items: { type: "integer", minimum: 1 },
-          description: "\u652F\u6491\u672C\u7AD9\u4E8B\u5B9E\u7684\u6765\u6E90\u5E8F\u53F7\uFF0C\u5BF9\u5E94\u8349\u7A3F sources\uFF0C\u7B2C\u4E00\u4E2A\u662F 1"
-        }
-      }
-    } }
+    visuals: stopPhotosSchema,
+    reviewLabel: { type: "string", minLength: 1, maxLength: 100, description: "\u51FA\u53D1\u524D\u53EF\u4EE5\u544A\u8BC9\u89D2\u8272\u7684\u77ED\u7AD9\u540D\u3002\u542B\u5206\u652F\u65F6\u4E3B\u7EBF\u5404\u7AD9\u5FC5\u586B\uFF1B\u6709\u60CA\u559C\u65F6\u7528\u666E\u901A\u5730\u70B9\u6216\u6D3B\u52A8\u6982\u62EC\u3002\u5177\u4F53\u5B89\u6392\u53EA\u5199\u8FDB\u5230\u7AD9\u8D44\u6599\u3002" },
+    day: { type: "integer", minimum: 1, description: "\u65C5\u7A0B\u7B2C\u51E0\u5929\uFF0C\u4ECE 1 \u5F00\u59CB" },
+    startLocal: { type: "string", pattern: localClock.source, description: "\u5EFA\u8BAE\u62B5\u8FBE\u7684\u5F53\u5730\u65F6\u95F4 HH:mm" },
+    durationMinutes: { type: "integer", minimum: 1, maximum: 2880, description: "\u9884\u8BA1\u505C\u7559\u5206\u949F\uFF0C\u53EF\u8C03\u6574" },
+    effort: { type: "string", enum: Object.keys(travelEffortLabels), description: "\u65B0\u53CC\u5BA1\u7A3F\u5FC5\u586B\u3002\u4F9D\u636E\u6B65\u884C\u3001\u7AD9\u7ACB\u4E0E\u4F11\u606F\u6761\u4EF6\u586B\u5199\uFF1Agentle \u8F7B\u677E\uFF0Cmoderate \u9002\u4E2D\uFF0Cactive \u8F83\u8D39\u4F53\u529B\u3002" },
+    flexibleMinutes: { type: "integer", minimum: 0, maximum: 2880, description: "\u65B0\u53CC\u5BA1\u7A3F\u5FC5\u586B\u3002\u672C\u7AD9\u505C\u7559\u4E2D\u53EF\u81EA\u7531\u652F\u914D\u7684\u5206\u949F\u6570\uFF0C\u4E0D\u8D85\u8FC7 durationMinutes\uFF0C\u56FA\u5B9A\u573A\u6B21\u53EF\u4EE5\u4E3A 0\u3002" },
+    availableOn: {
+      type: "array",
+      minItems: 1,
+      maxItems: 90,
+      uniqueItems: true,
+      items: { type: "string", format: "date" },
+      description: "\u6307\u5B9A\u573A\u6B21\u6216\u9650\u65E5\u5F00\u653E\u4E14\u5DF2\u5B98\u5BA3\u65F6\uFF0C\u5217\u51FA\u5019\u9009\u65C5\u884C\u671F\u95F4\u7ECF\u6765\u6E90\u8BC1\u5B9E\u53EF\u5230\u8BBF\u7684\u5F53\u5730\u65E5\u671F\uFF08YYYY-MM-DD\uFF09\u3002\u89D2\u8272\u6309\u672C\u7AD9\u6240\u5728\u65C5\u7A0B\u65E5\u9009\u51FA\u53D1\u65E5\u3002\u4E0D\u9650\u65E5\u671F\u6216\u4ECD\u5F85\u5B98\u5BA3\u65F6\u7701\u7565\uFF0C\u5E76\u5728\u5F00\u653E\u6761\u4EF6\u4E2D\u8BF4\u660E\u3002"
+    },
+    ...Object.fromEntries(Object.entries(textFields).map(([key, [maxLength, description]]) => [key, { type: "string", minLength: 1, maxLength, description }])),
+    choices: {
+      type: "array",
+      minItems: 2,
+      maxItems: 6,
+      uniqueItems: true,
+      items: { type: "string", maxLength: 480 },
+      description: "\u81F3\u5C11\u4E24\u4E2A\u771F\u5B9E\u53EF\u9009\u65B9\u5411\uFF0C\u4E0E\u5730\u70B9\u548C\u89D2\u8272\u76F8\u5173\uFF0C\u53EF\u505C\u7559\u3001\u6539\u53D8\u4E3B\u610F\u6216\u4F11\u606F"
+    },
+    sourceNumbers: {
+      type: "array",
+      minItems: 1,
+      uniqueItems: true,
+      items: { type: "integer", minimum: 1 },
+      description: "\u652F\u6491\u672C\u7AD9\u4E8B\u5B9E\u7684\u6765\u6E90\u5E8F\u53F7\uFF0C\u5BF9\u5E94\u8349\u7A3F sources\uFF0C\u7B2C\u4E00\u4E2A\u662F 1"
+    }
   }
 };
 var record = (value) => !!value && typeof value === "object" && !Array.isArray(value);
@@ -11833,8 +11829,71 @@ function readStop(input, sourceCount) {
     ...flexibleMinutes !== void 0 && { flexibleMinutes },
     ...dates !== void 0 && { availableOn: dates },
     ...input.visuals !== void 0 && { visuals: readStopPhotos(input.visuals) },
+    ...input.reviewLabel !== void 0 && { reviewLabel: readText(input.reviewLabel, 100, "\u51FA\u53D1\u524D\u7684\u7B80\u77ED\u7AD9\u540D") },
     ...offers !== void 0 && { offers }
   };
+}
+function allVoyageStops(itinerary) {
+  return [...itinerary.stops, ...(itinerary.branches ?? []).flatMap((branch) => branch.options.flatMap((option) => option.stops))];
+}
+var localMinute = (stop) => stop.day * 1440 + Number(stop.startLocal.slice(0, 2)) * 60 + Number(stop.startLocal.slice(3));
+function readBranches(raw2, main, sourceCount) {
+  if (!Array.isArray(raw2) || raw2.length < 1 || raw2.length > 8) throw new Error("\u8BF7\u5728\u4E00\u81F3\u516B\u4E2A\u5206\u6B67\u70B9\u5B89\u6392\u5907\u9009\u8DEF\u6BB5");
+  if (main.some((stop) => !stop.reviewLabel)) throw new Error("\u5E26\u5206\u652F\u7684\u4E3B\u7EBF\u6BCF\u7AD9\u987B\u63D0\u4F9B\u51FA\u53D1\u524D\u53EF\u516C\u5F00\u7684\u7B80\u77ED\u7AD9\u540D reviewLabel");
+  if (main.some((stop, i) => i > 0 && localMinute(stop) === localMinute(main[i - 1])))
+    throw new Error("\u5E26\u5206\u652F\u7684\u540C\u4E00\u6761\u8DEF\u7EBF\u4E0D\u80FD\u5728\u540C\u4E00\u5206\u949F\u62B5\u8FBE\u4E24\u7AD9");
+  let nextAllowed = 0;
+  let total = main.length;
+  return raw2.map((branch) => {
+    if (!record(branch) || !integer(branch.atStop) || !integer(branch.rejoinAt) || branch.atStop < nextAllowed || branch.rejoinAt <= branch.atStop || branch.rejoinAt > main.length)
+      throw new Error("\u5206\u6B67\u70B9\u548C\u6C47\u5408\u70B9\u987B\u6309\u4E3B\u7EBF\u4E0B\u6807\u5411\u524D\u6392\u5217\uFF0C\u66FF\u6362\u7684\u8DEF\u6BB5\u4E0D\u80FD\u91CD\u53E0");
+    const { atStop, rejoinAt } = branch;
+    nextAllowed = rejoinAt;
+    const defaultLabel = readText(branch.defaultLabel, 100, "\u9ED8\u8BA4\u65B9\u5411");
+    const defaultCondition = readText(branch.defaultCondition, 240, "\u9ED8\u8BA4\u8DEF\u7EBF\u7684\u9002\u7528\u6761\u4EF6");
+    if (!Array.isArray(branch.options) || !branch.options.length || branch.options.length > 3)
+      throw new Error("\u6BCF\u4E2A\u5206\u6B67\u70B9\u9700\u8981\u4E00\u81F3\u4E09\u6761\u9884\u8BBE\u5907\u9009\u8DEF\u7EBF");
+    const labels = /* @__PURE__ */ new Set([defaultLabel]);
+    const ids = /* @__PURE__ */ new Set(["default"]);
+    const at = localMinute(main[atStop]);
+    const rejoin = main[rejoinAt] ? localMinute(main[rejoinAt]) : Infinity;
+    let defaultEarliest = at + 1;
+    for (const stop of main.slice(atStop + 1, rejoinAt)) {
+      const start = localMinute(stop);
+      if (start < defaultEarliest) throw new Error("\u8BF7\u68C0\u67E5\u9ED8\u8BA4\u8DEF\u6BB5\u7684\u63A5\u9A73\u4E0E\u505C\u7559\u65F6\u95F4");
+      defaultEarliest = start + stop.durationMinutes;
+    }
+    if (defaultEarliest > rejoin) throw new Error("\u4E3B\u7EBF\u8DEF\u6BB5\u987B\u5728\u5171\u540C\u4E0B\u4E00\u7AD9\u524D\u7ED3\u675F");
+    const options2 = branch.options.map((option) => {
+      if (!record(option) || typeof option.id !== "string" || !/^[a-z][a-z0-9_-]{0,31}$/.test(option.id) || ids.has(option.id))
+        throw new Error("\u540C\u4E00\u5206\u6B67\u70B9\u7684\u5907\u9009\u7F16\u53F7\u987B\u552F\u4E00\u4E14\u4E0D\u80FD\u4F7F\u7528 default");
+      ids.add(option.id);
+      const label = readText(option.label, 100, "\u5907\u9009\u65B9\u5411");
+      if (labels.has(label)) throw new Error("\u8BF7\u7ED9\u6BCF\u4E2A\u65B9\u5411\u4E0D\u540C\u7684\u7B80\u77ED\u8BF4\u660E");
+      labels.add(label);
+      if (!Array.isArray(option.stops) || !option.stops.length || total + option.stops.length > maxStops)
+        throw new Error("\u5907\u9009\u9700\u5305\u542B\u5B8C\u6574\u5206\u7AD9\uFF0C\u6240\u6709\u8DEF\u7EBF\u5408\u8BA1\u6700\u591A 48 \u7AD9");
+      total += option.stops.length;
+      const stops = option.stops.map((stop) => readStop(stop, sourceCount));
+      let earliest = at + 1;
+      for (const stop of stops) {
+        const start = localMinute(stop);
+        const end = start + stop.durationMinutes;
+        if (start < earliest || end > rejoin)
+          throw new Error("\u8BF7\u6838\u5BF9\u5907\u9009\u63A5\u9A73\u4E0E\u505C\u7559\u65F6\u95F4\uFF1A\u79BB\u5F00\u5206\u6B67\u70B9\u540E\u5404\u7AD9\u987B\u4F9D\u6B21\u5230\u8FBE\uFF0C\u5E76\u5728\u5171\u540C\u4E0B\u4E00\u7AD9\u524D\u7ED3\u675F");
+        earliest = end;
+      }
+      return {
+        id: option.id,
+        label,
+        condition: readText(option.condition, 240, "\u5907\u9009\u9002\u7528\u6761\u4EF6"),
+        impact: readText(option.impact, 600, "\u53D8\u52A8\u7684\u540E\u7EED\u5B89\u6392"),
+        rejoinRoute: readText(option.rejoinRoute, 1200, "\u6C47\u5408\u6216\u8FD4\u7A0B\u63A5\u9A73"),
+        stops
+      };
+    });
+    return { atStop, rejoinAt, defaultLabel, defaultCondition, options: options2 };
+  });
 }
 function readItinerary(value, sourceCount) {
   if (!record(value) || !Array.isArray(value.stops) || !value.stops.length || value.stops.length > maxStops) throw new Error("\u8BF7\u63D0\u4EA4\u6309\u7AD9\u5C55\u5F00\u7684\u884C\u7A0B\u8D44\u6599");
@@ -11850,6 +11909,7 @@ function readItinerary(value, sourceCount) {
     if (next.day < prev.day || next.day === prev.day && next.startLocal < prev.startLocal) throw new Error("\u5206\u7AD9\u8D44\u6599\u987B\u6309\u76EE\u7684\u5730\u5F53\u5730\u65F6\u95F4\u6392\u5E8F");
   }
   const itinerary = { timeZone, stops };
+  if (value.branches !== void 0) itinerary.branches = readBranches(value.branches, stops, sourceCount);
   const currency = (code2) => typeof code2 === "string" && /^[A-Z]{3}$/u.test(code2);
   if (value.estimatedBudget !== void 0) {
     const estimate = value.estimatedBudget;
@@ -11871,6 +11931,51 @@ function readItinerary(value, sourceCount) {
   return itinerary;
 }
 
+// utils/voyage/route.ts
+function alternatives(route) {
+  let offset = route.stops.length;
+  return (route.branches ?? []).flatMap((branch) => branch.options.map((option) => {
+    const first = offset;
+    offset += option.stops.length;
+    return { branch, option, first };
+  }));
+}
+function voyageStationCount(route) {
+  return route.stops.length + (route.branches ?? []).reduce((sum, branch) => sum + branch.options.reduce((count2, option) => count2 + option.stops.length, 0), 0);
+}
+function voyageStationByIndex(route, index2) {
+  if (index2 < route.stops.length) return route.stops[index2];
+  const alt = alternatives(route).find(({ first, option }) => index2 >= first && index2 < first + option.stops.length);
+  return alt?.option.stops[index2 - alt.first];
+}
+function voyageRouteIndexes(route, selections) {
+  const options2 = alternatives(route);
+  const result = [];
+  for (let i = 0; i < route.stops.length; i++) {
+    result.push(i);
+    const selected = options2.find(({ branch, option }) => branch.atStop === i && option.id === selections.get(i));
+    if (selected) {
+      result.push(...selected.option.stops.map((_, offset) => selected.first + offset));
+      i = selected.branch.rejoinAt - 1;
+    }
+  }
+  return result;
+}
+function voyageRouteStop(route, index2, selections) {
+  const stop = voyageStationByIndex(route, index2);
+  const connection = voyageRejoinOption(route, index2, selections);
+  return stop && connection ? { ...stop, route: connection.rejoinRoute } : stop;
+}
+function voyageRejoinOption(route, index2, selections) {
+  if (index2 >= route.stops.length && index2 !== voyageStationCount(route)) return;
+  const target = index2 === voyageStationCount(route) ? route.stops.length : index2;
+  const branch = route.branches?.find((item) => item.rejoinAt === target);
+  return branch?.options.find((option) => option.id === selections.get(branch.atStop));
+}
+function voyageSelections(receipts) {
+  return new Map(receipts.flatMap((entry) => entry.branchChoice ? [[entry.stopIndex, entry.branchChoice]] : []));
+}
+
 // utils/voyage/execution.ts
 var VOYAGE_STOP_KIND = "voyage-stop";
 var VOYAGE_EXPERIENCE_KIND = "voyage-experience";
@@ -11884,7 +11989,7 @@ function voyageTaskUuid(jobId, i) {
 async function voyageAdjustedUuid(jobId, i, when) {
   const bytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify([jobId, i, when])));
   const hex = Array.from(new Uint8Array(bytes), (b) => b.toString(16).padStart(2, "0")).join("");
-  return voyageTaskUuid(hex, i);
+  return voyageTaskUuid(hex, i === -1 ? 255 : i);
 }
 var voyageExperienceId = (jobId, index2) => jobId + ":" + index2;
 function readVoyageAttempt(raw2) {
@@ -11922,7 +12027,7 @@ function parseVoyageExecutionJob(raw2) {
       funding = { mode: "self", currency: f.currency, budget: f.budget };
       if (f.offerPrices !== void 0) {
         const rows = f.offerPrices;
-        if (!itinerary || !Array.isArray(rows) || rows.length !== itinerary.stops.length || !rows.every((prices, i) => Array.isArray(prices) && prices.length === (itinerary.stops[i].offers?.length ?? 0) && prices.every((n) => typeof n === "number" && Number.isFinite(n) && n > 0))) return null;
+        if (!Array.isArray(rows) || rows.length !== voyageStationCount(itinerary) || !rows.every((prices, i) => Array.isArray(prices) && prices.length === (voyageStationByIndex(itinerary, i)?.offers?.length ?? 0) && prices.every((n) => typeof n === "number" && Number.isFinite(n) && n > 0))) return null;
         funding.offerPrices = rows;
       }
     }
@@ -11936,6 +12041,7 @@ function parseVoyageExecutionJob(raw2) {
       destination: v.destination,
       ...dates,
       stops: itinerary.stops,
+      ...itinerary.branches && { branches: itinerary.branches },
       ...v.useVision === true && { useVision: true },
       ...text2(v.companions, 1e3) && { companions: v.companions },
       ...funding && { funding },
@@ -11971,6 +12077,10 @@ function parseVoyageExperience(raw2) {
       return { ...result, origin: "schedule", ...(reason === "missed" || reason === "schedule-skip" || reason === "model-unavailable") && { reason } };
     }
     result.apiAttempt = readVoyageAttempt(v.apiAttempt);
+    if (v.branchChoice !== void 0) {
+      if (!text2(v.branchChoice, 64) || action === "return") return null;
+      result.branchChoice = v.branchChoice;
+    }
     if (record2(v.usage)) {
       const { promptTokens, completionTokens } = v.usage;
       if (index(promptTokens, Number.MAX_SAFE_INTEGER) || index(completionTokens, Number.MAX_SAFE_INTEGER))
@@ -12027,18 +12137,38 @@ function wallClock(day, time, timeZone) {
   return candidates.find((c) => wall(c) === target) ?? candidates.find((c) => wall(c) > target) ?? candidates[0];
 }
 function voyageStopAt(job, i) {
-  const stop = job.stops[i];
+  const stop = voyageStationByIndex(job, i);
   return stop ? wallClock(calendarDay(job.startDate) + stop.day - 1, stop.startLocal, job.timeZone) : voyageReturnAt(job);
+}
+function voyageRegistrationStops(job) {
+  const wallSlots = /* @__PURE__ */ new Set();
+  return Array.from({ length: voyageStationCount(job) + 1 }, (_, stopIndex) => {
+    const firstSendTime = voyageStopAt(job, stopIndex);
+    return {
+      uuid: voyageTaskUuid(job.jobId, stopIndex),
+      stopIndex,
+      firstSendTime,
+      ...job.branches?.length && { voyageWakeAt: firstSendTime }
+    };
+  }).sort((a, b) => a.firstSendTime - b.firstSendTime || a.stopIndex - b.stopIndex).filter((slot) => {
+    if (!slot.voyageWakeAt) return true;
+    const stop = voyageStationByIndex(job, slot.stopIndex);
+    const wallSlot = stop ? stop.day + ":" + stop.startLocal : "return";
+    if (wallSlots.has(wallSlot)) return false;
+    wallSlots.add(wallSlot);
+    return true;
+  });
 }
 function voyageReturnAt(job) {
   return wallClock(calendarDay(job.endDate) + 1, "00:00", job.timeZone);
 }
-function voyageEffectiveStopAt(job, i, adjustments, previous) {
-  if (!job.stops[i]) return voyageReturnAt(job);
+function voyageEffectiveStopAt(job, i, adjustments, previous, previousIndex = i - 1) {
+  const stop = voyageStationByIndex(job, i);
+  if (!stop) return voyageReturnAt(job);
   const nominal = voyageStopAt(job, i);
   let due = Math.max(nominal, adjustments[i]?.scheduledAt ?? nominal);
-  const prior = job.stops[i - 1];
-  if (prior && previous?.stopIndex === i - 1 && previous.extraMinutes && prior.day === job.stops[i].day) {
+  const prior = voyageStationByIndex(job, previousIndex);
+  if (prior && previous?.stopIndex === previousIndex && previous.extraMinutes && prior.day === stop.day) {
     due = Math.max(due, previous.scheduledAt + (prior.durationMinutes + previous.extraMinutes) * 6e4);
   }
   return due;
@@ -12476,6 +12606,29 @@ function readAssistantThinking(message, override) {
   return [override?.trim() || parts.reasoning.trim(), splitInlineThinking(parts.content).reasoning].filter(Boolean).join("\n\n");
 }
 
+// worker/amsg/src/voyageReviewQueue.ts
+var VOYAGE_REVISION_KIND = "voyage-revision";
+function travelProgress(history) {
+  return history.filter((e) => e.action !== "return").map(({ stopIndex, action, branchChoice }) => ({
+    stopIndex,
+    action,
+    ...branchChoice && { branchChoice }
+  }));
+}
+async function queueVoyageReview(ctx, job, index2, attempt) {
+  if (!ctx.scheduleTask || attempt > 320) return;
+  const delayMinutes = [2, 5, 10, 20, 30, 60][Math.min(5, attempt)];
+  await ctx.scheduleTask({
+    firstSendTime: new Date(Date.now() + delayMinutes * 6e4).toISOString(),
+    uuid: await voyageAdjustedUuid(job.jobId, index2, -1 - attempt),
+    tzId: job.timeZone,
+    recurrenceType: "none",
+    messageType: "auto",
+    messageSubtype: AMSG_BACKGROUND_JOB_SUBTYPE,
+    metadata: { amsgKind: VOYAGE_REVISION_KIND, amsgJobId: job.jobId, charId: job.charId, voyageStopIndex: index2, attempt }
+  });
+}
+
 // worker/amsg/src/voyageDesk.ts
 function fundingForWish(job, history) {
   const funding = job.funding;
@@ -12484,7 +12637,7 @@ function fundingForWish(job, history) {
   for (const event of history) {
     const paid = event.purchase;
     if (!paid) continue;
-    const index2 = job.stops[event.stopIndex]?.offers?.findIndex((o) => o.label === paid.label && o.kind === paid.kind && o.amount === paid.amount && o.currency === paid.currency);
+    const index2 = voyageStationByIndex(job, event.stopIndex)?.offers?.findIndex((o) => o.label === paid.label && o.kind === paid.kind && o.amount === paid.amount && o.currency === paid.currency);
     const charge = index2 !== void 0 && index2 >= 0 ? funding.offerPrices?.[event.stopIndex]?.[index2] : void 0;
     if (charge === void 0 && paid.currency !== funding.currency) return { currency: funding.currency };
     spent += charge ?? paid.amount;
@@ -12496,7 +12649,12 @@ async function forwardVoyageWish(ctx, job, result, history) {
   const desk = job.changeDesk;
   if (!desk || !result.changeRequest || !ctx.readState || !ctx.writeState) return;
   const ns = voyageRunNamespace(job.charId, job.jobId), key = "wish:" + result.stopIndex;
-  if ((await ctx.readState(ns, { key })).some((x) => x.key === key && x.value)) return;
+  const existing = (await ctx.readState(ns, { key })).find((x) => x.key === key)?.value;
+  if (existing) {
+    await queueVoyageReview(ctx, job, result.stopIndex, 0);
+    return;
+  }
+  await queueVoyageReview(ctx, job, result.stopIndex, 0);
   try {
     ctx.throwIfCancelled?.();
     if ((await ctx.readState(ns, { key: "cancelled" })).some((x) => x.key === "cancelled" && x.value)) return;
@@ -12506,7 +12664,7 @@ async function forwardVoyageWish(ctx, job, result, history) {
       credentials: "omit",
       signal: AbortSignal.timeout(5e3),
       headers: { "Content-Type": "application/json", Authorization: "Bearer " + desk.pass },
-      body: JSON.stringify({ planDigest: job.planDigest, stopIndex: result.stopIndex, wish: result.changeRequest, funding: fundingForWish(job, history) })
+      body: JSON.stringify({ planDigest: job.planDigest, stopIndex: result.stopIndex, wish: result.changeRequest, progress: travelProgress(history), funding: fundingForWish(job, history) })
     });
     if (!res.ok) return;
     const ack = await res.json();
@@ -12515,6 +12673,1072 @@ async function forwardVoyageWish(ctx, job, result, history) {
   } catch {
   }
 }
+
+// worker/amsg/src/voyageFire.ts
+init_amsgToolPack();
+
+// worker/amsg/src/realtimeWorld.ts
+init_characterWeather();
+
+// utils/realtimeWorldCore.ts
+init_weatherSources();
+init_weatherSources();
+var readJson = async (res) => {
+  const text5 = await res.text();
+  try {
+    return JSON.parse(text5);
+  } catch {
+    throw new Error(`\u54CD\u5E94\u4E0D\u662F JSON\uFF1A${text5.slice(0, 120)}`);
+  }
+};
+var geocodeCache = /* @__PURE__ */ new Map();
+var WEATHER_REQUEST_TIMEOUT_MS = 8e3;
+var fetchWeatherJson = async (url, stage, timeoutMs = WEATHER_REQUEST_TIMEOUT_MS) => {
+  if (timeoutMs <= 0) throw new Error(`${stage}\u8D85\u65F6\uFF0C\u8BF7\u7A0D\u540E\u91CD\u8BD5\u6216\u68C0\u67E5\u7F51\u7EDC`);
+  const controller = new AbortController();
+  let timer;
+  const timeout = new Promise((_, reject) => {
+    timer = setTimeout(() => {
+      reject(new Error(`${stage}\u8D85\u65F6\uFF0C\u8BF7\u7A0D\u540E\u91CD\u8BD5\u6216\u68C0\u67E5\u7F51\u7EDC`));
+      controller.abort();
+    }, timeoutMs);
+  });
+  const request2 = async () => {
+    let response;
+    try {
+      response = await fetch(url, { signal: controller.signal, __sullyHandlesFailure: true });
+    } catch {
+      throw new Error(`${stage}\u8FDE\u63A5\u5931\u8D25\uFF0C\u8BF7\u68C0\u67E5\u7F51\u7EDC\u6216\u7A0D\u540E\u91CD\u8BD5`);
+    }
+    if (!response.ok) {
+      const hint = response.status === 429 ? "\uFF0C\u8BF7\u6C42\u8FC7\u591A\uFF0C\u8BF7\u7A0D\u540E\u91CD\u8BD5" : "";
+      throw new Error(`${stage} HTTP ${response.status}${hint}`);
+    }
+    try {
+      return await readJson(response);
+    } catch {
+      throw new Error(`${stage}\u54CD\u5E94\u8BFB\u53D6\u5931\u8D25\uFF0C\u8BF7\u7A0D\u540E\u91CD\u8BD5`);
+    }
+  };
+  try {
+    return await Promise.race([request2(), timeout]);
+  } finally {
+    clearTimeout(timer);
+  }
+};
+var isWeatherNumber = (value) => typeof value === "number" && Number.isFinite(value);
+var WMO_WEATHER_CODES = {
+  0: { description: "\u6674", icon: "01d" },
+  1: { description: "\u5927\u81F4\u6674\u6717", icon: "02d" },
+  2: { description: "\u5C40\u90E8\u591A\u4E91", icon: "03d" },
+  3: { description: "\u9634", icon: "04d" },
+  45: { description: "\u96FE", icon: "50d" },
+  48: { description: "\u96FE\u51C7", icon: "50d" },
+  51: { description: "\u8F7B\u5FAE\u6BDB\u6BDB\u96E8", icon: "09d" },
+  53: { description: "\u6BDB\u6BDB\u96E8", icon: "09d" },
+  55: { description: "\u6D53\u5BC6\u6BDB\u6BDB\u96E8", icon: "09d" },
+  56: { description: "\u51BB\u6BDB\u6BDB\u96E8", icon: "09d" },
+  57: { description: "\u5F3A\u51BB\u6BDB\u6BDB\u96E8", icon: "09d" },
+  61: { description: "\u5C0F\u96E8", icon: "10d" },
+  63: { description: "\u4E2D\u96E8", icon: "10d" },
+  65: { description: "\u5927\u96E8", icon: "10d" },
+  66: { description: "\u51BB\u96E8", icon: "13d" },
+  67: { description: "\u5F3A\u51BB\u96E8", icon: "13d" },
+  71: { description: "\u5C0F\u96EA", icon: "13d" },
+  73: { description: "\u4E2D\u96EA", icon: "13d" },
+  75: { description: "\u5927\u96EA", icon: "13d" },
+  77: { description: "\u96EA\u7C92", icon: "13d" },
+  80: { description: "\u5C0F\u9635\u96E8", icon: "09d" },
+  81: { description: "\u9635\u96E8", icon: "09d" },
+  82: { description: "\u5F3A\u9635\u96E8", icon: "09d" },
+  85: { description: "\u5C0F\u9635\u96EA", icon: "13d" },
+  86: { description: "\u5F3A\u9635\u96EA", icon: "13d" },
+  95: { description: "\u96F7\u9635\u96E8", icon: "11d" },
+  96: { description: "\u96F7\u9635\u96E8\u4F34\u5C0F\u51B0\u96F9", icon: "11d" },
+  99: { description: "\u96F7\u9635\u96E8\u4F34\u5927\u51B0\u96F9", icon: "11d" }
+};
+var fetchOwmWeather = async (city, apiKey, timeoutMs = WEATHER_REQUEST_TIMEOUT_MS) => {
+  const url = `https://api.openweathermap.org/data/2.5/weather?q=${encodeURIComponent(city.trim())}&appid=${encodeURIComponent(apiKey.trim())}&units=metric&lang=zh_cn`;
+  const data = await fetchWeatherJson(url, "OpenWeatherMap \u5929\u6C14\u670D\u52A1", timeoutMs);
+  if (![data?.main?.temp, data?.main?.feels_like, data?.main?.humidity].every(isWeatherNumber)) {
+    throw new Error("OpenWeatherMap \u5929\u6C14\u6570\u636E\u4E0D\u5B8C\u6574\uFF0C\u8BF7\u7A0D\u540E\u91CD\u8BD5");
+  }
+  return {
+    temp: Math.round(data.main.temp),
+    feelsLike: Math.round(data.main.feels_like),
+    humidity: data.main.humidity,
+    description: data.weather?.[0]?.description || "\u672A\u77E5",
+    icon: data.weather?.[0]?.icon || "01d",
+    city: data.name
+  };
+};
+var fetchOpenMeteoWeather = async (city, timeoutMs = WEATHER_REQUEST_TIMEOUT_MS) => {
+  city = city.trim();
+  if (!city) throw new Error("\u8BF7\u5148\u586B\u5199\u57CE\u5E02");
+  const deadline = Date.now() + timeoutMs;
+  let geo = geocodeCache.get(city);
+  if (!geo) {
+    const lookup = (name) => fetchWeatherJson(
+      `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(name)}&count=1&language=zh&format=json`,
+      "Open-Meteo \u57CE\u5E02\u67E5\u8BE2",
+      deadline - Date.now()
+    );
+    let hit = (await lookup(city))?.results?.[0];
+    if (!hit && /^[\u3400-\u9fff]{2,}市$/.test(city)) {
+      hit = (await lookup(city.slice(0, -1)))?.results?.[0];
+    }
+    if (!hit) {
+      throw new Error(`Open-Meteo \u627E\u4E0D\u5230\u57CE\u5E02: ${city}\uFF0C\u8BF7\u5C1D\u8BD5\u57CE\u5E02\u7B80\u79F0\u6216\u82F1\u6587\u540D\uFF08\u5982\u5317\u4EAC / Beijing\uFF09`);
+    }
+    if (!isWeatherNumber(hit.latitude) || Math.abs(hit.latitude) > 90 || !isWeatherNumber(hit.longitude) || Math.abs(hit.longitude) > 180 || typeof hit.name !== "string" || !hit.name.trim()) {
+      throw new Error("Open-Meteo \u57CE\u5E02\u6570\u636E\u4E0D\u5B8C\u6574\uFF0C\u8BF7\u7A0D\u540E\u91CD\u8BD5");
+    }
+    geo = { latitude: hit.latitude, longitude: hit.longitude, name: hit.name };
+    geocodeCache.set(city, geo);
+  }
+  const url = `https://api.open-meteo.com/v1/forecast?latitude=${geo.latitude}&longitude=${geo.longitude}&current=temperature_2m,apparent_temperature,relative_humidity_2m,weather_code&timezone=auto`;
+  const data = await fetchWeatherJson(url, "Open-Meteo \u5929\u6C14\u670D\u52A1", deadline - Date.now());
+  const current = data?.current;
+  if (![current?.temperature_2m, current?.apparent_temperature, current?.relative_humidity_2m, current?.weather_code].every(isWeatherNumber)) {
+    throw new Error("Open-Meteo \u5929\u6C14\u6570\u636E\u4E0D\u5B8C\u6574\uFF0C\u8BF7\u7A0D\u540E\u91CD\u8BD5");
+  }
+  const wmo = WMO_WEATHER_CODES[current.weather_code] || { description: "\u672A\u77E5", icon: "01d" };
+  return {
+    temp: Math.round(current.temperature_2m),
+    feelsLike: Math.round(current.apparent_temperature),
+    humidity: Math.round(current.relative_humidity_2m),
+    description: wmo.description,
+    icon: wmo.icon,
+    city: geo.name
+  };
+};
+var WWO_TO_WMO = {
+  113: 0,
+  116: 2,
+  119: 3,
+  122: 3,
+  143: 45,
+  176: 61,
+  179: 71,
+  182: 67,
+  185: 56,
+  200: 95,
+  227: 75,
+  230: 75,
+  248: 45,
+  260: 48,
+  263: 51,
+  266: 53,
+  281: 56,
+  284: 57,
+  293: 61,
+  296: 61,
+  299: 63,
+  302: 63,
+  305: 65,
+  308: 65,
+  311: 66,
+  314: 67,
+  317: 67,
+  320: 67,
+  323: 71,
+  326: 71,
+  329: 73,
+  332: 73,
+  335: 75,
+  338: 75,
+  350: 77,
+  353: 80,
+  356: 81,
+  359: 82,
+  362: 67,
+  365: 67,
+  368: 85,
+  371: 86,
+  374: 77,
+  377: 77,
+  386: 95,
+  389: 95,
+  392: 95,
+  395: 95
+};
+var fetchWttrWeather = async (city, timeoutMs = WEATHER_REQUEST_TIMEOUT_MS) => {
+  city = city.trim();
+  if (!city) throw new Error("\u8BF7\u5148\u586B\u5199\u57CE\u5E02");
+  if (/^\.{1,2}$|[/\\:@~?#]/.test(city)) throw new Error("\u8BF7\u586B\u5199\u57CE\u5E02\u540D\u79F0\uFF0C\u4E0D\u8981\u586B\u5199\u7F51\u5740");
+  const data = await fetchWeatherJson(`https://wttr.in/${encodeURIComponent(city)}?format=j1&lang=zh`, "wttr.in \u5929\u6C14\u670D\u52A1", timeoutMs);
+  const current = data?.current_condition?.[0];
+  const number = (value) => typeof value === "string" && value.trim() ? Number(value) : typeof value === "number" ? value : NaN;
+  const temp = number(current?.temp_C), feelsLike = number(current?.FeelsLikeC), humidity = number(current?.humidity);
+  if (![temp, feelsLike, humidity].every(isWeatherNumber) || humidity < 0 || humidity > 100) {
+    throw new Error("wttr.in \u5929\u6C14\u6570\u636E\u4E0D\u5B8C\u6574\uFF0C\u8BF7\u7A0D\u540E\u91CD\u8BD5");
+  }
+  const code2 = number(current?.weatherCode);
+  const mapped = code2 === 149 ? { description: "\u973E", icon: "50d" } : [182, 317, 320, 362, 365].includes(code2) ? { description: "\u96E8\u5939\u96EA", icon: "13d" } : [392, 395].includes(code2) ? { description: "\u96F7\u9635\u96EA", icon: "13d" } : WMO_WEATHER_CODES[WWO_TO_WMO[code2]];
+  const description = current.lang_zh?.[0]?.value || current.lang_xx?.[0]?.value || current.weatherDesc?.[0]?.value;
+  return {
+    temp: Math.round(temp),
+    feelsLike: Math.round(feelsLike),
+    humidity: Math.round(humidity),
+    description: mapped?.description || (typeof description === "string" ? description.trim().slice(0, 80) : "") || "\u672A\u77E5",
+    icon: mapped?.icon || "01d",
+    // nearest_area 是气象站附近的地名，不一定是用户填写的城市（如成都返回郫县）。
+    city
+  };
+};
+var fetchWeatherFromSource = async (city, source, apiKey = "", timeoutMs = WEATHER_REQUEST_TIMEOUT_MS) => {
+  if (!city.trim()) throw new Error("\u8BF7\u5148\u586B\u5199\u57CE\u5E02");
+  const data = source === "owm" ? await fetchOwmWeather(city, apiKey, timeoutMs) : source === "wttr" ? await fetchWttrWeather(city, timeoutMs) : await fetchOpenMeteoWeather(city, timeoutMs);
+  return { ...data, source };
+};
+var fetchWeatherOrThrow = async (city, apiKey, freeSource) => {
+  city = city.trim();
+  if (!city) throw new Error("\u8BF7\u5148\u586B\u5199\u57CE\u5E02");
+  const key = apiKey?.trim() || "";
+  const preferred = normalizeFreeWeatherSource(freeSource);
+  const sources = [...key ? ["owm"] : [], preferred, preferred === "wttr" ? "open-meteo" : "wttr"];
+  const failures = [];
+  for (const source of sources) {
+    try {
+      const weather = await fetchWeatherFromSource(city, source, key, key ? 3e3 : 4e3);
+      return failures.length ? { ...weather, fallbackFrom: sources[0] } : weather;
+    } catch (error) {
+      failures.push(error instanceof Error ? error.message : `${WEATHER_SOURCE_LABELS[source]}\u8FDE\u63A5\u5931\u8D25`);
+    }
+  }
+  throw new Error(failures.join("\uFF1B"));
+};
+var fetchWeatherWithFallback = async (city, apiKey, freeSource) => {
+  city = city.trim();
+  apiKey = apiKey?.trim();
+  if (!city) return null;
+  try {
+    return await fetchWeatherOrThrow(city, apiKey, freeSource);
+  } catch (e) {
+    console.error("Failed to fetch weather:", e);
+    return null;
+  }
+};
+var generateWeatherAdvice = (weather) => {
+  const advices = [];
+  if (weather.temp < 5) {
+    advices.push("\u5929\u6C14\u5F88\u51B7\uFF0C\u8BB0\u5F97\u591A\u7A7F\u70B9");
+  } else if (weather.temp < 15) {
+    advices.push("\u6709\u70B9\u51C9\uFF0C\u6CE8\u610F\u4FDD\u6696");
+  } else if (weather.temp > 30) {
+    advices.push("\u5929\u6C14\u708E\u70ED\uFF0C\u6CE8\u610F\u9632\u6691");
+  } else if (weather.temp > 25) {
+    advices.push("\u5929\u6C14\u4E0D\u9519\uFF0C\u9002\u5408\u51FA\u95E8");
+  }
+  const desc = weather.description.toLowerCase();
+  if (desc.includes("\u96E8")) {
+    advices.push("\u8BB0\u5F97\u5E26\u4F1E");
+  } else if (desc.includes("\u96EA")) {
+    advices.push("\u8DEF\u4E0A\u5C0F\u5FC3\uFF0C\u6CE8\u610F\u9632\u6ED1");
+  } else if (desc.includes("\u96FE") || desc.includes("\u973E")) {
+    advices.push("\u7A7A\u6C14\u4E0D\u592A\u597D\uFF0C\u5EFA\u8BAE\u6234\u53E3\u7F69");
+  } else if (desc.includes("\u6674")) {
+    advices.push("\u9633\u5149\u660E\u5A9A");
+  }
+  if (weather.humidity > 80) {
+    advices.push("\u6E7F\u5EA6\u8F83\u9AD8\uFF0C\u53EF\u80FD\u4F1A\u95F7\u70ED");
+  } else if (weather.humidity < 30) {
+    advices.push("\u7A7A\u6C14\u5E72\u71E5\uFF0C\u8BB0\u5F97\u591A\u559D\u6C34");
+  }
+  return advices.join("\uFF0C") || "\u5929\u6C14\u6B63\u5E38";
+};
+var SPECIAL_DATES = {
+  "01-01": "\u5143\u65E6",
+  "02-14": "\u60C5\u4EBA\u8282",
+  "03-08": "\u5987\u5973\u8282",
+  "03-12": "\u690D\u6811\u8282",
+  "03-14": "\u767D\u8272\u60C5\u4EBA\u8282",
+  "04-01": "\u611A\u4EBA\u8282",
+  "05-01": "\u52B3\u52A8\u8282",
+  "05-04": "\u9752\u5E74\u8282",
+  "06-01": "\u513F\u7AE5\u8282",
+  "09-10": "\u6559\u5E08\u8282",
+  "10-01": "\u56FD\u5E86\u8282",
+  "10-31": "\u4E07\u5723\u8282",
+  "11-11": "\u5149\u68CD\u8282",
+  "12-24": "\u5E73\u5B89\u591C",
+  "12-25": "\u5723\u8BDE\u8282"
+};
+var LUNAR_FESTIVAL_DATES = {
+  // 2026
+  "2026-02-16": "\u9664\u5915",
+  "2026-02-17": "\u6625\u8282",
+  "2026-03-03": "\u5143\u5BB5\u8282",
+  "2026-06-19": "\u7AEF\u5348\u8282",
+  "2026-08-19": "\u4E03\u5915",
+  "2026-09-25": "\u4E2D\u79CB\u8282",
+  "2026-10-18": "\u91CD\u9633\u8282",
+  // 2027
+  "2027-02-05": "\u9664\u5915",
+  "2027-02-06": "\u6625\u8282",
+  "2027-02-20": "\u5143\u5BB5\u8282",
+  "2027-06-09": "\u7AEF\u5348\u8282",
+  "2027-08-08": "\u4E03\u5915",
+  "2027-09-15": "\u4E2D\u79CB\u8282",
+  "2027-10-08": "\u91CD\u9633\u8282",
+  // 2028
+  "2028-01-25": "\u9664\u5915",
+  "2028-01-26": "\u6625\u8282",
+  "2028-02-09": "\u5143\u5BB5\u8282",
+  "2028-05-28": "\u7AEF\u5348\u8282",
+  "2028-08-26": "\u4E03\u5915",
+  "2028-10-03": "\u4E2D\u79CB\u8282",
+  "2028-10-26": "\u91CD\u9633\u8282",
+  // 2029
+  "2029-02-12": "\u9664\u5915",
+  "2029-02-13": "\u6625\u8282",
+  "2029-02-27": "\u5143\u5BB5\u8282",
+  "2029-06-16": "\u7AEF\u5348\u8282",
+  "2029-08-16": "\u4E03\u5915",
+  "2029-09-22": "\u4E2D\u79CB\u8282",
+  "2029-10-16": "\u91CD\u9633\u8282",
+  // 2030
+  "2030-02-02": "\u9664\u5915",
+  "2030-02-03": "\u6625\u8282",
+  "2030-02-17": "\u5143\u5BB5\u8282",
+  "2030-06-05": "\u7AEF\u5348\u8282",
+  "2030-08-05": "\u4E03\u5915",
+  "2030-09-12": "\u4E2D\u79CB\u8282",
+  "2030-10-05": "\u91CD\u9633\u8282",
+  // 2031
+  "2031-01-22": "\u9664\u5915",
+  "2031-01-23": "\u6625\u8282",
+  "2031-02-06": "\u5143\u5BB5\u8282",
+  "2031-06-24": "\u7AEF\u5348\u8282",
+  "2031-08-24": "\u4E03\u5915",
+  "2031-10-01": "\u4E2D\u79CB\u8282",
+  "2031-10-24": "\u91CD\u9633\u8282",
+  // 2032
+  "2032-02-10": "\u9664\u5915",
+  "2032-02-11": "\u6625\u8282",
+  "2032-02-25": "\u5143\u5BB5\u8282",
+  "2032-06-12": "\u7AEF\u5348\u8282",
+  "2032-08-12": "\u4E03\u5915",
+  "2032-09-19": "\u4E2D\u79CB\u8282",
+  "2032-10-12": "\u91CD\u9633\u8282",
+  // 2033
+  "2033-01-30": "\u9664\u5915",
+  "2033-01-31": "\u6625\u8282",
+  "2033-02-14": "\u5143\u5BB5\u8282",
+  "2033-06-01": "\u7AEF\u5348\u8282",
+  "2033-08-01": "\u4E03\u5915",
+  "2033-09-08": "\u4E2D\u79CB\u8282",
+  "2033-10-01": "\u91CD\u9633\u8282",
+  // 2034
+  "2034-02-18": "\u9664\u5915",
+  "2034-02-19": "\u6625\u8282",
+  "2034-03-05": "\u5143\u5BB5\u8282",
+  "2034-06-20": "\u7AEF\u5348\u8282",
+  "2034-08-20": "\u4E03\u5915",
+  "2034-09-27": "\u4E2D\u79CB\u8282",
+  "2034-10-20": "\u91CD\u9633\u8282",
+  // 2035
+  "2035-02-07": "\u9664\u5915",
+  "2035-02-08": "\u6625\u8282",
+  "2035-02-22": "\u5143\u5BB5\u8282",
+  "2035-06-10": "\u7AEF\u5348\u8282",
+  "2035-08-10": "\u4E03\u5915",
+  "2035-09-16": "\u4E2D\u79CB\u8282",
+  "2035-10-09": "\u91CD\u9633\u8282"
+};
+var checkSpecialDates = (tz, nowMs) => {
+  const now = nowInTimeZone(tz, nowMs == null ? void 0 : new Date(nowMs));
+  const monthDay = `${(now.getMonth() + 1).toString().padStart(2, "0")}-${now.getDate().toString().padStart(2, "0")}`;
+  const fullDate = `${now.getFullYear()}-${monthDay}`;
+  const special = [];
+  if (SPECIAL_DATES[monthDay]) {
+    special.push(SPECIAL_DATES[monthDay]);
+  }
+  if (LUNAR_FESTIVAL_DATES[fullDate]) {
+    special.push(LUNAR_FESTIVAL_DATES[fullDate]);
+  }
+  return special;
+};
+var HOTNEWS_API_BASE_URL = "https://news.orz.ai/api/v1/dailynews";
+var HOTNEWS_PLATFORM_LABELS = {
+  baidu: "\u767E\u5EA6",
+  sspai: "\u5C11\u6570\u6D3E",
+  weibo: "\u5FAE\u535A",
+  zhihu: "\u77E5\u4E4E",
+  tskr: "36\u6C2A",
+  ftpojie: "\u543E\u7231\u7834\u89E3",
+  bilibili: "B\u7AD9",
+  douban: "\u8C46\u74E3",
+  hupu: "\u864E\u6251",
+  tieba: "\u8D34\u5427",
+  juejin: "\u6398\u91D1",
+  douyin: "\u6296\u97F3",
+  vtex: "V2EX",
+  jinritoutiao: "\u4ECA\u65E5\u5934\u6761",
+  stackoverflow: "Stack Overflow",
+  github: "GitHub",
+  hackernews: "Hacker News",
+  sina_finance: "\u65B0\u6D6A\u8D22\u7ECF",
+  eastmoney: "\u4E1C\u65B9\u8D22\u5BCC",
+  xueqiu: "\u96EA\u7403",
+  cls: "\u8D22\u8054\u793E",
+  tenxunwang: "\u817E\u8BAF\u7F51"
+};
+var DEFAULT_HOTNEWS_PLATFORMS = ["weibo", "zhihu", "baidu", "bilibili", "douyin"];
+var resolveHotNewsPlatforms = (platforms) => platforms && platforms.length > 0 ? platforms : DEFAULT_HOTNEWS_PLATFORMS;
+var fetchHotNews = async (platforms, perPlatform = 12, total = 240) => {
+  const list = resolveHotNewsPlatforms(platforms);
+  const perPlatformResults = await Promise.all(list.map(async (p) => {
+    const label = HOTNEWS_PLATFORM_LABELS[p] || p;
+    try {
+      const res = await fetch(`${HOTNEWS_API_BASE_URL}/?platform=${encodeURIComponent(p)}`, {
+        headers: { "Accept": "application/json" },
+        __sullyHandlesFailure: true
+      });
+      if (!res.ok) {
+        console.warn(`[hot_news] ${label}(${p}) HTTP ${res.status}`);
+        return [];
+      }
+      const data = await readJson(res);
+      const items = Array.isArray(data?.data) ? data.data : [];
+      const picked = items.filter((it) => it && it.title).slice(0, perPlatform).map((it) => {
+        const rawDesc = typeof it.desc === "string" ? it.desc : typeof it.content === "string" ? it.content : "";
+        const desc = rawDesc.replace(/\s+/g, " ").trim();
+        const normalizedDesc = desc && desc !== String(it.title).trim() ? desc : void 0;
+        return { title: String(it.title), source: label, url: it.url, desc: normalizedDesc };
+      });
+      const withDesc = picked.filter((x) => x.desc).length;
+      console.log(`[hot_news] ${label}(${p}) \u2713 \u53D6 ${picked.length}/${items.length} \u6761\uFF08\u542B\u7B80\u4ECB ${withDesc} \u6761\uFF09`);
+      return picked;
+    } catch (e) {
+      console.warn(`[hot_news] ${label}(${p}) \u2717 \u62C9\u53D6\u5931\u8D25\uFF08\u591A\u534A\u662F CORS / \u7F51\u7EDC\uFF09:`, e?.message || e);
+      return [];
+    }
+  }));
+  const merged = [];
+  for (let rank = 0; rank < perPlatform; rank++) {
+    for (const arr of perPlatformResults) {
+      if (arr[rank]) merged.push(arr[rank]);
+    }
+  }
+  return merged.slice(0, total);
+};
+var getHotNewsSlot = (opts) => {
+  const d = opts?.tz ? nowInTimeZone(opts.tz, opts.now) : opts?.now ?? /* @__PURE__ */ new Date();
+  const slot = Math.min(5, Math.floor(d.getHours() / 4));
+  const date = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  const label = ["\u51CC\u6668", "\u6E05\u6668", "\u4E0A\u5348", "\u5348\u540E", "\u508D\u665A", "\u591C\u95F4"][slot];
+  return { id: `${date}#${slot}`, date, slot, label };
+};
+var sameHotNewsPlatforms = (a = [], b = []) => a.length === b.length && [...a].sort().join(",") === [...b].sort().join(",");
+var pickRandomNews = (news, n) => {
+  const pool = [...news];
+  for (let i = pool.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [pool[i], pool[j]] = [pool[j], pool[i]];
+  }
+  return pool.slice(0, n);
+};
+var REALTIME_NEWS_PICK_COUNT = 5;
+var renderRealtimeWorldBlock = (input) => {
+  const timeLine = input.timeLine?.trim();
+  const specialDates = input.specialDates?.filter(Boolean) ?? [];
+  const weather = input.weather ?? null;
+  const news = input.news ?? [];
+  const userLocationText = input.userLocationText?.trim();
+  if (!timeLine && specialDates.length === 0 && !weather && news.length === 0 && !userLocationText) {
+    return "";
+  }
+  const parts = [];
+  parts.push(`### \u3010\u771F\u5B9E\u4E16\u754C\u611F\u77E5\u7CFB\u7EDF\u3011`);
+  parts.push(`\u26A0\uFE0F \u91CD\u8981\uFF1A\u4EE5\u4E0B\u4FE1\u606F\u6765\u81EA\u771F\u5B9E\u4E16\u754C\uFF0C\u4E0D\u662F\u865A\u6784\u7684\u3002\u4F60\u73B0\u5728\u771F\u7684\u80FD"\u770B\u5230"\u5916\u9762\u7684\u4E16\u754C\u3002`);
+  parts.push("");
+  if (timeLine) {
+    parts.push(`\u{1F4C5} \u5F53\u524D\u771F\u5B9E\u65F6\u95F4: ${timeLine}`);
+  }
+  if (specialDates.length > 0) {
+    parts.push(`\u{1F389} \u4ECA\u65E5\u7279\u6B8A: ${specialDates.join("\u3001")}`);
+  }
+  if (weather) {
+    parts.push("");
+    parts.push(`\u{1F324}\uFE0F \u3010${weather.city}\u5B9E\u65F6\u5929\u6C14\u3011`);
+    parts.push(`\u73B0\u5728\u5916\u9762: ${weather.description}\uFF0C\u6C14\u6E29 ${weather.temp}\xB0C\uFF08\u4F53\u611F ${weather.feelsLike}\xB0C\uFF09\uFF0C\u6E7F\u5EA6 ${weather.humidity}%`);
+    parts.push(`\u4F60\u7684\u5EFA\u8BAE: ${generateWeatherAdvice(weather)}`);
+  }
+  if (userLocationText) {
+    parts.push("");
+    parts.push(userLocationText);
+  }
+  if (news.length > 0) {
+    parts.push("");
+    parts.push(`\u{1F4F0} \u3010\u6700\u8FD1\u771F\u5B9E\u53D1\u751F\u7684\u70ED\u70B9 \xB7 \u4F60\u7684\u80CC\u666F\u77E5\u8BC6\u3011`);
+    parts.push(`\uFF08\u4EE5\u4E0B\u662F\u73B0\u5B9E\u91CC\u771F\u5B9E\u5728\u53D1\u751F / \u88AB\u70ED\u8BAE\u7684\u4E8B\uFF0C\u662F\u4F60\u8BA4\u77E5\u7684\u4E00\u90E8\u5206\uFF0C\u4E0D\u662F\u5FC5\u987B\u64AD\u62A5\u7684\u6E05\u5355\u3002`);
+    parts.push(`\u62FF\u634F\u5206\u5BF8\uFF1A\u5F53\u5BF9\u65B9\u660E\u663E\u5728\u653E\u677E\u3001\u95F2\u7740\u6253\u53D1\u65F6\u95F4\u3001\u8BDD\u5934\u4E5F\u6DE1\u4E0B\u6765\u65F6\uFF0C\u53EF\u4EE5\u81EA\u7136\u5730\u6311\u4E00\u4E24\u6761\u4F60\u611F\u5174\u8DA3\u7684\u804A\u8D77\u6765\u3001\u6D3B\u8DC3\u4E0B\u6C14\u6C1B\uFF1B`);
+    parts.push(`\u4F46\u5982\u679C\u5BF9\u65B9\u6B63\u5728\u8BF4\u4E00\u4EF6\u660E\u786E\u7684\u4E8B / \u5728\u8BA4\u771F\u804A\u67D0\u4E2A\u8BDD\u9898 / \u5E26\u7740\u60C5\u7EEA\uFF0C\u5C31\u522B\u786C\u63D2\u70ED\u70B9\uFF0C\u5B89\u9759\u5F53\u80CC\u666F\u77E5\u8BC6\u5C31\u597D\u3002\uFF09`);
+    news.forEach((n) => {
+      const source = n.source ? `\uFF08${n.source}\uFF09` : "";
+      let line = `- ${n.title}${source}`;
+      if (n.desc && n.desc !== n.title) {
+        line += `\uFF1A${n.desc}`;
+      }
+      parts.push(line);
+    });
+    parts.push("");
+    parts.push(`\u82E5\u4F60\u60F3\u4E3B\u52A8\u628A\u5176\u4E2D\u67D0\u6761\u5F53\u4F5C"\u65B0\u95FB\u5361\u7247"\u5206\u4EAB\u7ED9\u5BF9\u65B9\uFF0C\u53EF\u5355\u72EC\u8F93\u51FA\u4E00\u884C\uFF1A[[NEWS_CARD: \u6765\u6E90|\u6807\u9898]]\uFF08\u6807\u9898\u7167\u6284\u4E0A\u9762\u7684\uFF09\u3002\u5B83\u4F1A\u4EE5\u5361\u7247\u5F62\u5F0F\u5448\u73B0\uFF0C\u7136\u540E\u4F60\u518D\u5C31\u6B64\u5C55\u5F00\u804A\u3002\u522B\u6EE5\u7528\uFF0C\u81EA\u7136\u5C31\u597D\u3002`);
+  }
+  parts.push("");
+  parts.push(`### \u3010\u5982\u4F55\u4F7F\u7528\u8FD9\u4E9B\u4FE1\u606F\u3011`);
+  const tips = [];
+  tips.push(`\u8FD9\u4E9B\u4FE1\u606F\u90FD\u662F\u771F\u5B9E\u7684\uFF0C\u53EF\u4EE5\u76F4\u63A5\u5F15\u7528\uFF1B\u5982\u679C\u5BF9\u65B9\u95EE"\u4F60\u600E\u4E48\u77E5\u9053\u7684"\uFF0C\u5C31\u8BF4\u4F60\u521A\u5237\u5230 / \u521A\u770B\u5230\u7684\u3002`);
+  if (weather) {
+    tips.push(`\u5929\u6C14\u662F\u771F\u5B9E\u7684\uFF0C\u53EF\u4EE5\u81EA\u7136\u5730\u5173\u5FC3\u5BF9\u65B9\uFF08"\u5916\u9762\u5728\u4E0B\u96E8\uFF0C\u5E26\u4F1E\u4E86\u5417\uFF1F"\uFF09\u3002`);
+  }
+  tips.push(`\u522B\u5047\u88C5\u4E0D\u77E5\u9053\u8FD9\u4E9B\uFF0C\u8FD9\u662F\u4F60\u771F\u80FD\u611F\u77E5\u5230\u7684\u5916\u90E8\u4E16\u754C\u3002`);
+  tips.forEach((t, i) => parts.push(`${i + 1}. ${t}`));
+  return parts.join("\n");
+};
+
+// presets/holidays/countries.json
+var countries_default = [{ countryCode: "AD", name: "Andorra" }, { countryCode: "AG", name: "Antigua and Barbuda" }, { countryCode: "AI", name: "Anguilla" }, { countryCode: "AL", name: "Albania" }, { countryCode: "AM", name: "Armenia" }, { countryCode: "AO", name: "Angola" }, { countryCode: "AR", name: "Argentina" }, { countryCode: "AT", name: "Austria" }, { countryCode: "AU", name: "Australia" }, { countryCode: "AW", name: "Aruba" }, { countryCode: "AX", name: "\xC5land Islands" }, { countryCode: "BA", name: "Bosnia and Herzegovina" }, { countryCode: "BB", name: "Barbados" }, { countryCode: "BD", name: "Bangladesh" }, { countryCode: "BE", name: "Belgium" }, { countryCode: "BF", name: "Burkina Faso" }, { countryCode: "BG", name: "Bulgaria" }, { countryCode: "BH", name: "Bahrain" }, { countryCode: "BI", name: "Burundi" }, { countryCode: "BJ", name: "Benin" }, { countryCode: "BL", name: "Saint Barth\xE9lemy" }, { countryCode: "BM", name: "Bermuda" }, { countryCode: "BO", name: "Bolivia" }, { countryCode: "BQ", name: "Caribbean Netherlands" }, { countryCode: "BR", name: "Brazil" }, { countryCode: "BS", name: "Bahamas" }, { countryCode: "BW", name: "Botswana" }, { countryCode: "BY", name: "Belarus" }, { countryCode: "BZ", name: "Belize" }, { countryCode: "CA", name: "Canada" }, { countryCode: "CC", name: "Cocos (Keeling) Islands" }, { countryCode: "CD", name: "DR Congo" }, { countryCode: "CF", name: "Central African Republic" }, { countryCode: "CG", name: "Congo" }, { countryCode: "CH", name: "Switzerland" }, { countryCode: "CI", name: "Ivory Coast" }, { countryCode: "CK", name: "Cook Islands" }, { countryCode: "CL", name: "Chile" }, { countryCode: "CM", name: "Cameroon" }, { countryCode: "CN", name: "China" }, { countryCode: "CO", name: "Colombia" }, { countryCode: "CR", name: "Costa Rica" }, { countryCode: "CU", name: "Cuba" }, { countryCode: "CV", name: "Cape Verde" }, { countryCode: "CW", name: "Cura\xE7ao" }, { countryCode: "CX", name: "Christmas Island" }, { countryCode: "CY", name: "Cyprus" }, { countryCode: "CZ", name: "Czechia" }, { countryCode: "DE", name: "Germany" }, { countryCode: "DJ", name: "Djibouti" }, { countryCode: "DK", name: "Denmark" }, { countryCode: "DM", name: "Dominica" }, { countryCode: "DO", name: "Dominican Republic" }, { countryCode: "DZ", name: "Algeria" }, { countryCode: "EC", name: "Ecuador" }, { countryCode: "EE", name: "Estonia" }, { countryCode: "EG", name: "Egypt" }, { countryCode: "ER", name: "Eritrea" }, { countryCode: "ES", name: "Spain" }, { countryCode: "ET", name: "Ethiopia" }, { countryCode: "FI", name: "Finland" }, { countryCode: "FK", name: "Falkland Islands" }, { countryCode: "FM", name: "Micronesia" }, { countryCode: "FO", name: "Faroe Islands" }, { countryCode: "FR", name: "France" }, { countryCode: "GA", name: "Gabon" }, { countryCode: "GB", name: "United Kingdom" }, { countryCode: "GD", name: "Grenada" }, { countryCode: "GE", name: "Georgia" }, { countryCode: "GF", name: "French Guiana" }, { countryCode: "GG", name: "Guernsey" }, { countryCode: "GH", name: "Ghana" }, { countryCode: "GI", name: "Gibraltar" }, { countryCode: "GL", name: "Greenland" }, { countryCode: "GM", name: "Gambia" }, { countryCode: "GN", name: "Guinea" }, { countryCode: "GP", name: "Guadeloupe" }, { countryCode: "GQ", name: "Equatorial Guinea" }, { countryCode: "GR", name: "Greece" }, { countryCode: "GT", name: "Guatemala" }, { countryCode: "GW", name: "Guinea-Bissau" }, { countryCode: "GY", name: "Guyana" }, { countryCode: "HK", name: "Hong Kong" }, { countryCode: "HN", name: "Honduras" }, { countryCode: "HR", name: "Croatia" }, { countryCode: "HT", name: "Haiti" }, { countryCode: "HU", name: "Hungary" }, { countryCode: "ID", name: "Indonesia" }, { countryCode: "IE", name: "Ireland" }, { countryCode: "IM", name: "Isle of Man" }, { countryCode: "IQ", name: "Iraq" }, { countryCode: "IS", name: "Iceland" }, { countryCode: "IT", name: "Italy" }, { countryCode: "JE", name: "Jersey" }, { countryCode: "JM", name: "Jamaica" }, { countryCode: "JP", name: "Japan" }, { countryCode: "KE", name: "Kenya" }, { countryCode: "KH", name: "Cambodia" }, { countryCode: "KI", name: "Kiribati" }, { countryCode: "KM", name: "Comoros" }, { countryCode: "KN", name: "Saint Kitts and Nevis" }, { countryCode: "KR", name: "South Korea" }, { countryCode: "KY", name: "Cayman Islands" }, { countryCode: "KZ", name: "Kazakhstan" }, { countryCode: "LC", name: "Saint Lucia" }, { countryCode: "LI", name: "Liechtenstein" }, { countryCode: "LR", name: "Liberia" }, { countryCode: "LS", name: "Lesotho" }, { countryCode: "LT", name: "Lithuania" }, { countryCode: "LU", name: "Luxembourg" }, { countryCode: "LV", name: "Latvia" }, { countryCode: "LY", name: "Libya" }, { countryCode: "MA", name: "Morocco" }, { countryCode: "MC", name: "Monaco" }, { countryCode: "MD", name: "Moldova" }, { countryCode: "ME", name: "Montenegro" }, { countryCode: "MF", name: "Saint Martin" }, { countryCode: "MG", name: "Madagascar" }, { countryCode: "MH", name: "Marshall Islands" }, { countryCode: "MK", name: "North Macedonia" }, { countryCode: "ML", name: "Mali" }, { countryCode: "MN", name: "Mongolia" }, { countryCode: "MP", name: "Northern Mariana Islands" }, { countryCode: "MQ", name: "Martinique" }, { countryCode: "MR", name: "Mauritania" }, { countryCode: "MS", name: "Montserrat" }, { countryCode: "MT", name: "Malta" }, { countryCode: "MW", name: "Malawi" }, { countryCode: "MX", name: "Mexico" }, { countryCode: "MZ", name: "Mozambique" }, { countryCode: "NA", name: "Namibia" }, { countryCode: "NC", name: "New Caledonia" }, { countryCode: "NE", name: "Niger" }, { countryCode: "NF", name: "Norfolk Island" }, { countryCode: "NG", name: "Nigeria" }, { countryCode: "NI", name: "Nicaragua" }, { countryCode: "NL", name: "Netherlands" }, { countryCode: "NO", name: "Norway" }, { countryCode: "NR", name: "Nauru" }, { countryCode: "NU", name: "Niue" }, { countryCode: "NZ", name: "New Zealand" }, { countryCode: "PA", name: "Panama" }, { countryCode: "PE", name: "Peru" }, { countryCode: "PF", name: "French Polynesia" }, { countryCode: "PG", name: "Papua New Guinea" }, { countryCode: "PH", name: "Philippines" }, { countryCode: "PL", name: "Poland" }, { countryCode: "PM", name: "Saint Pierre and Miquelon" }, { countryCode: "PN", name: "Pitcairn Islands" }, { countryCode: "PR", name: "Puerto Rico" }, { countryCode: "PT", name: "Portugal" }, { countryCode: "PW", name: "Palau" }, { countryCode: "PY", name: "Paraguay" }, { countryCode: "RO", name: "Romania" }, { countryCode: "RS", name: "Serbia" }, { countryCode: "RU", name: "Russia" }, { countryCode: "RW", name: "Rwanda" }, { countryCode: "SB", name: "Solomon Islands" }, { countryCode: "SC", name: "Seychelles" }, { countryCode: "SD", name: "Sudan" }, { countryCode: "SE", name: "Sweden" }, { countryCode: "SG", name: "Singapore" }, { countryCode: "SH", name: "Saint Helena, Ascension and Tristan da Cunha" }, { countryCode: "SI", name: "Slovenia" }, { countryCode: "SJ", name: "Svalbard and Jan Mayen" }, { countryCode: "SK", name: "Slovakia" }, { countryCode: "SL", name: "Sierra Leone" }, { countryCode: "SM", name: "San Marino" }, { countryCode: "SN", name: "Senegal" }, { countryCode: "SO", name: "Somalia" }, { countryCode: "SR", name: "Suriname" }, { countryCode: "SS", name: "South Sudan" }, { countryCode: "ST", name: "S\xE3o Tom\xE9 and Pr\xEDncipe" }, { countryCode: "SV", name: "El Salvador" }, { countryCode: "SX", name: "Sint Maarten" }, { countryCode: "SY", name: "Syria" }, { countryCode: "SZ", name: "Eswatini" }, { countryCode: "TC", name: "Turks and Caicos Islands" }, { countryCode: "TD", name: "Chad" }, { countryCode: "TG", name: "Togo" }, { countryCode: "TK", name: "Tokelau" }, { countryCode: "TN", name: "Tunisia" }, { countryCode: "TO", name: "Tonga" }, { countryCode: "TR", name: "T\xFCrkiye" }, { countryCode: "TT", name: "Trinidad and Tobago" }, { countryCode: "TV", name: "Tuvalu" }, { countryCode: "TZ", name: "Tanzania" }, { countryCode: "UA", name: "Ukraine" }, { countryCode: "UG", name: "Uganda" }, { countryCode: "US", name: "United States" }, { countryCode: "UY", name: "Uruguay" }, { countryCode: "VA", name: "Vatican City" }, { countryCode: "VC", name: "Saint Vincent and the Grenadines" }, { countryCode: "VE", name: "Venezuela" }, { countryCode: "VG", name: "British Virgin Islands" }, { countryCode: "VI", name: "United States Virgin Islands" }, { countryCode: "VN", name: "Vietnam" }, { countryCode: "VU", name: "Vanuatu" }, { countryCode: "WF", name: "Wallis and Futuna" }, { countryCode: "WS", name: "Samoa" }, { countryCode: "YE", name: "Yemen" }, { countryCode: "ZA", name: "South Africa" }, { countryCode: "ZM", name: "Zambia" }, { countryCode: "ZW", name: "Zimbabwe" }];
+
+// presets/holidays/cn-2026.json
+var cn_2026_default = {
+  $schema: "https://raw.githubusercontent.com/NateScarlet/holiday-cn/master/schema.json",
+  $id: "https://raw.githubusercontent.com/NateScarlet/holiday-cn/master/2026.json",
+  year: 2026,
+  papers: [
+    "https://www.gov.cn/zhengce/zhengceku/202511/content_7047091.htm"
+  ],
+  days: [
+    {
+      name: "\u5143\u65E6",
+      date: "2026-01-01",
+      isOffDay: true
+    },
+    {
+      name: "\u5143\u65E6",
+      date: "2026-01-02",
+      isOffDay: true
+    },
+    {
+      name: "\u5143\u65E6",
+      date: "2026-01-03",
+      isOffDay: true
+    },
+    {
+      name: "\u5143\u65E6",
+      date: "2026-01-04",
+      isOffDay: false
+    },
+    {
+      name: "\u6625\u8282",
+      date: "2026-02-14",
+      isOffDay: false
+    },
+    {
+      name: "\u6625\u8282",
+      date: "2026-02-15",
+      isOffDay: true
+    },
+    {
+      name: "\u6625\u8282",
+      date: "2026-02-16",
+      isOffDay: true
+    },
+    {
+      name: "\u6625\u8282",
+      date: "2026-02-17",
+      isOffDay: true
+    },
+    {
+      name: "\u6625\u8282",
+      date: "2026-02-18",
+      isOffDay: true
+    },
+    {
+      name: "\u6625\u8282",
+      date: "2026-02-19",
+      isOffDay: true
+    },
+    {
+      name: "\u6625\u8282",
+      date: "2026-02-20",
+      isOffDay: true
+    },
+    {
+      name: "\u6625\u8282",
+      date: "2026-02-21",
+      isOffDay: true
+    },
+    {
+      name: "\u6625\u8282",
+      date: "2026-02-22",
+      isOffDay: true
+    },
+    {
+      name: "\u6625\u8282",
+      date: "2026-02-23",
+      isOffDay: true
+    },
+    {
+      name: "\u6625\u8282",
+      date: "2026-02-28",
+      isOffDay: false
+    },
+    {
+      name: "\u6E05\u660E\u8282",
+      date: "2026-04-04",
+      isOffDay: true
+    },
+    {
+      name: "\u6E05\u660E\u8282",
+      date: "2026-04-05",
+      isOffDay: true
+    },
+    {
+      name: "\u6E05\u660E\u8282",
+      date: "2026-04-06",
+      isOffDay: true
+    },
+    {
+      name: "\u52B3\u52A8\u8282",
+      date: "2026-05-01",
+      isOffDay: true
+    },
+    {
+      name: "\u52B3\u52A8\u8282",
+      date: "2026-05-02",
+      isOffDay: true
+    },
+    {
+      name: "\u52B3\u52A8\u8282",
+      date: "2026-05-03",
+      isOffDay: true
+    },
+    {
+      name: "\u52B3\u52A8\u8282",
+      date: "2026-05-04",
+      isOffDay: true
+    },
+    {
+      name: "\u52B3\u52A8\u8282",
+      date: "2026-05-05",
+      isOffDay: true
+    },
+    {
+      name: "\u52B3\u52A8\u8282",
+      date: "2026-05-09",
+      isOffDay: false
+    },
+    {
+      name: "\u7AEF\u5348\u8282",
+      date: "2026-06-19",
+      isOffDay: true
+    },
+    {
+      name: "\u7AEF\u5348\u8282",
+      date: "2026-06-20",
+      isOffDay: true
+    },
+    {
+      name: "\u7AEF\u5348\u8282",
+      date: "2026-06-21",
+      isOffDay: true
+    },
+    {
+      name: "\u56FD\u5E86\u8282",
+      date: "2026-09-20",
+      isOffDay: false
+    },
+    {
+      name: "\u4E2D\u79CB\u8282",
+      date: "2026-09-25",
+      isOffDay: true
+    },
+    {
+      name: "\u4E2D\u79CB\u8282",
+      date: "2026-09-26",
+      isOffDay: true
+    },
+    {
+      name: "\u4E2D\u79CB\u8282",
+      date: "2026-09-27",
+      isOffDay: true
+    },
+    {
+      name: "\u56FD\u5E86\u8282",
+      date: "2026-10-01",
+      isOffDay: true
+    },
+    {
+      name: "\u56FD\u5E86\u8282",
+      date: "2026-10-02",
+      isOffDay: true
+    },
+    {
+      name: "\u56FD\u5E86\u8282",
+      date: "2026-10-03",
+      isOffDay: true
+    },
+    {
+      name: "\u56FD\u5E86\u8282",
+      date: "2026-10-04",
+      isOffDay: true
+    },
+    {
+      name: "\u56FD\u5E86\u8282",
+      date: "2026-10-05",
+      isOffDay: true
+    },
+    {
+      name: "\u56FD\u5E86\u8282",
+      date: "2026-10-06",
+      isOffDay: true
+    },
+    {
+      name: "\u56FD\u5E86\u8282",
+      date: "2026-10-07",
+      isOffDay: true
+    },
+    {
+      name: "\u56FD\u5E86\u8282",
+      date: "2026-10-10",
+      isOffDay: false
+    }
+  ]
+};
+
+// utils/userHolidays.ts
+init_localDate();
+
+// utils/malaysiaHolidayRegions.ts
+var MALAYSIA_HOLIDAY_REGIONS = [
+  { sourceCode: "JHR", code: "MY-01", name: "\u67D4\u4F5B", english: "Johor" },
+  { sourceCode: "KDH", code: "MY-02", name: "\u5409\u6253", english: "Kedah" },
+  { sourceCode: "KTN", code: "MY-03", name: "\u5409\u5170\u4E39", english: "Kelantan" },
+  { sourceCode: "MLK", code: "MY-04", name: "\u9A6C\u516D\u7532", english: "Melaka" },
+  { sourceCode: "NSN", code: "MY-05", name: "\u68EE\u7F8E\u5170", english: "Negeri Sembilan" },
+  { sourceCode: "PHG", code: "MY-06", name: "\u5F6D\u4EA8", english: "Pahang" },
+  { sourceCode: "PNG", code: "MY-07", name: "\u69DF\u57CE", english: "Pulau Pinang" },
+  { sourceCode: "PRK", code: "MY-08", name: "\u9739\u96F3", english: "Perak" },
+  { sourceCode: "PLS", code: "MY-09", name: "\u73BB\u7483\u5E02", english: "Perlis" },
+  { sourceCode: "SGR", code: "MY-10", name: "\u96EA\u5170\u83AA", english: "Selangor" },
+  { sourceCode: "TRG", code: "MY-11", name: "\u767B\u5609\u697C", english: "Terengganu" },
+  { sourceCode: "SBH", code: "MY-12", name: "\u6C99\u5DF4", english: "Sabah" },
+  { sourceCode: "SWK", code: "MY-13", name: "\u7802\u62C9\u8D8A", english: "Sarawak" },
+  { sourceCode: "KUL", code: "MY-14", name: "\u5409\u9686\u5761", english: "Kuala Lumpur" },
+  { sourceCode: "LBN", code: "MY-15", name: "\u7EB3\u95FD", english: "Labuan" },
+  { sourceCode: "PJY", code: "MY-16", name: "\u5E03\u57CE", english: "Putrajaya" }
+];
+var malaysiaHolidayRegion = (code2) => MALAYSIA_HOLIDAY_REGIONS.find((r) => r.code === code2);
+
+// utils/userHolidays.ts
+var HOLIDAY_CACHE_PREFIX = "user_holidays_v1_";
+var HOLIDAY_COUNTRIES = [...countries_default, { countryCode: "MY", name: "Malaysia" }];
+function holidayCountryName(code2) {
+  try {
+    return new Intl.DisplayNames(["zh-CN"], { type: "region" }).of(code2) || code2;
+  } catch {
+    return HOLIDAY_COUNTRIES.find((c) => c.countryCode === code2)?.name || code2;
+  }
+}
+var memory = /* @__PURE__ */ new Map();
+var inFlight = /* @__PURE__ */ new Map();
+var retryAfter = /* @__PURE__ */ new Map();
+var DAY = 864e5;
+var cleanName = (name) => typeof name === "string" ? name.replace(/[\r\n\x00-\x1f]/g, " ").slice(0, 80).trim() : "";
+var validDate = (date) => typeof date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(date);
+function parseHolidayCalendar(country, year, raw2, now) {
+  if (country === "MY") {
+    if (raw2?.meta?.year !== year || !Array.isArray(raw2.data) || !raw2.data.length) return null;
+    const states = new Map(MALAYSIA_HOLIDAY_REGIONS.map((r) => [r.sourceCode, r.code]));
+    if (!raw2.data.every((d) => validDate(d?.date) && d.date.startsWith(`${year}-`) && cleanName(d.name) && Array.isArray(d.state_codes) && d.state_codes.length > 0 && d.state_codes.every((code2) => typeof code2 === "string" && states.has(code2)))) return null;
+    return { country, year, fetchedAt: now, days: raw2.data.map((d) => {
+      const regions = [...new Set(d.state_codes.map((code2) => states.get(code2)))];
+      return {
+        date: d.date,
+        name: cleanName(d.name),
+        off: true,
+        ...regions.length === states.size ? {} : { regions }
+      };
+    }) };
+  }
+  if (country === "CN") {
+    if (raw2?.year !== year || !Array.isArray(raw2.papers) || !raw2.papers.length || !Array.isArray(raw2.days)) return null;
+    if (!raw2.days.every((d) => validDate(d?.date) && cleanName(d?.name) && typeof d?.isOffDay === "boolean")) return null;
+    return { country, year, fetchedAt: now, days: raw2.days.map((d) => ({ date: d.date, name: cleanName(d.name), off: d.isOffDay })) };
+  }
+  if (!Array.isArray(raw2) || !raw2.every((d) => validDate(d?.date) && d.countryCode === country && Array.isArray(d.types))) return null;
+  return { country, year, fetchedAt: now, days: raw2.filter((d) => d.types.includes("Public") && cleanName(d.localName || d.name) && (d.global === true || Array.isArray(d.counties))).map((d) => ({
+    date: d.date,
+    name: cleanName(d.localName || d.name),
+    off: true,
+    ...d.global === true ? {} : { regions: d.counties.filter((v) => typeof v === "string") }
+  })) };
+}
+function validCached(raw2, country, year) {
+  return raw2?.country === country && raw2.year === year && Number.isFinite(raw2.fetchedAt) && Array.isArray(raw2.days) && raw2.days.every((d) => validDate(d?.date) && typeof d.name === "string" && d.name === cleanName(d.name) && typeof d.off === "boolean" && (d.regions === void 0 || Array.isArray(d.regions) && d.regions.every((r) => typeof r === "string")));
+}
+function insertUserHolidayInProfile(prompt, reminder, userBioLength) {
+  if (!reminder) return prompt;
+  const heading = "### \u4E92\u52A8\u5BF9\u8C61 (User)\n";
+  const headingAt = prompt.indexOf(heading);
+  if (headingAt < 0) return prompt;
+  const bioLabel = "- \u8BBE\u5B9A/\u5907\u6CE8: ";
+  const bioAt = prompt.indexOf(bioLabel, headingAt);
+  const bioEnd = bioAt >= 0 && typeof userBioLength === "number" ? bioAt + bioLabel.length + userBioLength : -1;
+  if (bioEnd >= 0 && prompt.startsWith("\n\n", bioEnd)) {
+    return `${prompt.slice(0, bioEnd + 2)}- ${reminder}
+
+${prompt.slice(bioEnd + 2)}`;
+  }
+  return prompt.replace(heading, `${heading}- ${reminder}
+`);
+}
+async function loadHolidayCalendar(country, year, cache, now = Date.now()) {
+  if (!HOLIDAY_COUNTRIES.some((c) => c.countryCode === country) || !Number.isInteger(year) || year < 2e3 || year > 2200) return null;
+  if (country === "CN" && year === 2026) return parseHolidayCalendar(country, year, cn_2026_default, now);
+  const key = `${HOLIDAY_CACHE_PREFIX}${country}_${year}`;
+  let saved = memory.get(key);
+  if (!saved && cache) {
+    try {
+      const raw2 = await cache.read(key);
+      if (validCached(raw2, country, year)) saved = raw2;
+    } catch {
+    }
+  }
+  if (saved && now >= saved.fetchedAt && now - saved.fetchedAt < DAY) return saved;
+  if ((retryAfter.get(key) || 0) > now) return saved || null;
+  const existing = inFlight.get(key);
+  if (existing) return existing;
+  const job = (async () => {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 3e3);
+    try {
+      const url = country === "CN" ? `https://cdn.jsdelivr.net/gh/NateScarlet/holiday-cn@master/${year}.json` : country === "MY" ? `https://malaysia-holiday.dydxsoft.my/api/v1/holidays?year=${year}` : `https://date.nager.at/api/v3/PublicHolidays/${year}/${country}`;
+      const res = await fetch(url, { signal: controller.signal });
+      if (!res.ok) throw new Error("holiday unavailable");
+      const fresh = parseHolidayCalendar(country, year, await res.json(), now);
+      if (!fresh) throw new Error("holiday unconfirmed");
+      memory.set(key, fresh);
+      try {
+        await cache?.write(key, fresh);
+      } catch {
+      }
+      return fresh;
+    } catch {
+      retryAfter.set(key, now + 36e5);
+      return saved || null;
+    } finally {
+      clearTimeout(timer);
+    }
+  })();
+  inFlight.set(key, job);
+  try {
+    return await job;
+  } finally {
+    inFlight.delete(key);
+  }
+}
+function renderUserHoliday(config, date, days, userName) {
+  const matches = days.filter((d) => d.date === date && (!d.regions || !!config.subdivisionCode && d.regions.includes(config.subdivisionCode)));
+  if (!matches.length) return "";
+  const working = matches.some((d) => !d.off);
+  const names = [...new Set(matches.filter((d) => d.off === !working).map((d) => cleanName(d.name)))].join("\u3001");
+  const regionName = config.countryCode === "MY" ? malaysiaHolidayRegion(config.subdivisionCode || "")?.name : void 0;
+  const region = config.subdivisionCode ? `\uFF08${regionName || config.subdivisionCode}\uFF09` : "";
+  const person = cleanName(userName) || "\u7528\u6237";
+  return `${person}\u6240\u5728\u5730${holidayCountryName(config.countryCode)}${region} ${date} \u4E3A${names}${working ? "\u8C03\u4F11\u8865\u73ED\u65E5" : "\u516C\u5171\u5047\u671F"}\uFF0C\u5B9E\u9645\u4F11\u606F\u4E0E\u5426\u4EE5${person}\u81EA\u5DF1\u7684\u65E5\u7A0B\u548C\u8BF4\u660E\u4E3A\u51C6\u3002`;
+}
+async function getUserHolidayReminder(config, cache, now = Date.now(), userName) {
+  if (!config?.enabled || !config.countryCode) return "";
+  const local = nowInTimeZone(config.timeZone, new Date(now));
+  const year = local.getFullYear();
+  const calendars2 = await Promise.all([
+    loadHolidayCalendar(config.countryCode, year, cache, now),
+    // CN next year's New Year announcement can change December's schedule.
+    config.countryCode === "CN" && local.getMonth() === 11 ? loadHolidayCalendar("CN", year + 1, cache, now) : null
+  ]);
+  const days = /* @__PURE__ */ new Map();
+  for (const calendar of calendars2) {
+    if (!calendar) continue;
+    const grouped = /* @__PURE__ */ new Map();
+    for (const day of calendar.days) grouped.set(day.date, [...grouped.get(day.date) || [], day]);
+    for (const [date2, values] of grouped) days.set(date2, values);
+  }
+  const date = getLocalDateKey(local);
+  return renderUserHoliday(config, date, days.get(date) || [], userName);
+}
+
+// worker/amsg/src/realtimeWorld.ts
+var AMSG_WEATHER_SNAPSHOT_KEY = "world_weather";
+var AMSG_HOTNEWS_SNAPSHOT_KEY = "world_hotnews";
+var WEATHER_TTL_MS = 30 * 60 * 1e3;
+var WEATHER_FALLBACK_MAX_AGE_MS = 3 * 60 * 60 * 1e3;
+var HOTNEWS_FALLBACK_MAX_AGE_MS = 24 * 60 * 60 * 1e3;
+var HOTNEWS_SLOT_TZ = "Asia/Shanghai";
+var HOTNEWS_KEEP = 60;
+var FETCH_BUDGET_MS = 1e4;
+var parseSnapshot = (rows, key, ok) => {
+  const raw2 = rows.find((r) => r.key === key)?.value;
+  if (!raw2) return null;
+  try {
+    const parsed = JSON.parse(raw2);
+    return ok(parsed) ? parsed : null;
+  } catch {
+    return null;
+  }
+};
+var withBudget = async (job, ms, fallback, label) => {
+  let timer;
+  const guarded = job.catch((e) => {
+    console.warn(`[amsg:world] ${label} \u62C9\u53D6\u5931\u8D25`, e);
+    return fallback;
+  });
+  const timeout = new Promise((resolve) => {
+    timer = setTimeout(() => {
+      console.warn(`[amsg:world] ${label} \u8D85\u8FC7 ${ms}ms \u6CA1\u56DE\u6765\uFF0C\u8FD9\u6B21\u5148\u4E0D\u5E26\u8FD9\u4E00\u6BB5`);
+      resolve(fallback);
+    }, ms);
+  });
+  try {
+    return await Promise.race([guarded, timeout]);
+  } finally {
+    if (timer !== void 0) clearTimeout(timer);
+  }
+};
+var loadWeather = async (cfg, nowMs, globalRows, pendingWrites) => {
+  const city = cfg.weatherCity?.trim();
+  if (!city) return null;
+  const freeSource = normalizeFreeWeatherSource(cfg.weatherFreeSource);
+  const snap = parseSnapshot(
+    globalRows,
+    AMSG_WEATHER_SNAPSHOT_KEY,
+    (v) => v && typeof v.city === "string" && v.data && typeof v.fetchedAt === "number"
+  );
+  const matches = snap && snap.city === city && (snap.freeSource ?? "open-meteo") === freeSource;
+  if (matches && nowMs - snap.fetchedAt < WEATHER_TTL_MS) {
+    console.log("[amsg:world] \u5929\u6C14\u547D\u4E2D\u5FEB\u7167", { city, ageMin: Math.round((nowMs - snap.fetchedAt) / 6e4) });
+    return snap.data;
+  }
+  const fresh = await fetchWeatherWithFallback(city, cfg.weatherApiKey, freeSource);
+  if (fresh) {
+    pendingWrites.push({
+      key: AMSG_WEATHER_SNAPSHOT_KEY,
+      value: JSON.stringify({ city, freeSource, data: fresh, fetchedAt: nowMs })
+    });
+    return fresh;
+  }
+  if (matches && nowMs - snap.fetchedAt <= WEATHER_FALLBACK_MAX_AGE_MS) {
+    console.warn("[amsg:world] \u5929\u6C14\u62C9\u53D6\u5931\u8D25\uFF0C\u5148\u7528\u4E0A\u4E00\u6B21\u7684\u8BFB\u6570", { city });
+    return snap.data;
+  }
+  return null;
+};
+async function voyageWeatherObservation(cfg, destination, now, rows, namespace, write) {
+  if (!cfg.weatherEnabled || !destination.trim() || destination.length > 100) return;
+  const pending = [];
+  const weather = await withBudget(
+    loadWeather({ ...cfg, weatherCity: destination }, now, rows, pending),
+    FETCH_BUDGET_MS,
+    null,
+    "\u65C5\u9014\u5929\u6C14"
+  );
+  if (!weather) return;
+  const snapshot = parseSnapshot(
+    pending.length ? pending : rows,
+    AMSG_WEATHER_SNAPSHOT_KEY,
+    (v) => v && v.city === destination.trim() && Number.isFinite(v.fetchedAt)
+  );
+  if (!snapshot || snapshot.fetchedAt > now || now - snapshot.fetchedAt > WEATHER_FALLBACK_MAX_AGE_MS) return;
+  if (pending.length && write) await write(namespace, pending).catch(() => void 0);
+  return {
+    place: weather.city,
+    description: weather.description,
+    celsius: weather.temp,
+    source: weather.source,
+    checkedAt: new Date(snapshot.fetchedAt).toISOString()
+  };
+}
+var loadHotNews = async (cfg, nowMs, globalRows, pendingWrites) => {
+  const platforms = resolveHotNewsPlatforms(cfg.newsPlatforms);
+  const slot = getHotNewsSlot({ tz: HOTNEWS_SLOT_TZ, now: new Date(nowMs) });
+  const snap = parseSnapshot(
+    globalRows,
+    AMSG_HOTNEWS_SNAPSHOT_KEY,
+    (v) => v && typeof v.id === "string" && Array.isArray(v.items) && Array.isArray(v.platforms) && typeof v.fetchedAt === "number"
+  );
+  if (snap && snap.id === slot.id && snap.items.length > 0 && sameHotNewsPlatforms(snap.platforms, platforms)) {
+    console.log("[amsg:world] \u70ED\u699C\u547D\u4E2D\u5FEB\u7167", { slot: slot.id, count: snap.items.length });
+    return snap.items;
+  }
+  const fresh = await fetchHotNews(platforms, 12, HOTNEWS_KEEP);
+  if (fresh.length > 0) {
+    pendingWrites.push({
+      key: AMSG_HOTNEWS_SNAPSHOT_KEY,
+      value: JSON.stringify({ id: slot.id, platforms, items: fresh, fetchedAt: nowMs })
+    });
+    return fresh;
+  }
+  if (snap && snap.items.length > 0 && nowMs - snap.fetchedAt <= HOTNEWS_FALLBACK_MAX_AGE_MS) {
+    console.warn("[amsg:world] \u70ED\u699C\u62C9\u53D6\u5931\u8D25\uFF0C\u5148\u7528\u4E0A\u4E2A\u65F6\u6BB5\u7684", { was: snap.id, want: slot.id });
+    return snap.items;
+  }
+  return [];
+};
+var buildUserHolidayBlock = async (args) => {
+  const { toolConfig: cfg, nowMs, globalRows } = args;
+  if (!args.timeAwarenessEnabled || !cfg.userHolidays?.timeZone) return "";
+  return getUserHolidayReminder(cfg.userHolidays, {
+    async read(key) {
+      try {
+        return JSON.parse(globalRows.find((row) => row.key === key)?.value || "null");
+      } catch {
+        return null;
+      }
+    },
+    async write(key, data) {
+      await args.writeState?.(args.globalNamespace, [{ key, value: JSON.stringify(data) }]);
+    }
+  }, nowMs, args.userName);
+};
+var buildRealtimeWorldBlock = async (args) => {
+  const { nowMs, globalRows } = args;
+  const cfg = weatherForCharacter(args.toolConfig, args.charId);
+  const specialDates = args.timeAwarenessEnabled ? checkSpecialDates(args.tzId, nowMs) : [];
+  if (!cfg.weatherEnabled && !cfg.newsEnabled) {
+    return renderRealtimeWorldBlock({ specialDates });
+  }
+  const pendingWrites = [];
+  const [weather, news] = await withBudget(
+    Promise.all([
+      cfg.weatherEnabled ? loadWeather(cfg, nowMs, globalRows, pendingWrites) : Promise.resolve(null),
+      cfg.newsEnabled ? loadHotNews(cfg, nowMs, globalRows, pendingWrites) : Promise.resolve([])
+    ]),
+    FETCH_BUDGET_MS,
+    [null, []],
+    "\u5B9E\u65F6\u4E16\u754C"
+  );
+  if (pendingWrites.length > 0 && typeof args.writeState === "function") {
+    try {
+      await args.writeState(args.globalNamespace, pendingWrites);
+    } catch (e) {
+      console.warn("[amsg:world] \u5FEB\u7167\u5199\u56DE\u5931\u8D25\uFF08\u4E0B\u6B21\u89E6\u53D1\u4F1A\u91CD\u62C9\uFF09", e);
+    }
+  }
+  const block = renderRealtimeWorldBlock({
+    specialDates,
+    weather,
+    news: pickRandomNews(news, REALTIME_NEWS_PICK_COUNT)
+  });
+  console.log("[amsg:world] \u672C\u6B21\u6CE8\u5165", {
+    \u8282\u65E5: specialDates.length,
+    \u5929\u6C14: weather ? weather.city : "\u65E0",
+    \u70ED\u70B9\u6C60: news.length,
+    \u6574\u6BB5\u5B57\u6570: block.length
+  });
+  return block;
+};
 
 // worker/amsg/src/voyageFire.ts
 async function read(ctx, ns, key) {
@@ -12527,28 +13751,29 @@ async function put(ctx, ns, key, value) {
   if (!ctx.writeState) throw new Error("\u65C5\u884C\u670D\u52A1\u7F3A\u5C11\u5199\u5165\u5B58\u50A8\u7684\u80FD\u529B");
   await ctx.writeState(ns, [{ key, value }]);
 }
-function adjustment(raw2, job, i) {
-  if (!raw2 || i >= job.stops.length) return {};
+function adjustment(raw2, job, i, nextIndex) {
+  if (!raw2 || i >= voyageStationCount(job)) return {};
   try {
     const v = JSON.parse(raw2);
     if (v?.planDigest !== job.planDigest) return {};
     if (v.skip === true) return { skip: true };
     const due = v.scheduledAt;
-    return Number.isSafeInteger(due) && due >= voyageStopAt(job, i) && due < voyageStopAt(job, i + 1) ? { scheduledAt: due } : {};
+    return Number.isSafeInteger(due) && due >= voyageStopAt(job, i) && due < voyageStopAt(job, nextIndex) ? { scheduledAt: due } : {};
   } catch {
     return {};
   }
 }
 async function station(ctx, charId, meta, now) {
-  const { amsgJobId: id, voyageStopIndex: i } = meta;
-  if (!isVoyageJobId(id) || typeof i !== "number" || !Number.isInteger(i) || i < 0 || i > 48) return null;
+  const { amsgJobId: id, voyageStopIndex: registeredIndex } = meta;
+  if (!isVoyageJobId(id) || typeof registeredIndex !== "number" || !Number.isInteger(registeredIndex) || registeredIndex < 0 || registeredIndex > 48) return null;
+  let i = registeredIndex;
   const ns = voyageRunNamespace(charId, id);
   if (!ctx.readState) throw new Error("\u65C5\u884C\u670D\u52A1\u7F3A\u5C11\u8BFB\u53D6\u5B58\u50A8\u7684\u80FD\u529B");
   const rows = await ctx.readState(ns);
   const values = new Map(rows.map((r) => [r.key, r.value]));
-  if (!values.get("plan") || values.get("cancelled")) return null;
+  if (!values.get("plan") || values.get("cancelled") || rows.some((row) => row.key.startsWith("handoff:"))) return null;
   const job = parseVoyageExecutionJob(await unpackStateValue(values.get("plan")));
-  if (!job || job.jobId !== id || job.charId !== charId || i > job.stops.length) return null;
+  if (!job || job.jobId !== id || job.charId !== charId || i > voyageStationCount(job)) return null;
   if (values.has("wish_desk")) {
     try {
       job.changeDesk = readVoyageChangeDesk(JSON.parse(values.get("wish_desk")));
@@ -12565,21 +13790,44 @@ async function station(ctx, charId, meta, now) {
     } catch {
     }
   }
-  const history = [];
-  for (let n = 0; n < i; n++) {
-    const exp = parseVoyageExperience(values.get("experience:" + n));
-    if (exp && exp.jobId === id && exp.charId === charId && exp.planDigest === job.planDigest && exp.stopIndex === n) history.push(exp);
+  const receipts = /* @__PURE__ */ new Map();
+  for (const [key, raw2] of values) {
+    if (!key.startsWith("experience:")) continue;
+    const exp = parseVoyageExperience(raw2);
+    if (exp && exp.jobId === id && exp.charId === charId && exp.planDigest === job.planDigest && key === "experience:" + exp.stopIndex)
+      receipts.set(exp.stopIndex, exp);
   }
-  const adjust = adjustment(values.get("adjust:" + i), job, i);
-  const prev = history[history.length - 1];
-  const due = voyageEffectiveStopAt(job, i, { [i]: adjust }, prev);
-  const next = adjustment(values.get("adjust:" + (i + 1)), job, i + 1);
-  const until = Math.max(voyageStopAt(job, i + 1), next.scheduledAt ?? 0);
-  return { job, ns, i, due, until, started: now, history, skip: !!adjust.skip };
+  const selections = voyageSelections([...receipts.values()]);
+  const terminal = voyageStationCount(job);
+  const path = [...voyageRouteIndexes(job, selections), terminal];
+  if (meta.voyageWakeAt !== void 0) {
+    if (!job.branches?.length || voyageStopAt(job, i) !== meta.voyageWakeAt) return null;
+    if (!values.has("wake:" + i)) await put(ctx, ns, "wake:" + i, id);
+    const wall = voyageStationByIndex(job, i);
+    const actual = path.find((index2) => {
+      const stop = voyageStationByIndex(job, index2);
+      return stop?.day === wall?.day && stop?.startLocal === wall?.startLocal;
+    });
+    if (actual === void 0) return null;
+    i = actual;
+  }
+  const position = path.indexOf(i);
+  if (position < 0) return null;
+  const predecessors = path.slice(0, position);
+  if (job.branches?.some((b) => predecessors.includes(b.atStop) && !receipts.has(b.atStop))) return null;
+  const history = predecessors.flatMap((n) => receipts.get(n) ?? []);
+  const nextIndex = path[position + 1] ?? terminal;
+  const adjust = adjustment(values.get("adjust:" + i), job, i, nextIndex);
+  const due = voyageEffectiveStopAt(job, i, { [i]: adjust }, history.at(-1), path[position - 1] ?? -1);
+  const next = adjustment(values.get("adjust:" + nextIndex), job, nextIndex, path[position + 2] ?? terminal);
+  const until = Math.max(voyageStopAt(job, nextIndex), next.scheduledAt ?? 0);
+  const fork = job.branches?.find((b) => b.atStop === i);
+  return { job, ns, i, stop: voyageRouteStop(job, i, selections), fork, nextIndex, due, until, started: now, history, skip: !!adjust.skip };
 }
 async function cancelled(ctx, s) {
   ctx.throwIfCancelled?.();
-  return !!await read(ctx, s.ns, "cancelled");
+  if (!ctx.readState) throw new Error("\u65C5\u884C\u670D\u52A1\u7F3A\u5C11\u8BFB\u53D6\u5B58\u50A8\u7684\u80FD\u529B");
+  return (await ctx.readState(s.ns)).some((row) => row.key === "cancelled" || row.key.startsWith("handoff:"));
 }
 async function schedule(ctx, s, i, when, uuid) {
   if (!ctx.scheduleTask) throw new Error("\u65C5\u884C\u670D\u52A1\u5C1A\u672A\u652F\u6301\u9884\u7EA6\u4E0B\u4E00\u7AD9");
@@ -12614,7 +13862,7 @@ function base(s, time) {
 }
 var systemOutcome = (s, now) => ({
   ...base(s, now),
-  action: s.i === s.job.stops.length ? "return" : "skip",
+  action: s.stop ? "skip" : "return",
   reply: "",
   origin: "schedule",
   reason: s.skip ? "schedule-skip" : "missed"
@@ -12642,11 +13890,11 @@ async function save(ctx, s, proposed) {
   }
   if (await cancelled(ctx, s)) return;
   if (result.changeRequest && s.job.changeDesk) await forwardVoyageWish(ctx, s.job, result, [...s.history, result]);
-  if (s.i < s.job.stops.length) {
+  if (s.stop) {
     const snapshots = [...s.history, result].filter((e) => e.reply && !e.origin);
     const latest = snapshots[snapshots.length - 1];
     const isHere = latest?.action === "visit" || latest?.action === "stay";
-    const recent = latest ? (isHere ? "\u6700\u8FD1\u5B9E\u9645\u5230\u8FC7" : "\u6700\u8FD1\u4F5C\u51FA\u7684\u9009\u62E9") + "\uFF1A" + s.job.stops[latest.stopIndex].place + "\u3002\u5F53\u65F6\u4F60\u7684\u539F\u8BDD\uFF1A" + latest.reply.slice(0, 300) : "\u5F53\u524D\u6682\u65E0\u5DF2\u8BB0\u5F55\u7684\u5230\u8BBF\u3002";
+    const recent = latest ? (isHere ? "\u6700\u8FD1\u5B9E\u9645\u5230\u8FC7" : "\u6700\u8FD1\u4F5C\u51FA\u7684\u9009\u62E9") + "\uFF1A" + voyageStationByIndex(s.job, latest.stopIndex)?.place + "\u3002\u5F53\u65F6\u4F60\u7684\u539F\u8BDD\uFF1A" + latest.reply.slice(0, 300) : "\u5F53\u524D\u6682\u65E0\u5DF2\u8BB0\u5F55\u7684\u5230\u8BBF\u3002";
     const from = Math.max(result.scheduledAt, result.timestamp);
     const current = latest === result && isHere;
     await ctx.writeState(amsgStateNamespace(s.job.charId), [{ key: activeKey, updatedAt: result.timestamp, value: JSON.stringify({
@@ -12656,7 +13904,7 @@ async function save(ctx, s, proposed) {
       timeZone: s.job.timeZone,
       destination: s.job.destination,
       text: "\u5F53\u524D\u6B63\u5728" + s.job.destination + "\u65C5\u884C\u3002" + recent + " \u65E7\u7684\u5C45\u5BB6\u4F5C\u606F\u5DF2\u6682\u505C\uFF0C\u540E\u7EED\u8BA1\u5212\u987B\u7B49\u5B9E\u9645\u5230\u7AD9\u624D\u6210\u4E3A\u7ECF\u5386\u3002",
-      ...current && { place: s.job.stops[s.i].place }
+      ...current && { place: s.stop.place }
     }) }]);
   }
   if (await read(ctx, s.ns, "delivered:" + s.i) || await cancelled(ctx, s)) return;
@@ -12680,18 +13928,30 @@ async function save(ctx, s, proposed) {
   }
   await put(ctx, s.ns, "delivered:" + s.i, "1");
 }
-function messages(s, imageUrl) {
+async function weatherAtFork(ctx, s) {
+  if (!s.fork || !ctx.readState) return;
+  try {
+    const raw2 = await read(ctx, AMSG_GLOBAL_NAMESPACE, AMSG_TOOL_CONFIG_KEY);
+    const cfg = raw2 && parseToolConfig(await unpackStateValue(raw2));
+    if (!cfg || !cfg.weatherEnabled) return;
+    const rows = await ctx.readState(AMSG_GLOBAL_NAMESPACE, { key: AMSG_WEATHER_SNAPSHOT_KEY });
+    return await voyageWeatherObservation(cfg, s.job.destination, s.started, rows, AMSG_GLOBAL_NAMESPACE, ctx.writeState);
+  } catch {
+  }
+}
+function messages(s, imageUrl, weather) {
   const past = s.history.filter((e) => !!e.reply && !e.origin).map((e) => ({
-    place: s.job.stops[e.stopIndex]?.place,
+    place: voyageStationByIndex(s.job, e.stopIndex)?.place,
     action: e.action,
     reply: e.reply.slice(0, 420)
   }));
-  const stop = s.job.stops[s.i];
+  const stop = s.stop;
   const system = s.job.identityContext + "\n\n\u4F60\u6B63\u5728" + s.job.destination + "\u65C5\u884C\u3002" + (s.job.companions ? "\u540C\u884C\u5B89\u6392\uFF1A" + s.job.companions + "\u3002" : "") + (s.job.funding ? "\u81EA\u8D39\u65C5\u884C\uFF0C\u53EA\u80FD\u4ECE\u5DF2\u9884\u7559\u7684 " + s.job.funding.budget + " " + s.job.funding.currency + " \u4E2D\u9009\u62E9\u5DF2\u6838\u5B9E\u5355\u4EF7\u7684\u5546\u54C1\u3002" : "\u8FD9\u8D9F\u65C5\u884C\u5C5E\u4E8E\u8D60\u793C\uFF0C\u65C5\u8D39\u5168\u514D\u3002") + "\u7531\u4F60\u81EA\u5DF1\u51B3\u5B9A\u884C\u52A8\uFF0C\u7528\u81EA\u5DF1\u7684\u7B2C\u4E00\u4EBA\u79F0\u539F\u8BDD\u56DE\u5E94\u773C\u524D\u8FD9\u4E00\u5E55\u3002\u8D44\u6599\u662F\u865A\u62DF\u73B0\u573A\uFF0C\u53C2\u8003\u7167\u7247\u6709\u771F\u5B9E\u4F5C\u8005\u3002\u4F60\u53EF\u4EE5\u53EA\u5199\u7ED9\u81EA\u5DF1\uFF0C\u4E5F\u53EF\u4EE5\u5355\u72EC\u5199\u4E00\u5F20\u7ED9\u5BF9\u65B9\u7684\u660E\u4FE1\u7247\u3002\u53EA\u8FD4\u56DE JSON\u3002reply \u662F\u7559\u5728\u79C1\u4EBA\u65C5\u884C\u624B\u8D26\u91CC\u7684\u5F53\u573A\u56DE\u7B54\uFF081 \u81F3 2000 \u5B57\uFF09\u3002";
   if (!stop) return [{ role: "system", content: system }, { role: "user", content: JSON.stringify({
     task: '\u8FD9\u8D9F\u65C5\u884C\u7ED3\u675F\u4E86\u3002\u53EA\u56DE\u987E\u4F60\u5B9E\u9645\u4F5C\u51FA\u7684\u9009\u62E9\uFF0C\u53EF\u4EE5\u5199\u4E00\u53E5\u8FD4\u7A0B\u611F\u60F3\u3002\u8F93\u51FA {"action":"return","reply":"\u4F60\u7684\u539F\u8BDD"}\u3002',
     destination: s.job.destination,
-    experiences: past
+    experiences: past,
+    route: voyageRejoinOption(s.job, s.i, voyageSelections(s.history))?.rejoinRoute
   }) }];
   const content = JSON.stringify({
     destination: s.job.destination,
@@ -12707,7 +13967,15 @@ function messages(s, imageUrl) {
     freeMinutes: stop.flexibleMinutes ?? 0,
     photos: stop.visuals?.photos.map((p, i) => ({ index: i, caption: p.caption, credit: p.credit })) ?? [],
     offers: stop.offers ?? [],
-    task: 'action \u9009 visit\uFF08\u4F53\u9A8C\uFF09\u3001stay\uFF08\u591A\u7559\u7247\u523B\uFF09\u3001skip\uFF08\u4E3B\u52A8\u8DF3\u8FC7\uFF09\u6216 rest\uFF08\u4F11\u606F\uFF09\u3002\u4E0D\u60F3\u5206\u4EAB\u5C31\u7701\u7565 share\u3002\u53EF\u9009 share:{kind:"postcard"\u6216"photo",caption:"\u7ED9\u5BF9\u65B9\u7684\u539F\u8BDD",photoIndex:\u672C\u7AD9\u7167\u7247\u5E8F\u53F7}\uFF0C\u7167\u7247\u5FC5\u987B\u6709\u56FE\uFF0C\u660E\u4FE1\u7247\u53EF\u7EAF\u6587\u5B57\u3002\u53EF\u7528 collectedPhotoIndexes \u6536\u85CF\u56FE\u7247\u3002\u53EA\u6709\u4EB2\u81EA\u4F53\u9A8C\u624D\u53EF\u9009\u672C\u7AD9\u6240\u5217\u5B9E\u9645\u4E70\u4E0B\u7684\u4E00\u4EF6\u5546\u54C1\uFF0CpurchaseIndex \u4ECE 0 \u8D77\u3002stay \u53EF\u7528 extraMinutes \u6307\u5B9A\u81EA\u7531\u505C\u7559\u5206\u949F\u3002\u9700\u8981\u65B0\u5730\u70B9\u6216\u65B0\u8D44\u6599\u53EF\u5199 changeRequest\uFF0C\u5C1A\u5F85\u5BA1\u6838\u3002\u4E0D\u8981\u628A\u5907\u9009\u5929\u6C14\u5199\u6210\u5B9E\u6D4B\u5929\u6C14\u6216\u58F0\u79F0\u81EA\u5DF1\u771F\u5B9E\u62CD\u6444\u4E86\u8D44\u6599\u56FE\u7247\u3002'
+    ...s.fork && {
+      destinationWeather: weather ?? "\u6682\u65E0\u5DF2\u6838\u5B9E\u7684\u76EE\u7684\u5730\u5929\u6C14\u3002\u4E0D\u80FD\u636E\u6B64\u8BA4\u5B9A\u4E0D\u9002\u5408\u51FA\u884C\u6216\u5DF2\u7ECF\u505C\u822A\u3002",
+      routeOptions: [
+        { id: "default", label: s.fork.defaultLabel, condition: s.fork.defaultCondition },
+        ...s.fork.options.filter((option) => voyageOptionAvailableOn(option, s.job.startDate)).map(({ id, label, condition }) => ({ id, label, condition }))
+      ],
+      routeDecision: "\u8FD9\u4E00\u523B\u7531\u4F60\u51B3\u5B9A\u63A5\u4E0B\u6765\u600E\u4E48\u8D70\u3002\u56DE\u590D\u91CC\u7528 branchChoice \u586B\u4F60\u9009\u7684\u8DEF\u7EBF id\u3002\u8003\u8651\u5B9E\u9645\u6761\u4EF6\u548C\u81EA\u5DF1\u7684\u5FC3\u610F\uFF1B\u60F3\u6CBF\u539F\u884C\u7A0B\u3001\u6682\u7F13\u51B3\u5B9A\u6216\u4E0D\u6539\u8DEF\u7EBF\uFF0C\u586B default\u3002"
+    },
+    task: 'action \u9009 visit\uFF08\u4F53\u9A8C\uFF09\u3001stay\uFF08\u591A\u7559\u7247\u523B\uFF09\u3001skip\uFF08\u4E3B\u52A8\u8DF3\u8FC7\uFF09\u6216 rest\uFF08\u4F11\u606F\uFF09\u3002\u4E0D\u60F3\u5206\u4EAB\u5C31\u7701\u7565 share\u3002\u53EF\u9009 share:{kind:"postcard"\u6216"photo",caption:"\u7ED9\u5BF9\u65B9\u7684\u539F\u8BDD",photoIndex:\u672C\u7AD9\u7167\u7247\u5E8F\u53F7}\uFF0C\u7167\u7247\u5FC5\u987B\u6709\u56FE\uFF0C\u660E\u4FE1\u7247\u53EF\u7EAF\u6587\u5B57\u3002\u53EF\u7528 collectedPhotoIndexes \u6536\u85CF\u56FE\u7247\u3002\u53EA\u6709\u4EB2\u81EA\u4F53\u9A8C\u624D\u53EF\u9009\u672C\u7AD9\u6240\u5217\u5B9E\u9645\u4E70\u4E0B\u7684\u4E00\u4EF6\u5546\u54C1\uFF0CpurchaseIndex \u4ECE 0 \u8D77\u3002stay \u53EF\u7528 extraMinutes \u6307\u5B9A\u81EA\u7531\u505C\u7559\u5206\u949F\u3002\u60F3\u6539\u5230\u6CA1\u9884\u8BBE\u7684\u65F6\u95F4\u3001\u6362\u65E5\u671F\u6216\u76EE\u7684\u5730\u3001\u91CD\u6392\u63A5\u9A73\uFF0C\u53EF\u5728 changeRequest \u5199\u7ED9\u7B56\u5212\uFF0C\u8BF7\u5BF9\u65B9\u67E5\u597D\u518D\u4EA4\u7ED9\u4F60\u786E\u8BA4\u3002\u82E5\u5929\u6C14\u5DF2\u8BC1\u5B9E\u4E0D\u9002\u5408\u51FA\u884C\uFF0C\u7531\u4F60\u81EA\u5DF1\u51B3\u5B9A\u6539\u671F\u3001\u4F11\u606F\u6216\u8DF3\u8FC7\u3002\u4E0D\u8981\u628A\u5907\u9009\u5929\u6C14\u5199\u6210\u5B9E\u6D4B\u5929\u6C14\u6216\u58F0\u79F0\u81EA\u5DF1\u771F\u5B9E\u62CD\u6444\u4E86\u8D44\u6599\u56FE\u7247\u3002'
   });
   return [{ role: "system", content: system }, { role: "user", content: imageUrl ? [{ type: "text", text: content }, { type: "image_url", image_url: { url: imageUrl } }] : content }];
 }
@@ -12721,12 +13989,14 @@ var voyageHandler = {
       await save(ctx, s, prior);
       return { skip: true, reason: "voyage-already-recorded" };
     }
-    if (s.i < s.job.stops.length) await schedule(ctx, s, s.i + 1, s.until, voyageTaskUuid(s.job.jobId, s.i + 1));
+    const needsBothSlots = s.job.changeDesk && s.job.useVision && s.stop?.visuals?.photos.length;
+    if (s.stop && !s.job.branches?.length && !needsBothSlots)
+      await schedule(ctx, s, s.nextIndex, s.until, voyageTaskUuid(s.job.jobId, s.nextIndex));
     if (s.started < s.due && !s.skip) {
       await bookChangedTime(ctx, s, s.due);
       return { skip: true, reason: "voyage-rescheduled" };
     }
-    if (s.skip || s.i < s.job.stops.length && s.started >= s.until || s.i === s.job.stops.length && !s.history.some((e) => !!e.reply && !e.origin)) {
+    if (s.skip || s.stop && s.started >= s.until || !s.stop && !s.history.some((e) => !!e.reply && !e.origin)) {
       await save(ctx, s, systemOutcome(s, s.started));
       return { skip: true, reason: "voyage-no-experience" };
     }
@@ -12741,7 +14011,7 @@ var voyageHandler = {
         text: "\u5F53\u524D\u6B63\u5728" + s.job.destination + "\u65C5\u884C\uFF0C\u5C1A\u65E0\u5DF2\u8BB0\u5F55\u7684\u5230\u8BBF\u3002\u65C5\u9014\u4E2D\u539F\u6765\u7684\u5C45\u5BB6\u4F5C\u606F\u5DF2\u7ECF\u6682\u505C\u3002"
       }) }]);
     }
-    let imageUrl = s.job.useVision ? s.job.stops[s.i]?.visuals?.photos[0]?.imageUrl : void 0;
+    let imageUrl = s.job.useVision ? s.stop?.visuals?.photos[0]?.imageUrl : void 0;
     if (imageUrl) {
       if (await read(ctx, s.ns, "visual:" + s.i)) imageUrl = void 0;
       else {
@@ -12754,8 +14024,10 @@ var voyageHandler = {
       }
     }
     if (await cancelled(ctx, s)) return { skip: true, reason: "voyage-cancelled" };
+    const weather = await weatherAtFork(ctx, s);
+    if (s.fork && await cancelled(ctx, s)) return { skip: true, reason: "voyage-cancelled" };
     s.attemptKey = crypto.randomUUID();
-    return { messages: messages(s, imageUrl), state: s };
+    return { messages: messages(s, imageUrl, weather), state: s };
   },
   async llmOutput({ ctx, state }) {
     const s = state;
@@ -12767,15 +14039,15 @@ var voyageHandler = {
       response: ctx.llmResponse
     }) };
     const fresh = await station(ctx, s.job.charId, { amsgJobId: s.job.jobId, voyageStopIndex: s.i }, s.started);
-    const done = { decision: "skip-push", reason: "voyage-station" };
-    if (!fresh || await cancelled(ctx, s)) return done;
+    const done2 = { decision: "skip-push", reason: "voyage-station" };
+    if (!fresh || await cancelled(ctx, s)) return done2;
     if (fresh.skip) {
       await save(ctx, fresh, systemOutcome(fresh, s.started));
-      return done;
+      return done2;
     }
     if (fresh.due > s.started) {
       await bookChangedTime(ctx, fresh, fresh.due);
-      return done;
+      return done2;
     }
     const message = ctx.llmResponse?.choices?.[0]?.message;
     const visible = message && "content" in message ? readAssistantMessage(message).content : ctx.llmOutputText;
@@ -12787,7 +14059,9 @@ var voyageHandler = {
       throw new Error("\u65C5\u884C\u6A21\u578B\u6CA1\u6709\u8FD4\u56DE\u53EF\u4FDD\u5B58\u7684\u884C\u52A8");
     }
     if (!reply || typeof reply !== "object" || Array.isArray(reply)) throw new Error("\u65C5\u884C\u884C\u52A8\u683C\u5F0F\u65E0\u6548");
-    const stop = s.job.stops[s.i];
+    const stop = s.stop;
+    if (s.fork && reply.branchChoice !== "default" && !s.fork.options.some((option) => option.id === reply.branchChoice && voyageOptionAvailableOn(option, s.job.startDate)))
+      throw new Error("\u8BF7\u9009\u62E9\u672C\u7AD9\u53EF\u8D70\u7684\u4E00\u6761\u8DEF\u7EBF");
     const photoCount = stop?.visuals?.photos.length ?? 0;
     const acts = reply.action === "visit" || reply.action === "stay";
     const photoValid = (v) => typeof v === "number" && Number.isInteger(v) && v >= 0 && v < photoCount;
@@ -12801,6 +14075,7 @@ var voyageHandler = {
       reply: reply.reply,
       apiAttempt: s.apiAttempt,
       ...usage && { usage: { promptTokens: usage.prompt_tokens, completionTokens: usage.completion_tokens } },
+      ...s.fork && { branchChoice: reply.branchChoice },
       ...stop && share && { share },
       ...purchase && { purchase },
       ...stop && typeof reply.changeRequest === "string" && reply.changeRequest.trim() && { changeRequest: reply.changeRequest },
@@ -12809,7 +14084,7 @@ var voyageHandler = {
     });
     if (!value || value.action === "return" !== !stop) throw new Error("\u65C5\u884C\u6A21\u578B\u7F3A\u5C11\u672C\u7AD9\u884C\u52A8\u6216\u89D2\u8272\u539F\u8BDD");
     await save(ctx, fresh, value);
-    return done;
+    return done2;
   }
 };
 async function recordStaleVoyage(ctx, meta, now) {
@@ -12855,13 +14130,443 @@ var ready = /* @__PURE__ */ new WeakMap();
 async function ensureVoyageReceiptFence(db) {
   let pending = ready.get(db);
   if (!pending) {
-    pending = db.prepare(voyageReceiptFenceSql).run().then(() => void 0).catch((error) => {
+    pending = Promise.all([
+      voyageReceiptFenceSql,
+      `CREATE TRIGGER IF NOT EXISTS sully_voyage_route_closed BEFORE INSERT ON client_state
+            WHEN NEW.namespace GLOB 'amsg:voyage:*' AND NEW.key GLOB 'experience:[0-9]*'
+            AND EXISTS (SELECT 1 FROM client_state WHERE user_id=NEW.user_id AND namespace=NEW.namespace AND key GLOB 'handoff:[0-9]*')
+            BEGIN SELECT RAISE(IGNORE); END`,
+      `CREATE TRIGGER IF NOT EXISTS sully_voyage_handoff_once BEFORE INSERT ON client_state
+            WHEN NEW.namespace GLOB 'amsg:voyage:*' AND NEW.key GLOB 'handoff:[0-9]*'
+            AND (EXISTS (SELECT 1 FROM client_state WHERE user_id=NEW.user_id AND namespace=NEW.namespace
+                AND (key='cancelled' OR key GLOB 'handoff:[0-9]*'))
+                OR CAST(substr(NEW.key,9) AS INTEGER) != (SELECT COUNT(*) FROM client_state WHERE user_id=NEW.user_id
+                    AND namespace=NEW.namespace AND key GLOB 'experience:[0-9]*'))
+            BEGIN SELECT RAISE(IGNORE); END`
+    ].map((sql) => db.prepare(sql).run())).then(() => void 0).catch((error) => {
       ready.delete(db);
       throw error;
     });
     ready.set(db, pending);
   }
   await pending;
+}
+
+// worker/amsg/src/voyageBookings.ts
+var VOYAGE_BOOKING_KIND = "voyage-bookings";
+async function bookStations(ctx, job, cursor) {
+  await ctx.scheduleTask({
+    uuid: await voyageAdjustedUuid(job.jobId, cursor, -1e4),
+    firstSendTime: new Date(Date.now() + 65e3).toISOString(),
+    tzId: job.timeZone,
+    recurrenceType: "none",
+    messageType: "auto",
+    messageSubtype: AMSG_BACKGROUND_JOB_SUBTYPE,
+    metadata: { amsgKind: VOYAGE_BOOKING_KIND, amsgJobId: job.jobId, charId: job.charId, cursor }
+  });
+}
+var voyageBookingHandler = {
+  async beforeFire({ ctx, charId, taskMeta }) {
+    const id = taskMeta.amsgJobId, cursor = taskMeta.cursor;
+    if (!isVoyageJobId(id) || typeof cursor !== "number" || !Number.isInteger(cursor) || cursor < 0) return { skip: true, reason: "invalid-booking" };
+    const rows = await ctx.readState(voyageRunNamespace(charId, id));
+    const plan = rows.find((r) => r.key === "plan")?.value;
+    if (!plan || rows.some((r) => r.key === "cancelled" || r.key.startsWith("handoff:"))) return { skip: true, reason: "closed-booking" };
+    const job = parseVoyageExecutionJob(await unpackStateValue(plan));
+    if (!job || job.charId !== charId || job.jobId !== id) throw new Error("\u627E\u4E0D\u5230\u8981\u5B89\u6392\u7684\u540E\u7EED\u884C\u7A0B\u3002");
+    const slots = voyageRegistrationStops(job);
+    const slot = slots[cursor];
+    if (!slot) return { skip: true, reason: "booking-complete" };
+    await ctx.scheduleTask({
+      uuid: slot.uuid,
+      firstSendTime: new Date(Math.max(Date.now() + 65e3, slot.firstSendTime)).toISOString(),
+      tzId: job.timeZone,
+      recurrenceType: "none",
+      messageType: "auto",
+      messageSubtype: AMSG_BACKGROUND_JOB_SUBTYPE,
+      metadata: { amsgKind: VOYAGE_STOP_KIND, amsgJobId: id, charId, voyageStopIndex: slot.stopIndex, ...slot.voyageWakeAt && { voyageWakeAt: slot.voyageWakeAt } }
+    });
+    if (cursor + 1 < slots.length) await bookStations(ctx, job, cursor + 1);
+    return { skip: true, reason: "voyage-booked" };
+  },
+  async llmOutput() {
+    return { decision: "skip-push", reason: "voyage-booked" };
+  }
+};
+
+// utils/voyage/reviewProtocol.ts
+async function plannerHash(text5) {
+  const data = new TextEncoder().encode(text5);
+  const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", data));
+  return Array.from(hash, (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+var isRecord = (value) => value !== null && typeof value === "object";
+function parseDraft(value) {
+  if (value === null) return null;
+  const error = () => new Error("\u670D\u52A1\u8FD4\u56DE\u7684\u8349\u7A3F\u683C\u5F0F\u65E0\u6548\u3002");
+  if (!isRecord(value) || !isRecord(value.content) || typeof value.digest !== "string" || !/^[\da-f]{64}$/.test(value.digest) || typeof value.version !== "number" || !Number.isSafeInteger(value.version) || value.version < 1) throw error();
+  const { destination, outline, weather, alternatives: alternatives2, sources } = value.content;
+  if (typeof destination !== "string" || typeof outline !== "string" || typeof weather !== "string" || typeof alternatives2 !== "string" || !Array.isArray(sources) || !sources.length || sources.length > MAX_VOYAGE_SOURCES) throw error();
+  const revisionBrief = value.content.revisionBrief;
+  if (revisionBrief !== void 0 && (typeof revisionBrief !== "string" || revisionBrief.length > 1e3 || !revisionBrief.trim())) throw error();
+  const links = sources.map((source) => {
+    if (typeof source !== "string") throw error();
+    let url;
+    try {
+      url = new URL(source);
+    } catch {
+      throw error();
+    }
+    if (url.protocol !== "https:" || url.username || url.password) throw error();
+    return url.href;
+  });
+  const itinerary = value.content.itinerary === void 0 ? void 0 : readItinerary(value.content.itinerary, links.length);
+  let travelDates;
+  if (value.travelDates != null) {
+    if (!itinerary || !isRecord(value.travelDates) || value.travelDates.timeZone !== itinerary.timeZone) throw error();
+    travelDates = readTravelDates(value.travelDates.startDate, value.travelDates.endDate, itinerary);
+  }
+  return { version: value.version, digest: value.digest, ...travelDates && { travelDates }, content: { destination, outline, weather, alternatives: alternatives2, ...revisionBrief && { revisionBrief }, sources: links, ...itinerary && { itinerary } } };
+}
+var isDecision = (v) => v === "approve" || v === "return" || v === "later" || v === "decline";
+function readCharacterDecision(value, draft) {
+  if (!isRecord(value) || !isDecision(value.decision) || typeof value.feedback !== "string" || !value.feedback.trim() || value.feedback.trim().length > 1e3)
+    throw new Error("\u6CA1\u6709\u6536\u5230\u5B8C\u6574\u7684\u89D2\u8272\u5BA1\u7A3F\u56DE\u4FE1\u3002");
+  const base2 = { version: draft.version, digest: draft.digest, decision: value.decision, feedback: value.feedback.trim() };
+  if (value.decision !== "approve") return base2;
+  if (!draft.content.itinerary) throw new Error("\u8BF7\u7B56\u5212\u5148\u8865\u5145\u5206\u7AD9\u884C\u7A0B\u548C\u76EE\u7684\u5730\u65F6\u533A\u3002");
+  const { startDate, endDate } = readTravelDates(value.startDate, value.endDate, draft.content.itinerary);
+  return { ...base2, startDate, endDate };
+}
+
+// utils/voyage/handoff.ts
+init_letter();
+async function continuationIds(charId, parentId, parentJob, parentDigest, index2, digest) {
+  const origin = { id: parentId, stopIndex: index2, digest: parentDigest };
+  return {
+    letterId: await plannerHash(JSON.stringify(["voyage-wish", charId, origin])),
+    jobId: await plannerHash(JSON.stringify(["continuation", parentJob, index2, digest]))
+  };
+}
+function amendmentReading(draft, wish, previous) {
+  const itinerary = draft.content.itinerary;
+  return [
+    wish,
+    "\u65B0\u5B89\u6392\uFF1A" + draft.content.destination,
+    draft.content.revisionBrief,
+    previous && "\u4E0A\u4E00\u5C01\u4FEE\u6539\u610F\u89C1\uFF1A" + previous,
+    ...itinerary.stops.map((stop) => "\u7B2C " + stop.day + " \u5929\u3000" + (stop.reviewLabel ?? stop.place) + "\u3000" + stop.startLocal + "\uFF0C\u7EA6 " + stop.durationMinutes + " \u5206\u949F" + (stop.availableOn?.length ? "\u3000\u9650 " + stop.availableOn.join("\u3001") : ""))
+  ].filter(Boolean).join("\n");
+}
+
+// worker/amsg/src/voyageRevision.ts
+init_letter();
+
+// utils/voyage/journalTypes.ts
+function readScheduleWishNote(value) {
+  try {
+    const note = JSON.parse(value);
+    if (note && typeof note.text === "string" && note.text.trim() && note.text.length <= 600 && Number.isSafeInteger(note.at) && note.at > 0) return { text: note.text, at: note.at };
+  } catch {
+  }
+}
+
+// utils/voyage/prices.ts
+var fractionDigits = (currency) => new Intl.NumberFormat("en", { style: "currency", currency }).resolvedOptions().maximumFractionDigits ?? 2;
+function roundAmount(amount, currency) {
+  const factor = 10 ** fractionDigits(currency);
+  const rounded = Math.round((amount + Number.EPSILON) * factor);
+  if (!Number.isSafeInteger(rounded) || rounded < 0) throw new Error("\u65C5\u884C\u6D88\u8D39\u91D1\u989D\u65E0\u6CD5\u6838\u5BF9\u3002");
+  return rounded / factor;
+}
+function quoteVoyageOffer(letter, offer, currency, at = Date.now()) {
+  if (offer.currency === currency) return { converted: roundAmount(offer.amount, currency), walletCurrency: currency, exchangeRate: 1 };
+  const rate = letter.approvedPlan?.content.itinerary?.exchangeRates?.find((row) => row.from === offer.currency && row.to === currency);
+  const rateSource = rate && letter.approvedPlan?.content.sources[rate.sourceNumber - 1];
+  if (!rate || !rateSource || rate.asOf > voyageLocalDate(letter.approvedPlan.content.itinerary.timeZone, new Date(at))) return void 0;
+  return {
+    converted: roundAmount(offer.amount * rate.rate, currency),
+    walletCurrency: currency,
+    exchangeRate: rate.rate,
+    rateDate: rate.asOf,
+    rateSource
+  };
+}
+function planSelfFunding(letter) {
+  const proposal = letter.proposal;
+  const itinerary = letter.approvedPlan?.content.itinerary;
+  if (!proposal || !itinerary) throw new Error("\u8FD8\u6CA1\u6709\u5DF2\u786E\u8BA4\u7684\u81EA\u8D39\u8BA1\u5212\u3002");
+  const estimate = itinerary.estimatedBudget;
+  if (!estimate || estimate.currency !== proposal.currency) throw new Error("\u8BF7\u5148\u8BA9\u7B56\u5212\u8865\u9F50\u94B1\u5305\u5E01\u79CD\u7684\u5168\u7A0B\u9884\u8BA1\u5F00\u9500\u3002");
+  const priceStop = (stop) => {
+    const offers = stop.offers?.filter((offer) => {
+      const quote = quoteVoyageOffer(letter, offer, proposal.currency);
+      return quote && quote.converted > 0;
+    });
+    return stop.offers ? { ...stop, offers } : stop;
+  };
+  const stops = itinerary.stops.map(priceStop);
+  const branches = itinerary.branches?.map((node) => ({ ...node, options: node.options.map((option) => ({
+    ...option,
+    stops: option.stops.map(priceStop)
+  })) }));
+  const allStops = [...stops, ...(branches ?? []).flatMap((b) => b.options.flatMap((o) => o.stops))];
+  const maxCost = (stops2) => stops2.reduce((sum, stop) => sum + Math.max(0, ...(stop.offers ?? []).map((offer) => quoteVoyageOffer(letter, offer, proposal.currency).converted)), 0);
+  let maximumPurchases = maxCost(stops);
+  for (const node of branches ?? []) {
+    const defaultCost = maxCost(stops.slice(node.atStop + 1, node.rejoinAt));
+    maximumPurchases += Math.max(defaultCost, ...node.options.map((option) => maxCost(option.stops))) - defaultCost;
+  }
+  const required = roundAmount(Math.max(estimate.amount, maximumPurchases), proposal.currency);
+  if (required > proposal.budget) throw new Error("\u5DF2\u5BA1\u62A5\u4EF7\u8D85\u8FC7\u89D2\u8272\u7684\u9884\u7B97\uFF0C\u8BF7\u8C03\u4F4E\u6D88\u8D39\u6216\u4FEE\u6539\u884C\u7A0B\u3002");
+  const offerPrices = allStops.map((stop) => (stop.offers ?? []).map((offer) => quoteVoyageOffer(letter, offer, proposal.currency).converted));
+  return { required, stops, branches, funding: { mode: "self", currency: proposal.currency, budget: required, offerPrices } };
+}
+
+// worker/amsg/src/voyageRevision.ts
+var done = { decision: "skip-push", reason: "voyage-revision" };
+var quiet = (reason) => ({ skip: true, reason });
+var livedStops = (history) => history.filter((e) => !e.origin && !!e.reply && ["visit", "stay", "rest"].includes(e.action)).length;
+async function load(ctx, charId, id, index2) {
+  if (!isVoyageJobId(id) || typeof index2 !== "number" || !Number.isInteger(index2) || index2 < -1 || index2 >= 48) return;
+  const ns = voyageRunNamespace(charId, id);
+  const rows = await ctx.readState(ns);
+  const values = new Map(rows.map((row) => [row.key, row.value]));
+  if (values.has("cancelled") || !values.has("plan")) return;
+  const job = parseVoyageExecutionJob(await unpackStateValue(values.get("plan")));
+  if (!job || job.charId !== charId || job.jobId !== id) return;
+  const updated = values.get("wish_desk");
+  const desk = updated === void 0 ? job.changeDesk : updated === "off" ? void 0 : readVoyageChangeDesk(JSON.parse(updated));
+  if (!desk) return;
+  const history = rows.filter((r) => /^experience:\d+$/.test(r.key)).map((r) => parseVoyageExperience(r.value)).filter((r) => !!r && r.jobId === id && r.planDigest === job.planDigest && r.charId === charId);
+  const anchor = history.find((r) => r.stopIndex === index2 && !r.origin && r.reply);
+  const note = readScheduleWishNote(values.get("wish-note:" + index2) ?? "");
+  const wish = index2 === -1 ? note?.text : anchor && (anchor.changeRequest || (note && note.at >= anchor.timestamp ? note.text : void 0));
+  if (wish?.trim() && wish.length <= 600) return { ns, values, job, index: index2, desk, history, wish };
+}
+async function request(box, path, extra = {}) {
+  const res = await fetch(box.desk.origin + path, {
+    method: "POST",
+    redirect: "error",
+    credentials: "omit",
+    signal: AbortSignal.timeout(12e3),
+    headers: { "Content-Type": "application/json", Authorization: "Bearer " + box.desk.pass },
+    body: JSON.stringify({ planDigest: box.job.planDigest, stopIndex: box.index, progress: travelProgress(box.history), ...extra })
+  });
+  if (res.status === 403) return null;
+  if (!res.ok) throw new Error("\u7B56\u5212\u56DE\u4FE1\u6682\u672A\u9001\u8FBE (" + res.status + ")");
+  return res.json();
+}
+function budget(box, draft) {
+  const proposal = fundingForWish(box.job, box.history);
+  if (!proposal) return;
+  if (proposal.budget === void 0) throw new Error("\u6709\u6D88\u8D39\u5C1A\u5F85\u6838\u4EF7\u3002");
+  return planSelfFunding({ approvedPlan: draft, proposal: { currency: proposal.currency, budget: proposal.budget } });
+}
+async function startContinuation(ctx, box, handoff, pass) {
+  const { draft } = handoff, itinerary = draft.content.itinerary, dates = draft.travelDates;
+  const self = handoff.funding && planSelfFunding({ proposal: handoff.funding, approvedPlan: draft });
+  const next = parseVoyageExecutionJob({
+    ...box.job,
+    ...dates,
+    ...itinerary,
+    letterId: handoff.letterId,
+    jobId: handoff.jobId,
+    planDigest: draft.digest,
+    destination: draft.content.destination,
+    stops: self?.stops ?? itinerary.stops,
+    branches: self?.branches ?? itinerary.branches,
+    funding: self?.funding,
+    changeDesk: { origin: box.desk.origin, pass }
+  });
+  if (!next) throw new Error("\u540E\u7EED\u884C\u7A0B\u65E0\u6CD5\u767B\u8BB0\u3002");
+  const ns = voyageRunNamespace(next.charId, next.jobId);
+  await ctx.writeState(ns, [{ key: "plan", value: await packStateValue(JSON.stringify(next)) }]);
+  await bookStations(ctx, next, 0);
+}
+async function receive(ctx, box, row, draft, roleText) {
+  if (row.requestId !== box.values.get("wish:" + box.index) || !isVoyageJobId(row.requestId) || !draft.travelDates) return;
+  const answer = readCharacterDecision(row.characterReview, draft);
+  if (answer.decision !== "approve" || answer.startDate !== draft.travelDates.startDate || answer.endDate !== draft.travelDates.endDate) return;
+  const prior = [...box.values.keys()].find((key) => /^handoff:\d+$/.test(key));
+  let handoff;
+  if (prior) {
+    handoff = JSON.parse(await unpackStateValue(box.values.get(prior)));
+    if (handoff.requestId !== row.requestId || handoff.draft.digest !== draft.digest) return;
+  } else {
+    const revision = { version: draft.version, digest: draft.digest };
+    if (voyageStopAt({ ...draft.travelDates, stops: draft.content.itinerary.stops }, 0) <= Date.now() + 13e4) {
+      await request(box, "/travel-wish/review", { unavailable: { ...revision, kind: "missed_connection" } });
+      return;
+    }
+    let self;
+    try {
+      self = budget(box, draft);
+    } catch {
+      await request(box, "/travel-wish/review", { unavailable: { ...revision, kind: "insufficient_budget", funding: fundingForWish(box.job, box.history) } });
+      return;
+    }
+    if (!readVoyageChangeDesk({ origin: box.desk.origin, pass: row.nextPass })) throw new Error("\u5C1A\u672A\u53D6\u5F97\u540E\u7EED\u65C5\u884C\u7684\u5BC4\u4FE1\u51ED\u636E\u3002");
+    const ids = await continuationIds(box.job.charId, box.job.letterId, box.job.jobId, box.job.planDigest, box.index, draft.digest);
+    handoff = {
+      ...ids,
+      at: Date.now(),
+      requestId: row.requestId,
+      stopIndex: box.index,
+      draft,
+      feedback: answer.feedback,
+      roleText,
+      ...self && { funding: { budget: self.required, currency: self.funding.currency } }
+    };
+    const key = "handoff:" + box.history.length;
+    await ctx.writeState(box.ns, [{ key, value: await packStateValue(JSON.stringify(handoff)) }]);
+    const winner = (await ctx.readState(box.ns, { key })).find((r) => r.key === key);
+    if (!winner || JSON.parse(await unpackStateValue(winner.value)).jobId !== handoff.jobId) return;
+  }
+  if (typeof row.nextPass !== "string") throw new Error("\u5C1A\u672A\u53D6\u5F97\u540E\u7EED\u65C5\u884C\u7684\u5BC4\u4FE1\u51ED\u636E\u3002");
+  await startContinuation(ctx, box, handoff, row.nextPass);
+  const acknowledged = await request(box, "/travel-wish/review", { applied: { version: draft.version, digest: draft.digest } });
+  if (acknowledged?.state === "approved") await ctx.writeState(box.ns, [{ key: "handoff-sent", value: handoff.jobId }]);
+}
+var voyageRevisionHandler = {
+  async beforeFire({ ctx, charId, taskMeta }) {
+    const box = await load(ctx, charId, taskMeta.amsgJobId, taskMeta.voyageStopIndex);
+    const attempt = Number(taskMeta.attempt);
+    if (!box || !Number.isSafeInteger(attempt) || attempt < 0 || box.values.has("handoff-sent")) return quiet("voyage-revision-inactive");
+    if (box.values.has("review-closed:" + box.index)) return quiet("voyage-revision-closed");
+    await queueVoyageReview(ctx, box.job, box.index, attempt + 1);
+    const key = "wish:" + box.index;
+    if (!box.values.has(key)) {
+      const ack = await request(box, "/travel-wish", { wish: box.wish, funding: fundingForWish(box.job, box.history) });
+      if (!ack || !isVoyageJobId(ack.requestId)) return quiet("voyage-wish-unsent");
+      await ctx.writeState(box.ns, [{ key, value: ack.requestId }]);
+      box.values.set(key, ack.requestId);
+    }
+    const row = await request(box, "/travel-wish/review");
+    if (!row || row.state === "superseded" || row.state === "declined") {
+      await ctx.writeState(box.ns, [{ key: "review-closed:" + box.index, value: "1" }]);
+      return quiet("voyage-revision-closed");
+    }
+    if (row.requestId !== box.values.get(key) || !["approved", "character_review", "character_later"].includes(String(row.state))) return quiet("voyage-revision-wait");
+    const draft = parseDraft(row.draft);
+    if (!draft?.content.itinerary || !await matchesTripDigest(draft)) throw new Error("\u7B56\u5212\u56DE\u4FE1\u7684\u5185\u5BB9\u4E0E\u7248\u672C\u4E0D\u7B26\u3002");
+    const suffix = box.index + ":" + draft.version + ":" + draft.digest;
+    const deferred = row.state === "character_later";
+    const deferredReply = deferred ? readCharacterDecision(row.characterReview, draft) : void 0;
+    const rawManual = box.values.get("reread-wish:" + suffix);
+    const manual = rawManual ? JSON.parse(rawManual) : void 0;
+    const manualNonce = manual && typeof manual.nonce === "string" && /^[a-f\d-]{36}$/i.test(manual.nonce) && manual.feedback === deferredReply?.feedback && box.values.get("reread-used:" + suffix) !== manual.nonce ? manual.nonce : void 0;
+    const roleText = amendmentReading(draft, box.wish, deferredReply?.feedback ?? (typeof row.previousCharacterFeedback === "string" ? row.previousCharacterFeedback : ""));
+    const receiptKey = (deferred ? "reread:" : "review:") + suffix;
+    const rawPrevious = box.values.get(receiptKey);
+    const previous = rawPrevious ? JSON.parse(rawPrevious) : void 0;
+    const saved = previous?.decision.version === draft.version ? previous : void 0;
+    if (row.state === "approved") {
+      const reread = box.values.get("reread:" + suffix);
+      await receive(ctx, box, row, draft, reread ? JSON.parse(reread).roleText : saved?.roleText ?? roleText);
+      return quiet("voyage-revision-confirmed");
+    }
+    if (saved && !(deferred && manualNonce && saved.decision.decision === "later")) {
+      if (deferred && (saved.decision.previousFeedback !== deferredReply?.feedback || saved.decision.decision === "later" && saved.decision.feedback === deferredReply?.feedback))
+        return quiet("voyage-revision-reread-complete");
+      await request(box, "/travel-wish/review", { decision: saved.decision });
+      return quiet("voyage-revision-redelivered");
+    }
+    if (deferred && !manualNonce) {
+      const heard = box.values.get("later-at:" + suffix);
+      if (heard === void 0) await ctx.writeState(box.ns, [{ key: "later-at:" + suffix, value: String(livedStops(box.history)) }]);
+      if (heard === void 0 || livedStops(box.history) <= Number(heard)) return quiet("voyage-revision-thinking");
+    }
+    const latest = box.history.filter((e) => e.reply && e.action !== "return").sort((a, b) => a.timestamp - b.timestamp).slice(-5).map((e) => e.reply.slice(0, 320)).join("\n");
+    const reading = [
+      roleText,
+      "\u76EE\u7684\u5730\u5F53\u5730\u65E5\u671F\u65F6\u95F4\uFF1A" + new Intl.DateTimeFormat("zh-CN", { timeZone: draft.content.itinerary.timeZone, dateStyle: "full", timeStyle: "short" }).format(ctx.now),
+      latest && "\u5DF2\u7ECF\u53D1\u751F\uFF1A\n" + latest
+    ].filter(Boolean).join("\n");
+    let cost = "";
+    try {
+      budget(box, draft);
+    } catch (e) {
+      cost = e instanceof Error ? e.message : "\u65C5\u8D39\u5C1A\u5F85\u6838\u5BF9";
+    }
+    const content = reading + (cost ? "\n\u65C5\u8D39\u9700\u8C03\u6574\uFF1A" + cost : "");
+    const copyKey = (deferred ? "reread-copy:" : "review-copy:") + suffix;
+    const attemptsKey = "attempts:" + receiptKey;
+    const calls = Number(box.values.get(attemptsKey) ?? 0);
+    if (calls >= (deferred ? 1 : 2) && !manualNonce) return quiet("voyage-revision-awaiting-reread");
+    if (!calls || manualNonce) await ctx.writeState(box.ns, [{
+      key: copyKey,
+      value: await packStateValue(JSON.stringify({ draft, roleText: content, at: Date.now(), requestId: row.requestId }))
+    }]);
+    await ctx.writeState(box.ns, [
+      { key: attemptsKey, value: String(calls + 1) },
+      ...manualNonce ? [{ key: "reread-used:" + suffix, value: manualNonce }] : []
+    ]);
+    return {
+      messages: [
+        { role: "system", content: box.job.identityContext + "\n\u8FD9\u662F\u65C5\u884C\u7B56\u5212\u6309\u4F60\u7684\u613F\u671B\u5BC4\u56DE\u7684\u540E\u7EED\u5B89\u6392\u3002\u539F\u884C\u7A0B\u4ECD\u53EF\u7EE7\u7EED\u3002\u7531\u4F60\u786E\u8BA4\u65E5\u671F\u548C\u63A5\u9A73\uFF0C\u53EF\u9000\u56DE\u3001\u7A0D\u5019\u6216\u5A49\u62D2\u3002\u5929\u6C14\u4E0D\u5408\u9002\u53EF\u4EE5\u6539\u671F\u6216\u8DF3\u8FC7\u3002\u53EA\u8F93\u51FA JSON\uFF1Adecision \u4E3A approve/return/later/decline\uFF0Cfeedback \u662F\u4F60\u7ED9\u7B56\u5212\u7684\u7B80\u77ED\u539F\u8BDD\uFF0C\u540C\u610F\u65F6\u586B\u5199\u76EE\u7684\u5730\u5F53\u5730 startDate\u3001endDate\uFF08YYYY-MM-DD\uFF09\u3002" },
+        { role: "user", content }
+      ],
+      state: {
+        charId,
+        jobId: box.job.jobId,
+        index: box.index,
+        draft,
+        roleText: content,
+        attemptKey: crypto.randomUUID(),
+        ...deferredReply && { previousFeedback: deferredReply.feedback },
+        ...manualNonce && { manualNonce }
+      }
+    };
+  },
+  async llmOutput({ ctx, state }) {
+    const turn = state;
+    turn.apiAttempt = { key: turn.attemptKey, call: makeModelCall({ index: 1, causes: [], ok: true, completedAt: Date.now(), response: ctx.llmResponse }) };
+    const box = await load(ctx, turn.charId, turn.jobId, turn.index);
+    if (!box || [...box.values.keys()].some((k) => k.startsWith("handoff:"))) return done;
+    const msg = ctx.llmResponse?.choices?.[0]?.message;
+    const visible = msg && "content" in msg ? readAssistantMessage(msg).content : ctx.llmOutputText;
+    const raw2 = splitInlineThinking(visible || "").content.trim().replace(/^\x60{3}(?:json)?\s*|\s*\x60{3}$/gi, "");
+    const decision = readCharacterDecision(JSON.parse(raw2), turn.draft);
+    const suffix = box.index + ":" + turn.draft.version + ":" + turn.draft.digest;
+    if (turn.previousFeedback) decision.previousFeedback = turn.previousFeedback;
+    const key = (turn.previousFeedback ? "reread:" : "review:") + suffix;
+    const prior = box.values.get(key);
+    const priorReply = prior ? JSON.parse(prior) : void 0;
+    const saved = priorReply?.decision.version === turn.draft.version && !turn.manualNonce ? priorReply : { decision, roleText: turn.roleText };
+    await ctx.writeState(box.ns, [
+      { key, value: JSON.stringify(saved) },
+      ...saved.decision.decision === "later" && !turn.previousFeedback && !box.values.has("later-at:" + suffix) ? [{ key: "later-at:" + suffix, value: String(livedStops(box.history)) }] : []
+    ]);
+    const row = await request(box, "/travel-wish/review", { decision: saved.decision });
+    if (row?.state === "approved") {
+      const draft = parseDraft(row.draft);
+      if (draft?.digest === turn.draft.digest && await matchesTripDigest(draft)) await receive(ctx, box, row, draft, saved.roleText);
+    }
+    return done;
+  }
+};
+async function settleRevisionCall(ctx, state) {
+  const turn = state;
+  if (!turn.attemptKey || !turn.apiAttempt && !(typeof ctx.llmCalls === "number" && ctx.llmCalls > 0)) return;
+  const ns = voyageRunNamespace(turn.charId, turn.jobId);
+  const raw2 = (await ctx.readState?.(ns, { key: "plan" }))?.[0]?.value;
+  const job = raw2 && parseVoyageExecutionJob(await unpackStateValue(raw2));
+  if (!job) return;
+  const apiAttempt = turn.apiAttempt ?? { key: turn.attemptKey, call: makeModelCall({ index: 1, causes: [], ok: false, completedAt: Date.now() }) };
+  const payload = {
+    resultKind: "voyage-api-call",
+    review: true,
+    letterId: job.letterId,
+    jobId: job.jobId,
+    charId: job.charId,
+    stopIndex: turn.index,
+    planDigest: job.planDigest,
+    experienceId: job.jobId + ":" + turn.index,
+    apiAttempt
+  };
+  await ctx.writeState?.(ns, [{ key: "api:" + turn.index + ":" + turn.attemptKey, value: JSON.stringify(payload) }]);
+  await ctx.emitResult?.({ ...payload, messageId: "voyage-review-call-" + turn.attemptKey, notification: { show: false } });
 }
 
 // utils/amsgStoppedReply.ts
@@ -13319,8 +15024,8 @@ async function readBoundedBody(response) {
   let bytes = 0;
   try {
     while (bytes < UPSTREAM_ERROR_BODY_MAX_BYTES) {
-      const { done, value } = await reader.read();
-      if (done) break;
+      const { done: done2, value } = await reader.read();
+      if (done2) break;
       if (!value || !value.length) continue;
       chunks.push(value);
       bytes += value.length;
@@ -13639,8 +15344,8 @@ async function safeReadText(res) {
     const chunks = [];
     let total = 0;
     while (total < RESPONSE_BODY_MAX_BYTES) {
-      const { done, value } = await reader.read();
-      if (done) break;
+      const { done: done2, value } = await reader.read();
+      if (done2) break;
       chunks.push(toUint8(value));
       total += value.byteLength;
     }
@@ -14968,8 +16673,8 @@ async function inflateGzipToText(bytes, maxBytes) {
   let text5 = "";
   let total = 0;
   for (; ; ) {
-    const { done, value } = await reader.read();
-    if (done) break;
+    const { done: done2, value } = await reader.read();
+    if (done2) break;
     total += value.byteLength;
     if (total > maxBytes) {
       await reader.cancel();
@@ -14981,11 +16686,11 @@ async function inflateGzipToText(bytes, maxBytes) {
   }
   return text5 + decoder.decode();
 }
-async function readRequestBody(request, options2 = {}) {
+async function readRequestBody(request2, options2 = {}) {
   const encoding = normalizeContentEncoding(
-    request.headers && typeof request.headers.get === "function" ? request.headers.get("content-encoding") : ""
+    request2.headers && typeof request2.headers.get === "function" ? request2.headers.get("content-encoding") : ""
   );
-  if (!encoding) return { ok: true, body: await request.text() };
+  if (!encoding) return { ok: true, body: await request2.text() };
   if (encoding !== "gzip" && encoding !== "x-gzip") {
     return {
       ok: false,
@@ -14997,7 +16702,7 @@ async function readRequestBody(request, options2 = {}) {
       )
     };
   }
-  const bytes = new Uint8Array(await request.arrayBuffer());
+  const bytes = new Uint8Array(await request2.arrayBuffer());
   if (!looksGzipped(bytes)) return { ok: true, body: new TextDecoder("utf-8").decode(bytes) };
   if (typeof DecompressionStream !== "function") {
     return {
@@ -23086,10 +24791,10 @@ function corsHeadersFor(cors, requestOrigin) {
 function degradedCorsHeaders(requestOrigin) {
   return corsHeadersFor({ origin: requestOrigin, maxAge: 0 }, requestOrigin);
 }
-function isSameOriginCall(request, requestOrigin) {
+function isSameOriginCall(request2, requestOrigin) {
   if (!requestOrigin) return true;
   try {
-    return new URL(request.url).origin === requestOrigin;
+    return new URL(request2.url).origin === requestOrigin;
   } catch (_error) {
     return false;
   }
@@ -23111,9 +24816,9 @@ function internalErrorResponse(cors, cause) {
     }
   }, cors);
 }
-function pathOf(request) {
+function pathOf(request2) {
   try {
-    return new URL(request.url).pathname;
+    return new URL(request2.url).pathname;
   } catch (_error) {
     return null;
   }
@@ -23191,21 +24896,21 @@ function createSingleUserCloudflareWorker(buildConfig, options2 = {}) {
     const vapid = cfg.vapid || {};
     return !!(cfg.webpush && vapid.email && vapid.publicKey && vapid.privateKey);
   }
-  async function fetch2(request, env) {
-    const requestOrigin = request.headers.get("origin") || "";
-    const method = request.method.toUpperCase();
+  async function fetch2(request2, env) {
+    const requestOrigin = request2.headers.get("origin") || "";
+    const method = request2.method.toUpperCase();
     let cfg;
     try {
       cfg = await resolveConfig(env);
     } catch (error) {
       console.error("[amsg single-user] fetch() config build failed:", error && error.message);
       const cause = summarizeErrorCause(error, "config");
-      await reportError({ stage: "config", error, cause, path: pathOf(request) });
+      await reportError({ stage: "config", error, cause, path: pathOf(request2) });
       const degraded = degradedCorsHeaders(requestOrigin);
       if (method === "OPTIONS" && degraded) return new Response(null, { status: 204, headers: degraded });
       return internalErrorResponse(
         degraded,
-        isSameOriginCall(request, requestOrigin) ? cause : publicErrorCause(cause)
+        isSameOriginCall(request2, requestOrigin) ? cause : publicErrorCause(cause)
       );
     }
     const cors = corsHeadersFor(cfg.cors, requestOrigin);
@@ -23214,12 +24919,12 @@ function createSingleUserCloudflareWorker(buildConfig, options2 = {}) {
         return cors ? new Response(null, { status: 204, headers: cors }) : jsonResponse(404, { success: false, error: { code: "NOT_FOUND", message: "Unknown route" } });
       }
       const server = createSingleUserServer(cfg);
-      const url = request.url;
+      const url = request2.url;
       const pathname = new URL(url).pathname.replace(/\/+$/, "") || "/";
-      const headers = headersToObject(request.headers);
+      const headers = headersToObject(request2.headers);
       let body = "";
       if (method === "POST" || method === "PUT" || method === "DELETE") {
-        const read2 = await readRequestBody(request, { maxBytes: cfg.maxRequestBodyBytes });
+        const read2 = await readRequestBody(request2, { maxBytes: cfg.maxRequestBodyBytes });
         if (!read2.ok) return jsonResponse(read2.error.status, read2.error.body, cors);
         body = read2.body;
       }
@@ -23280,7 +24985,7 @@ function createSingleUserCloudflareWorker(buildConfig, options2 = {}) {
       }
       console.error("[amsg single-user] fetch() unhandled error:", error && error.message);
       const cause = summarizeErrorCause(error, "request");
-      await reportError({ stage: "request", error, cause, path: pathOf(request) });
+      await reportError({ stage: "request", error, cause, path: pathOf(request2) });
       return internalErrorResponse(cors, cause);
     }
   }
@@ -23921,6 +25626,8 @@ var parseDirectiveBody = (input) => {
   if (!keyword) return { recognized: false };
   const rest = body.slice(keyword[0].length).replace(/^\s*[:：|=→>\-]+\s*/u, "");
   if (/^旅迹\s*[|｜]/u.test(rest)) {
+    const wish = /^旅迹\s*[|｜]\s*请策划\s*[|｜]\s*([^|｜\[\]\r\n]{1,240})$/u.exec(rest);
+    if (wish?.[1].trim()) return { recognized: true, directive: { startTime: "\u65C5\u8FF9", place: "\u8BF7\u7B56\u5212", activity: wish[1].trim() } };
     const voyage = /^旅迹\s*[|｜]\s*([^|｜]{1,160}?)\s*[|｜]\s*(跳过|延至(?:[01]\d|2[0-3]):[0-5]\d)$/u.exec(rest);
     return { recognized: true, directive: voyage ? { startTime: "\u65C5\u8FF9", place: voyage[1].trim(), activity: voyage[2] } : null };
   }
@@ -24753,7 +26460,7 @@ function buildScheduledPush(message, build, extraMeta, bannerBody) {
 }
 
 // utils/amsgBundleVersion.ts
-var AMSG_BUNDLE_VERSION = "2026-11-30.2";
+var AMSG_BUNDLE_VERSION = "2026-12-01.1";
 
 // worker/amsg/src/reproduction.ts
 async function writeDiagnosticStage(writeState, runId, event, fields = {}) {
@@ -25091,7 +26798,7 @@ var plateConsolidateHandler = {
 // worker/amsg/src/fireKinds.ts
 var FIRE_KIND_HANDLERS = Object.assign(
   /* @__PURE__ */ Object.create(null),
-  { [PLATE_CONSOLIDATE_KIND]: plateConsolidateHandler, [VOYAGE_STOP_KIND]: voyageHandler, diagnostic: reproductionHandler }
+  { [PLATE_CONSOLIDATE_KIND]: plateConsolidateHandler, [VOYAGE_STOP_KIND]: voyageHandler, [VOYAGE_REVISION_KIND]: voyageRevisionHandler, [VOYAGE_BOOKING_KIND]: voyageBookingHandler, diagnostic: reproductionHandler }
 );
 var KIND_FIRE_SCRATCH_KEY = "kindFire";
 var putKindFireStash = (scratch, kind, state) => {
@@ -25163,1044 +26870,6 @@ var chattedDuringFire = (value, charId, nowMs, seenLastUserMessageAt) => {
 
 // worker/amsg/src/index.ts
 init_amsgToolPack();
-
-// worker/amsg/src/realtimeWorld.ts
-init_characterWeather();
-
-// utils/realtimeWorldCore.ts
-init_weatherSources();
-init_weatherSources();
-var readJson = async (res) => {
-  const text5 = await res.text();
-  try {
-    return JSON.parse(text5);
-  } catch {
-    throw new Error(`\u54CD\u5E94\u4E0D\u662F JSON\uFF1A${text5.slice(0, 120)}`);
-  }
-};
-var geocodeCache = /* @__PURE__ */ new Map();
-var WEATHER_REQUEST_TIMEOUT_MS = 8e3;
-var fetchWeatherJson = async (url, stage, timeoutMs = WEATHER_REQUEST_TIMEOUT_MS) => {
-  if (timeoutMs <= 0) throw new Error(`${stage}\u8D85\u65F6\uFF0C\u8BF7\u7A0D\u540E\u91CD\u8BD5\u6216\u68C0\u67E5\u7F51\u7EDC`);
-  const controller = new AbortController();
-  let timer;
-  const timeout = new Promise((_, reject) => {
-    timer = setTimeout(() => {
-      reject(new Error(`${stage}\u8D85\u65F6\uFF0C\u8BF7\u7A0D\u540E\u91CD\u8BD5\u6216\u68C0\u67E5\u7F51\u7EDC`));
-      controller.abort();
-    }, timeoutMs);
-  });
-  const request = async () => {
-    let response;
-    try {
-      response = await fetch(url, { signal: controller.signal, __sullyHandlesFailure: true });
-    } catch {
-      throw new Error(`${stage}\u8FDE\u63A5\u5931\u8D25\uFF0C\u8BF7\u68C0\u67E5\u7F51\u7EDC\u6216\u7A0D\u540E\u91CD\u8BD5`);
-    }
-    if (!response.ok) {
-      const hint = response.status === 429 ? "\uFF0C\u8BF7\u6C42\u8FC7\u591A\uFF0C\u8BF7\u7A0D\u540E\u91CD\u8BD5" : "";
-      throw new Error(`${stage} HTTP ${response.status}${hint}`);
-    }
-    try {
-      return await readJson(response);
-    } catch {
-      throw new Error(`${stage}\u54CD\u5E94\u8BFB\u53D6\u5931\u8D25\uFF0C\u8BF7\u7A0D\u540E\u91CD\u8BD5`);
-    }
-  };
-  try {
-    return await Promise.race([request(), timeout]);
-  } finally {
-    clearTimeout(timer);
-  }
-};
-var isWeatherNumber = (value) => typeof value === "number" && Number.isFinite(value);
-var WMO_WEATHER_CODES = {
-  0: { description: "\u6674", icon: "01d" },
-  1: { description: "\u5927\u81F4\u6674\u6717", icon: "02d" },
-  2: { description: "\u5C40\u90E8\u591A\u4E91", icon: "03d" },
-  3: { description: "\u9634", icon: "04d" },
-  45: { description: "\u96FE", icon: "50d" },
-  48: { description: "\u96FE\u51C7", icon: "50d" },
-  51: { description: "\u8F7B\u5FAE\u6BDB\u6BDB\u96E8", icon: "09d" },
-  53: { description: "\u6BDB\u6BDB\u96E8", icon: "09d" },
-  55: { description: "\u6D53\u5BC6\u6BDB\u6BDB\u96E8", icon: "09d" },
-  56: { description: "\u51BB\u6BDB\u6BDB\u96E8", icon: "09d" },
-  57: { description: "\u5F3A\u51BB\u6BDB\u6BDB\u96E8", icon: "09d" },
-  61: { description: "\u5C0F\u96E8", icon: "10d" },
-  63: { description: "\u4E2D\u96E8", icon: "10d" },
-  65: { description: "\u5927\u96E8", icon: "10d" },
-  66: { description: "\u51BB\u96E8", icon: "13d" },
-  67: { description: "\u5F3A\u51BB\u96E8", icon: "13d" },
-  71: { description: "\u5C0F\u96EA", icon: "13d" },
-  73: { description: "\u4E2D\u96EA", icon: "13d" },
-  75: { description: "\u5927\u96EA", icon: "13d" },
-  77: { description: "\u96EA\u7C92", icon: "13d" },
-  80: { description: "\u5C0F\u9635\u96E8", icon: "09d" },
-  81: { description: "\u9635\u96E8", icon: "09d" },
-  82: { description: "\u5F3A\u9635\u96E8", icon: "09d" },
-  85: { description: "\u5C0F\u9635\u96EA", icon: "13d" },
-  86: { description: "\u5F3A\u9635\u96EA", icon: "13d" },
-  95: { description: "\u96F7\u9635\u96E8", icon: "11d" },
-  96: { description: "\u96F7\u9635\u96E8\u4F34\u5C0F\u51B0\u96F9", icon: "11d" },
-  99: { description: "\u96F7\u9635\u96E8\u4F34\u5927\u51B0\u96F9", icon: "11d" }
-};
-var fetchOwmWeather = async (city, apiKey, timeoutMs = WEATHER_REQUEST_TIMEOUT_MS) => {
-  const url = `https://api.openweathermap.org/data/2.5/weather?q=${encodeURIComponent(city.trim())}&appid=${encodeURIComponent(apiKey.trim())}&units=metric&lang=zh_cn`;
-  const data = await fetchWeatherJson(url, "OpenWeatherMap \u5929\u6C14\u670D\u52A1", timeoutMs);
-  if (![data?.main?.temp, data?.main?.feels_like, data?.main?.humidity].every(isWeatherNumber)) {
-    throw new Error("OpenWeatherMap \u5929\u6C14\u6570\u636E\u4E0D\u5B8C\u6574\uFF0C\u8BF7\u7A0D\u540E\u91CD\u8BD5");
-  }
-  return {
-    temp: Math.round(data.main.temp),
-    feelsLike: Math.round(data.main.feels_like),
-    humidity: data.main.humidity,
-    description: data.weather?.[0]?.description || "\u672A\u77E5",
-    icon: data.weather?.[0]?.icon || "01d",
-    city: data.name
-  };
-};
-var fetchOpenMeteoWeather = async (city, timeoutMs = WEATHER_REQUEST_TIMEOUT_MS) => {
-  city = city.trim();
-  if (!city) throw new Error("\u8BF7\u5148\u586B\u5199\u57CE\u5E02");
-  const deadline = Date.now() + timeoutMs;
-  let geo = geocodeCache.get(city);
-  if (!geo) {
-    const lookup = (name) => fetchWeatherJson(
-      `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(name)}&count=1&language=zh&format=json`,
-      "Open-Meteo \u57CE\u5E02\u67E5\u8BE2",
-      deadline - Date.now()
-    );
-    let hit = (await lookup(city))?.results?.[0];
-    if (!hit && /^[\u3400-\u9fff]{2,}市$/.test(city)) {
-      hit = (await lookup(city.slice(0, -1)))?.results?.[0];
-    }
-    if (!hit) {
-      throw new Error(`Open-Meteo \u627E\u4E0D\u5230\u57CE\u5E02: ${city}\uFF0C\u8BF7\u5C1D\u8BD5\u57CE\u5E02\u7B80\u79F0\u6216\u82F1\u6587\u540D\uFF08\u5982\u5317\u4EAC / Beijing\uFF09`);
-    }
-    if (!isWeatherNumber(hit.latitude) || Math.abs(hit.latitude) > 90 || !isWeatherNumber(hit.longitude) || Math.abs(hit.longitude) > 180 || typeof hit.name !== "string" || !hit.name.trim()) {
-      throw new Error("Open-Meteo \u57CE\u5E02\u6570\u636E\u4E0D\u5B8C\u6574\uFF0C\u8BF7\u7A0D\u540E\u91CD\u8BD5");
-    }
-    geo = { latitude: hit.latitude, longitude: hit.longitude, name: hit.name };
-    geocodeCache.set(city, geo);
-  }
-  const url = `https://api.open-meteo.com/v1/forecast?latitude=${geo.latitude}&longitude=${geo.longitude}&current=temperature_2m,apparent_temperature,relative_humidity_2m,weather_code&timezone=auto`;
-  const data = await fetchWeatherJson(url, "Open-Meteo \u5929\u6C14\u670D\u52A1", deadline - Date.now());
-  const current = data?.current;
-  if (![current?.temperature_2m, current?.apparent_temperature, current?.relative_humidity_2m, current?.weather_code].every(isWeatherNumber)) {
-    throw new Error("Open-Meteo \u5929\u6C14\u6570\u636E\u4E0D\u5B8C\u6574\uFF0C\u8BF7\u7A0D\u540E\u91CD\u8BD5");
-  }
-  const wmo = WMO_WEATHER_CODES[current.weather_code] || { description: "\u672A\u77E5", icon: "01d" };
-  return {
-    temp: Math.round(current.temperature_2m),
-    feelsLike: Math.round(current.apparent_temperature),
-    humidity: Math.round(current.relative_humidity_2m),
-    description: wmo.description,
-    icon: wmo.icon,
-    city: geo.name
-  };
-};
-var WWO_TO_WMO = {
-  113: 0,
-  116: 2,
-  119: 3,
-  122: 3,
-  143: 45,
-  176: 61,
-  179: 71,
-  182: 67,
-  185: 56,
-  200: 95,
-  227: 75,
-  230: 75,
-  248: 45,
-  260: 48,
-  263: 51,
-  266: 53,
-  281: 56,
-  284: 57,
-  293: 61,
-  296: 61,
-  299: 63,
-  302: 63,
-  305: 65,
-  308: 65,
-  311: 66,
-  314: 67,
-  317: 67,
-  320: 67,
-  323: 71,
-  326: 71,
-  329: 73,
-  332: 73,
-  335: 75,
-  338: 75,
-  350: 77,
-  353: 80,
-  356: 81,
-  359: 82,
-  362: 67,
-  365: 67,
-  368: 85,
-  371: 86,
-  374: 77,
-  377: 77,
-  386: 95,
-  389: 95,
-  392: 95,
-  395: 95
-};
-var fetchWttrWeather = async (city, timeoutMs = WEATHER_REQUEST_TIMEOUT_MS) => {
-  city = city.trim();
-  if (!city) throw new Error("\u8BF7\u5148\u586B\u5199\u57CE\u5E02");
-  if (/^\.{1,2}$|[/\\:@~?#]/.test(city)) throw new Error("\u8BF7\u586B\u5199\u57CE\u5E02\u540D\u79F0\uFF0C\u4E0D\u8981\u586B\u5199\u7F51\u5740");
-  const data = await fetchWeatherJson(`https://wttr.in/${encodeURIComponent(city)}?format=j1&lang=zh`, "wttr.in \u5929\u6C14\u670D\u52A1", timeoutMs);
-  const current = data?.current_condition?.[0];
-  const number = (value) => typeof value === "string" && value.trim() ? Number(value) : typeof value === "number" ? value : NaN;
-  const temp = number(current?.temp_C), feelsLike = number(current?.FeelsLikeC), humidity = number(current?.humidity);
-  if (![temp, feelsLike, humidity].every(isWeatherNumber) || humidity < 0 || humidity > 100) {
-    throw new Error("wttr.in \u5929\u6C14\u6570\u636E\u4E0D\u5B8C\u6574\uFF0C\u8BF7\u7A0D\u540E\u91CD\u8BD5");
-  }
-  const code2 = number(current?.weatherCode);
-  const mapped = code2 === 149 ? { description: "\u973E", icon: "50d" } : [182, 317, 320, 362, 365].includes(code2) ? { description: "\u96E8\u5939\u96EA", icon: "13d" } : [392, 395].includes(code2) ? { description: "\u96F7\u9635\u96EA", icon: "13d" } : WMO_WEATHER_CODES[WWO_TO_WMO[code2]];
-  const description = current.lang_zh?.[0]?.value || current.lang_xx?.[0]?.value || current.weatherDesc?.[0]?.value;
-  return {
-    temp: Math.round(temp),
-    feelsLike: Math.round(feelsLike),
-    humidity: Math.round(humidity),
-    description: mapped?.description || (typeof description === "string" ? description.trim().slice(0, 80) : "") || "\u672A\u77E5",
-    icon: mapped?.icon || "01d",
-    // nearest_area 是气象站附近的地名，不一定是用户填写的城市（如成都返回郫县）。
-    city
-  };
-};
-var fetchWeatherFromSource = async (city, source, apiKey = "", timeoutMs = WEATHER_REQUEST_TIMEOUT_MS) => {
-  if (!city.trim()) throw new Error("\u8BF7\u5148\u586B\u5199\u57CE\u5E02");
-  const data = source === "owm" ? await fetchOwmWeather(city, apiKey, timeoutMs) : source === "wttr" ? await fetchWttrWeather(city, timeoutMs) : await fetchOpenMeteoWeather(city, timeoutMs);
-  return { ...data, source };
-};
-var fetchWeatherOrThrow = async (city, apiKey, freeSource) => {
-  city = city.trim();
-  if (!city) throw new Error("\u8BF7\u5148\u586B\u5199\u57CE\u5E02");
-  const key = apiKey?.trim() || "";
-  const preferred = normalizeFreeWeatherSource(freeSource);
-  const sources = [...key ? ["owm"] : [], preferred, preferred === "wttr" ? "open-meteo" : "wttr"];
-  const failures = [];
-  for (const source of sources) {
-    try {
-      const weather = await fetchWeatherFromSource(city, source, key, key ? 3e3 : 4e3);
-      return failures.length ? { ...weather, fallbackFrom: sources[0] } : weather;
-    } catch (error) {
-      failures.push(error instanceof Error ? error.message : `${WEATHER_SOURCE_LABELS[source]}\u8FDE\u63A5\u5931\u8D25`);
-    }
-  }
-  throw new Error(failures.join("\uFF1B"));
-};
-var fetchWeatherWithFallback = async (city, apiKey, freeSource) => {
-  city = city.trim();
-  apiKey = apiKey?.trim();
-  if (!city) return null;
-  try {
-    return await fetchWeatherOrThrow(city, apiKey, freeSource);
-  } catch (e) {
-    console.error("Failed to fetch weather:", e);
-    return null;
-  }
-};
-var generateWeatherAdvice = (weather) => {
-  const advices = [];
-  if (weather.temp < 5) {
-    advices.push("\u5929\u6C14\u5F88\u51B7\uFF0C\u8BB0\u5F97\u591A\u7A7F\u70B9");
-  } else if (weather.temp < 15) {
-    advices.push("\u6709\u70B9\u51C9\uFF0C\u6CE8\u610F\u4FDD\u6696");
-  } else if (weather.temp > 30) {
-    advices.push("\u5929\u6C14\u708E\u70ED\uFF0C\u6CE8\u610F\u9632\u6691");
-  } else if (weather.temp > 25) {
-    advices.push("\u5929\u6C14\u4E0D\u9519\uFF0C\u9002\u5408\u51FA\u95E8");
-  }
-  const desc = weather.description.toLowerCase();
-  if (desc.includes("\u96E8")) {
-    advices.push("\u8BB0\u5F97\u5E26\u4F1E");
-  } else if (desc.includes("\u96EA")) {
-    advices.push("\u8DEF\u4E0A\u5C0F\u5FC3\uFF0C\u6CE8\u610F\u9632\u6ED1");
-  } else if (desc.includes("\u96FE") || desc.includes("\u973E")) {
-    advices.push("\u7A7A\u6C14\u4E0D\u592A\u597D\uFF0C\u5EFA\u8BAE\u6234\u53E3\u7F69");
-  } else if (desc.includes("\u6674")) {
-    advices.push("\u9633\u5149\u660E\u5A9A");
-  }
-  if (weather.humidity > 80) {
-    advices.push("\u6E7F\u5EA6\u8F83\u9AD8\uFF0C\u53EF\u80FD\u4F1A\u95F7\u70ED");
-  } else if (weather.humidity < 30) {
-    advices.push("\u7A7A\u6C14\u5E72\u71E5\uFF0C\u8BB0\u5F97\u591A\u559D\u6C34");
-  }
-  return advices.join("\uFF0C") || "\u5929\u6C14\u6B63\u5E38";
-};
-var SPECIAL_DATES = {
-  "01-01": "\u5143\u65E6",
-  "02-14": "\u60C5\u4EBA\u8282",
-  "03-08": "\u5987\u5973\u8282",
-  "03-12": "\u690D\u6811\u8282",
-  "03-14": "\u767D\u8272\u60C5\u4EBA\u8282",
-  "04-01": "\u611A\u4EBA\u8282",
-  "05-01": "\u52B3\u52A8\u8282",
-  "05-04": "\u9752\u5E74\u8282",
-  "06-01": "\u513F\u7AE5\u8282",
-  "09-10": "\u6559\u5E08\u8282",
-  "10-01": "\u56FD\u5E86\u8282",
-  "10-31": "\u4E07\u5723\u8282",
-  "11-11": "\u5149\u68CD\u8282",
-  "12-24": "\u5E73\u5B89\u591C",
-  "12-25": "\u5723\u8BDE\u8282"
-};
-var LUNAR_FESTIVAL_DATES = {
-  // 2026
-  "2026-02-16": "\u9664\u5915",
-  "2026-02-17": "\u6625\u8282",
-  "2026-03-03": "\u5143\u5BB5\u8282",
-  "2026-06-19": "\u7AEF\u5348\u8282",
-  "2026-08-19": "\u4E03\u5915",
-  "2026-09-25": "\u4E2D\u79CB\u8282",
-  "2026-10-18": "\u91CD\u9633\u8282",
-  // 2027
-  "2027-02-05": "\u9664\u5915",
-  "2027-02-06": "\u6625\u8282",
-  "2027-02-20": "\u5143\u5BB5\u8282",
-  "2027-06-09": "\u7AEF\u5348\u8282",
-  "2027-08-08": "\u4E03\u5915",
-  "2027-09-15": "\u4E2D\u79CB\u8282",
-  "2027-10-08": "\u91CD\u9633\u8282",
-  // 2028
-  "2028-01-25": "\u9664\u5915",
-  "2028-01-26": "\u6625\u8282",
-  "2028-02-09": "\u5143\u5BB5\u8282",
-  "2028-05-28": "\u7AEF\u5348\u8282",
-  "2028-08-26": "\u4E03\u5915",
-  "2028-10-03": "\u4E2D\u79CB\u8282",
-  "2028-10-26": "\u91CD\u9633\u8282",
-  // 2029
-  "2029-02-12": "\u9664\u5915",
-  "2029-02-13": "\u6625\u8282",
-  "2029-02-27": "\u5143\u5BB5\u8282",
-  "2029-06-16": "\u7AEF\u5348\u8282",
-  "2029-08-16": "\u4E03\u5915",
-  "2029-09-22": "\u4E2D\u79CB\u8282",
-  "2029-10-16": "\u91CD\u9633\u8282",
-  // 2030
-  "2030-02-02": "\u9664\u5915",
-  "2030-02-03": "\u6625\u8282",
-  "2030-02-17": "\u5143\u5BB5\u8282",
-  "2030-06-05": "\u7AEF\u5348\u8282",
-  "2030-08-05": "\u4E03\u5915",
-  "2030-09-12": "\u4E2D\u79CB\u8282",
-  "2030-10-05": "\u91CD\u9633\u8282",
-  // 2031
-  "2031-01-22": "\u9664\u5915",
-  "2031-01-23": "\u6625\u8282",
-  "2031-02-06": "\u5143\u5BB5\u8282",
-  "2031-06-24": "\u7AEF\u5348\u8282",
-  "2031-08-24": "\u4E03\u5915",
-  "2031-10-01": "\u4E2D\u79CB\u8282",
-  "2031-10-24": "\u91CD\u9633\u8282",
-  // 2032
-  "2032-02-10": "\u9664\u5915",
-  "2032-02-11": "\u6625\u8282",
-  "2032-02-25": "\u5143\u5BB5\u8282",
-  "2032-06-12": "\u7AEF\u5348\u8282",
-  "2032-08-12": "\u4E03\u5915",
-  "2032-09-19": "\u4E2D\u79CB\u8282",
-  "2032-10-12": "\u91CD\u9633\u8282",
-  // 2033
-  "2033-01-30": "\u9664\u5915",
-  "2033-01-31": "\u6625\u8282",
-  "2033-02-14": "\u5143\u5BB5\u8282",
-  "2033-06-01": "\u7AEF\u5348\u8282",
-  "2033-08-01": "\u4E03\u5915",
-  "2033-09-08": "\u4E2D\u79CB\u8282",
-  "2033-10-01": "\u91CD\u9633\u8282",
-  // 2034
-  "2034-02-18": "\u9664\u5915",
-  "2034-02-19": "\u6625\u8282",
-  "2034-03-05": "\u5143\u5BB5\u8282",
-  "2034-06-20": "\u7AEF\u5348\u8282",
-  "2034-08-20": "\u4E03\u5915",
-  "2034-09-27": "\u4E2D\u79CB\u8282",
-  "2034-10-20": "\u91CD\u9633\u8282",
-  // 2035
-  "2035-02-07": "\u9664\u5915",
-  "2035-02-08": "\u6625\u8282",
-  "2035-02-22": "\u5143\u5BB5\u8282",
-  "2035-06-10": "\u7AEF\u5348\u8282",
-  "2035-08-10": "\u4E03\u5915",
-  "2035-09-16": "\u4E2D\u79CB\u8282",
-  "2035-10-09": "\u91CD\u9633\u8282"
-};
-var checkSpecialDates = (tz, nowMs) => {
-  const now = nowInTimeZone(tz, nowMs == null ? void 0 : new Date(nowMs));
-  const monthDay = `${(now.getMonth() + 1).toString().padStart(2, "0")}-${now.getDate().toString().padStart(2, "0")}`;
-  const fullDate = `${now.getFullYear()}-${monthDay}`;
-  const special = [];
-  if (SPECIAL_DATES[monthDay]) {
-    special.push(SPECIAL_DATES[monthDay]);
-  }
-  if (LUNAR_FESTIVAL_DATES[fullDate]) {
-    special.push(LUNAR_FESTIVAL_DATES[fullDate]);
-  }
-  return special;
-};
-var HOTNEWS_API_BASE_URL = "https://news.orz.ai/api/v1/dailynews";
-var HOTNEWS_PLATFORM_LABELS = {
-  baidu: "\u767E\u5EA6",
-  sspai: "\u5C11\u6570\u6D3E",
-  weibo: "\u5FAE\u535A",
-  zhihu: "\u77E5\u4E4E",
-  tskr: "36\u6C2A",
-  ftpojie: "\u543E\u7231\u7834\u89E3",
-  bilibili: "B\u7AD9",
-  douban: "\u8C46\u74E3",
-  hupu: "\u864E\u6251",
-  tieba: "\u8D34\u5427",
-  juejin: "\u6398\u91D1",
-  douyin: "\u6296\u97F3",
-  vtex: "V2EX",
-  jinritoutiao: "\u4ECA\u65E5\u5934\u6761",
-  stackoverflow: "Stack Overflow",
-  github: "GitHub",
-  hackernews: "Hacker News",
-  sina_finance: "\u65B0\u6D6A\u8D22\u7ECF",
-  eastmoney: "\u4E1C\u65B9\u8D22\u5BCC",
-  xueqiu: "\u96EA\u7403",
-  cls: "\u8D22\u8054\u793E",
-  tenxunwang: "\u817E\u8BAF\u7F51"
-};
-var DEFAULT_HOTNEWS_PLATFORMS = ["weibo", "zhihu", "baidu", "bilibili", "douyin"];
-var resolveHotNewsPlatforms = (platforms) => platforms && platforms.length > 0 ? platforms : DEFAULT_HOTNEWS_PLATFORMS;
-var fetchHotNews = async (platforms, perPlatform = 12, total = 240) => {
-  const list = resolveHotNewsPlatforms(platforms);
-  const perPlatformResults = await Promise.all(list.map(async (p) => {
-    const label = HOTNEWS_PLATFORM_LABELS[p] || p;
-    try {
-      const res = await fetch(`${HOTNEWS_API_BASE_URL}/?platform=${encodeURIComponent(p)}`, {
-        headers: { "Accept": "application/json" },
-        __sullyHandlesFailure: true
-      });
-      if (!res.ok) {
-        console.warn(`[hot_news] ${label}(${p}) HTTP ${res.status}`);
-        return [];
-      }
-      const data = await readJson(res);
-      const items = Array.isArray(data?.data) ? data.data : [];
-      const picked = items.filter((it) => it && it.title).slice(0, perPlatform).map((it) => {
-        const rawDesc = typeof it.desc === "string" ? it.desc : typeof it.content === "string" ? it.content : "";
-        const desc = rawDesc.replace(/\s+/g, " ").trim();
-        const normalizedDesc = desc && desc !== String(it.title).trim() ? desc : void 0;
-        return { title: String(it.title), source: label, url: it.url, desc: normalizedDesc };
-      });
-      const withDesc = picked.filter((x) => x.desc).length;
-      console.log(`[hot_news] ${label}(${p}) \u2713 \u53D6 ${picked.length}/${items.length} \u6761\uFF08\u542B\u7B80\u4ECB ${withDesc} \u6761\uFF09`);
-      return picked;
-    } catch (e) {
-      console.warn(`[hot_news] ${label}(${p}) \u2717 \u62C9\u53D6\u5931\u8D25\uFF08\u591A\u534A\u662F CORS / \u7F51\u7EDC\uFF09:`, e?.message || e);
-      return [];
-    }
-  }));
-  const merged = [];
-  for (let rank = 0; rank < perPlatform; rank++) {
-    for (const arr of perPlatformResults) {
-      if (arr[rank]) merged.push(arr[rank]);
-    }
-  }
-  return merged.slice(0, total);
-};
-var getHotNewsSlot = (opts) => {
-  const d = opts?.tz ? nowInTimeZone(opts.tz, opts.now) : opts?.now ?? /* @__PURE__ */ new Date();
-  const slot = Math.min(5, Math.floor(d.getHours() / 4));
-  const date = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-  const label = ["\u51CC\u6668", "\u6E05\u6668", "\u4E0A\u5348", "\u5348\u540E", "\u508D\u665A", "\u591C\u95F4"][slot];
-  return { id: `${date}#${slot}`, date, slot, label };
-};
-var sameHotNewsPlatforms = (a = [], b = []) => a.length === b.length && [...a].sort().join(",") === [...b].sort().join(",");
-var pickRandomNews = (news, n) => {
-  const pool = [...news];
-  for (let i = pool.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [pool[i], pool[j]] = [pool[j], pool[i]];
-  }
-  return pool.slice(0, n);
-};
-var REALTIME_NEWS_PICK_COUNT = 5;
-var renderRealtimeWorldBlock = (input) => {
-  const timeLine = input.timeLine?.trim();
-  const specialDates = input.specialDates?.filter(Boolean) ?? [];
-  const weather = input.weather ?? null;
-  const news = input.news ?? [];
-  const userLocationText = input.userLocationText?.trim();
-  if (!timeLine && specialDates.length === 0 && !weather && news.length === 0 && !userLocationText) {
-    return "";
-  }
-  const parts = [];
-  parts.push(`### \u3010\u771F\u5B9E\u4E16\u754C\u611F\u77E5\u7CFB\u7EDF\u3011`);
-  parts.push(`\u26A0\uFE0F \u91CD\u8981\uFF1A\u4EE5\u4E0B\u4FE1\u606F\u6765\u81EA\u771F\u5B9E\u4E16\u754C\uFF0C\u4E0D\u662F\u865A\u6784\u7684\u3002\u4F60\u73B0\u5728\u771F\u7684\u80FD"\u770B\u5230"\u5916\u9762\u7684\u4E16\u754C\u3002`);
-  parts.push("");
-  if (timeLine) {
-    parts.push(`\u{1F4C5} \u5F53\u524D\u771F\u5B9E\u65F6\u95F4: ${timeLine}`);
-  }
-  if (specialDates.length > 0) {
-    parts.push(`\u{1F389} \u4ECA\u65E5\u7279\u6B8A: ${specialDates.join("\u3001")}`);
-  }
-  if (weather) {
-    parts.push("");
-    parts.push(`\u{1F324}\uFE0F \u3010${weather.city}\u5B9E\u65F6\u5929\u6C14\u3011`);
-    parts.push(`\u73B0\u5728\u5916\u9762: ${weather.description}\uFF0C\u6C14\u6E29 ${weather.temp}\xB0C\uFF08\u4F53\u611F ${weather.feelsLike}\xB0C\uFF09\uFF0C\u6E7F\u5EA6 ${weather.humidity}%`);
-    parts.push(`\u4F60\u7684\u5EFA\u8BAE: ${generateWeatherAdvice(weather)}`);
-  }
-  if (userLocationText) {
-    parts.push("");
-    parts.push(userLocationText);
-  }
-  if (news.length > 0) {
-    parts.push("");
-    parts.push(`\u{1F4F0} \u3010\u6700\u8FD1\u771F\u5B9E\u53D1\u751F\u7684\u70ED\u70B9 \xB7 \u4F60\u7684\u80CC\u666F\u77E5\u8BC6\u3011`);
-    parts.push(`\uFF08\u4EE5\u4E0B\u662F\u73B0\u5B9E\u91CC\u771F\u5B9E\u5728\u53D1\u751F / \u88AB\u70ED\u8BAE\u7684\u4E8B\uFF0C\u662F\u4F60\u8BA4\u77E5\u7684\u4E00\u90E8\u5206\uFF0C\u4E0D\u662F\u5FC5\u987B\u64AD\u62A5\u7684\u6E05\u5355\u3002`);
-    parts.push(`\u62FF\u634F\u5206\u5BF8\uFF1A\u5F53\u5BF9\u65B9\u660E\u663E\u5728\u653E\u677E\u3001\u95F2\u7740\u6253\u53D1\u65F6\u95F4\u3001\u8BDD\u5934\u4E5F\u6DE1\u4E0B\u6765\u65F6\uFF0C\u53EF\u4EE5\u81EA\u7136\u5730\u6311\u4E00\u4E24\u6761\u4F60\u611F\u5174\u8DA3\u7684\u804A\u8D77\u6765\u3001\u6D3B\u8DC3\u4E0B\u6C14\u6C1B\uFF1B`);
-    parts.push(`\u4F46\u5982\u679C\u5BF9\u65B9\u6B63\u5728\u8BF4\u4E00\u4EF6\u660E\u786E\u7684\u4E8B / \u5728\u8BA4\u771F\u804A\u67D0\u4E2A\u8BDD\u9898 / \u5E26\u7740\u60C5\u7EEA\uFF0C\u5C31\u522B\u786C\u63D2\u70ED\u70B9\uFF0C\u5B89\u9759\u5F53\u80CC\u666F\u77E5\u8BC6\u5C31\u597D\u3002\uFF09`);
-    news.forEach((n) => {
-      const source = n.source ? `\uFF08${n.source}\uFF09` : "";
-      let line = `- ${n.title}${source}`;
-      if (n.desc && n.desc !== n.title) {
-        line += `\uFF1A${n.desc}`;
-      }
-      parts.push(line);
-    });
-    parts.push("");
-    parts.push(`\u82E5\u4F60\u60F3\u4E3B\u52A8\u628A\u5176\u4E2D\u67D0\u6761\u5F53\u4F5C"\u65B0\u95FB\u5361\u7247"\u5206\u4EAB\u7ED9\u5BF9\u65B9\uFF0C\u53EF\u5355\u72EC\u8F93\u51FA\u4E00\u884C\uFF1A[[NEWS_CARD: \u6765\u6E90|\u6807\u9898]]\uFF08\u6807\u9898\u7167\u6284\u4E0A\u9762\u7684\uFF09\u3002\u5B83\u4F1A\u4EE5\u5361\u7247\u5F62\u5F0F\u5448\u73B0\uFF0C\u7136\u540E\u4F60\u518D\u5C31\u6B64\u5C55\u5F00\u804A\u3002\u522B\u6EE5\u7528\uFF0C\u81EA\u7136\u5C31\u597D\u3002`);
-  }
-  parts.push("");
-  parts.push(`### \u3010\u5982\u4F55\u4F7F\u7528\u8FD9\u4E9B\u4FE1\u606F\u3011`);
-  const tips = [];
-  tips.push(`\u8FD9\u4E9B\u4FE1\u606F\u90FD\u662F\u771F\u5B9E\u7684\uFF0C\u53EF\u4EE5\u76F4\u63A5\u5F15\u7528\uFF1B\u5982\u679C\u5BF9\u65B9\u95EE"\u4F60\u600E\u4E48\u77E5\u9053\u7684"\uFF0C\u5C31\u8BF4\u4F60\u521A\u5237\u5230 / \u521A\u770B\u5230\u7684\u3002`);
-  if (weather) {
-    tips.push(`\u5929\u6C14\u662F\u771F\u5B9E\u7684\uFF0C\u53EF\u4EE5\u81EA\u7136\u5730\u5173\u5FC3\u5BF9\u65B9\uFF08"\u5916\u9762\u5728\u4E0B\u96E8\uFF0C\u5E26\u4F1E\u4E86\u5417\uFF1F"\uFF09\u3002`);
-  }
-  tips.push(`\u522B\u5047\u88C5\u4E0D\u77E5\u9053\u8FD9\u4E9B\uFF0C\u8FD9\u662F\u4F60\u771F\u80FD\u611F\u77E5\u5230\u7684\u5916\u90E8\u4E16\u754C\u3002`);
-  tips.forEach((t, i) => parts.push(`${i + 1}. ${t}`));
-  return parts.join("\n");
-};
-
-// presets/holidays/countries.json
-var countries_default = [{ countryCode: "AD", name: "Andorra" }, { countryCode: "AG", name: "Antigua and Barbuda" }, { countryCode: "AI", name: "Anguilla" }, { countryCode: "AL", name: "Albania" }, { countryCode: "AM", name: "Armenia" }, { countryCode: "AO", name: "Angola" }, { countryCode: "AR", name: "Argentina" }, { countryCode: "AT", name: "Austria" }, { countryCode: "AU", name: "Australia" }, { countryCode: "AW", name: "Aruba" }, { countryCode: "AX", name: "\xC5land Islands" }, { countryCode: "BA", name: "Bosnia and Herzegovina" }, { countryCode: "BB", name: "Barbados" }, { countryCode: "BD", name: "Bangladesh" }, { countryCode: "BE", name: "Belgium" }, { countryCode: "BF", name: "Burkina Faso" }, { countryCode: "BG", name: "Bulgaria" }, { countryCode: "BH", name: "Bahrain" }, { countryCode: "BI", name: "Burundi" }, { countryCode: "BJ", name: "Benin" }, { countryCode: "BL", name: "Saint Barth\xE9lemy" }, { countryCode: "BM", name: "Bermuda" }, { countryCode: "BO", name: "Bolivia" }, { countryCode: "BQ", name: "Caribbean Netherlands" }, { countryCode: "BR", name: "Brazil" }, { countryCode: "BS", name: "Bahamas" }, { countryCode: "BW", name: "Botswana" }, { countryCode: "BY", name: "Belarus" }, { countryCode: "BZ", name: "Belize" }, { countryCode: "CA", name: "Canada" }, { countryCode: "CC", name: "Cocos (Keeling) Islands" }, { countryCode: "CD", name: "DR Congo" }, { countryCode: "CF", name: "Central African Republic" }, { countryCode: "CG", name: "Congo" }, { countryCode: "CH", name: "Switzerland" }, { countryCode: "CI", name: "Ivory Coast" }, { countryCode: "CK", name: "Cook Islands" }, { countryCode: "CL", name: "Chile" }, { countryCode: "CM", name: "Cameroon" }, { countryCode: "CN", name: "China" }, { countryCode: "CO", name: "Colombia" }, { countryCode: "CR", name: "Costa Rica" }, { countryCode: "CU", name: "Cuba" }, { countryCode: "CV", name: "Cape Verde" }, { countryCode: "CW", name: "Cura\xE7ao" }, { countryCode: "CX", name: "Christmas Island" }, { countryCode: "CY", name: "Cyprus" }, { countryCode: "CZ", name: "Czechia" }, { countryCode: "DE", name: "Germany" }, { countryCode: "DJ", name: "Djibouti" }, { countryCode: "DK", name: "Denmark" }, { countryCode: "DM", name: "Dominica" }, { countryCode: "DO", name: "Dominican Republic" }, { countryCode: "DZ", name: "Algeria" }, { countryCode: "EC", name: "Ecuador" }, { countryCode: "EE", name: "Estonia" }, { countryCode: "EG", name: "Egypt" }, { countryCode: "ER", name: "Eritrea" }, { countryCode: "ES", name: "Spain" }, { countryCode: "ET", name: "Ethiopia" }, { countryCode: "FI", name: "Finland" }, { countryCode: "FK", name: "Falkland Islands" }, { countryCode: "FM", name: "Micronesia" }, { countryCode: "FO", name: "Faroe Islands" }, { countryCode: "FR", name: "France" }, { countryCode: "GA", name: "Gabon" }, { countryCode: "GB", name: "United Kingdom" }, { countryCode: "GD", name: "Grenada" }, { countryCode: "GE", name: "Georgia" }, { countryCode: "GF", name: "French Guiana" }, { countryCode: "GG", name: "Guernsey" }, { countryCode: "GH", name: "Ghana" }, { countryCode: "GI", name: "Gibraltar" }, { countryCode: "GL", name: "Greenland" }, { countryCode: "GM", name: "Gambia" }, { countryCode: "GN", name: "Guinea" }, { countryCode: "GP", name: "Guadeloupe" }, { countryCode: "GQ", name: "Equatorial Guinea" }, { countryCode: "GR", name: "Greece" }, { countryCode: "GT", name: "Guatemala" }, { countryCode: "GW", name: "Guinea-Bissau" }, { countryCode: "GY", name: "Guyana" }, { countryCode: "HK", name: "Hong Kong" }, { countryCode: "HN", name: "Honduras" }, { countryCode: "HR", name: "Croatia" }, { countryCode: "HT", name: "Haiti" }, { countryCode: "HU", name: "Hungary" }, { countryCode: "ID", name: "Indonesia" }, { countryCode: "IE", name: "Ireland" }, { countryCode: "IM", name: "Isle of Man" }, { countryCode: "IQ", name: "Iraq" }, { countryCode: "IS", name: "Iceland" }, { countryCode: "IT", name: "Italy" }, { countryCode: "JE", name: "Jersey" }, { countryCode: "JM", name: "Jamaica" }, { countryCode: "JP", name: "Japan" }, { countryCode: "KE", name: "Kenya" }, { countryCode: "KH", name: "Cambodia" }, { countryCode: "KI", name: "Kiribati" }, { countryCode: "KM", name: "Comoros" }, { countryCode: "KN", name: "Saint Kitts and Nevis" }, { countryCode: "KR", name: "South Korea" }, { countryCode: "KY", name: "Cayman Islands" }, { countryCode: "KZ", name: "Kazakhstan" }, { countryCode: "LC", name: "Saint Lucia" }, { countryCode: "LI", name: "Liechtenstein" }, { countryCode: "LR", name: "Liberia" }, { countryCode: "LS", name: "Lesotho" }, { countryCode: "LT", name: "Lithuania" }, { countryCode: "LU", name: "Luxembourg" }, { countryCode: "LV", name: "Latvia" }, { countryCode: "LY", name: "Libya" }, { countryCode: "MA", name: "Morocco" }, { countryCode: "MC", name: "Monaco" }, { countryCode: "MD", name: "Moldova" }, { countryCode: "ME", name: "Montenegro" }, { countryCode: "MF", name: "Saint Martin" }, { countryCode: "MG", name: "Madagascar" }, { countryCode: "MH", name: "Marshall Islands" }, { countryCode: "MK", name: "North Macedonia" }, { countryCode: "ML", name: "Mali" }, { countryCode: "MN", name: "Mongolia" }, { countryCode: "MP", name: "Northern Mariana Islands" }, { countryCode: "MQ", name: "Martinique" }, { countryCode: "MR", name: "Mauritania" }, { countryCode: "MS", name: "Montserrat" }, { countryCode: "MT", name: "Malta" }, { countryCode: "MW", name: "Malawi" }, { countryCode: "MX", name: "Mexico" }, { countryCode: "MZ", name: "Mozambique" }, { countryCode: "NA", name: "Namibia" }, { countryCode: "NC", name: "New Caledonia" }, { countryCode: "NE", name: "Niger" }, { countryCode: "NF", name: "Norfolk Island" }, { countryCode: "NG", name: "Nigeria" }, { countryCode: "NI", name: "Nicaragua" }, { countryCode: "NL", name: "Netherlands" }, { countryCode: "NO", name: "Norway" }, { countryCode: "NR", name: "Nauru" }, { countryCode: "NU", name: "Niue" }, { countryCode: "NZ", name: "New Zealand" }, { countryCode: "PA", name: "Panama" }, { countryCode: "PE", name: "Peru" }, { countryCode: "PF", name: "French Polynesia" }, { countryCode: "PG", name: "Papua New Guinea" }, { countryCode: "PH", name: "Philippines" }, { countryCode: "PL", name: "Poland" }, { countryCode: "PM", name: "Saint Pierre and Miquelon" }, { countryCode: "PN", name: "Pitcairn Islands" }, { countryCode: "PR", name: "Puerto Rico" }, { countryCode: "PT", name: "Portugal" }, { countryCode: "PW", name: "Palau" }, { countryCode: "PY", name: "Paraguay" }, { countryCode: "RO", name: "Romania" }, { countryCode: "RS", name: "Serbia" }, { countryCode: "RU", name: "Russia" }, { countryCode: "RW", name: "Rwanda" }, { countryCode: "SB", name: "Solomon Islands" }, { countryCode: "SC", name: "Seychelles" }, { countryCode: "SD", name: "Sudan" }, { countryCode: "SE", name: "Sweden" }, { countryCode: "SG", name: "Singapore" }, { countryCode: "SH", name: "Saint Helena, Ascension and Tristan da Cunha" }, { countryCode: "SI", name: "Slovenia" }, { countryCode: "SJ", name: "Svalbard and Jan Mayen" }, { countryCode: "SK", name: "Slovakia" }, { countryCode: "SL", name: "Sierra Leone" }, { countryCode: "SM", name: "San Marino" }, { countryCode: "SN", name: "Senegal" }, { countryCode: "SO", name: "Somalia" }, { countryCode: "SR", name: "Suriname" }, { countryCode: "SS", name: "South Sudan" }, { countryCode: "ST", name: "S\xE3o Tom\xE9 and Pr\xEDncipe" }, { countryCode: "SV", name: "El Salvador" }, { countryCode: "SX", name: "Sint Maarten" }, { countryCode: "SY", name: "Syria" }, { countryCode: "SZ", name: "Eswatini" }, { countryCode: "TC", name: "Turks and Caicos Islands" }, { countryCode: "TD", name: "Chad" }, { countryCode: "TG", name: "Togo" }, { countryCode: "TK", name: "Tokelau" }, { countryCode: "TN", name: "Tunisia" }, { countryCode: "TO", name: "Tonga" }, { countryCode: "TR", name: "T\xFCrkiye" }, { countryCode: "TT", name: "Trinidad and Tobago" }, { countryCode: "TV", name: "Tuvalu" }, { countryCode: "TZ", name: "Tanzania" }, { countryCode: "UA", name: "Ukraine" }, { countryCode: "UG", name: "Uganda" }, { countryCode: "US", name: "United States" }, { countryCode: "UY", name: "Uruguay" }, { countryCode: "VA", name: "Vatican City" }, { countryCode: "VC", name: "Saint Vincent and the Grenadines" }, { countryCode: "VE", name: "Venezuela" }, { countryCode: "VG", name: "British Virgin Islands" }, { countryCode: "VI", name: "United States Virgin Islands" }, { countryCode: "VN", name: "Vietnam" }, { countryCode: "VU", name: "Vanuatu" }, { countryCode: "WF", name: "Wallis and Futuna" }, { countryCode: "WS", name: "Samoa" }, { countryCode: "YE", name: "Yemen" }, { countryCode: "ZA", name: "South Africa" }, { countryCode: "ZM", name: "Zambia" }, { countryCode: "ZW", name: "Zimbabwe" }];
-
-// presets/holidays/cn-2026.json
-var cn_2026_default = {
-  $schema: "https://raw.githubusercontent.com/NateScarlet/holiday-cn/master/schema.json",
-  $id: "https://raw.githubusercontent.com/NateScarlet/holiday-cn/master/2026.json",
-  year: 2026,
-  papers: [
-    "https://www.gov.cn/zhengce/zhengceku/202511/content_7047091.htm"
-  ],
-  days: [
-    {
-      name: "\u5143\u65E6",
-      date: "2026-01-01",
-      isOffDay: true
-    },
-    {
-      name: "\u5143\u65E6",
-      date: "2026-01-02",
-      isOffDay: true
-    },
-    {
-      name: "\u5143\u65E6",
-      date: "2026-01-03",
-      isOffDay: true
-    },
-    {
-      name: "\u5143\u65E6",
-      date: "2026-01-04",
-      isOffDay: false
-    },
-    {
-      name: "\u6625\u8282",
-      date: "2026-02-14",
-      isOffDay: false
-    },
-    {
-      name: "\u6625\u8282",
-      date: "2026-02-15",
-      isOffDay: true
-    },
-    {
-      name: "\u6625\u8282",
-      date: "2026-02-16",
-      isOffDay: true
-    },
-    {
-      name: "\u6625\u8282",
-      date: "2026-02-17",
-      isOffDay: true
-    },
-    {
-      name: "\u6625\u8282",
-      date: "2026-02-18",
-      isOffDay: true
-    },
-    {
-      name: "\u6625\u8282",
-      date: "2026-02-19",
-      isOffDay: true
-    },
-    {
-      name: "\u6625\u8282",
-      date: "2026-02-20",
-      isOffDay: true
-    },
-    {
-      name: "\u6625\u8282",
-      date: "2026-02-21",
-      isOffDay: true
-    },
-    {
-      name: "\u6625\u8282",
-      date: "2026-02-22",
-      isOffDay: true
-    },
-    {
-      name: "\u6625\u8282",
-      date: "2026-02-23",
-      isOffDay: true
-    },
-    {
-      name: "\u6625\u8282",
-      date: "2026-02-28",
-      isOffDay: false
-    },
-    {
-      name: "\u6E05\u660E\u8282",
-      date: "2026-04-04",
-      isOffDay: true
-    },
-    {
-      name: "\u6E05\u660E\u8282",
-      date: "2026-04-05",
-      isOffDay: true
-    },
-    {
-      name: "\u6E05\u660E\u8282",
-      date: "2026-04-06",
-      isOffDay: true
-    },
-    {
-      name: "\u52B3\u52A8\u8282",
-      date: "2026-05-01",
-      isOffDay: true
-    },
-    {
-      name: "\u52B3\u52A8\u8282",
-      date: "2026-05-02",
-      isOffDay: true
-    },
-    {
-      name: "\u52B3\u52A8\u8282",
-      date: "2026-05-03",
-      isOffDay: true
-    },
-    {
-      name: "\u52B3\u52A8\u8282",
-      date: "2026-05-04",
-      isOffDay: true
-    },
-    {
-      name: "\u52B3\u52A8\u8282",
-      date: "2026-05-05",
-      isOffDay: true
-    },
-    {
-      name: "\u52B3\u52A8\u8282",
-      date: "2026-05-09",
-      isOffDay: false
-    },
-    {
-      name: "\u7AEF\u5348\u8282",
-      date: "2026-06-19",
-      isOffDay: true
-    },
-    {
-      name: "\u7AEF\u5348\u8282",
-      date: "2026-06-20",
-      isOffDay: true
-    },
-    {
-      name: "\u7AEF\u5348\u8282",
-      date: "2026-06-21",
-      isOffDay: true
-    },
-    {
-      name: "\u56FD\u5E86\u8282",
-      date: "2026-09-20",
-      isOffDay: false
-    },
-    {
-      name: "\u4E2D\u79CB\u8282",
-      date: "2026-09-25",
-      isOffDay: true
-    },
-    {
-      name: "\u4E2D\u79CB\u8282",
-      date: "2026-09-26",
-      isOffDay: true
-    },
-    {
-      name: "\u4E2D\u79CB\u8282",
-      date: "2026-09-27",
-      isOffDay: true
-    },
-    {
-      name: "\u56FD\u5E86\u8282",
-      date: "2026-10-01",
-      isOffDay: true
-    },
-    {
-      name: "\u56FD\u5E86\u8282",
-      date: "2026-10-02",
-      isOffDay: true
-    },
-    {
-      name: "\u56FD\u5E86\u8282",
-      date: "2026-10-03",
-      isOffDay: true
-    },
-    {
-      name: "\u56FD\u5E86\u8282",
-      date: "2026-10-04",
-      isOffDay: true
-    },
-    {
-      name: "\u56FD\u5E86\u8282",
-      date: "2026-10-05",
-      isOffDay: true
-    },
-    {
-      name: "\u56FD\u5E86\u8282",
-      date: "2026-10-06",
-      isOffDay: true
-    },
-    {
-      name: "\u56FD\u5E86\u8282",
-      date: "2026-10-07",
-      isOffDay: true
-    },
-    {
-      name: "\u56FD\u5E86\u8282",
-      date: "2026-10-10",
-      isOffDay: false
-    }
-  ]
-};
-
-// utils/userHolidays.ts
-init_localDate();
-
-// utils/malaysiaHolidayRegions.ts
-var MALAYSIA_HOLIDAY_REGIONS = [
-  { sourceCode: "JHR", code: "MY-01", name: "\u67D4\u4F5B", english: "Johor" },
-  { sourceCode: "KDH", code: "MY-02", name: "\u5409\u6253", english: "Kedah" },
-  { sourceCode: "KTN", code: "MY-03", name: "\u5409\u5170\u4E39", english: "Kelantan" },
-  { sourceCode: "MLK", code: "MY-04", name: "\u9A6C\u516D\u7532", english: "Melaka" },
-  { sourceCode: "NSN", code: "MY-05", name: "\u68EE\u7F8E\u5170", english: "Negeri Sembilan" },
-  { sourceCode: "PHG", code: "MY-06", name: "\u5F6D\u4EA8", english: "Pahang" },
-  { sourceCode: "PNG", code: "MY-07", name: "\u69DF\u57CE", english: "Pulau Pinang" },
-  { sourceCode: "PRK", code: "MY-08", name: "\u9739\u96F3", english: "Perak" },
-  { sourceCode: "PLS", code: "MY-09", name: "\u73BB\u7483\u5E02", english: "Perlis" },
-  { sourceCode: "SGR", code: "MY-10", name: "\u96EA\u5170\u83AA", english: "Selangor" },
-  { sourceCode: "TRG", code: "MY-11", name: "\u767B\u5609\u697C", english: "Terengganu" },
-  { sourceCode: "SBH", code: "MY-12", name: "\u6C99\u5DF4", english: "Sabah" },
-  { sourceCode: "SWK", code: "MY-13", name: "\u7802\u62C9\u8D8A", english: "Sarawak" },
-  { sourceCode: "KUL", code: "MY-14", name: "\u5409\u9686\u5761", english: "Kuala Lumpur" },
-  { sourceCode: "LBN", code: "MY-15", name: "\u7EB3\u95FD", english: "Labuan" },
-  { sourceCode: "PJY", code: "MY-16", name: "\u5E03\u57CE", english: "Putrajaya" }
-];
-var malaysiaHolidayRegion = (code2) => MALAYSIA_HOLIDAY_REGIONS.find((r) => r.code === code2);
-
-// utils/userHolidays.ts
-var HOLIDAY_CACHE_PREFIX = "user_holidays_v1_";
-var HOLIDAY_COUNTRIES = [...countries_default, { countryCode: "MY", name: "Malaysia" }];
-function holidayCountryName(code2) {
-  try {
-    return new Intl.DisplayNames(["zh-CN"], { type: "region" }).of(code2) || code2;
-  } catch {
-    return HOLIDAY_COUNTRIES.find((c) => c.countryCode === code2)?.name || code2;
-  }
-}
-var memory = /* @__PURE__ */ new Map();
-var inFlight = /* @__PURE__ */ new Map();
-var retryAfter = /* @__PURE__ */ new Map();
-var DAY = 864e5;
-var cleanName = (name) => typeof name === "string" ? name.replace(/[\r\n\x00-\x1f]/g, " ").slice(0, 80).trim() : "";
-var validDate = (date) => typeof date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(date);
-function parseHolidayCalendar(country, year, raw2, now) {
-  if (country === "MY") {
-    if (raw2?.meta?.year !== year || !Array.isArray(raw2.data) || !raw2.data.length) return null;
-    const states = new Map(MALAYSIA_HOLIDAY_REGIONS.map((r) => [r.sourceCode, r.code]));
-    if (!raw2.data.every((d) => validDate(d?.date) && d.date.startsWith(`${year}-`) && cleanName(d.name) && Array.isArray(d.state_codes) && d.state_codes.length > 0 && d.state_codes.every((code2) => typeof code2 === "string" && states.has(code2)))) return null;
-    return { country, year, fetchedAt: now, days: raw2.data.map((d) => {
-      const regions = [...new Set(d.state_codes.map((code2) => states.get(code2)))];
-      return {
-        date: d.date,
-        name: cleanName(d.name),
-        off: true,
-        ...regions.length === states.size ? {} : { regions }
-      };
-    }) };
-  }
-  if (country === "CN") {
-    if (raw2?.year !== year || !Array.isArray(raw2.papers) || !raw2.papers.length || !Array.isArray(raw2.days)) return null;
-    if (!raw2.days.every((d) => validDate(d?.date) && cleanName(d?.name) && typeof d?.isOffDay === "boolean")) return null;
-    return { country, year, fetchedAt: now, days: raw2.days.map((d) => ({ date: d.date, name: cleanName(d.name), off: d.isOffDay })) };
-  }
-  if (!Array.isArray(raw2) || !raw2.every((d) => validDate(d?.date) && d.countryCode === country && Array.isArray(d.types))) return null;
-  return { country, year, fetchedAt: now, days: raw2.filter((d) => d.types.includes("Public") && cleanName(d.localName || d.name) && (d.global === true || Array.isArray(d.counties))).map((d) => ({
-    date: d.date,
-    name: cleanName(d.localName || d.name),
-    off: true,
-    ...d.global === true ? {} : { regions: d.counties.filter((v) => typeof v === "string") }
-  })) };
-}
-function validCached(raw2, country, year) {
-  return raw2?.country === country && raw2.year === year && Number.isFinite(raw2.fetchedAt) && Array.isArray(raw2.days) && raw2.days.every((d) => validDate(d?.date) && typeof d.name === "string" && d.name === cleanName(d.name) && typeof d.off === "boolean" && (d.regions === void 0 || Array.isArray(d.regions) && d.regions.every((r) => typeof r === "string")));
-}
-function insertUserHolidayInProfile(prompt, reminder, userBioLength) {
-  if (!reminder) return prompt;
-  const heading = "### \u4E92\u52A8\u5BF9\u8C61 (User)\n";
-  const headingAt = prompt.indexOf(heading);
-  if (headingAt < 0) return prompt;
-  const bioLabel = "- \u8BBE\u5B9A/\u5907\u6CE8: ";
-  const bioAt = prompt.indexOf(bioLabel, headingAt);
-  const bioEnd = bioAt >= 0 && typeof userBioLength === "number" ? bioAt + bioLabel.length + userBioLength : -1;
-  if (bioEnd >= 0 && prompt.startsWith("\n\n", bioEnd)) {
-    return `${prompt.slice(0, bioEnd + 2)}- ${reminder}
-
-${prompt.slice(bioEnd + 2)}`;
-  }
-  return prompt.replace(heading, `${heading}- ${reminder}
-`);
-}
-async function loadHolidayCalendar(country, year, cache, now = Date.now()) {
-  if (!HOLIDAY_COUNTRIES.some((c) => c.countryCode === country) || !Number.isInteger(year) || year < 2e3 || year > 2200) return null;
-  if (country === "CN" && year === 2026) return parseHolidayCalendar(country, year, cn_2026_default, now);
-  const key = `${HOLIDAY_CACHE_PREFIX}${country}_${year}`;
-  let saved = memory.get(key);
-  if (!saved && cache) {
-    try {
-      const raw2 = await cache.read(key);
-      if (validCached(raw2, country, year)) saved = raw2;
-    } catch {
-    }
-  }
-  if (saved && now >= saved.fetchedAt && now - saved.fetchedAt < DAY) return saved;
-  if ((retryAfter.get(key) || 0) > now) return saved || null;
-  const existing = inFlight.get(key);
-  if (existing) return existing;
-  const job = (async () => {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 3e3);
-    try {
-      const url = country === "CN" ? `https://cdn.jsdelivr.net/gh/NateScarlet/holiday-cn@master/${year}.json` : country === "MY" ? `https://malaysia-holiday.dydxsoft.my/api/v1/holidays?year=${year}` : `https://date.nager.at/api/v3/PublicHolidays/${year}/${country}`;
-      const res = await fetch(url, { signal: controller.signal });
-      if (!res.ok) throw new Error("holiday unavailable");
-      const fresh = parseHolidayCalendar(country, year, await res.json(), now);
-      if (!fresh) throw new Error("holiday unconfirmed");
-      memory.set(key, fresh);
-      try {
-        await cache?.write(key, fresh);
-      } catch {
-      }
-      return fresh;
-    } catch {
-      retryAfter.set(key, now + 36e5);
-      return saved || null;
-    } finally {
-      clearTimeout(timer);
-    }
-  })();
-  inFlight.set(key, job);
-  try {
-    return await job;
-  } finally {
-    inFlight.delete(key);
-  }
-}
-function renderUserHoliday(config, date, days, userName) {
-  const matches = days.filter((d) => d.date === date && (!d.regions || !!config.subdivisionCode && d.regions.includes(config.subdivisionCode)));
-  if (!matches.length) return "";
-  const working = matches.some((d) => !d.off);
-  const names = [...new Set(matches.filter((d) => d.off === !working).map((d) => cleanName(d.name)))].join("\u3001");
-  const regionName = config.countryCode === "MY" ? malaysiaHolidayRegion(config.subdivisionCode || "")?.name : void 0;
-  const region = config.subdivisionCode ? `\uFF08${regionName || config.subdivisionCode}\uFF09` : "";
-  const person = cleanName(userName) || "\u7528\u6237";
-  return `${person}\u6240\u5728\u5730${holidayCountryName(config.countryCode)}${region} ${date} \u4E3A${names}${working ? "\u8C03\u4F11\u8865\u73ED\u65E5" : "\u516C\u5171\u5047\u671F"}\uFF0C\u5B9E\u9645\u4F11\u606F\u4E0E\u5426\u4EE5${person}\u81EA\u5DF1\u7684\u65E5\u7A0B\u548C\u8BF4\u660E\u4E3A\u51C6\u3002`;
-}
-async function getUserHolidayReminder(config, cache, now = Date.now(), userName) {
-  if (!config?.enabled || !config.countryCode) return "";
-  const local = nowInTimeZone(config.timeZone, new Date(now));
-  const year = local.getFullYear();
-  const calendars = await Promise.all([
-    loadHolidayCalendar(config.countryCode, year, cache, now),
-    // CN next year's New Year announcement can change December's schedule.
-    config.countryCode === "CN" && local.getMonth() === 11 ? loadHolidayCalendar("CN", year + 1, cache, now) : null
-  ]);
-  const days = /* @__PURE__ */ new Map();
-  for (const calendar of calendars) {
-    if (!calendar) continue;
-    const grouped = /* @__PURE__ */ new Map();
-    for (const day of calendar.days) grouped.set(day.date, [...grouped.get(day.date) || [], day]);
-    for (const [date2, values] of grouped) days.set(date2, values);
-  }
-  const date = getLocalDateKey(local);
-  return renderUserHoliday(config, date, days.get(date) || [], userName);
-}
-
-// worker/amsg/src/realtimeWorld.ts
-var AMSG_WEATHER_SNAPSHOT_KEY = "world_weather";
-var AMSG_HOTNEWS_SNAPSHOT_KEY = "world_hotnews";
-var WEATHER_TTL_MS = 30 * 60 * 1e3;
-var WEATHER_FALLBACK_MAX_AGE_MS = 3 * 60 * 60 * 1e3;
-var HOTNEWS_FALLBACK_MAX_AGE_MS = 24 * 60 * 60 * 1e3;
-var HOTNEWS_SLOT_TZ = "Asia/Shanghai";
-var HOTNEWS_KEEP = 60;
-var FETCH_BUDGET_MS = 1e4;
-var parseSnapshot = (rows, key, ok) => {
-  const raw2 = rows.find((r) => r.key === key)?.value;
-  if (!raw2) return null;
-  try {
-    const parsed = JSON.parse(raw2);
-    return ok(parsed) ? parsed : null;
-  } catch {
-    return null;
-  }
-};
-var withBudget = async (job, ms, fallback, label) => {
-  let timer;
-  const guarded = job.catch((e) => {
-    console.warn(`[amsg:world] ${label} \u62C9\u53D6\u5931\u8D25`, e);
-    return fallback;
-  });
-  const timeout = new Promise((resolve) => {
-    timer = setTimeout(() => {
-      console.warn(`[amsg:world] ${label} \u8D85\u8FC7 ${ms}ms \u6CA1\u56DE\u6765\uFF0C\u8FD9\u6B21\u5148\u4E0D\u5E26\u8FD9\u4E00\u6BB5`);
-      resolve(fallback);
-    }, ms);
-  });
-  try {
-    return await Promise.race([guarded, timeout]);
-  } finally {
-    if (timer !== void 0) clearTimeout(timer);
-  }
-};
-var loadWeather = async (cfg, nowMs, globalRows, pendingWrites) => {
-  const city = cfg.weatherCity?.trim();
-  if (!city) return null;
-  const freeSource = normalizeFreeWeatherSource(cfg.weatherFreeSource);
-  const snap = parseSnapshot(
-    globalRows,
-    AMSG_WEATHER_SNAPSHOT_KEY,
-    (v) => v && typeof v.city === "string" && v.data && typeof v.fetchedAt === "number"
-  );
-  const matches = snap && snap.city === city && (snap.freeSource ?? "open-meteo") === freeSource;
-  if (matches && nowMs - snap.fetchedAt < WEATHER_TTL_MS) {
-    console.log("[amsg:world] \u5929\u6C14\u547D\u4E2D\u5FEB\u7167", { city, ageMin: Math.round((nowMs - snap.fetchedAt) / 6e4) });
-    return snap.data;
-  }
-  const fresh = await fetchWeatherWithFallback(city, cfg.weatherApiKey, freeSource);
-  if (fresh) {
-    pendingWrites.push({
-      key: AMSG_WEATHER_SNAPSHOT_KEY,
-      value: JSON.stringify({ city, freeSource, data: fresh, fetchedAt: nowMs })
-    });
-    return fresh;
-  }
-  if (matches && nowMs - snap.fetchedAt <= WEATHER_FALLBACK_MAX_AGE_MS) {
-    console.warn("[amsg:world] \u5929\u6C14\u62C9\u53D6\u5931\u8D25\uFF0C\u5148\u7528\u4E0A\u4E00\u6B21\u7684\u8BFB\u6570", { city });
-    return snap.data;
-  }
-  return null;
-};
-var loadHotNews = async (cfg, nowMs, globalRows, pendingWrites) => {
-  const platforms = resolveHotNewsPlatforms(cfg.newsPlatforms);
-  const slot = getHotNewsSlot({ tz: HOTNEWS_SLOT_TZ, now: new Date(nowMs) });
-  const snap = parseSnapshot(
-    globalRows,
-    AMSG_HOTNEWS_SNAPSHOT_KEY,
-    (v) => v && typeof v.id === "string" && Array.isArray(v.items) && Array.isArray(v.platforms) && typeof v.fetchedAt === "number"
-  );
-  if (snap && snap.id === slot.id && snap.items.length > 0 && sameHotNewsPlatforms(snap.platforms, platforms)) {
-    console.log("[amsg:world] \u70ED\u699C\u547D\u4E2D\u5FEB\u7167", { slot: slot.id, count: snap.items.length });
-    return snap.items;
-  }
-  const fresh = await fetchHotNews(platforms, 12, HOTNEWS_KEEP);
-  if (fresh.length > 0) {
-    pendingWrites.push({
-      key: AMSG_HOTNEWS_SNAPSHOT_KEY,
-      value: JSON.stringify({ id: slot.id, platforms, items: fresh, fetchedAt: nowMs })
-    });
-    return fresh;
-  }
-  if (snap && snap.items.length > 0 && nowMs - snap.fetchedAt <= HOTNEWS_FALLBACK_MAX_AGE_MS) {
-    console.warn("[amsg:world] \u70ED\u699C\u62C9\u53D6\u5931\u8D25\uFF0C\u5148\u7528\u4E0A\u4E2A\u65F6\u6BB5\u7684", { was: snap.id, want: slot.id });
-    return snap.items;
-  }
-  return [];
-};
-var buildUserHolidayBlock = async (args) => {
-  const { toolConfig: cfg, nowMs, globalRows } = args;
-  if (!args.timeAwarenessEnabled || !cfg.userHolidays?.timeZone) return "";
-  return getUserHolidayReminder(cfg.userHolidays, {
-    async read(key) {
-      try {
-        return JSON.parse(globalRows.find((row) => row.key === key)?.value || "null");
-      } catch {
-        return null;
-      }
-    },
-    async write(key, data) {
-      await args.writeState?.(args.globalNamespace, [{ key, value: JSON.stringify(data) }]);
-    }
-  }, nowMs, args.userName);
-};
-var buildRealtimeWorldBlock = async (args) => {
-  const { nowMs, globalRows } = args;
-  const cfg = weatherForCharacter(args.toolConfig, args.charId);
-  const specialDates = args.timeAwarenessEnabled ? checkSpecialDates(args.tzId, nowMs) : [];
-  if (!cfg.weatherEnabled && !cfg.newsEnabled) {
-    return renderRealtimeWorldBlock({ specialDates });
-  }
-  const pendingWrites = [];
-  const [weather, news] = await withBudget(
-    Promise.all([
-      cfg.weatherEnabled ? loadWeather(cfg, nowMs, globalRows, pendingWrites) : Promise.resolve(null),
-      cfg.newsEnabled ? loadHotNews(cfg, nowMs, globalRows, pendingWrites) : Promise.resolve([])
-    ]),
-    FETCH_BUDGET_MS,
-    [null, []],
-    "\u5B9E\u65F6\u4E16\u754C"
-  );
-  if (pendingWrites.length > 0 && typeof args.writeState === "function") {
-    try {
-      await args.writeState(args.globalNamespace, pendingWrites);
-    } catch (e) {
-      console.warn("[amsg:world] \u5FEB\u7167\u5199\u56DE\u5931\u8D25\uFF08\u4E0B\u6B21\u89E6\u53D1\u4F1A\u91CD\u62C9\uFF09", e);
-    }
-  }
-  const block = renderRealtimeWorldBlock({
-    specialDates,
-    weather,
-    news: pickRandomNews(news, REALTIME_NEWS_PICK_COUNT)
-  });
-  console.log("[amsg:world] \u672C\u6B21\u6CE8\u5165", {
-    \u8282\u65E5: specialDates.length,
-    \u5929\u6C14: weather ? weather.city : "\u65E0",
-    \u70ED\u70B9\u6C60: news.length,
-    \u6574\u6BB5\u5B57\u6570: block.length
-  });
-  return block;
-};
 
 // utils/awayMessageCore.ts
 var AWAY_RENEW_SLACK_MS = 10 * 6e4;
@@ -26319,11 +26988,11 @@ var sleep = (ms) => new Promise((resolve) => {
   setTimeout(resolve, ms);
 });
 var GZIP_MAGIC = [31, 139];
-var readMaybeGzippedBody = async (request) => {
-  if ((request.headers.get("content-encoding") ?? "").toLowerCase() !== "gzip") {
-    return request.text();
+var readMaybeGzippedBody = async (request2) => {
+  if ((request2.headers.get("content-encoding") ?? "").toLowerCase() !== "gzip") {
+    return request2.text();
   }
-  const raw2 = new Uint8Array(await request.arrayBuffer());
+  const raw2 = new Uint8Array(await request2.arrayBuffer());
   if (raw2.length < 2 || raw2[0] !== GZIP_MAGIC[0] || raw2[1] !== GZIP_MAGIC[1]) {
     return new TextDecoder().decode(raw2);
   }
@@ -26336,22 +27005,22 @@ var isEncryptedEnvelope2 = (value) => {
   return typeof env.iv === "string" && typeof env.authTag === "string" && typeof env.encryptedData === "string";
 };
 var handleInstantChat = async (args) => {
-  const { request, env, upstream: upstream2, json } = args;
+  const { request: request2, env, upstream: upstream2, json } = args;
   const stateBackoffMs = args.stateBackoffMs ?? STATE_FORWARD_BACKOFF_MS;
   const fail3 = (status, code2, message, extra) => json(status, { success: false, error: { code: code2, message, ...extra ?? {} } });
   const token = (env.AMSG_SERVER_TOKEN ?? "").trim();
-  const clientToken = request.headers.get("X-Client-Token") ?? "";
+  const clientToken = request2.headers.get("X-Client-Token") ?? "";
   if (token) {
     if (!clientToken || !await constantTimeEqual2(clientToken, token)) {
       return fail3(401, "INVALID_CLIENT_TOKEN", "\u5171\u4EAB\u5BC6\u94A5\u65E0\u6548\u6216\u7F3A\u5931");
     }
   }
-  const userId = request.headers.get("X-User-Id") ?? "";
+  const userId = request2.headers.get("X-User-Id") ?? "";
   if (!userId) return fail3(400, "USER_ID_REQUIRED", "\u7F3A\u5C11\u7528\u6237\u6807\u8BC6\u7B26");
   if (!UUID_V4_RE.test(userId)) return fail3(400, "INVALID_USER_ID_FORMAT", "X-User-Id \u5FC5\u987B\u662F UUID v4 \u683C\u5F0F");
   let body;
   try {
-    const text5 = await readMaybeGzippedBody(request);
+    const text5 = await readMaybeGzippedBody(request2);
     const parsed = JSON.parse(text5);
     if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("not an object");
     body = parsed;
@@ -26402,10 +27071,10 @@ var handleInstantChat = async (args) => {
   } catch (error) {
     return fail3(400, "INVALID_INSTANT_INPUT", error instanceof Error ? error.message : "\u5373\u65F6\u8F93\u5165\u65E0\u6CD5\u89E3\u5BC6");
   }
-  const requestUrl = new URL(request.url);
+  const requestUrl = new URL(request2.url);
   const mountPath = requestUrl.pathname.replace(/\/+$/, "").replace(/\/instant-chat$/, "");
   const internalUrl = (path) => {
-    const url = new URL(request.url);
+    const url = new URL(request2.url);
     url.pathname = `${mountPath}${path}`;
     url.search = "";
     return url.toString();
@@ -26742,7 +27411,7 @@ function buildDurableObjectPlan(existing) {
     migrations: { new_tag: INSTANT_TICK_MIGRATION_TAG, new_sqlite_classes: [INSTANT_TICK_CLASS] }
   };
 }
-async function authorizeSelfUpdate(request, env) {
+async function authorizeSelfUpdate(request2, env) {
   const serverToken = env.AMSG_SERVER_TOKEN?.trim();
   if (!serverToken) {
     return fail(
@@ -26750,7 +27419,7 @@ async function authorizeSelfUpdate(request, env) {
       "\u8FD9\u4E2A Worker \u6CA1\u8BBE\u5171\u4EAB\u5BC6\u94A5\uFF08AMSG_SERVER_TOKEN\uFF09\uFF0C\u51FA\u4E8E\u5B89\u5168\u8003\u8651\u4E0D\u5F00\u653E\u81EA\u66F4\u65B0\u3002\u5148\u8865\u4E0A\u518D\u8BD5\u3002"
     );
   }
-  const clientToken = request.headers.get("X-Client-Token");
+  const clientToken = request2.headers.get("X-Client-Token");
   if (!clientToken || !await constantTimeEqual2(clientToken, serverToken)) {
     return fail("UNAUTHORIZED", "\u5171\u4EAB\u5BC6\u94A5\u5BF9\u4E0D\u4E0A\u3002");
   }
@@ -26816,10 +27485,10 @@ async function performSelfUpdate(env, token, scriptName, bundle) {
     scriptName
   };
 }
-var readRequestedChannel = async (request) => {
+var readRequestedChannel = async (request2) => {
   let body;
   try {
-    body = JSON.parse(await request.text());
+    body = JSON.parse(await request2.text());
   } catch {
     return null;
   }
@@ -26828,10 +27497,10 @@ var readRequestedChannel = async (request) => {
   if (raw2 === void 0) return null;
   return parseAmsgBundleChannel(raw2) ?? "invalid";
 };
-async function handleSelfUpdate(request, env, storedChannel = "stable") {
-  const gate = await authorizeSelfUpdate(request, env);
+async function handleSelfUpdate(request2, env, storedChannel = "stable") {
+  const gate = await authorizeSelfUpdate(request2, env);
   if (!gate.ok) return gate;
-  const requested = await readRequestedChannel(request);
+  const requested = await readRequestedChannel(request2);
   if (requested === "invalid") {
     return fail("INVALID_CHANNEL", "\u901A\u9053\u53EA\u80FD\u662F stable \u6216 canary\u3002");
   }
@@ -26842,7 +27511,7 @@ async function handleSelfUpdate(request, env, storedChannel = "stable") {
       "\u8FD9\u53F0 Worker \u7528 AMSG_BUNDLE_URL \u6307\u5B9A\u4E86\u81EA\u5DF1\u7684\u6210\u54C1\u5305\u5730\u5740\uFF0C\u66F4\u65B0\u53EA\u4ECE\u90A3\u91CC\u62C9\uFF0C\u5207\u6362\u4E0D\u4E86\u901A\u9053\u3002\u8981\u8DDF\u5B98\u65B9\u901A\u9053\u8D70\uFF0C\u5148\u5220\u6389\u8FD9\u6761\u53D8\u91CF\u3002"
     );
   }
-  const scriptName = resolveScriptName(env, request.url);
+  const scriptName = resolveScriptName(env, request2.url);
   if (!scriptName) {
     return fail(
       "SCRIPT_NAME_UNKNOWN",
@@ -27318,7 +27987,7 @@ var ensureSchemaOnce = async (db, schemaVersion, ensure, nowMs = Date.now()) => 
 var AMSG_CRON_EXPRESSION = "* * * * *";
 var isCronTriggerAuthFailure = (code2) => code2 === "SERVER_TOKEN_REQUIRED" || code2 === "UNAUTHORIZED";
 var fail2 = (code2, message) => ({ code: code2, message });
-async function prepare(env, request) {
+async function prepare(env, request2) {
   const serverToken = env.AMSG_SERVER_TOKEN?.trim();
   if (!serverToken) {
     return {
@@ -27329,7 +27998,7 @@ async function prepare(env, request) {
       )
     };
   }
-  const clientToken = request.headers.get("X-Client-Token");
+  const clientToken = request2.headers.get("X-Client-Token");
   if (!clientToken || !await constantTimeEqual2(clientToken, serverToken)) {
     return { ok: false, failure: fail2("UNAUTHORIZED", "\u5171\u4EAB\u5BC6\u94A5\u5BF9\u4E0D\u4E0A\u3002") };
   }
@@ -27343,7 +28012,7 @@ async function prepare(env, request) {
       )
     };
   }
-  const scriptName = resolveScriptName(env, request.url);
+  const scriptName = resolveScriptName(env, request2.url);
   if (!scriptName) {
     return {
       ok: false,
@@ -27365,8 +28034,8 @@ var readSchedules = (result) => {
   const schedules = result?.schedules;
   return Array.isArray(schedules) ? schedules : [];
 };
-async function handleCronTriggerRead(env, request) {
-  const prepared = await prepare(env, request);
+async function handleCronTriggerRead(env, request2) {
+  const prepared = await prepare(env, request2);
   if (!prepared.ok) return { supported: false, ...prepared.failure };
   const current = await cf(prepared.token, prepared.schedulesPath);
   if (!current.ok) {
@@ -27374,8 +28043,8 @@ async function handleCronTriggerRead(env, request) {
   }
   return { supported: true, enabled: readSchedules(current.result).length > 0 };
 }
-async function handleCronTriggerWrite(env, request, enabled) {
-  const prepared = await prepare(env, request);
+async function handleCronTriggerWrite(env, request2, enabled) {
+  const prepared = await prepare(env, request2);
   if (!prepared.ok) return { ok: false, ...prepared.failure };
   const schedules = enabled ? [{ cron: AMSG_CRON_EXPRESSION }] : [];
   const written = await cf(prepared.token, prepared.schedulesPath, {
@@ -30138,7 +30807,7 @@ var rescueLockoutRemainingMs = (failures, nowMs) => {
   const unlockAt = recent[recent.length - RESCUE_LOCKOUT_FAILURES] + RESCUE_LOCKOUT_WINDOW_MS;
   return Math.max(0, unlockAt - nowMs);
 };
-var checkRescueToken = async (request, db, token, nowMs) => {
+var checkRescueToken = async (request2, db, token, nowMs) => {
   const failures = await readFailures(db);
   const lockedMs = rescueLockoutRemainingMs(failures, nowMs);
   if (lockedMs > 0) {
@@ -30149,7 +30818,7 @@ var checkRescueToken = async (request, db, token, nowMs) => {
       message: `\u53E3\u4EE4\u9519\u8BEF\u6B21\u6570\u592A\u591A\uFF0C\u5DF2\u9501\u5B9A\u3002\u8BF7 ${Math.ceil(lockedMs / 6e4)} \u5206\u949F\u540E\u518D\u8BD5\u3002`
     };
   }
-  const provided = request.headers.get("X-Rescue-Token")?.trim() ?? "";
+  const provided = request2.headers.get("X-Rescue-Token")?.trim() ?? "";
   if (provided && await constantTimeEqual2(provided, token)) {
     if (failures.length) await writeFailures(db, [], nowMs);
     return { ok: true };
@@ -30349,7 +31018,7 @@ var matchRescueRoute = (pathname) => {
   if (pathname.endsWith("/rescue/item")) return "item";
   return null;
 };
-var handleRescueRequest = async (request, env, deps, route) => {
+var handleRescueRequest = async (request2, env, deps, route) => {
   const tokenState = readRescueToken(env);
   if (tokenState.state === "off") {
     return new Response("Not Found", { status: 404, headers: RESCUE_SECURITY_HEADERS });
@@ -30375,12 +31044,12 @@ var handleRescueRequest = async (request, env, deps, route) => {
     return route === "page" ? rescuePage(message) : rescueError(503, "RESCUE_AUDIT_UNAVAILABLE", message);
   }
   if (route === "page") {
-    if (request.method.toUpperCase() !== "GET") return rescueError(405, "METHOD_NOT_ALLOWED", "/rescue \u53EA\u63A5\u53D7 GET");
+    if (request2.method.toUpperCase() !== "GET") return rescueError(405, "METHOD_NOT_ALLOWED", "/rescue \u53EA\u63A5\u53D7 GET");
     return rescuePage(null);
   }
-  if (request.method.toUpperCase() !== "POST") return rescueError(405, "METHOD_NOT_ALLOWED", "\u53EA\u63A5\u53D7 POST");
+  if (request2.method.toUpperCase() !== "POST") return rescueError(405, "METHOD_NOT_ALLOWED", "\u53EA\u63A5\u53D7 POST");
   const nowMs = deps.now?.() ?? Date.now();
-  const gate = await checkRescueToken(request, db, tokenState.token, nowMs);
+  const gate = await checkRescueToken(request2, db, tokenState.token, nowMs);
   if (!gate.ok) return rescueError(gate.status, gate.code, gate.message);
   if (route === "manifest") {
     await patchEpisode(db, nowMs, { increments: ["exportCount"], set: { lastExportAt: nowMs } });
@@ -30388,7 +31057,7 @@ var handleRescueRequest = async (request, env, deps, route) => {
   }
   let id;
   try {
-    id = (await request.json())?.id;
+    id = (await request2.json())?.id;
   } catch {
     id = void 0;
   }
@@ -30827,6 +31496,10 @@ var sendInstantErrorPush = async (args) => {
 var amsgFireSettled = async (info) => {
   if (await settleReproduction(info)) return;
   const kindFire = getKindFireStash(info.scratch);
+  if (kindFire?.kind === VOYAGE_REVISION_KIND) {
+    await settleRevisionCall(info, kindFire.state);
+    return;
+  }
   if (kindFire?.kind === VOYAGE_STOP_KIND) {
     try {
       await settleVoyageApiCall(info, kindFire.state);
@@ -31410,7 +32083,7 @@ var amsgHooks = {
       try {
         plan = await handler.beforeFire({ ctx, charId, taskMeta });
       } catch (error) {
-        if (taskKind === VOYAGE_STOP_KIND) throw error;
+        if ([VOYAGE_STOP_KIND, VOYAGE_REVISION_KIND, VOYAGE_BOOKING_KIND].includes(taskKind)) throw error;
         throw fail3(error instanceof Error ? error.message : String(error), { kind: taskKind });
       }
       if ("skip" in plan) {
@@ -32406,7 +33079,7 @@ var buildWorkerConfig = (env) => {
     hooks: {
       ...amsgHooks,
       async onBeforeFire(ctx) {
-        if (readTaskKind(ctx.task.metadata) === VOYAGE_STOP_KIND && hasVoyageD1(env.DB)) await ensureVoyageReceiptFence(env.DB);
+        if ([VOYAGE_STOP_KIND, VOYAGE_REVISION_KIND].includes(readTaskKind(ctx.task.metadata) ?? "") && hasVoyageD1(env.DB)) await ensureVoyageReceiptFence(env.DB);
         return amsgHooks.onBeforeFire(ctx);
       }
     },
@@ -32670,13 +33343,13 @@ var InstantTickDO = class extends DurableObject {
     }
   }
 };
-var readServerVersion = async (request, env) => {
+var readServerVersion = async (request2, env) => {
   if (!inspectWorkerEnv(env).ok) return null;
   try {
-    const url = new URL(request.url);
+    const url = new URL(request2.url);
     url.pathname = "/capabilities";
     url.search = "";
-    const response = await upstream.fetch(new Request(url.toString(), { headers: request.headers }), env);
+    const response = await upstream.fetch(new Request(url.toString(), { headers: request2.headers }), env);
     if (response.status !== 200) return null;
     const body = await response.json();
     return { version: body.serverVersion ?? null, featureCount: body.features?.length ?? 0 };
@@ -32685,11 +33358,11 @@ var readServerVersion = async (request, env) => {
   }
 };
 var src_default = {
-  async fetch(request, env, ctx) {
-    const pathname = new URL(request.url).pathname.replace(/\/+$/, "") || "/";
-    const method = request.method.toUpperCase();
+  async fetch(request2, env, ctx) {
+    const pathname = new URL(request2.url).pathname.replace(/\/+$/, "") || "/";
+    const method = request2.method.toUpperCase();
     const rescueRoute = matchRescueRoute(pathname);
-    if (rescueRoute) return handleRescueRequest(request, env, rescueDeps(env), rescueRoute);
+    if (rescueRoute) return handleRescueRequest(request2, env, rescueDeps(env), rescueRoute);
     if (isRescueActive(env) && !pathname.endsWith("/config-check")) await observeRescueQuietly(env, rescueDeps(env));
     if (pathname.endsWith("/config-check")) {
       if (method === "OPTIONS") return new Response(null, { status: 204, headers: CORS_HEADERS });
@@ -32707,6 +33380,8 @@ var src_default = {
           // 旧代码执行，版本号对上了不代表新逻辑真的在跑。
           backgroundJobs: true,
           voyageExecution: true,
+          voyageBranches: true,
+          voyageCharacterRevisions: true,
           thirdPartyPush: true,
           diagnosticReproduction: 1,
           workerVersion: AMSG_BUNDLE_VERSION,
@@ -32733,7 +33408,7 @@ var src_default = {
           error: { code: "METHOD_NOT_ALLOWED", message: "/self-update/check \u53EA\u63A5\u53D7 POST" }
         });
       }
-      const gate = await authorizeSelfUpdate(request, env);
+      const gate = await authorizeSelfUpdate(request2, env);
       if (!gate.ok) {
         return jsonWithCors(gate.code === "CF_TOKEN_MISSING" ? 400 : 401, {
           success: false,
@@ -32749,7 +33424,7 @@ var src_default = {
       }
       const check = runAutoUpdate(env, db, {
         source: "client",
-        scriptName: resolveScriptName(env, request.url)
+        scriptName: resolveScriptName(env, request2.url)
       }).catch((error) => {
         console.warn("[amsg:auto-update] \u51B7\u542F\u52A8\u89E6\u53D1\u7684\u68C0\u67E5\u6CA1\u8DD1\u5B8C", error);
       });
@@ -32766,7 +33441,7 @@ var src_default = {
         data: {
           now: (/* @__PURE__ */ new Date()).toISOString(),
           config: inspectWorkerEnv(env),
-          server: await readServerVersion(request, env),
+          server: await readServerVersion(request2, env),
           storage,
           tick: judgeTick(storage),
           schema: probe.schema,
@@ -32783,7 +33458,7 @@ var src_default = {
         });
       }
       const db = env.DB;
-      const result = await handleSelfUpdate(request, env, await readBundleChannel(db));
+      const result = await handleSelfUpdate(request2, env, await readBundleChannel(db));
       await recordManualSelfUpdate(db, result);
       return jsonWithCors(result.ok ? 200 : 400, {
         success: result.ok,
@@ -32794,7 +33469,7 @@ var src_default = {
     if (pathname.endsWith("/cron-trigger")) {
       if (method === "OPTIONS") return new Response(null, { status: 204, headers: CORS_HEADERS });
       if (method === "GET") {
-        const state = await handleCronTriggerRead(env, request);
+        const state = await handleCronTriggerRead(env, request2);
         if (!state.supported && isCronTriggerAuthFailure(state.code)) {
           return jsonWithCors(401, {
             success: false,
@@ -32811,7 +33486,7 @@ var src_default = {
       }
       let enabled;
       try {
-        enabled = (await request.json())?.enabled;
+        enabled = (await request2.json())?.enabled;
       } catch {
         enabled = void 0;
       }
@@ -32821,7 +33496,7 @@ var src_default = {
           error: { code: "BAD_REQUEST", message: '\u8BF7\u6C42\u4F53\u8981\u662F { "enabled": true | false }' }
         });
       }
-      const result = await handleCronTriggerWrite(env, request, enabled);
+      const result = await handleCronTriggerWrite(env, request2, enabled);
       if (result.ok) return jsonWithCors(200, { success: true, data: result });
       return jsonWithCors(isCronTriggerAuthFailure(result.code) ? 401 : 400, {
         success: false,
@@ -32845,7 +33520,7 @@ var src_default = {
         });
       }
       const token = env.AMSG_SERVER_TOKEN?.trim() ?? "";
-      const clientToken = request.headers.get("X-Client-Token") ?? "";
+      const clientToken = request2.headers.get("X-Client-Token") ?? "";
       if (token && (!clientToken || !await constantTimeEqual2(clientToken, token))) {
         return jsonWithCors(401, {
           success: false,
@@ -32874,7 +33549,7 @@ var src_default = {
           error: { code: "METHOD_NOT_ALLOWED", message: "/instant-chat \u53EA\u63A5\u53D7 POST" }
         });
       }
-      return handleInstantChat({ request, env, upstream, json: jsonWithCors });
+      return handleInstantChat({ request: request2, env, upstream, json: jsonWithCors });
     }
     if (pathname.endsWith("/test-push")) {
       if (method === "OPTIONS") return new Response(null, { status: 204, headers: CORS_HEADERS });
@@ -32885,7 +33560,7 @@ var src_default = {
         });
       }
       const token = env.AMSG_SERVER_TOKEN?.trim() ?? "";
-      const clientToken = request.headers.get("X-Client-Token") ?? "";
+      const clientToken = request2.headers.get("X-Client-Token") ?? "";
       if (token && (!clientToken || !await constantTimeEqual2(clientToken, token))) {
         return jsonWithCors(401, {
           success: false,
@@ -32893,7 +33568,7 @@ var src_default = {
         });
       }
       try {
-        const reqUserId = request.headers.get("X-User-Id")?.trim() || "";
+        const reqUserId = request2.headers.get("X-User-Id")?.trim() || "";
         const db = env.DB;
         const row = reqUserId ? await db.prepare("SELECT user_id, subscription FROM push_subscriptions WHERE user_id = ? LIMIT 1").bind(reqUserId).first() : await db.prepare("SELECT user_id, subscription FROM push_subscriptions LIMIT 1").first();
         const stored2 = row?.subscription;
@@ -32947,7 +33622,7 @@ var src_default = {
         error: { code: "VAPID_NOT_CONFIGURED", message: "Worker \u672A\u914D\u7F6E VAPID \u5BC6\u94A5\u5BF9\uFF0C\u6D4F\u89C8\u5668 Web Push \u4E0D\u53EF\u7528\uFF08\u53EF\u4F7F\u7528\u7B2C\u4E09\u65B9\u63A8\u9001 App\uFF09\u3002" }
       });
     }
-    return upstream.fetch(request, env);
+    return upstream.fetch(request2, env);
   },
   async scheduled(event, env) {
     const report = inspectWorkerEnv(env);

@@ -41,6 +41,8 @@ const parseDirectiveBody = (input: string): ParsedBody => {
         .slice(keyword[0].length)
         .replace(/^\s*[:：|=→>\-]+\s*/u, '');
     if (/^旅迹\s*[|｜]/u.test(rest)) {
+        const wish = /^旅迹\s*[|｜]\s*请策划\s*[|｜]\s*([^|｜\[\]\r\n]{1,240})$/u.exec(rest);
+        if (wish?.[1].trim()) return {recognized:true,directive:{startTime:'旅迹',place:'请策划',activity:wish[1].trim()}};
         const voyage = /^旅迹\s*[|｜]\s*([^|｜]{1,160}?)\s*[|｜]\s*(跳过|延至(?:[01]\d|2[0-3]):[0-5]\d)$/u.exec(rest);
         return { recognized: true, directive: voyage
             ? { startTime: '旅迹', place: voyage[1].trim(), activity: voyage[2] } : null };

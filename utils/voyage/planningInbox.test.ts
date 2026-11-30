@@ -6,7 +6,7 @@ import { createIndependentUserRemap } from '../independentUserRemap';
 import { ContextBuilder } from '../context';
 import { safeFetchJson } from '../safeApi';
 import { VOYAGE_INVITE_PREFIX, type TravelInvitation, type TripDraft } from './letter';
-import { listInvitations, writeLetter } from './invitations';
+import { listInvitations, saveApprovedPlan, writeLetter } from './invitations';
 import { makeConnection, plannerHash, plannerRequestId, rememberConnection, type PlannerRequest } from './planner';
 import { askForPlannerReview, checkPlannerInbox, rememberPlannerRow, startPlannerInbox } from './planningInbox';
 import { readVoyageReviewSnapshot } from './reviewHistory';
@@ -49,6 +49,38 @@ beforeEach(async () => {
     }));
 });
 afterEach(() => {rememberConnection(null);vi.restoreAllMocks();vi.clearAllMocks();vi.unstubAllGlobals();});
+
+it.each(['applied','missed_connection'] as const)('retries a durable %s handoff with the child request id and exact edition',async kind=>{
+    const transfer={version:draft.version,digest:draft.digest,kind};
+    const amended={...letter,amendmentOrigin:{id:'parent',digest:'a'.repeat(64),stopIndex:1},planningServiceHash:hash,
+        amendmentTransfer:transfer,...(kind==='applied' && {approvedPlan:draft,journey:{jobId:'c'.repeat(64),status:'scheduled' as const,registeredAt:1,experiences:[]}})};
+    await writeLetter(amended.id,amended.charId,()=>({letter:amended}));
+    const id=await plannerRequestId(amended);
+    const nextDraft={...draft,version:2,digest:'d'.repeat(64)};
+    if (kind==='missed_connection') {
+        // A concurrent GET of the former approval must not schedule it again.
+        expect((await saveApprovedPlan(letter.id,letter.charId,draft)).approvedPlan).toBeUndefined();
+    }
+    const posts:unknown[]=[];
+    vi.stubGlobal('fetch',vi.fn(async(url:string,opts:RequestInit)=>{
+        if (opts.method==='POST') {
+            expect(url).toBe(connection.origin+'/device/requests/'+id+'/transfer');
+            posts.push(JSON.parse(String(opts.body)));
+            if (posts.length===1) throw new TypeError('offline');
+        }
+        return Response.json({...row,id,requireCharacterReview:false,draft:kind==='applied'?draft:nextDraft,
+            state:kind==='applied'?'approved':'returned',approvedDraft:kind==='applied'?draft:null});
+    }));
+    expect(await checkPlannerInbox(find,signal())).toBe(true);
+    expect((await listInvitations())[0].amendmentTransfer?.delivered).toBeUndefined();
+    await checkPlannerInbox(find,signal());
+    await checkPlannerInbox(find,signal());
+    expect(posts).toEqual(Array(2).fill(kind==='applied'
+        ? {applied:{version:1,digest:draft.digest}} : {unavailable:{kind,version:1,digest:draft.digest}}));
+    expect((await listInvitations())[0].amendmentTransfer?.delivered).toBe(true);
+    if (kind==='missed_connection') expect((await saveApprovedPlan(letter.id,letter.charId,nextDraft)).approvedPlan?.version).toBe(2);
+    expect(safeFetchJson).not.toHaveBeenCalled();
+});
 
 it('delivers the human-approved version outside Voyage, leaves one consistent receipt in chat and stops after later', async () => {
     await rememberPlannerRow(letter,hash,row);

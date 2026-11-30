@@ -1,29 +1,23 @@
 import { SESSION_SPACE_ID } from '../userSpaces';
-import type { TravelInvitation, TripDraft } from './letter';
+import type { TravelInvitation, TripDraft, VoyageTransferReceipt } from './letter';
 import { MAX_VOYAGE_REFERENCE_BYTES } from './referenceLimits.js';
-import { MAX_VOYAGE_SOURCES, readItinerary } from './itinerary';
-import { readTravelDates } from './reviewDates';
+import { plannerHash, readCharacterDecision, parseDraft, type CharacterReviewBody } from './reviewProtocol';
+const isRecord = (value: unknown): value is Record<string, unknown> => value !== null && typeof value === 'object';
 
 export interface PlannerConnection { origin: string; token: string }
-export interface CharacterReviewBody {
-    version: number;
-    digest: string;
-    decision: 'approve' | 'return' | 'later' | 'decline';
-    feedback: string;
-    startDate?: string;
-    endDate?: string;
-    previousFeedback?: string;
-}
+export type { CharacterReviewBody } from './reviewProtocol';
+export { plannerHash, readCharacterDecision } from './reviewProtocol';
 const reviewStates = { approve: 'approved', return: 'returned', later: 'character_later', decline: 'declined' } as const;
 export interface PlannerRequest {
     id: string;
     brief: string;
-    state: 'requested' | 'draft' | 'character_review' | 'character_later' | 'declined' | 'returned' | 'approved';
+    state: 'requested' | 'draft' | 'character_review' | 'character_later' | 'declined' | 'superseded' | 'returned' | 'approved';
     feedback: string | null;
     draft: TripDraft | null;
     approvedDraft: TripDraft | null;
     referenceText: string;
     reviewMode: 'chat' | 'device';
+    reviewStage?: 'owner_initial' | 'traveler_revision';
     requireCharacterReview: boolean;
     characterReview: Omit<CharacterReviewBody, 'digest'> | null;
     previousCharacterFeedback?: string;
@@ -59,58 +53,18 @@ export function readConnection(): PlannerConnection | null {
 export async function plannerRequestId(letter: Pick<TravelInvitation, 'id' | 'charId' | 'amendmentOrigin'>) {
     if (letter.amendmentOrigin) {
         const source = letter.amendmentOrigin;
-        const parent = await plannerHash(JSON.stringify([source.id,letter.charId]));
+        const parent = source.parentRequestId ?? await plannerHash(JSON.stringify([source.id,letter.charId]));
         return plannerHash(JSON.stringify([parent,'wish',source.stopIndex,source.digest]));
     }
     return plannerHash(JSON.stringify([letter.id, letter.charId]));
 }
-export async function plannerHash(text: string) {
-    const data = new TextEncoder().encode(text);
-    const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', data));
-    return Array.from(hash, byte => byte.toString(16).padStart(2, '0')).join('');
-}
-
-const isRecord = (value: unknown): value is Record<string, unknown> => value !== null && typeof value === 'object';
-function parseDraft(value: unknown): TripDraft | null {
-    if (value === null) return null;
-    const error = () => new Error('服务返回的草稿格式无效。');
-    if (!isRecord(value) || !isRecord(value.content) || typeof value.digest !== 'string' || !/^[\da-f]{64}$/.test(value.digest)
-        || typeof value.version !== 'number' || !Number.isSafeInteger(value.version) || value.version < 1) throw error();
-    const { destination, outline, weather, alternatives, sources } = value.content;
-    if (typeof destination !== 'string' || typeof outline !== 'string' || typeof weather !== 'string' || typeof alternatives !== 'string'
-        || !Array.isArray(sources) || !sources.length || sources.length > MAX_VOYAGE_SOURCES) throw error();
-    const links = sources.map((source: unknown) => {
-        if (typeof source !== 'string') throw error();
-        let url: URL;
-        try { url = new URL(source); } catch { throw error(); }
-        if (url.protocol !== 'https:' || url.username || url.password) throw error();
-        return url.href;
-    });
-    const itinerary = value.content.itinerary === undefined ? undefined : readItinerary(value.content.itinerary, links.length);
-    let travelDates;
-    if (value.travelDates != null) {
-        if (!itinerary || !isRecord(value.travelDates) || value.travelDates.timeZone !== itinerary.timeZone) throw error();
-        travelDates = readTravelDates(value.travelDates.startDate, value.travelDates.endDate, itinerary);
-    }
-    return { version: value.version, digest: value.digest, ...(travelDates && {travelDates}), content: { destination, outline, weather, alternatives, sources: links, ...(itinerary && { itinerary }) } };
-}
-const isDecision = (v: unknown): v is CharacterReviewBody['decision'] => v === 'approve' || v === 'return' || v === 'later' || v === 'decline';
-export function readCharacterDecision(value: unknown, draft: TripDraft): CharacterReviewBody {
-    if (!isRecord(value) || !isDecision(value.decision) || typeof value.feedback !== 'string' || !value.feedback.trim() || value.feedback.trim().length > 1000)
-        throw new Error('没有收到完整的角色审稿回信。');
-    const base = {version:draft.version, digest:draft.digest, decision:value.decision, feedback:value.feedback.trim()};
-    if (value.decision !== 'approve') return base;
-    if (!draft.content.itinerary) throw new Error('请策划先补充分站行程和目的地时区。');
-    const { startDate, endDate } = readTravelDates(value.startDate, value.endDate, draft.content.itinerary);
-    return { ...base, startDate, endDate };
-}
 function parseRequest(value: unknown, id: string): PlannerRequest {
     if (!isRecord(value) || value.id !== id || typeof value.brief !== 'string'
         || value.state !== 'requested' && value.state !== 'draft' && value.state !== 'returned' && value.state !== 'approved'
-        && value.state !== 'character_review' && value.state !== 'character_later' && value.state !== 'declined')
+        && value.state !== 'character_review' && value.state !== 'character_later' && value.state !== 'declined' && value.state !== 'superseded')
         throw new Error('旅行服务返回了不匹配的申请。');
     const draft = parseDraft(value.draft), approvedDraft = parseDraft(value.approvedDraft);
-    if (value.state !== 'requested' && !draft ||
+    if (value.state !== 'requested' && value.state !== 'superseded' && !draft ||
         value.state === 'approved' && (!approvedDraft || approvedDraft.digest !== draft?.digest || approvedDraft.version !== draft?.version))
         throw new Error('旅行服务返回的审批版本不一致。');
     if (approvedDraft && value.state !== 'approved') throw new Error('这份行程还未完成审批。');
@@ -129,6 +83,7 @@ function parseRequest(value: unknown, id: string): PlannerRequest {
     if (value.referenceText !== undefined && typeof value.referenceText !== 'string') throw new Error('角色资料格式无效。');
     return { id, brief: value.brief, state: value.state, feedback: typeof value.feedback === 'string' ? value.feedback : null, draft, approvedDraft,
         referenceText: typeof value.referenceText === 'string' ? value.referenceText : '', reviewMode: value.reviewMode === 'chat' ? 'chat' : 'device',
+        reviewStage:value.reviewStage==='traveler_revision' ? 'traveler_revision' : 'owner_initial',
         requireCharacterReview:reviewRequired, characterReview:review,
         ...(typeof value.previousCharacterFeedback === 'string' && value.previousCharacterFeedback.length <= 1000 && {previousCharacterFeedback:value.previousCharacterFeedback}) };
 }
@@ -177,14 +132,27 @@ export async function requestWishPass(connection:PlannerConnection, letter:Trave
 }
 
 export async function postTravelWish(connection:PlannerConnection, parent:TravelInvitation, index:number, wish:string, funding?:TravelInvitation['proposal']) {
+    const progress=parent.journey?.experiences.map(({stopIndex,action,branchChoice})=>({
+        stopIndex,action,...(branchChoice && {branchChoice}),
+    }));
     const data = await deviceFetch(connection,'requests/'+await plannerRequestId(parent)+'/wish',
-        AbortSignal.timeout(20000),{planDigest:parent.approvedPlan?.digest,stopIndex:index,wish,...(funding && {funding})});
+        AbortSignal.timeout(20000),{planDigest:parent.approvedPlan?.digest,stopIndex:index,wish,progress,...(funding && {funding})});
     if (!isRecord(data) || typeof data.requestId!=='string') throw new Error('策划暂时没有确认收信。');
     return data.requestId;
 }
 export async function readPlan(c: PlannerConnection, id: string, signal: AbortSignal) {
     const result = await deviceFetch(c, 'requests/' + encodeURIComponent(id), signal, undefined, true);
     return result === null ? null : parseRequest(result, id);
+}
+
+export async function sendAmendmentTransfer(c:PlannerConnection,id:string,receipt:VoyageTransferReceipt,signal:AbortSignal) {
+    const {version,digest,kind,funding}=receipt;
+    const body=kind==='applied' ? {applied:{version,digest}} : {unavailable:{version,digest,kind,...(funding && {funding})}};
+    const row=parseRequest(await deviceFetch(c,'requests/'+encodeURIComponent(id)+'/transfer',signal,body),id);
+    const same=row.draft?.version===version && row.draft.digest===digest;
+    if (kind==='applied' ? !same || row.state!=='approved'
+        : !(same && row.state==='returned') && !(row.draft && row.draft.version>version))
+        throw new Error('策划尚未确认这次接驳回执，请稍后再试。');
 }
 export async function submitBrief(c: PlannerConnection, id: string, brief: string, signal: AbortSignal,
     referenceText = '', chatReview = false) {

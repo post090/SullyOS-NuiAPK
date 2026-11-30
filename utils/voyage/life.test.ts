@@ -5,15 +5,17 @@ import type { VoyageStop } from './itinerary';
 import { getDailyScheduleForChar } from '../dailySchedule';
 import { buildScheduleInjection } from '../scheduleInjection';
 import { extractScheduleChangeDirectives } from '../scheduleChangeParse';
+import { applyAssistantScheduleChanges } from '../scheduleChange';
 import { getScheduleDateKey } from '../scheduleTime';
 import { resolveCharTimeZone } from '../timezone';
 import { activeVoyageAt, replaceVoyageRegistrations } from './lifeClock';
 import { hasOccupiedVoyageStop, projectVoyageDay, refreshVoyageLives, reviseVoyageStop } from './life';
 
 const io = vi.hoisted(() => ({
-    list: vi.fn<()=>Promise<TravelInvitation[]>>(), writeCloud: vi.fn(), update: vi.fn(), routine: vi.fn(),
+    list: vi.fn<()=>Promise<TravelInvitation[]>>(), writeCloud: vi.fn(), update: vi.fn(), routine: vi.fn(), wish:vi.fn(),
 }));
 vi.mock('./invitations', () => ({ listInvitations: io.list, updateVoyageStopAdjustment: io.update }));
+vi.mock('./wishes', () => ({requestVoyageScheduleWish:io.wish}));
 vi.mock('../activeMsgClient', () => ({ ActiveMsgClient: { writeClientStateValue: io.writeCloud, queueAdjustedVoyageStop:vi.fn() } }));
 vi.mock('../db', () => ({ DB: { getDailySchedule: io.routine } }));
 
@@ -58,6 +60,14 @@ describe('travel as the character’s daily schedule', () => {
         await getDailyScheduleForChar(char,returned);
         expect(io.routine).toHaveBeenCalledWith(char.id,'2026-12-03');
     });
+    it('can ask the planner before departure without replacing life at home or inventing an arrival',async()=>{
+        const at=new Date('2026-11-27T10:00:00Z');
+        vi.useFakeTimers({toFake:['Date']}); vi.setSystemTime(at);
+        io.wish.mockResolvedValue('已寄出');
+        const result=await applyAssistantScheduleChanges('[[ACTION:CHANGE_SCHEDULE | 旅迹 | 请策划 | 想晚一天出发]]',char,at);
+        expect(io.wish).toHaveBeenCalledWith(letter,'想晚一天出发',at.getTime());
+        expect([result.voyageNotice,result.schedule,activeVoyageAt(char.id,at)]).toEqual(['已寄出',null,undefined]);
+    });
     it('keeps next-day travel and downtime away even without newly scheduled stops', () => {
         const nextMorning = new Date('2026-12-02T11:00:00+09:00');
         const schedule = projectVoyageDay(letter,nextMorning)!;
@@ -87,12 +97,14 @@ describe('travel as the character’s daily schedule', () => {
     });
     it('posts only future adjustments before the following stop, and supports idempotent retries', async () => {
         vi.useFakeTimers(); vi.setSystemTime(start);
+        Object.assign(letter.approvedPlan!.content.itinerary!.stops[0],{durationMinutes:90,flexibleMinutes:60});
         const time = Date.parse('2026-12-01T11:00:00+09:00');
         const updated = await reviseVoyageStop(letter,0,{scheduledAt:time});
         expect(io.writeCloud).toHaveBeenCalledWith(expect.any(String),'adjust:0',JSON.stringify({planDigest:letter.approvedPlan!.digest,scheduledAt:time}));
         expect(projectVoyageDay(updated,start)?.slots[1].startTime).toBe('11:00');
         await reviseVoyageStop(letter,0,{scheduledAt:time});
         expect(io.writeCloud).toHaveBeenCalledOnce();
+        await expect(reviseVoyageStop(letter,0,{scheduledAt:time+60000})).rejects.toThrow('预留');
         await expect(reviseVoyageStop(letter,0,{scheduledAt:Date.parse('2026-12-01T23:30:00+09:00')})).rejects.toThrow('下一站');
         vi.setSystemTime(time);
         await expect(reviseVoyageStop(letter,0,{skip:true})).rejects.toThrow('已经开始');
@@ -106,5 +118,20 @@ describe('travel as the character’s daily schedule', () => {
         const parsed = extractScheduleChangeDirectives('晚点去。[[ACTION:CHANGE_SCHEDULE | 旅迹 | 画室 | 延至11:30]]');
         expect(parsed.directives).toEqual([{ startTime:'旅迹',place:'画室',activity:'延至11:30' }]);
         expect(parsed.cleanedText).toBe('晚点去。');
+    });
+    it('passes unscheduled chat requests and delays beyond the approved window to the planner, keeping the current schedule', async () => {
+        vi.useFakeTimers(); vi.setSystemTime(start);
+        const notice='心愿已放进旅途手帐';
+        io.wish.mockResolvedValue(notice);
+        const result=await applyAssistantScheduleChanges('我想明天下午再出发。[[ACTION:CHANGE_SCHEDULE | 旅迹 | 请策划 | 想核对明天下午的接驳]]',char,start);
+        expect(io.wish).toHaveBeenCalledWith(letter,'想核对明天下午的接驳',start.getTime());
+        expect(result).toMatchObject({cleanedText:'我想明天下午再出发。',changes:[],voyageNotice:notice,rejectedCount:0});
+        await applyAssistantScheduleChanges('[[ACTION:CHANGE_SCHEDULE | 旅迹 | 画室 | 延至11:30]]',char,start);
+        expect(io.wish).toHaveBeenLastCalledWith(letter,expect.stringContaining('11:30'),start.getTime());
+        io.wish.mockRejectedValueOnce(new Error('还没有到站'));
+        const refused=await applyAssistantScheduleChanges('[[ACTION:CHANGE_SCHEDULE | 旅迹 | 请策划 | 换一条路线]]',char,start);
+        expect(refused).toMatchObject({changes:[],voyageNotice:'还没有到站',rejectedCount:1});
+        expect(io.writeCloud).not.toHaveBeenCalled();
+        expect(io.update).not.toHaveBeenCalled();
     });
 });

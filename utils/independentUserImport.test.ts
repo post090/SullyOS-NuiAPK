@@ -3,7 +3,9 @@ import JSZip from 'jszip';
 import { DB, openSpaceDB } from './db';
 import { commitSpaceRows, readSpaceStore } from './userSpaceData';
 import { listUserSpaces, saveUserSpaces, readSpaceLocal } from './userSpaces';
-import { importUserSpaces } from './userSpaceBackup';
+import { exportUserSpaces, importUserSpaces } from './userSpaceBackup';
+import { matchesTripDigest, VOYAGE_INVITE_PREFIX, type TravelInvitation } from './voyage/letter';
+import { plannerHash } from './voyage/reviewProtocol';
 import { importLegacyAsIndependentUser } from './legacyIndependentUserImport';
 import { writeV2Backup, openLegacyBackup, pendingBackupField } from './backupFormat';
 import { openBackupZip } from './backupZipReader';
@@ -98,6 +100,38 @@ it('repeating migration creates another independent history, while normal restor
     expect(first[0].id).not.toBe(second[0].id); expect(a.id).not.toBe(b.id);
     await importUserSpaces(zip);
     expect(await DB.getCharacter('same')).toMatchObject({ name: 'same' });
+});
+
+it('restores a signed alternate route and its recorded choice as independent travel history', async () => {
+    const stop = {day:1,startLocal:'09:00',durationMinutes:30,reviewLabel:'画廊',place:'画廊',route:'步行入馆',
+        cost:'免费',weatherPlan:'室内',placeNotes:'常设展',scene:'天窗照亮展厅。',choices:['歇脚','参观'],sourceNumbers:[1]};
+    const branch = {atStop:0,rejoinAt:1,defaultLabel:'回住处',defaultCondition:'看完后离开',
+        options:[{id:'same',label:'去街角',condition:'书店营业',impact:'晚一小时回去',rejoinRoute:'步行回住处',
+            stops:[{...stop,startLocal:'10:00',place:'书店',route:'出馆后沿街步行'}]}]};
+    const content = {destination:'港区',outline:'看展',alternatives:'散步',weather:'阴天',sources:['https://example.org/gallery'],
+        itinerary:{timeZone:'Asia/Shanghai',stops:[stop],branches:[branch]}};
+    const digest = await plannerHash(JSON.stringify(content));
+    const letter:TravelInvitation = {charId:'same',id:'trip',occasion:'gift',note:'',sentAt:1,journeyConsent:true,sendTravelWishes:true,journeyReviewsAmendment:true,
+        approvedPlan:{version:2,digest,content},amendmentTransfer:{version:2,digest,kind:'applied'},
+        amendmentOrigin:{id:'older',digest:'a'.repeat(64),stopIndex:0,parentRequestId:'b'.repeat(64)},
+        journey:{jobId:'c'.repeat(64),registeredAt:2,status:'traveling',scheduleWishes:{0:{text:'想改到明天。',at:5}},experiences:[{id:'decision',stopIndex:0,scheduledAt:3,timestamp:3,
+            place:'画廊',localDate:'2028-01-02',action:'visit',reply:'去书店。',branchChoice:'same'}]}};
+    const key = VOYAGE_INVITE_PREFIX + letter.id;
+    await DB.saveAsset(key,JSON.stringify(letter));
+    const zip=await openBackupZip(await exportUserSpaces('text_only','current'));
+    const [space]=await importUserSpaces(zip,false,{asNewUsers:true});
+    const rows=await readSpaceStore(await openSpaceDB(space.id),'assets');
+    const migrated:TravelInvitation=JSON.parse(rows.find(row=>row.id===key).data);
+    expect(migrated.charId).not.toBe(letter.charId);
+    expect(await matchesTripDigest(migrated.approvedPlan!)).toBe(true);
+    expect(migrated.approvedPlan?.content.itinerary?.branches).toEqual([branch]);
+    expect(migrated.journey).toMatchObject({status:'cancelled',detached:true,experiences:letter.journey!.experiences,scheduleWishes:letter.journey!.scheduleWishes});
+    expect(migrated.amendmentOrigin).toEqual({id:'older',digest:'a'.repeat(64),stopIndex:0});
+    expect(migrated.journeyConsent).toBeUndefined();
+    expect(migrated.sendTravelWishes).toBeUndefined();
+    expect(migrated.journeyReviewsAmendment).toBeUndefined();
+    expect(migrated.amendmentTransfer).toBeUndefined();
+    expect(await DB.getAsset(key)).toBe(JSON.stringify(letter));
 });
 
 it('rejects incomplete and media-only migration before changing existing data or publishing a user', async () => {

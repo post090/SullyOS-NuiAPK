@@ -18,7 +18,7 @@ import type { CharacterProfile, DailySchedule, ScheduleRevision, ScheduleSlot } 
 import { DB } from './db';
 import { getDailyScheduleForChar } from './dailySchedule';
 import { activeVoyageAt } from './voyage/lifeClock';
-import { reviseVoyageStop } from './voyage/life';
+import { reviseVoyageStop, VoyageNeedsPlanning } from './voyage/life';
 import { wallClockToTimestamp } from './timezone';
 import { getScheduleWallClock } from './scheduleTime';
 import { safeFetchJson } from './safeApi';
@@ -73,13 +73,14 @@ const fmtSlots = (slots: ScheduleSlot[]): string =>
     slots.map(s => `- ${s.startTime} ${s.emoji || ''} ${s.activity}${s.location ? `（${s.location}）` : ''}${s.description ? `（${s.description}）` : ''}`).join('\n');
 
 const revisionHomePrompt = (char: CharacterProfile): string => activeVoyageAt(char.id)
-    ? '\n本日是已经确认的旅行日程。只可把未来已有的站点顺延或跳过，modify 仅可修改 startTime，保留 activity 原文。不得新增站点、安排回家、上班或编写到站体验。'
+    ? '\n今天正在旅行。只可将将来的站点在预留弹性内顺延或跳过。若你确实想改日期、目的地、新地点或接驳，在 scheduleRevision（独立输出时在最外层）写 travelWish 给策划，changes 留空。等策划回信后由你确认，新安排生效前沿用原计划。'
     : buildHomeSchedulePrompt(getHomeScheduleRooms(char), 'changes 中每个 after');
 
 // ── 修订载荷解析（merged 情绪 raw / standalone 独立 raw 共用） ──────
 
 interface RevisionPayload {
     reason: string;
+    travelWish?: string;
     changes: { type: 'modify' | 'add' | 'remove'; before?: ScheduleSlot; after?: ScheduleSlot }[];
 }
 
@@ -118,9 +119,10 @@ function sanitizePayload(j: any, char: CharacterProfile): RevisionPayload | null
         else if (type === 'remove' && before) changes.push({ type, before });
         if (changes.length >= 5) break; // 单次修订最多 5 处，防模型大改
     }
-    if (changes.length === 0) return null;
+    const travelWish = activeVoyageAt(char.id) && typeof j.travelWish === 'string' && j.travelWish.trim().length <= 600 && j.travelWish.trim();
+    if (!travelWish && changes.length === 0) return null;
     const reason = (typeof j.reason === 'string' ? j.reason.trim() : '').slice(0, 120) || '临时有点变动';
-    return { reason, changes };
+    return { reason, changes, ...(travelWish && {travelWish}) };
 }
 
 /** 在 raw 文本里定位 "key": { ... } 的平衡对象并解析（尾逗号容忍）。 */
@@ -186,18 +188,25 @@ async function applyRevisionInner(
     if (schedule.voyage) {
         let letter = activeVoyageAt(char.id);
         if (!letter) return false;
+        const {requestVoyageScheduleWish}=await import('./voyage/wishes');
+        if (payload.travelWish) {
+            await requestVoyageScheduleWish(letter,payload.travelWish,Date.now());
+            return false;
+        }
         let changed = false;
         for (const change of payload.changes) {
             const before = schedule.slots.find(slot => slot.voyageStopIndex !== undefined && slot.startTime === change.before?.startTime);
             if (!before || before.startTime <= now || change.type === 'add') continue;
             const after = change.after;
-            if (change.type === 'modify' && (!after || after.activity !== before.activity || after.startTime <= before.startTime)) continue;
+            if (change.type === 'modify' && (!after || after.activity !== before.activity || after.startTime === before.startTime)) continue;
             try {
                 letter = await reviseVoyageStop(letter, before.voyageStopIndex!, change.type === 'remove' ? { skip: true } :
                     { scheduledAt: wallClockToTimestamp(schedule.date + 'T' + after!.startTime, schedule.voyage.timeZone) });
                 changed = true;
             } catch (error) {
-                console.warn('[Voyage] 无法调整这一站', error instanceof Error ? error.message : '提交失败');
+                if (error instanceof VoyageNeedsPlanning && after) await requestVoyageScheduleWish(letter,
+                    '希望将'+schedule.date+'的「'+before.location+'」调到'+after.startTime+'，请核对接驳和之后的安排。',Date.now());
+                else console.warn('[Voyage] 无法调整这一站', error instanceof Error ? error.message : '提交失败');
             }
         }
         return changed;

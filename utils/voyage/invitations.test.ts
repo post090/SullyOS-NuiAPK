@@ -11,6 +11,8 @@ import { saveUserSpaces } from '../userSpaces';
 import { clearCharacterReview, listInvitations, rememberCharacterReview, saveApprovedPlan, saveInvitationReply, sendInvitation } from './invitations';
 import { invitationText, parseInvitationReply, VOYAGE_CONTEXT_PREFIX, VOYAGE_EDITION_PREFIX, VOYAGE_INVITE_PREFIX, type InvitationCompanion, type PendingCharacterReview, type TripDraft } from './letter';
 import { plannerRequestId } from './planner';
+import { requestVoyageScheduleWish } from './wishes';
+import type { VoyageExperience } from './journalTypes';
 import { applyVoyageApiCall, applyVoyageResult, readJournalLetter } from './journal';
 import { readVoyageReviewSnapshot, saveVoyageReviewEvent } from './reviewHistory';
 import { MemoryNodeDB } from '../memoryPalace/db';
@@ -58,6 +60,31 @@ async function acceptAndApprove() {
 }
 
 describe('旅行邀请', () => {
+    it('keeps a later wish next to the last actual arrival without changing the receipt or sending without consent', async () => {
+        const saved=await acceptAndApprove();
+        const jobId='8'.repeat(64);
+        const registered={...saved, journey:{jobId,registeredAt:1,status:'traveling' as const,experiences:[] as VoyageExperience[]}};
+        const store=()=>DB.saveAsset(VOYAGE_INVITE_PREFIX+saved.id,JSON.stringify(registered));
+        await store();
+        await expect(requestVoyageScheduleWish(registered,'想晚一天出发。',7)).rejects.toThrow('第一站');
+        await DB.saveAsset(VOYAGE_INVITE_PREFIX+saved.id,JSON.stringify({...registered,journey:{...registered.journey,status:'scheduled'}}));
+        await expect(requestVoyageScheduleWish(registered,'想晚一天出发。',7)).resolves.toContain('手帐');
+        const before=await readJournalLetter(saved.id);
+        expect(before?.journey?.experiences).toEqual([]);
+        expect(before?.journey?.scheduleWishes?.[-1]).toEqual({text:'想晚一天出发。',at:7});
+        const arrive:VoyageExperience={id:jobId+':0',stopIndex:0,scheduledAt:3,timestamp:4,action:'visit',place:'桥头',localDate:'2026-12-05',reply:'我在桥头听了一会儿风。'};
+        const skipped:VoyageExperience={...arrive,id:jobId+':1',stopIndex:1,timestamp:5,action:'skip',reply:''};
+        const later:VoyageExperience={...arrive,id:jobId+':2',stopIndex:2,timestamp:9,reply:'正在回住处的路上。'};
+        registered.journey.experiences=[arrive,skipped,later];
+        await store();
+        const ask=()=>requestVoyageScheduleWish(registered,'想改到明天上午，看看还有没有船。',7);
+        expect(await Promise.all([ask(),ask()])).toEqual([expect.stringContaining('手帐'),expect.stringContaining('手帐')]);
+        await expect(requestVoyageScheduleWish(registered,'我还想另寄一封。',8)).rejects.toThrow('已有一封');
+        const fresh=await readJournalLetter(saved.id);
+        expect(fresh?.journey?.experiences).toEqual([arrive,skipped,later]);
+        expect(fresh?.journey?.scheduleWishes).toEqual({0:{text:'想改到明天上午，看看还有没有船。',at:7}});
+        expect(await listInvitations()).toHaveLength(1);
+    });
     it('把确实发生的每次后台调用记入本机 API 日志，重复收件合并，程序跳过不记账', async () => {
         const saved=await acceptAndApprove(), jobId='9'.repeat(64);
         await DB.saveAsset(VOYAGE_INVITE_PREFIX+saved.id,JSON.stringify({...saved,journey:{jobId,registeredAt:1,status:'scheduled',experiences:[]}}));

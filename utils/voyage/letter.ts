@@ -23,7 +23,7 @@ export type TripDraft = {
     digest: string;
     travelDates?: { startDate: string; endDate: string; timeZone: string };
     characterFeedback?: string;
-    content: { destination: string; outline: string; weather: string; alternatives: string; sources: string[]; itinerary?: VoyageItinerary };
+    content: { destination: string; outline: string; revisionBrief?:string; weather: string; alternatives: string; sources: string[]; itinerary?: VoyageItinerary };
 };
 /** The worker hashes its normalized content before versioning. Older clients may have projected away newer fields. */
 export async function matchesTripDigest(draft: TripDraft): Promise<boolean | undefined> {
@@ -44,6 +44,10 @@ export const voyageMoods = ['期待', '好奇', '慢悠悠', '想静静', '有�
 export type VoyageMood = typeof voyageMoods[number];
 export const readVoyageMood = (value: unknown) => voyageMoods.find(mood => mood === value);
 export type InvitationReply = { decision: InvitationDecision; text: string; moodSticker?: VoyageMood };
+export type VoyageTransferReceipt = {
+    version:number; digest:string; kind:'applied'|'missed_connection'|'insufficient_budget';
+    funding?:{budget:number;currency:string}; delivered?:boolean;
+};
 export interface TravelInvitation {
     proposal?: { budget: number; currency: string };
     id: string;
@@ -60,12 +64,14 @@ export interface TravelInvitation {
     journeyConsent?: boolean;
     journeyUseVision?: boolean;
     sendTravelWishes?: boolean;
-    amendmentOrigin?: { id:string; digest:string; stopIndex:number };
+    amendmentOrigin?: { id:string; digest:string; stopIndex:number; parentRequestId?:string };
     continuedBy?: { letterId:string; digest:string; approvedAt:number };
     pendingCharacterReview?: PendingCharacterReview;
     reviewHistory?: VoyageReviewEvent[];
     planningServiceHash?: string;
     planningPaused?: boolean;
+    journeyReviewsAmendment?: boolean;
+    amendmentTransfer?: VoyageTransferReceipt;
     planningReviewAttempt?: { version: number; digest: string };
 }
 

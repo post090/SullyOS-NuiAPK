@@ -1,7 +1,9 @@
 import { MAX_VOYAGE_REFERENCE_BYTES } from '../../utils/voyage/referenceLimits.js';
-import { itinerarySchema, MAX_VOYAGE_SOURCES, readItinerary } from '../../utils/voyage/itinerary.ts';
+import { allVoyageStops, itinerarySchema, MAX_VOYAGE_SOURCES, readItinerary } from '../../utils/voyage/itinerary.ts';
 import { readTravelDates } from '../../utils/voyage/reviewDates.ts';
+import { voyageStopAt } from '../../utils/voyage/execution.ts';
 import { hasSubmissionNotes, restoreSubmissionNotes } from './submission-notes.mjs';
+import { restoreLegacyRoute } from './legacy-route.mjs';
 const encoder = new TextEncoder();
 export async function digest(text) {
   const bytes = await crypto.subtle.digest('SHA-256', encoder.encode(text));
@@ -30,6 +32,7 @@ export const draftSchema = {
   properties: {
     ...Object.fromEntries(Object.entries(fields).map(([k, maxLength]) => [k, { type: 'string', maxLength }])),
     outline: { type: 'string', maxLength: fields.outline, description: '供出发前了解的大概安排和节奏；分站时间、在地资料与探索选择单独放在 itinerary。' },
+    revisionBrief: { type: 'string', minLength: 1, maxLength: 1000, description: '途中改稿必填。给角色看的变化说明：回应原愿望、实际改动的时间和接驳、天气依据及可保留或跳过的安排。只写作决定所需的内容，将惊喜留在现场。' },
     sources: { type: 'array', minItems: 1, maxItems: MAX_VOYAGE_SOURCES, items: { type: 'string', format: 'uri' } },
     itinerary: itinerarySchema,
   },
@@ -40,6 +43,7 @@ function validateDraft(value) {
   const draft = Object.fromEntries(
     Object.entries(fields).map(([key, max]) => [key, cleanText(value[key], max)]),
   );
+  if (value.revisionBrief !== undefined) draft.revisionBrief = cleanText(value.revisionBrief, 1000);
   draft.sources = value.sources.map((source) => {
     const url = URL.parse(cleanText(source, 500));
     if (!url || url.protocol !== 'https:' || url.username || url.password)
@@ -52,7 +56,7 @@ function validateDraft(value) {
   }
   return draft;
 }
-export async function createRequest(db, owner, id, input, referenceText = '', reviewerGrant = null, requireCharacterReview = false) {
+export async function createRequest(db, owner, id, input, referenceText = '', reviewerGrant = null, requireCharacterReview = false, origin = null) {
   checkId(id);
   if (typeof requireCharacterReview !== 'boolean') throw new InputError('角色审核选项无效');
   const brief = cleanText(input, 2000);
@@ -60,18 +64,26 @@ export async function createRequest(db, owner, id, input, referenceText = '', re
     throw new InputError('角色资料超过 256 KiB，请减少所选条目', 413);
   const now = Date.now();
   const event = await digest(JSON.stringify([owner, id, 0]));
+  const create = origin
+    ? db.prepare(`INSERT INTO requests(owner,id,brief,state,created) SELECT ?,?,?,'requested',?
+        WHERE EXISTS(SELECT 1 FROM requests p JOIN drafts d USING(owner,id,version)
+          WHERE p.owner=? AND p.id=? AND p.state='approved' AND d.digest=?)
+        AND NOT EXISTS(SELECT 1 FROM voyage_amendments a JOIN voyage_transfer_receipts ack USING(owner,id)
+          WHERE a.owner=? AND a.parent_id=? AND a.parent_digest=? AND ack.outcome='applied')
+        ON CONFLICT DO NOTHING`).bind(owner,id,brief,now,owner,origin.parentId,origin.parentDigest,owner,origin.parentId,origin.parentDigest)
+    : db.prepare("INSERT INTO requests(owner,id,brief,state,created) VALUES(?,?,?,'requested',?) ON CONFLICT DO NOTHING")
+        .bind(owner,id,brief,now);
   await db.batch([
-    db
-      .prepare(
-        "INSERT INTO requests(owner,id,brief,state,created) VALUES(?,?,?,'requested',?) ON CONFLICT DO NOTHING",
-      )
-      .bind(owner, id, brief, now),
+    create,
     db.prepare(
       'INSERT INTO request_options(owner,id,reference_text,reviewer_grant) SELECT owner,id,?,? FROM requests WHERE owner=? AND id=? AND changes()=1',
     ).bind(referenceText, reviewerGrant, owner, id),
     db.prepare(
       'INSERT INTO character_review_requests(owner,id) SELECT owner,id FROM requests WHERE owner=? AND id=? AND ?=1 AND changes()=1',
     ).bind(owner, id, Number(requireCharacterReview)),
+    ...(origin ? [db.prepare(
+      'INSERT INTO voyage_amendments(owner,id,parent_id,parent_digest,stop_index) SELECT owner,id,?,?,? FROM requests WHERE owner=? AND id=? AND changes()=1',
+    ).bind(origin.parentId, origin.parentDigest, origin.stopIndex, owner, id)] : []),
     db
       .prepare(
         'INSERT INTO events SELECT ?,owner,id,created FROM requests WHERE owner=? AND id=? AND brief=? ON CONFLICT DO NOTHING',
@@ -79,9 +91,11 @@ export async function createRequest(db, owner, id, input, referenceText = '', re
       .bind(event, owner, id, brief),
   ]);
   const row = await db.prepare(
-    "SELECT r.brief,COALESCE(o.reference_text,'') AS referenceText,c.id IS NOT NULL AS requiresRole FROM requests r LEFT JOIN request_options o USING(owner,id) LEFT JOIN character_review_requests c USING(owner,id) WHERE r.owner=? AND r.id=?",
+    "SELECT r.brief,COALESCE(o.reference_text,'') AS referenceText,c.id IS NOT NULL AS requiresRole,a.parent_id AS parentId,a.parent_digest AS parentDigest,a.stop_index AS stopIndex FROM requests r LEFT JOIN request_options o USING(owner,id) LEFT JOIN character_review_requests c USING(owner,id) LEFT JOIN voyage_amendments a USING(owner,id) WHERE r.owner=? AND r.id=?",
   ).bind(owner, id).first();
-  if (row.brief !== brief || row.referenceText !== referenceText || Boolean(row.requiresRole) !== requireCharacterReview)
+  if (!row) throw new InputError('原来的安排已被另一份获准的新行程接替。',409);
+  if (row.brief !== brief || row.referenceText !== referenceText || Boolean(row.requiresRole) !== requireCharacterReview ||
+    (origin && (row.parentId !== origin.parentId || row.parentDigest !== origin.parentDigest || row.stopIndex !== origin.stopIndex)))
     throw new InputError('同一申请已提交其他内容', 409);
 }
 export async function enableChatReview(db, owner, id, grant) {
@@ -97,7 +111,7 @@ export async function enableCharacterReview(db, owner, id) {
     throw new InputError('这份申请已定稿，不能更改审核方式', 409);
   if (row.state === 'draft') {
     const itinerary = row.draft?.content.itinerary;
-    if (!itinerary?.stops?.length || itinerary.stops.some(stop => !stop.visuals))
+    if (!itinerary?.stops?.length || allVoyageStops(itinerary).some(stop => !stop.visuals))
       throw new InputError('请先退回旧稿，补充分站资料及实景照片或缺图说明，再交给角色审阅', 409);
   }
   // If the existing edition was approved while the device was reading it, preserve that approval.
@@ -114,9 +128,14 @@ export async function getRequest(db, owner, id) {
       `SELECT r.id,r.brief,r.state,r.version,r.approved,r.feedback,COALESCE(o.reference_text,'') AS referenceText,
         CASE WHEN o.reviewer_grant IS NULL THEN 'device' ELSE 'chat' END AS reviewMode,
         c.id IS NOT NULL AS requiresRole,v.decision AS roleDecision,v.feedback AS roleFeedback,v.start_date AS startDate,v.end_date AS endDate,
+        a.parent_id AS parentId,a.parent_digest AS parentDigest,a.stop_index AS stopIndex,
+        (SELECT other.id FROM voyage_amendments other JOIN voyage_transfer_receipts done USING(owner,id)
+         WHERE other.owner=a.owner AND other.parent_id=a.parent_id AND other.parent_digest=a.parent_digest
+         AND other.id!=a.id AND done.outcome='applied' LIMIT 1) AS supersededBy,
         (SELECT p.feedback FROM character_reviews p WHERE p.owner=r.owner AND p.id=r.id AND p.version<r.version AND p.decision='return'
           ORDER BY p.version DESC LIMIT 1) AS priorRoleFeedback
        FROM requests r LEFT JOIN request_options o USING(owner,id) LEFT JOIN character_review_requests c USING(owner,id)
+       LEFT JOIN voyage_amendments a USING(owner,id)
        LEFT JOIN character_reviews v ON v.owner=r.owner AND v.id=r.id AND v.version=r.version WHERE r.owner=? AND r.id=?`,
     )
     .bind(owner, checkId(id))
@@ -131,19 +150,23 @@ export async function getRequest(db, owner, id) {
     return d && { version: d.version, digest: d.digest, content: JSON.parse(d.content) };
   };
   const draft = await load(row.version);
-  const { requiresRole, roleDecision, roleFeedback, priorRoleFeedback, startDate, endDate, ...request } = row;
+  const { requiresRole, roleDecision, roleFeedback, priorRoleFeedback, startDate, endDate, parentId, parentDigest, stopIndex, supersededBy, ...request } = row;
   const characterReview = roleDecision ? { version: row.version, decision: roleDecision, feedback: roleFeedback,
     ...(roleDecision === 'approve' && { startDate, endDate }) } : null;
   let approvedDraft = row.approved === row.version ? draft : await load(row.approved);
   if (approvedDraft && roleDecision === 'approve')
     approvedDraft = { ...approvedDraft, travelDates: { startDate, endDate, timeZone: approvedDraft.content.itinerary.timeZone } };
   return { ...request, requireCharacterReview: Boolean(requiresRole), characterReview,
+    reviewStage: parentId || priorRoleFeedback || roleDecision === 'return' ? 'traveler_revision' : 'owner_initial',
+    ...(parentId && { amendmentOrigin: { parentId, parentDigest, stopIndex } }), ...(supersededBy && {supersededBy}),
     ...(priorRoleFeedback && { previousCharacterFeedback: priorRoleFeedback }), draft, approvedDraft };
 }
 export async function submitDraft(db, owner, id, baseVersion, value) {
   checkId(id);
   if (!Number.isSafeInteger(baseVersion) || baseVersion < 0) throw new InputError('草稿基础版本无效');
   const version = baseVersion + 1;
+  try { value = restoreLegacyRoute(value); }
+  catch (error) { throw new InputError(error.message); }
   let legacyRoute = false;
   if (hasSubmissionNotes(value)) {
     const policy = await db.prepare(`SELECT d.digest,d.content FROM character_review_requests c LEFT JOIN drafts d
@@ -159,15 +182,21 @@ export async function submitDraft(db, owner, id, baseVersion, value) {
   const draft = validateDraft(value);
   const content = JSON.stringify(draft);
   const hash = await digest(content);
-  if (!draft.itinerary || draft.itinerary.stops.some(stop => !stop.visuals)) {
+  const stops = draft.itinerary && allVoyageStops(draft.itinerary);
+  if (!stops || stops.some(stop => !stop.visuals)) {
     // A pre-upgrade client may retry a draft that D1 already saved before its connection dropped.
     const previous = await db.prepare('SELECT digest FROM drafts WHERE owner=? AND id=? AND version=?')
       .bind(owner, id, version).first();
     if (previous?.digest === hash) return { version, digest: hash };
     throw new InputError('新草稿需要每站的路线、费用、天气、现场资料、可选行动和实景参考照。找不到可用照片时请说明原因。');
   }
-  const roleBriefing = !legacyRoute && draft.itinerary.stops.every(stop => stop.effort !== undefined && stop.flexibleMinutes !== undefined);
-  return saveVersion(db, owner, id, baseVersion, content, hash, 'requested', 'returned', roleBriefing);
+  const roleBriefing = !legacyRoute && stops.every(stop => stop.effort !== undefined && stop.flexibleMinutes !== undefined);
+  if (!draft.revisionBrief && await db.prepare('SELECT id FROM voyage_amendments WHERE owner=? AND id=?').bind(owner,id).first()) {
+    const saved = await db.prepare('SELECT digest FROM drafts WHERE owner=? AND id=? AND version=?').bind(owner,id,version).first();
+    if (saved?.digest === hash) return {version,digest:hash};
+    throw new InputError('补充方案需要填写 revisionBrief，让旅行者知道愿望怎样安排、接驳和天气核对结果，以及可以改期或跳过的选择。');
+  }
+  return saveVersion(db, owner, id, baseVersion, content, hash, ['requested', 'returned', 'draft'], roleBriefing);
 }
 
 // Reconstruct from the immutable base version. A photo supplement cannot edit text or make a review decision.
@@ -179,7 +208,7 @@ export async function supplementPhotos(db, owner, id, baseVersion, baseDigest, e
     .bind(owner, id, baseVersion, baseDigest).first();
   if (!base) throw new InputError('请刷新待审版本', 409);
   const draft = JSON.parse(base.content);
-  const stops = draft.itinerary?.stops;
+  const stops = draft.itinerary && allVoyageStops(draft.itinerary);
   if (!stops || !Array.isArray(entries) || !entries.length || entries.length > stops.length)
     throw new InputError('请给待审分站稿指定要补图的站点');
   const seen = new Set();
@@ -193,24 +222,28 @@ export async function supplementPhotos(db, owner, id, baseVersion, baseDigest, e
     stops[n - 1].visuals = entry.visuals;
   }
   const content = JSON.stringify(validateDraft(draft));
-  return saveVersion(db, owner, id, baseVersion, content, await digest(content), 'draft', 'draft');
+  return saveVersion(db, owner, id, baseVersion, content, await digest(content), ['draft']);
 }
 
-async function saveVersion(db, owner, id, baseVersion, content, hash, firstState, secondState, roleBriefing = true) {
+async function saveVersion(db, owner, id, baseVersion, content, hash, fromStates, roleBriefing = true) {
   const version = baseVersion + 1;
   // A device may opt into character review at the same time an older planner submits its draft.
   const eligible = roleBriefing ? '' : ' AND NOT EXISTS(SELECT 1 FROM character_review_requests c WHERE c.owner=requests.owner AND c.id=requests.id)';
+  const allowedStates = fromStates.map(() => '?').join(',');
+  const nextState = `CASE WHEN EXISTS(SELECT 1 FROM voyage_amendments a WHERE a.owner=requests.owner AND a.id=requests.id)
+    OR EXISTS(SELECT 1 FROM character_reviews v WHERE v.owner=requests.owner AND v.id=requests.id AND v.decision='return')
+    THEN 'character_review' ELSE 'draft' END`;
   await db.batch([
     db
       .prepare(
-        'INSERT INTO drafts SELECT owner,id,?,?,? FROM requests WHERE owner=? AND id=? AND version=? AND state IN (?,?)' + eligible + ' ON CONFLICT DO NOTHING',
+        `INSERT INTO drafts SELECT owner,id,?,?,? FROM requests WHERE owner=? AND id=? AND version=? AND state IN (${allowedStates})` + eligible + ' ON CONFLICT DO NOTHING',
       )
-      .bind(version, hash, content, owner, id, baseVersion, firstState, secondState),
+      .bind(version, hash, content, owner, id, baseVersion, ...fromStates),
     db
       .prepare(
-        "UPDATE requests SET state='draft', version=? WHERE owner=? AND id=? AND version=? AND state IN (?,?) AND EXISTS(SELECT 1 FROM drafts WHERE owner=? AND id=? AND version=? AND digest=?)" + eligible,
+        `UPDATE requests SET state=${nextState}, version=? WHERE owner=? AND id=? AND version=? AND state IN (${allowedStates}) AND EXISTS(SELECT 1 FROM drafts WHERE owner=? AND id=? AND version=? AND digest=?)` + eligible,
       )
-      .bind(version, owner, id, baseVersion, firstState, secondState, owner, id, version, hash),
+      .bind(version, owner, id, baseVersion, ...fromStates, owner, id, version, hash),
   ]);
   const row = await db
     .prepare('SELECT digest FROM drafts WHERE owner=? AND id=? AND version=?')
@@ -233,6 +266,10 @@ export async function review(db, owner, id, input, reviewerGrant = null) {
   )
     throw new InputError('审批参数无效');
   const feedback = decision === 'return' ? cleanText(input.feedback, 1000) : null;
+  const travelerOnly = await db.prepare(`SELECT 1 WHERE EXISTS(SELECT 1 FROM voyage_amendments WHERE owner=? AND id=?)
+    OR EXISTS(SELECT 1 FROM character_reviews WHERE owner=? AND id=? AND version<? AND decision='return')`)
+    .bind(owner, checkId(id), owner, id, version).first();
+  if (travelerOnly) throw new InputError('首版已经通过，这份改稿交给旅行者确认。', 409);
   const policy = await db.prepare('SELECT id FROM character_review_requests WHERE owner=? AND id=?').bind(owner, checkId(id)).first();
   const state = decision === 'return' ? 'returned' : policy ? 'character_review' : 'approved';
   const event = await digest(JSON.stringify([owner, checkId(id), version]));
@@ -265,7 +302,7 @@ export async function review(db, owner, id, input, reviewerGrant = null) {
 }
 
 const roleStates = { approve: 'approved', return: 'returned', later: 'character_later', decline: 'declined' };
-export async function reviewCharacter(db, owner, id, input) {
+export async function reviewCharacter(db, owner, id, input, allowLateReceipt = false) {
   if (!input || typeof input.decision !== 'string' || !Object.hasOwn(roleStates, input.decision) || !Number.isSafeInteger(input.version)
     || input.version < 1 || typeof input.digest !== 'string' || !/^[0-9a-f]{64}$/.test(input.digest))
     throw new InputError('角色审核参数无效');
@@ -286,6 +323,9 @@ export async function reviewCharacter(db, owner, id, input) {
     request.characterReview?.decision === decision && request.characterReview.feedback === feedback &&
     request.characterReview.startDate === dates?.startDate && request.characterReview.endDate === dates?.endDate;
   if (matches(current)) return current;
+  if (current.supersededBy) throw new InputError('原来的安排已被另一份获准的新行程接替。', 409);
+  if (!allowLateReceipt && current.amendmentOrigin && dates && voyageStopAt({...current.draft.content.itinerary,...dates},0) <= Date.now())
+    throw new InputError('新安排的第一站已过，请旅行者另选未来的到站时间或退回策划。', 409);
   const previousFeedback = current.state === 'character_later' ? current.characterReview?.feedback : undefined;
   if (!['character_review', 'character_later'].includes(current.state) || input.previousFeedback !== previousFeedback)
     throw new InputError('请刷新后由角色审阅当前版本', 409);
@@ -293,9 +333,13 @@ export async function reviewCharacter(db, owner, id, input) {
   const changes = [
     db.prepare(`UPDATE requests SET state=?,feedback=?,approved=CASE WHEN ?='approved' THEN version ELSE approved END
       WHERE owner=? AND id=? AND version=? AND state=? AND
+       (?!='approve' OR NOT EXISTS (SELECT 1 FROM voyage_amendments mine JOIN voyage_amendments alt
+         ON alt.owner=mine.owner AND alt.parent_id=mine.parent_id AND alt.parent_digest=mine.parent_digest AND alt.id!=mine.id
+         JOIN requests done ON done.owner=alt.owner AND done.id=alt.id AND done.state='approved'
+         WHERE mine.owner=requests.owner AND mine.id=requests.id)) AND
        (state!='character_later' OR EXISTS (SELECT 1 FROM character_reviews v WHERE v.owner=requests.owner AND v.id=requests.id
         AND v.version=requests.version AND v.feedback=?))`)
-      .bind(state, decision === 'return' ? feedback : null, state, owner, id, version, current.state, previousFeedback ?? null),
+      .bind(state, decision === 'return' ? feedback : null, state, owner, id, version, current.state, decision, previousFeedback ?? null),
     db.prepare(`INSERT INTO character_reviews(owner,id,version,decision,feedback,start_date,end_date)
       SELECT owner,id,version,?,?,?,? FROM requests WHERE owner=? AND id=? AND version=? AND changes()=1
       ON CONFLICT(owner,id,version) DO UPDATE SET decision=excluded.decision,feedback=excluded.feedback,

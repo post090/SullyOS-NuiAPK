@@ -1,3 +1,4 @@
+import {voyageStationByIndex} from '../../utils/voyage/route';
 import React, { useEffect, useRef, useState } from 'react';
 import { ArrowRight, BookOpen, CaretDown, ImageSquare, MapPin, Suitcase } from '@phosphor-icons/react';
 import { useOS } from '../../context/OSContext';
@@ -17,7 +18,8 @@ const actionLabels = { visit: '到访', stay: '多待一会儿', rest: '休息',
 
 function JournalEntry({ entry, letter, selected }: { entry: VoyageExperience; letter: TravelInvitation; selected: boolean }) {
     const ref = useRef<HTMLElement>(null);
-    const stop = letter.approvedPlan?.content.itinerary?.stops[entry.stopIndex];
+    const itinerary = letter.approvedPlan?.content.itinerary;
+    const stop = itinerary && voyageStationByIndex(itinerary,entry.stopIndex);
     const photos = keptPhotos(entry);
     const purchase = entry.purchase;
     const { addToast } = useOS();
@@ -73,12 +75,13 @@ export function VoyageJournal({ letter, actor, experienceId, onAlbum }: {
         try {
             const reroute = !!letter.amendmentOrigin;
             const disclosure = '把行程、角色资料和对话 API 配置交给你的主动消息服务。锁屏后，到站时仍会使用你的 API 额度。';
-            const ok = await requestConfirm(start ? { title: reroute ? '改走这段新行程？' : '安排这次出发？',
-                confirmText:reroute ? '改走新行程' : '安排出发', variant:reroute ? 'warning' : 'info',
-                message: reroute ? '如果时间重叠，原行程剩下的站点会取消。已留下的经历、来信和消费都保存在原手帐。' + disclosure : disclosure }
-                : { title: '收起这趟行程？', confirmText: '收起行程', variant: 'warning',
-                    message: '之后的站点将停止执行，已经留下的回信、照片和足迹仍可翻阅。' });
-            if (!ok) return;
+            if (!start || !reroute) {
+                const ok = await requestConfirm(start
+                    ? { title: '安排这次出发？', confirmText: '安排出发', variant: 'info', message: disclosure }
+                    : { title: '收起这趟行程？', confirmText: '收起行程', variant: 'warning',
+                        message: '之后的站点将停止执行，已经留下的回信、照片和足迹仍可翻阅。' });
+                if (!ok) return;
+            }
             setError(''); setBusy(true);
             const { registerJourney, cancelJourney } = await import('../../utils/voyage/cloudJourney');
             if (start && reroute) {
@@ -102,7 +105,7 @@ export function VoyageJournal({ letter, actor, experienceId, onAlbum }: {
             catch (cause) { setError(cause instanceof Error ? cause.message : '照片选择未保存，请重试。'); }
             finally { setBusy(false); }
         }}/>}
-        {(!journey || awaitingReceipt) && (plan.travelDates && stopCount ? <button className="voyage-primary" disabled={busy} onClick={() => void change(true)}>{awaitingReceipt ? '再确认一次出发安排' : letter.amendmentOrigin ? '改走这段新行程' : '安排出发'} <ArrowRight size={16}/></button>
+        {!letter.journeyReviewsAmendment && (!journey || awaitingReceipt) && (plan.travelDates && stopCount ? <button className="voyage-primary" disabled={busy} onClick={() => void change(true)}>{letter.amendmentOrigin ? '同步已确认的新行程' : awaitingReceipt ? '再确认一次出发安排' : '安排出发'} <ArrowRight size={16}/></button>
             : <p className="voyage-muted">这份历史行程缺少已确认的旅行日期或分站资料，仅供翻阅。</p>)}
         {journey && !awaitingReceipt && <>
             <div className="voyage-journal-progress"><MapPin size={17}/><span>{entries.length ? '已记录 ' + entries.length + ' 个站点' : '尚未收到到站回信'}</span>

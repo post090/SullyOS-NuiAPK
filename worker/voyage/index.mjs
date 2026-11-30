@@ -1,5 +1,5 @@
 import { OAuthProvider, getOAuthApi } from '@cloudflare/workers-oauth-provider';
-import {deliverWish, issueWishPass} from './wishes.mjs';
+import {deliverWish, deviceTransfer, getRevisionContext, issueWishPass, reviewWish} from './wishes.mjs';
 import {
   checkId,
   createRequest,
@@ -17,8 +17,9 @@ import {
 import { stopPhotosSchema } from '../../utils/voyage/photos.ts';
 import { CallbackVerificationError, catalog, deliverPending, subscribedGrants, subscription } from './events.mjs';
 import { recordChatReview, referencePage } from './chat-review.mjs';
-import { voyagePlanningGuide } from './planning-guide.mjs';
+import { plannerFormat, voyagePlanningGuide } from './planning-guide.mjs';
 import { submissionNotes } from './submission-notes.mjs';
+import { legacyRouteGuide } from './legacy-route.mjs';
 
 const scope = 'travel:plan';
 const noArgs = { type: 'object', properties: {}, additionalProperties: false };
@@ -32,7 +33,7 @@ const tools = [
   },
   {
     name: 'get_trip_request',
-    description: '读取申请、主人及角色的修改意见、版本和主人选发的角色资料。按 planningGuide 调研，按 submissionNotes 交稿。若 reference.nextOffset 有值，接着调用 get_trip_reference。',
+    description: '读取最新版本、plannerFormat、reviewStage、修改意见和主人选发的角色资料。按 planningGuide 调研，按 submissionNotes 交稿。若 reference.nextOffset 有值，接着调用 get_trip_reference。',
     inputSchema: {
       type: 'object',
       required: ['requestId'],
@@ -60,7 +61,7 @@ const tools = [
   },
   {
     name: 'submit_draft',
-    description: '提交草稿供主人在聊天中审阅。先调查当地日常生活、饮食、风土人情、交通、费用、天气和实景来源。outline 只放总览。每站写转场、时长、费用、天气、事实和可选行动。scene 用现在时描写抵达时身边发生的虚拟现场，按角色偏好安排安静和相遇，不替角色决定行动或感受。打开有明确使用许可的本站实景照片，将照片、署名和授权存入 visuals，并在聊天展示。未知价格写待核实。',
+    description: '按 get_trip_request 的最新版本提交完整稿。首次由主人审主线与全部备选，之后由角色确认改稿。先查生活、文化、交通、天气、费用和有许可的实景照片。用 itinerary.branches 提交会替换后续接驳的完整备选；choices 仅写站内活动。outline、reviewLabel 和现场选择摘要不透露惊喜；scene 写当下现场，角色自行回应。交稿后读回核对。',
     inputSchema: {
       type: 'object',
       required: ['requestId', 'baseVersion', 'draft'],
@@ -71,7 +72,7 @@ const tools = [
   },
   {
     name: 'supplement_stop_photos',
-    description: '为已有待审分站稿补充缺少的实景照片，站点从 1 开始。保留行程原文，生成新的待审版本。向主人展示新版本和照片，再等其决定。',
+    description: '为已有待审分站稿补充缺少的实景照片。序号从 1 开始，先按主线顺序，再按分歧点、备选、备选站依次计数。保留行程原文，生成新的待审版本。按申请的 reviewStage 交回相应审稿人。',
     inputSchema: { type: 'object', additionalProperties: false, required: ['requestId','baseVersion','baseDigest','stops'],
       properties: { requestId: idArg, baseVersion: { type: 'integer', minimum: 1 }, baseDigest: { type: 'string', pattern: '^[0-9a-f]{64}$' },
         stops: { type: 'array', minItems: 1, maxItems: 48, items: { type: 'object', additionalProperties: false, required: ['stopNumber','visuals'],
@@ -156,16 +157,22 @@ const planner = {
         const { referenceText, ...row } = await getRequest(env.DB, owner, args.requestId);
         result = params.name === 'get_trip_reference'
           ? referencePage(referenceText, args.offset)
-          : { ...row, planningGuide: voyagePlanningGuide, submissionNotes, reference: referencePage(referenceText) };
+          : { ...row, ...(row.amendmentOrigin && {revisionContext:await getRevisionContext(env.DB,owner,row)}),
+            plannerFormat, planningGuide: voyagePlanningGuide, submissionNotes, legacyRouteGuide, reference: referencePage(referenceText) };
       } else if (params.name === 'record_chat_review') {
         const grant = await env.OAUTH_PROVIDER.unwrapToken(ctx.auth.token);
         if (!grant?.grantId) throw new InputError('缺少聊天审核授权', 403);
         const row = await recordChatReview(env.DB, owner, grant.grantId, args);
         if (row.state === 'returned') ctx.waitUntil(deliverPending(env, owner));
         result = { id: row.id, state: row.state, version: row.version, feedback: row.feedback };
-      } else if (params.name === 'submit_draft')
-        result = await submitDraft(env.DB, owner, args.requestId, args.baseVersion, args.draft);
-      else if (params.name === 'supplement_stop_photos')
+      } else if (params.name === 'submit_draft') {
+        const saved = await submitDraft(env.DB, owner, args.requestId, args.baseVersion, args.draft);
+        const current = await getRequest(env.DB,owner,args.requestId);
+        result = {...saved,currentVersion:current.version,state:current.state,reviewStage:current.reviewStage,
+          nextAction:current.version!==saved.version?'已有更新，请读取当前版本。':current.state==='character_review'
+            ?'这份稿已交旅行者。等旅行者的实际答复，修改意见会回到这份申请。'
+            :current.state==='draft'?'请展示初始方案及所有备选，等主人决定。':'请读取当前状态。'};
+      } else if (params.name === 'supplement_stop_photos')
         result = await supplementPhotos(env.DB, owner, args.requestId, args.baseVersion, args.baseDigest, args.stops);
       else return rpcError(id, -32602, 'Unknown tool');
       return rpc(id, { content: [{ type: 'text', text: JSON.stringify(result) }] });
@@ -270,11 +277,17 @@ async function device(req, env, ctx) {
   try {
     if (path === '/device/status' && req.method === 'GET') {
       const grants = await subscribedGrants(env, owner);
-      return json({ subscriptions: grants.length, chatReviewAvailable: new Set(grants).size === 1, characterReference: true, requireCharacterReview: true, travelWishes: true });
+      return json({ subscriptions: grants.length, chatReviewAvailable: new Set(grants).size === 1, characterReference: true, requireCharacterReview: true,
+        travelWishes: true, travelerRevisions: true, plannerFormat });
     }
-    const match = /^\/device\/requests\/([A-Za-z0-9_-]+)(\/review|\/chat-review|\/character-review|\/require-character-review|\/wish-pass|\/wish)?$/.exec(path);
+    const match = /^\/device\/requests\/([A-Za-z0-9_-]+)(\/review|\/chat-review|\/character-review|\/require-character-review|\/wish-pass|\/wish|\/transfer)?$/.exec(path);
     if (!match) return json({ error: '不存在的入口' }, 404);
     const id = checkId(match[1]);
+    if (match[2] === '/transfer' && req.method === 'POST') {
+      const row = await deviceTransfer(env.DB,owner,id,await jsonBody(req,2000));
+      if (row.state==='returned') ctx.waitUntil(deliverPending(env,owner));
+      return json(row);
+    }
     if (match[2] === '/wish-pass' && req.method === 'POST') {
       const input = await jsonBody(req,1000);
       return json({pass:await issueWishPass(env,owner,id,input.planDigest)});
@@ -324,17 +337,23 @@ const fallback = {
     const path = new URL(req.url).pathname;
     if (path === '/authorize') return authorize(req, env);
     if (path.startsWith('/device/')) return device(req, env, ctx);
-    if (path === '/travel-wish' && req.method === 'POST') {
+    if ((path === '/travel-wish' || path === '/travel-wish/review') && req.method === 'POST') {
       try {
         const pass = (req.headers.get('authorization') || '').replace(/^Bearer /,'');
-        const {owner, requestId} = await deliverWish(env,pass,await jsonBody(req,6000));
+        const input = await jsonBody(req,16000);
+        if (path === '/travel-wish/review') {
+          const {owner,response} = await reviewWish(env,pass,input);
+          if ((input.decision || input.unavailable) && response.state==='returned') ctx.waitUntil(deliverPending(env,owner));
+          return Response.json(response,{headers:{'Cache-Control':'no-store'}});
+        }
+        const {owner, requestId} = await deliverWish(env,pass,input);
         ctx.waitUntil(deliverPending(env,owner));
         return Response.json({requestId},{headers:{'Cache-Control':'no-store'}});
       } catch (error) {
         return Response.json({error:error instanceof InputError ? error.message : '心愿未送达'},{status:error instanceof InputError ? error.status : 500});
       }
     }
-    if (path === '/health') return Response.json({ service: 'sully-voyage', protocol: 1, travelWishes: true });
+    if (path === '/health') return Response.json({ service: 'sully-voyage', protocol: 1, travelWishes: true, travelerRevisions: true, plannerFormat });
     return new Response(null, { status: 404 });
   },
 };

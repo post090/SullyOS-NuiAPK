@@ -1,53 +1,13 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 // @vitest-environment node
 import { test, onTestFinished, vi } from 'vitest';
-import { createRequire } from 'node:module';
 import { createRequest, digest, enableCharacterReview, enableChatReview, getRequest, review, reviewCharacter, submitDraft, supplementPhotos } from './plans.mjs';
 import { deliverPending, subscription, subscribedGrants } from './events.mjs';
 import { recordChatReview, referencePage } from './chat-review.mjs';
-import { issueWishPass, deliverWish } from './wishes.mjs';
+import { issueWishPass, deliverWish, reviewWish, getRevisionContext } from './wishes.mjs';
 import voyageWorker from './index.mjs';
-const { DatabaseSync } = createRequire(import.meta.url)('node:sqlite');
-
-function fixture() {
-  const sql = new DatabaseSync(':memory:');
-  onTestFinished(() => sql.close());
-  const applySchema = () => sql.exec(readFileSync(new URL('./schema.sql', import.meta.url), 'utf8'));
-  applySchema();
-  const db = {
-    prepare(query) {
-      return {
-        bind(...params) {
-          const statement = sql.prepare(query);
-          return {
-            run: () => statement.run(...params),
-            first: () => statement.get(...params),
-            all: () => ({ results: statement.all(...params) }),
-          };
-        },
-      };
-    },
-    batch(statements) {
-      sql.exec('BEGIN');
-      try {
-        for (const s of statements) s.run();
-        sql.exec('COMMIT');
-      } catch (e) {
-        sql.exec('ROLLBACK');
-        throw e;
-      }
-    },
-  };
-  const grants = [{ id: 'test-grant', scope: ['travel:plan'] }];
-  return {
-    DB: db,
-    applySchema,
-    EVENT_ENCRYPTION_KEY: btoa('k'.repeat(32)),
-    grants,
-    OAUTH_PROVIDER: { listUserGrants: async () => ({ items: grants }) },
-  };
-}
+import { fixture } from './testDatabase.mjs';
+import {legacyRouteGuide} from './legacy-route.mjs';
 const owner = 'test-space',
   id = 'trip-test-one';
 const draft = {
@@ -66,6 +26,53 @@ const draft = {
 const roleDraft = { ...draft, itinerary: { ...draft.itinerary,
   stops: draft.itinerary.stops.map(stop => ({ ...stop, effort: 'gentle', flexibleMinutes: 10 })) } };
 const [garden] = draft.itinerary.stops;
+test('Dot round trips the full reviewed branches, validates every station and preserves its sources', async () => {
+  const {DB: db} = fixture();
+  await createRequest(db, owner, id, '在港边散步', '', null, true);
+  const anchor = {...roleDraft.itinerary.stops[0], reviewLabel:'园林'};
+  const afternoon = {...anchor, startLocal:'13:30', place:'老船坞', route:'从园林乘午间班车到船坞'};
+  const option = {id:'tomorrow',label:'明早再去',condition:'次日上午有班车',impact:'将散步改到次晨，今晚先休息',
+    rejoinRoute:'从码头乘返程渡轮',stops:[{...afternoon,day:2,startLocal:'09:30',route:'由住处搭早班车至船坞'}]};
+  const makeDraft = variant => ({...roleDraft,itinerary:{...roleDraft.itinerary,stops:[anchor,afternoon],
+    branches:[{atStop:0,rejoinAt:2,defaultLabel:'午后去船坞',defaultCondition:'当天能够乘车往返',options:[variant]}]}});
+  for (const omitted of [{visuals:undefined}, {effort:undefined}, {sourceNumbers:[4]}]) {
+    await assert.rejects(submitDraft(db,owner,id,0,makeDraft({...option,stops:[{...option.stops[0],...omitted}]})));
+  }
+  const plan=makeDraft(option);
+  const receipt=await submitDraft(db,owner,id,0,plan);
+  assert.deepEqual(await submitDraft(db,owner,id,0,plan),receipt);
+  const persisted=(await getRequest(db,owner,id)).draft;
+  assert.equal(persisted.digest,receipt.digest);
+  assert.deepEqual(persisted.content.itinerary.branches,plan.itinerary.branches);
+  assert.equal(persisted.content.itinerary.stops[1].route,afternoon.route);
+  // This envelope uses only keys accepted by the installed, older Dot tool.
+  const {stops:altStops,...optionMeta}=option;
+  const all=[anchor,afternoon,...altStops];
+  const metadata={mainStopCount:2,branches:[{...plan.itinerary.branches[0],options:[{...optionMeta,stopCount:1}]}],
+    stopFields:all.map(({reviewLabel,effort,flexibleMinutes})=>({reviewLabel,effort,flexibleMinutes}))};
+  const transport=meta=>{
+    const index=JSON.stringify(meta);
+    const cut=index.indexOf(',')+1;
+    return {...draft,outline:draft.outline+'\n【旅迹路书 v1】\n'+index.slice(0,cut),
+      alternatives:draft.alternatives+'\n【旅迹路书续页】\n'+index.slice(cut),
+      itinerary:{timeZone:draft.itinerary.timeZone,stops:all.map(({reviewLabel,effort,flexibleMinutes,...legacy})=>legacy)}};
+  };
+  assert.deepEqual(await submitDraft(db,owner,id,0,transport(metadata)),receipt);
+  const markerOnly=transport({...metadata,mainStopCount:3});
+  await assert.rejects(submitDraft(db,owner,id,1,markerOnly),/stopCount/);
+  await assert.rejects(submitDraft(db,owner,id,1,transport({...metadata,typo:true})),/未识别/);
+  await assert.rejects(submitDraft(db,owner,id,1,{...transport(metadata),alternatives:'只有第一段'}),/JSON/);
+  assert.equal((await getRequest(db,owner,id)).version,1);
+  const withBrief=transport({...metadata,revisionBrief:'如果船停航，可以等明早或略过。'});
+  const v2=await submitDraft(db,owner,id,1,withBrief);
+  assert.equal(v2.version,2);
+  const saved=(await getRequest(db,owner,id)).draft.content;
+  assert.equal(saved.revisionBrief,'如果船停航，可以等明早或略过。');
+  assert.deepEqual(saved.itinerary,plan.itinerary);
+  assert.equal(saved.outline,plan.outline);
+  assert.equal(saved.alternatives,plan.alternatives);
+  assert.ok(!JSON.stringify(saved).includes('旅迹路书'));
+});
 const theaterRoute = '从东门步行到剧院。\r\n入场前留十分钟检票。';
 const oldToolDraft = { ...draft, itinerary: { ...draft.itinerary, stops: [
   { ...garden, route: garden.route + '\n行程节奏：轻松 / 自由 30 分钟' },
@@ -116,8 +123,11 @@ test('a character can revise, defer and confirm an owner-reviewed edition with e
   const late = { ...roleDraft.itinerary.stops[0], day: 2, startLocal: '23:50' };
   const second = await submitDraft(db, owner, id, 1, { ...draft, itinerary: { ...draft.itinerary, stops: [late] } });
   const pause = { ...second, decision: 'later', feedback: '我先看看假期' };
-  await assert.rejects(reviewCharacter(db, owner, id, pause), /刷新/);
-  const revised = await review(db, owner, id, { ...second, decision: 'approve' });
+  const revised = await getRequest(db, owner, id);
+  assert.equal(revised.state,'character_review');
+  assert.equal(revised.reviewStage,'traveler_revision');
+  await assert.rejects(review(db, owner, id, { ...second, decision: 'approve' }),/旅行者确认/);
+  await assert.rejects(review(db, owner, id, { ...second, decision: 'return', feedback:'其他人想替换这版' }),/旅行者确认/);
   assert.equal(revised.previousCharacterFeedback, change.feedback);
   await assert.rejects(reviewCharacter(db, owner, id, change), /刷新/);
   assert.equal((await reviewCharacter(db, owner, id, pause)).state, 'character_later');
@@ -370,9 +380,104 @@ test('a trip wish can only open one new, unapproved brief per stop in its own si
   await assert.rejects(deliverWish(env,pass,{...input,stopIndex:99}),/核对/);
   const [body,signature]=pass.split('.');
   await assert.rejects(deliverWish(env,body+'.'+(signature[0]==='A'?'B':'A')+signature.slice(1),input),/失效/);
+  const toUrl = raw=>Buffer.from(raw).toString('base64url');
+  const legacyBody=toUrl(JSON.stringify([owner,id,v.digest,Date.parse('2026-12-03T00:00:00Z')]));
+  const legacyKey=await crypto.subtle.importKey('raw',Buffer.from(env.EVENT_ENCRYPTION_KEY,'base64'),{name:'HMAC',hash:'SHA-256'},false,['sign']);
+  const legacySig=toUrl(await crypto.subtle.sign('HMAC',legacyKey,new TextEncoder().encode('voyage-wish/v1/'+legacyBody)));
+  const oldPass=legacyBody+'.'+legacySig;
+  assert.deepEqual(await deliverWish(env,oldPass,input),first);
+  await assert.rejects(reviewWish(env,oldPass,input),/更新这段旅程的策划授权/);
   vi.setSystemTime(new Date('2027-01-01T00:00:00Z'));
   await assert.rejects(deliverWish(env,pass,input),/失效/);
   assert.equal((await getRequest(db,owner,id)).approvedDraft.digest,v.digest);
+});
+
+test('an owner can compare an expanded first draft, while an already reviewed edition stays signed',async () => {
+  const {DB:db}=fixture();
+  await createRequest(db,owner,id,'沿江散步','',null,true);
+  const old=await submitDraft(db,owner,id,0,roleDraft);
+  const expanded=await submitDraft(db,owner,id,old.version,{...roleDraft,outline:'沿江散步，午后可以早点回去'});
+  assert.equal((await getRequest(db,owner,id)).state,'draft');
+  await assert.rejects(review(db,owner,id,{...old,decision:'approve'}),/刷新/);
+  assert.equal(db.prepare('SELECT digest FROM drafts WHERE owner=? AND id=? AND version=1').bind(owner,id).first().digest,old.digest);
+  await review(db,owner,id,{...expanded,decision:'approve'});
+  await assert.rejects(submitDraft(db,owner,id,expanded.version,roleDraft),/版本/);
+});
+
+test('a signed amendment can be reviewed after the original return, stays separate, and yields a grant for its own next revision',async () => {
+  const env=fixture(), db=env.DB;
+  vi.useFakeTimers({toFake:['Date']});
+  onTestFinished(()=>vi.useRealTimers());
+  vi.setSystemTime(new Date('2026-12-01T00:00Z'));
+  const stops=[roleDraft.itinerary.stops[0],{...roleDraft.itinerary.stops[0],startLocal:'16:00',place:'码头'}];
+  const itinerary={...roleDraft.itinerary,stops};
+  await createRequest(db,owner,id,'逛完展览想去水边。','','paired-planner',true);
+  const first=await submitDraft(db,owner,id,0,{...roleDraft,itinerary});
+  await review(db,owner,id,{...first,decision:'approve'});
+  await reviewCharacter(db,owner,id,{...first,decision:'approve',feedback:'出发',startDate:'2026-12-01',endDate:'2026-12-01'});
+  const pass=await issueWishPass(env,owner,id,first.digest);
+  const before={planDigest:first.digest,stopIndex:-1,wish:'出发前先商量换一天乘船'};
+  await assert.rejects(deliverWish(env,pass,{...before,progress:[{stopIndex:-1,action:'visit'}]}),/不符/);
+  const early=await deliverWish(env,pass,before);
+  const earlyContext=await getRevisionContext(db,owner,await getRequest(db,owner,early.requestId));
+  assert.equal(earlyContext.phase,'before_departure');
+  assert.equal(earlyContext.wishFrom,undefined);
+  assert.deepEqual(earlyContext.remainingOriginalSchedule.map(stop=>stop.stopIndex),[0,1]);
+  assert.deepEqual(earlyContext.reportedActions,[]);
+  const scope={planDigest:first.digest,stopIndex:0};
+  const event={...scope,wish:'想等风小一点再去。',progress:[{stopIndex:0,action:'stay',reply:'这句私话不应转交'}]};
+  const {requestId}=await deliverWish(env,pass,event);
+  assert.equal((await reviewWish(env,pass,scope)).response.state,'requested');
+  const pending=await getRequest(db,owner,requestId);
+  assert.equal(pending.reviewStage,'traveler_revision');
+  const context=await getRevisionContext(db,owner,pending);
+  assert.deepEqual(context.remainingOriginalSchedule.map(stop=>stop.place),['码头']);
+  assert.equal(context.reportedActions[0].action,'stay');
+  assert.ok(!JSON.stringify(context).includes('这句私话'));
+  await assert.rejects(submitDraft(db,owner,requestId,0,roleDraft),/revisionBrief/);
+  const adapted={...roleDraft,revisionBrief:'这次渡船停航，可以改天走，也可以略过码头。'};
+  const amendment=await submitDraft(db,owner,requestId,0,adapted);
+  assert.equal((await reviewWish(env,pass,scope)).response.state,'character_review');
+  await assert.rejects(recordChatReview(db,owner,'paired-planner',{requestId,...amendment,decision:'approve',ownerReply:'通过'}),/旅行者确认/);
+  await assert.rejects(reviewWish(env,pass,{...scope,stopIndex:1,decision:amendment}),/找不到/);
+  const siblingScope={...scope,stopIndex:1};
+  const sibling=await deliverWish(env,pass,{...siblingScope,wish:'还想看一次夜航'});
+  const siblingVersion=await submitDraft(db,owner,sibling.requestId,0,adapted);
+  const back=await reviewWish(env,pass,{...scope,decision:{...amendment,decision:'return',feedback:'希望能早点回来'}});
+  assert.equal(back.response.state,'returned');
+  const resubmitted=await submitDraft(db,owner,requestId,amendment.version,{...adapted,revisionBrief:'去程改为上午，午后坐船回来。'});
+  vi.setSystemTime(new Date('2026-12-05T00:00Z'));
+  await assert.rejects(deliverWish(env,pass,{...scope,wish:'原旅途已经结束'}),/失效/);
+  const decision={...resubmitted,decision:'approve',feedback:'现在天气合适了。',startDate:'2026-12-10',endDate:'2026-12-10'};
+  await assert.rejects(reviewCharacter(db,owner,requestId,{...decision,startDate:'2026-12-01'}),/已过/);
+  const approved=(await reviewWish(env,pass,{...scope,decision})).response;
+  assert.equal((await reviewWish(env,pass,siblingScope)).response.state,'character_review');
+  await assert.rejects(reviewWish(env,pass,{...siblingScope,decision:{...decision,...siblingVersion}}),/刷新/);
+  assert.equal(approved.draft.digest,resubmitted.digest);
+  assert.equal(approved.draft.travelDates.startDate,decision.startDate);
+  assert.ok(approved.nextPass);
+  assert.deepEqual((await reviewWish(env,pass,{...scope,decision})).response,approved);
+  vi.setSystemTime(new Date('2026-12-10T09:00Z'));
+  const missed={...resubmitted,kind:'missed_connection'};
+  const backToPlanner=(await reviewWish(env,pass,{...scope,unavailable:missed})).response;
+  assert.equal(backToPlanner.state,'returned');
+  assert.equal(backToPlanner.characterReview.feedback,decision.feedback);
+  assert.match((await getRequest(db,owner,requestId)).feedback,/第一班接驳/);
+  assert.equal((await reviewWish(env,pass,{...scope,unavailable:missed})).response.state,'returned');
+  await assert.rejects(reviewWish(env,pass,{...scope,applied:resubmitted}),/交接结果/);
+  await assert.rejects(deliverWish(env,approved.nextPass,{planDigest:resubmitted.digest,stopIndex:0,wish:'误用错过的路线'}),/改变/);
+  const next=await submitDraft(db,owner,requestId,resubmitted.version,{...adapted,revisionBrief:'换乘明早的第一班船。'});
+  assert.equal((await reviewWish(env,pass,{...scope,unavailable:missed})).response.version,next.version);
+  const signed=(await reviewWish(env,pass,{...scope,decision:{...decision,...next,startDate:'2026-12-11',endDate:'2026-12-11'}})).response;
+  assert.equal((await reviewWish(env,pass,{...scope,applied:next})).response.state,'approved');
+  assert.equal((await reviewWish(env,pass,{...scope,applied:next})).response.state,'approved');
+  assert.equal((await reviewWish(env,pass,siblingScope)).response.state,'superseded');
+  await assert.rejects(reviewWish(env,pass,{...siblingScope,decision:{...decision,...siblingVersion}}),/接替/);
+  await assert.rejects(reviewWish(env,pass,{...scope,unavailable:{...next,kind:'insufficient_budget'}}),/交接结果/);
+  const following=await deliverWish(env,signed.nextPass,{planDigest:next.digest,stopIndex:0,wish:'明早再来'});
+  assert.equal((await getRequest(db,owner,following.requestId)).amendmentOrigin.parentId,requestId);
+  assert.equal((await getRequest(db,owner,id)).approvedDraft.digest,first.digest);
+  assert.equal((await getRequest(db,owner,requestId)).approvedDraft.digest,next.digest);
 });
 
 test('real OAuth PKCE keeps legacy approvals on the device and permits chat review only for device-authorized requests', async () => {
@@ -412,7 +517,7 @@ test('real OAuth PKCE keeps legacy approvals on the device and permits chat revi
   }
   const health=await call('/health');
   assert.equal(health.status,200);
-  assert.deepEqual(await health.json(),{service:'sully-voyage',protocol:1,travelWishes:true});
+  assert.deepEqual(await health.json(),{service:'sully-voyage',protocol:1,travelWishes:true,travelerRevisions:true,plannerFormat:'voyage-branches-v1'});
   const json = (value) => ({
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -563,6 +668,7 @@ test('real OAuth PKCE keeps legacy approvals on the device and permits chat revi
   assert.equal((await api(dualPath + '/require-character-review', token, {})).status, 401);
   assert.equal((await api(newPath + '/require-character-review', deviceCode, {})).status, 409);
   const instructions = await readResult('get_trip_request', { requestId:dualId });
+  assert.deepEqual(instructions.legacyRouteGuide.example,legacyRouteGuide.example);
   assert.match(instructions.submissionNotes, /行程节奏：轻松 \/ 自由 30 分钟/);
   assert.match(instructions.submissionNotes, /限定到访日/);
   const dual = await readResult('submit_draft', { requestId: dualId, baseVersion: 0, draft: oldToolDraft });

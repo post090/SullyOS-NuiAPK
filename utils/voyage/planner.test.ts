@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { makeConnection, plannerRequestId, readPlan, readPlannerStatus, requireCharacterReview, reviewPlan, submitBrief, submitCharacterReview } from './planner';
+import { makeConnection, plannerRequestId, postTravelWish, readPlan, readPlannerStatus, requireCharacterReview, reviewPlan, submitBrief, submitCharacterReview } from './planner';
 import { trackVoyageResult } from './analytics';
 import { trackEvent } from '../analytics';
 
@@ -85,4 +85,14 @@ it('allows only fixed action labels in voyage analytics', () => {
     trackVoyageResult('characterReview',true); trackVoyageResult('characterReview',false);
     expect(vi.mocked(trackEvent).mock.calls).toEqual([['审核旅行草稿',{decision:'return'}],['旅行邀请未完成',{step:'reply'}],
         ['角色回应旅行草稿'],['旅行策划未完成',{step:'characterReview'}]]);
+});
+
+it('sends completed route choices with a change request and keeps the journal text on the device',async()=>{
+    const send=vi.fn(async (_url:string,_init:RequestInit)=>Response.json({requestId:'x'}));
+    vi.stubGlobal('fetch',send);
+    await postTravelWish(c,{id:'trip',charId:'traveler',occasion:'gift',sentAt:1,note:'',approvedPlan:draft,
+        journey:{jobId:'job',status:'traveling',registeredAt:1,experiences:[{id:'receipt',stopIndex:0,timestamp:3,scheduledAt:2,
+            localDate:'2030-05-03',place:'车站',action:'stay',reply:'私人手记',branchChoice:'later'}]}},0,'想换下一班车');
+    expect(JSON.parse(String(send.mock.calls[0][1].body))).toEqual({planDigest:draft.digest,stopIndex:0,wish:'想换下一班车',
+        progress:[{stopIndex:0,action:'stay',branchChoice:'later'}]});
 });

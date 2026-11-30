@@ -63,10 +63,22 @@ export default function VoyagePlanPaper({ draft, approved, archive=false }: { dr
             1 {r.from} = {r.rate} {r.to}　{r.asOf}　来源 {r.sourceNumber}</li>)}</ul></details>}
         {draft.travelDates && <p className="voyage-meta"><time>{draft.travelDates.startDate}</time> 至 <time>{draft.travelDates.endDate}</time><span>{draft.travelDates.timeZone}</span></p>}
         {draft.characterFeedback && <section><h3>角色的回信</h3><p className="voyage-letter-text">{draft.characterFeedback}</p></section>}
+        {draft.content.revisionBrief && <section><h3>这次怎么改</h3><p>{draft.content.revisionBrief}</p></section>}
         <p>{outline}</p>
         {itinerary && <section className="voyage-stops">
             <h3>分站行程</h3><small className="voyage-meta"><span>当地时间</span><span>{itinerary.timeZone}</span></small>
-            {itinerary.stops.map((stop, index) => <PlanStop key={index} stop={stop} sources={sources}/>)}
+            {itinerary.stops.map((stop, index) => {
+                const branch = itinerary.branches?.find(node => node.atStop === index);
+                return <React.Fragment key={index}><PlanStop stop={stop} sources={sources}/>
+                    {branch && <details className="voyage-route-insert"><summary>从这里可以怎么走</summary>
+                        <h4>{branch.defaultLabel}</h4><p>{branch.defaultCondition}</p>
+                        {branch.options.map(option => <section key={option.id}>
+                            <h4>{option.label}</h4><p>{option.condition}</p><p>{option.impact}</p>
+                            {option.stops.map((next, i) => <PlanStop key={i} stop={next} sources={sources}/>)}
+                            <p>接下来怎么走　{option.rejoinRoute}</p>
+                        </section>)}</details>}
+                </React.Fragment>;
+            })}
         </section>}
         <section className="voyage-weather"><span className="voyage-sticker voyage-weather-sticker" aria-hidden="true"/>
             <h3>天气资料</h3><p>{weather}</p><h3>天气备选</h3><p>{alternatives}</p></section>

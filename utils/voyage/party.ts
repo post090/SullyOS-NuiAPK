@@ -64,7 +64,7 @@ export async function inviteVoyageCompanion(source: TravelInvitation, host: Char
         const { saved, dates, plan, stops, letters } = await reload();
         const roster = [host.name, ...publicVoyageCompanions(saved,letters)];
         const outline = [plan.content.destination, dates.startDate + ' 至 ' + dates.endDate + '（' + dates.timeZone + '）',
-            ...stops.map(s => '第 ' + s.day + ' 天，' + s.place + '，约 ' + s.durationMinutes + ' 分钟'),
+            ...stops.map(s => '第 ' + s.day + ' 天，' + (s.reviewLabel ?? s.place) + '，约 ' + s.durationMinutes + ' 分钟'),
             '已同意这套日期的旅行者：' + roster.join('、')].join('\n');
         async function ask(actor: CharacterProfile, question: string) {
             const api = resolveDialogueApi(config,actor);

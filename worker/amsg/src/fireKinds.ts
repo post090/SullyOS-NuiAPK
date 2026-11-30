@@ -18,6 +18,9 @@ import { readTaskKind } from '../../../utils/amsgTaskKinds';
 import { PLATE_CONSOLIDATE_KIND } from '../../../utils/amsgPlateJob';
 import { plateConsolidateHandler } from './plateFire';
 import { reproductionHandler } from './reproduction';
+import { VOYAGE_BOOKING_KIND,voyageBookingHandler } from './voyageBookings';
+import { voyageRevisionHandler } from './voyageRevision';
+import { VOYAGE_REVISION_KIND } from './voyageReviewQueue';
 import { voyageHandler } from './voyageFire';
 import { VOYAGE_STOP_KIND } from '../../../utils/voyage/execution';
 
@@ -121,7 +124,7 @@ export interface FireKindHandler {
  */
 export const FIRE_KIND_HANDLERS: Record<string, FireKindHandler> = Object.assign(
   Object.create(null) as Record<string, FireKindHandler>,
-  { [PLATE_CONSOLIDATE_KIND]: plateConsolidateHandler, [VOYAGE_STOP_KIND]: voyageHandler, diagnostic: reproductionHandler },
+  { [PLATE_CONSOLIDATE_KIND]: plateConsolidateHandler, [VOYAGE_STOP_KIND]: voyageHandler, [VOYAGE_REVISION_KIND]:voyageRevisionHandler, [VOYAGE_BOOKING_KIND]:voyageBookingHandler, diagnostic: reproductionHandler },
 );
 
 /** 挂在 scratch 上跨 hook 传递的键。 */

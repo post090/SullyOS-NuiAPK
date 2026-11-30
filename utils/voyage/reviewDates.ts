@@ -1,11 +1,17 @@
-import type { VoyageItinerary } from './itinerary';
+import { allVoyageStops, type VoyageBranchOption, type VoyageItinerary } from './itinerary';
 
 export function itineraryCalendarDays(itinerary: VoyageItinerary): number {
-    return Math.max(...itinerary.stops.map(stop => {
+    return Math.max(...allVoyageStops(itinerary).map(stop => {
         const [hours, minutes] = stop.startLocal.split(':').map(Number);
         const finalMinute = hours * 60 + minutes + stop.durationMinutes - 1;
         return stop.day + Math.floor(finalMinute / 1440);
     }));
+}
+
+export function voyageOptionAvailableOn(option: VoyageBranchOption, startDate: string): boolean {
+    const firstDay = calendarDay(startDate);
+    return Number.isFinite(firstDay) && option.stops.every(stop =>
+        !stop.availableOn || stop.availableOn.some(date => calendarDay(date) === firstDay + stop.day - 1));
 }
 
 export function calendarDay(value: unknown): number {
@@ -21,7 +27,7 @@ export function readTravelDates(startDate: unknown, endDate: unknown, itinerary:
         throw new Error('请角色确认有效的出发和结束日期，覆盖完整行程。');
     for (const stop of itinerary.stops) {
         if (stop.availableOn && !stop.availableOn.some(date => calendarDay(date) === firstDay + stop.day - 1))
-            throw new Error(stop.place + ' 的到访日没有已核实的场次，请另选日期或提出修改。');
+            throw new Error((stop.reviewLabel ?? stop.place) + ' 的到访日没有已核实的场次，请另选日期或提出修改。');
     }
     return { startDate, endDate, timeZone: itinerary.timeZone };
 }

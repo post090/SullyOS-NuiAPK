@@ -62,10 +62,10 @@ export const applyScheduleChangeResult = async (
                 hasGroups: !!groups,
             });
         }
-    } else {
+    } else if (!applied.voyageNotice) {
         // 没落地也照常销账：原因要么是隔天了、要么是表里没有对得上的时段，两种都不会
         // 因为「下次再试」变得能落——留着只是每次上线重放一次。
-        console.warn(`${HEADER} 这批改动没有落点（${applied.rejectedReason ?? 'none'}），销账丢弃`, result.directives);
+        console.warn(`${HEADER} 这批改动没有落点（${applied.rejectedReason ?? 'none'}），销账丢弃`);
     }
     return true;
 };

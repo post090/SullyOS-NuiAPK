@@ -92,7 +92,7 @@ export const buildScheduleInjection = (
             + (outline ? '今天余下的大致意向：' + outline + '。' : '余下时间可以自由活动或休息。')
             + '\n计划到访的站点要等实际到站，不能当成回忆。旅途吃住、交通和纪念品的实际消费由旅迹记账。单聊中独立发生的本地日常消费要在 SPEND 用途前标记「日常:」，为家中另购用品要在 HOME:BUY 的房间名前标记「家中:」。'
             + (recent ? '\n手帐中最近已经发生的事：\n' + recent : '\n手帐里还没有到站经历。')
-            + (outline && options.includeChangeInstruction ? '\n和对方商量好改动时，按地点原名写 [[ACTION:CHANGE_SCHEDULE | 旅迹 | 地点 | 延至14:30]] 或 [[ACTION:CHANGE_SCHEDULE | 旅迹 | 地点 | 跳过]]。只能调整今天尚未开始的一站，时间按目的地当地钟。' : '') + '\n\n';
+            + (options.includeChangeInstruction ? '\n今天尚未开始的一站可以用 [[ACTION:CHANGE_SCHEDULE | 旅迹 | 地点 | 跳过]]，在预留的弹性内可写「延至14:30」。想改日期、目的地或需要重查接驳，把你的愿望写作 [[ACTION:CHANGE_SCHEDULE | 旅迹 | 请策划 | 想调整的安排]]。用目的地当地时间。等待期间仍按原行程；只说你想怎样改，待收到策划回信并确认再说改好了。' : '') + '\n\n';
     }
     const { current: currentSlot, next: nextSlot } = resolveScheduleSlots(schedule, now);
     const withClock = options.includeClock !== false;

@@ -28,6 +28,7 @@ beforeEach(()=>{
         amendmentOrigin:{id:parent.id,digest:parent.approvedPlan!.digest,stopIndex:0}};
     vi.spyOn(invitations,'listInvitations').mockImplementation(async()=>[parent,child]);
     vi.spyOn(invitations,'writeLetter').mockImplementation(async (id,_charId,change)=>{
+        if (id===child.id) { child=change(child)?.letter ?? child;return child; }
         if(id !== parent.id) throw Error('unexpected write');
         parent=change(parent)?.letter ?? parent; return parent;
     });
@@ -60,6 +61,7 @@ it('rejects past starts, a stale original and a wrong traveler before cancelling
 });
 
 it('recovers offline purchases before cancelling the original route for an unaffordable replacement',async()=>{
+    child.planningServiceHash='a'.repeat(64);
     parent.proposal={budget:100,currency:'CNY'}; child.proposal={...parent.proposal};
     const plan=child.approvedPlan!;
     plan.content.itinerary!.estimatedBudget={currency:'CNY',amount:80};
@@ -72,6 +74,23 @@ it('recovers offline purchases before cancelling the original route for an unaff
     await expect(arrangeAmendment(child,actor,user,config,true)).rejects.toThrow('可用 65 CNY');
     expect(recovery.recoverJourney).toHaveBeenCalledOnce();
     expect(parent.continuedBy).toBeUndefined();
+    expect(child.approvedPlan).toBeUndefined();
+    expect(child.amendmentTransfer).toEqual({kind:'insufficient_budget',version:plan.version,digest:plan.digest,funding:{budget:65,currency:'CNY'}});
     expect(cancelJourney).not.toHaveBeenCalled();
     expect(registerJourney).not.toHaveBeenCalled();
+});
+
+it('records the missed connection once beside the signed receipt while keeping the source route active',async()=>{
+    child.planningServiceHash='a'.repeat(64);
+    const plan=child.approvedPlan!;
+    plan.travelDates={timeZone:'Asia/Tokyo',startDate:'2000-01-01',endDate:'2000-01-02'};
+    const event={kind:'approve' as const,version:plan.version,digest:plan.digest,at:1,text:'这个时间我可以。'};
+    child.reviewHistory=[event];
+    await expect(arrangeAmendment(child,actor,user,config,true)).rejects.toThrow('第一站');
+    expect(child.amendmentTransfer).toEqual({kind:'missed_connection',version:plan.version,digest:plan.digest});
+    expect(child.approvedPlan).toBeUndefined();
+    expect(child.reviewHistory).toEqual([event]);
+    expect(parent.continuedBy).toBeUndefined();
+    expect(parent.journey?.status).toBe('traveling');
+    expect(cancelJourney).not.toHaveBeenCalled();
 });

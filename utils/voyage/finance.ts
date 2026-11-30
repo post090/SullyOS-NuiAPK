@@ -4,8 +4,11 @@ import { openDB } from '../db';
 import { enqueueWalletOp } from '../walletOps';
 import type { VoyageOffer } from './itinerary';
 import { INVITATIONS_CHANGED, VOYAGE_INVITE_PREFIX, type TravelInvitation } from './letter';
-import { inVoyagePaymentWindow, voyageLocalDate } from './lifeClock';
+import { inVoyagePaymentWindow } from './lifeClock';
 import { loadVoyageLives } from './life';
+
+export { quoteVoyageOffer, planSelfFunding } from './prices';
+import { quoteVoyageOffer, planSelfFunding, roundAmount } from './prices';
 
 const holdId = (jobId: string) => 'voyage-reserve/' + jobId;
 export const walletCurrency = (wallet?: CharWalletProfile | null) => wallet?.currency ?? 'CNY';
@@ -16,46 +19,6 @@ export function fundingBrief(letter: TravelInvitation): string {
         + '。按交通、食宿、门票和可选购物核算总开销，在 itinerary.estimatedBudget 填写整个旅程的 ' + currency
         + ' 估算。需要实际消费的项目写入对应站点 offers，并标明价格来源。每站最多选择一项；必要交通、住宿可单列一站。'
         + '外币商品须提供有日期及来源的 exchangeRates 报价，缺报价的商品不能结算。';
-}
-
-const fractionDigits = (currency: string) => new Intl.NumberFormat('en',{style:'currency',currency}).resolvedOptions().maximumFractionDigits ?? 2;
-function roundAmount(amount: number, currency: string) {
-    const factor = 10 ** fractionDigits(currency);
-    const rounded = Math.round((amount + Number.EPSILON) * factor);
-    if (!Number.isSafeInteger(rounded) || rounded < 0) throw new Error('旅行消费金额无法核对。');
-    return rounded / factor;
-}
-
-export function quoteVoyageOffer(letter: TravelInvitation, offer: VoyageOffer, currency: string, at = Date.now()) {
-    if (offer.currency === currency) return { converted:roundAmount(offer.amount,currency), walletCurrency:currency, exchangeRate:1 };
-    const rate = letter.approvedPlan?.content.itinerary?.exchangeRates?.find(row => row.from === offer.currency && row.to === currency);
-    const rateSource = rate && letter.approvedPlan?.content.sources[rate.sourceNumber - 1];
-    if (!rate || !rateSource || rate.asOf > voyageLocalDate(letter.approvedPlan!.content.itinerary!.timeZone,new Date(at))) return undefined;
-    return { converted:roundAmount(offer.amount * rate.rate,currency), walletCurrency:currency, exchangeRate:rate.rate,
-        rateDate:rate.asOf, rateSource };
-}
-
-export function planSelfFunding(letter: TravelInvitation) {
-    const proposal = letter.proposal;
-    const itinerary = letter.approvedPlan?.content.itinerary;
-    if (!proposal || !itinerary) throw new Error('还没有已确认的自费计划。');
-    const estimate = itinerary.estimatedBudget;
-    if (!estimate || estimate.currency !== proposal.currency) throw new Error('请先让策划补齐钱包币种的全程预计开销。');
-    // Each stop permits at most one approved purchase. Reserving the sum of the most expensive
-    // options makes independent/offline receipts safe even if two stops arrive out of order.
-    const stops = itinerary.stops.map(stop => {
-        const offers = stop.offers?.filter(offer => {
-            const quote = quoteVoyageOffer(letter,offer,proposal.currency);
-            return quote && quote.converted > 0;
-        });
-        return stop.offers ? { ...stop, offers } : stop;
-    });
-    const maximumPurchases = stops.reduce((sum, stop) => sum + Math.max(0,...(stop.offers ?? []).map(offer =>
-        quoteVoyageOffer(letter,offer,proposal.currency)!.converted)),0);
-    const required = roundAmount(Math.max(estimate.amount, maximumPurchases),proposal.currency);
-    if (required > proposal.budget) throw new Error('已审报价超过角色的预算，请调低消费或修改行程。');
-    const offerPrices = stops.map(stop => (stop.offers ?? []).map(offer => quoteVoyageOffer(letter,offer,proposal.currency)!.converted));
-    return { required, stops, funding:{mode:'self' as const,currency:proposal.currency,budget:required,offerPrices} };
 }
 
 /** The continuation uses the same budget envelope. If the old trip keeps running, its
@@ -71,6 +34,12 @@ export function remainingVoyageBudget(parent:TravelInvitation, wallet:CharWallet
     return {budget:roundAmount(Math.max(0,available),proposal.currency),currency:proposal.currency};
 }
 
+export class AmendmentBudgetChanged extends Error {
+    constructor(readonly available:{budget:number;currency:string}) {
+        super('扣除已发生与仍在预留的旅费后，新行程可用 ' + available.budget + ' ' + available.currency + '，请调整报价。');
+    }
+}
+
 export function checkAmendmentFunding(child:TravelInvitation,parent:TravelInvitation | undefined,wallet:CharWalletProfile | null | undefined,replacing:boolean) {
     if (!child.amendmentOrigin) return;
     if (!parent || child.charId !== parent.charId || child.amendmentOrigin.id !== parent.id ||
@@ -78,7 +47,7 @@ export function checkAmendmentFunding(child:TravelInvitation,parent:TravelInvita
         throw new Error('新行程的付款方式与原旅行不符，请核对申请。');
     if (!parent.proposal) return;
     const available = remainingVoyageBudget(parent,wallet,replacing);
-    if (planSelfFunding(child).required > available.budget) throw new Error('扣除已发生与仍在预留的旅费后，新行程可用 ' + available.budget + ' ' + available.currency + '，请调整报价。');
+    if (planSelfFunding(child).required > available.budget) throw new AmendmentBudgetChanged(available);
 }
 
 export function reserveVoyageFunds(profile: CharWalletProfile | undefined, jobId: string, required: number, currency: string) {

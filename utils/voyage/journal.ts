@@ -1,3 +1,4 @@
+import {voyageRouteIndexes,voyageStationByIndex,voyageStationCount,voyageSelections} from './route';
 import type { CharacterProfile, CharHomeProfile, CharWalletProfile, WalletTransaction } from '../../types';
 import { enqueueWalletOp } from '../walletOps';
 import { releaseVoyageFunds, settleVoyageOffer } from './finance';
@@ -25,7 +26,7 @@ export async function readJournalLetter(letterId: string): Promise<TravelInvitat
     return row && JSON.parse(row.data);
 }
 
-type UsageEvent = Pick<Receipt,'experienceId'|'charId'|'timestamp'|'action'|'origin'|'reply'|'apiAttempt'|'usage'>;
+type UsageEvent = Pick<Receipt,'experienceId'|'charId'|'timestamp'|'action'|'origin'|'reply'|'apiAttempt'|'usage'> & {review?:boolean};
 const accounted = new Set<string>();
 export async function accountVoyageExperience(event: UsageEvent, charName?: string) {
     const attempt=event.apiAttempt;
@@ -35,7 +36,7 @@ export async function accountVoyageExperience(event: UsageEvent, charName?: stri
     const call=attempt?.call;
     await persistCompletedCloudApiCall({...(call ?? event.usage), id,route:'cloud-voyage',timestamp:call?.completedAt ?? event.timestamp,ok:call?.ok ?? true,
         meta:{appId:'voyage',appName:'旅迹',charId:event.charId,charName,
-            purpose:event.action==='return'?'旅途回顾':'旅行到站回应'}});
+            purpose:event.review?'旅行行程审阅':event.action==='return'?'旅途回顾':'旅行到站回应'}});
     accounted.add(id);
     if (accounted.size > 512) accounted.delete(accounted.values().next().value!);
 }
@@ -48,18 +49,21 @@ export async function applyVoyageApiCall(raw: unknown): Promise<boolean> {
     const letter=await readJournalLetter(raw.letterId);
     const journey=letter?.journey, plan=letter?.approvedPlan;
     const index='stopIndex' in raw ? raw.stopIndex : undefined;
-    const stops=plan?.content.itinerary?.stops;
-    if (!attempt || !journey || journey.detached || !stops || !('jobId' in raw) || raw.jobId!==journey.jobId
+    const route=plan?.content.itinerary;
+    const count=route && voyageStationCount(route);
+    const isReview='review' in raw && raw.review===true;
+    if (!attempt || !journey || journey.detached || !plan || count === undefined || !('jobId' in raw) || raw.jobId!==journey.jobId
         || !('charId' in raw) || raw.charId!==letter.charId || !('planDigest' in raw) || raw.planDigest!==plan.digest
-        || typeof index!=='number' || !Number.isInteger(index) || index<0 || index>stops.length
+        || typeof index!=='number' || !Number.isInteger(index) || index<(isReview?-1:0) || index>count
         || !('experienceId' in raw) || raw.experienceId!==voyageExperienceId(journey.jobId,index)) return false;
     await accountVoyageExperience({experienceId:raw.experienceId,charId:letter.charId,timestamp:attempt.call.completedAt,
-        action:index===stops.length?'return':'skip',reply:'',apiAttempt:attempt},(await DB.getCharacter(letter.charId))?.name);
+        review:isReview,action:index===count?'return':'skip',reply:'',apiAttempt:attempt},(await DB.getCharacter(letter.charId))?.name);
     return true;
 }
 
 async function selectedPhotos(receipt: Receipt, letter: TravelInvitation) {
-    const photos = letter.approvedPlan?.content.itinerary?.stops[receipt.stopIndex]?.visuals?.photos ?? [];
+    const route = letter.approvedPlan?.content.itinerary;
+    const photos = (route && voyageStationByIndex(route,receipt.stopIndex)?.visuals?.photos) ?? [];
     const indices = new Set(receipt.collectedPhotoIndexes);
     const sharedIndex = receipt.share?.photoIndex;
     if (sharedIndex !== undefined) indices.add(sharedIndex);
@@ -108,8 +112,19 @@ export async function applyVoyageResult(raw: unknown): Promise<boolean> {
             await accountVoyageExperience(event,actor.name);
             return true;
         }
-        const stop = plan.content.itinerary.stops[event.stopIndex];
-        if (event.action === 'return' ? event.stopIndex !== plan.content.itinerary.stops.length : !stop) { await done; return false; }
+        const route = plan.content.itinerary;
+        const stop = voyageStationByIndex(route,event.stopIndex);
+        const recorded = new Map(journal.experiences.map(e=>[e.stopIndex,e]));
+        // Out-of-order delivery waits for the choice receipt. An unchosen route has no journal or wallet effects.
+        if (event.action !== 'return' && route.branches?.some(node => {
+            const ids = voyageRouteIndexes(route,new Map([[node.atStop,'default']]));
+            const candidate = node.options.some(option => voyageRouteIndexes(route,new Map([[node.atStop,option.id]])).includes(event.stopIndex)
+                !== ids.includes(event.stopIndex));
+            return candidate && !recorded.has(node.atStop);
+        })) { await done; return false; }
+        const choices = voyageSelections(journal.experiences);
+        if (event.action !== 'return' && !voyageRouteIndexes(route,choices).includes(event.stopIndex)) { await done; return false; }
+        if (event.action === 'return' ? event.stopIndex !== voyageStationCount(route) : !stop) { await done; return false; }
         const place = stop?.place ?? plan.content.destination;
         const localDate = getLocalDateKey(nowInTimeZone(plan.travelDates.timeZone, new Date(event.scheduledAt)));
         charName = actor.name;
@@ -126,10 +141,10 @@ export async function applyVoyageResult(raw: unknown): Promise<boolean> {
             const entry: VoyageExperience = {id:event.experienceId, stopIndex:event.stopIndex, scheduledAt:event.scheduledAt, timestamp:event.timestamp,
                 place, localDate, action:event.action, reply:event.reply, ...(kept.length && {photos:kept}),
                 ...(event.share && {share:{kind:event.share.kind,caption:event.share.caption}}), ...(shared && shared),
-                ...(event.extraMinutes && {delayMinutes:event.extraMinutes}), ...(event.changeRequest && {changeRequest:event.changeRequest}),
+                ...(event.branchChoice && {branchChoice:event.branchChoice}), ...(event.extraMinutes && {delayMinutes:event.extraMinutes}), ...(event.changeRequest && {changeRequest:event.changeRequest}),
                 ...(paid && {purchase:{...paid,...(paid.souvenir && {storage:home ? 'home' as const : 'luggage' as const})}})};
             journal.experiences.push(entry);
-            journal.experiences.sort((a,b) => a.stopIndex - b.stopIndex);
+            journal.experiences.sort((a,b) => a.scheduledAt - b.scheduledAt || a.stopIndex - b.stopIndex);
             if (journal.status === 'scheduled') journal.status = 'traveling';
         }
         if (purchase && paid) {
@@ -168,7 +183,7 @@ export async function applyVoyageResult(raw: unknown): Promise<boolean> {
         }
         if (letter.proposal && wallet) {
             // The return notice can arrive ahead of earlier receipts. Keep their money reserved.
-            if (journal.completedAt && journal.experiences.length === plan.content.itinerary.stops.length) releaseVoyageFunds(wallet,journal.jobId);
+            if (journal.completedAt && voyageRouteIndexes(route,voyageSelections(journal.experiences)).every(i=>journal.experiences.some(e=>e.stopIndex===i))) releaseVoyageFunds(wallet,journal.jobId);
             tx.objectStore('char_wallets').put(wallet);
         }
         assets.put({id:key,data:JSON.stringify(letter)});

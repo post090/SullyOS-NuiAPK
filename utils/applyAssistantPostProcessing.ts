@@ -807,6 +807,7 @@ export async function applyAssistantPostProcessing(
      */
     const consumeScheduleChanges = async (content: string, at: Date): Promise<string> => {
         const result = await replyStep(async () => applyAssistantScheduleChanges(content, char, at));
+        if (result.voyageNotice) addToast(result.voyageNotice, 'info');
         if (result.changes.length > 0 && result.schedule) {
             // 本地聊天直接复用 caller 的 groups；主动消息路径只在真的改了日程时读一次，
             // 不给每一条普通 push 平添 IndexedDB 查询和新的失败点。
@@ -817,7 +818,7 @@ export async function applyAssistantPostProcessing(
             if (syncGroups) markAmsgStateDirty({ char, userProfile, groups: syncGroups, realtimeConfig });
             announceScheduleChanges(char.id, result.schedule, result.changes);
         }
-        if (!scheduleFailureNotified
+        if (!result.voyageNotice && !scheduleFailureNotified
             && result.changes.length === 0
             && (result.malformedCount > 0 || result.rejectedCount > 0)) {
             scheduleFailureNotified = true;

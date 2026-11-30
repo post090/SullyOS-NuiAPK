@@ -3,6 +3,7 @@ import { ArrowsClockwise, CaretDown, Info } from '@phosphor-icons/react';
 import { trackVoyageResult } from '../utils/voyage/analytics';
 import { askForPlannerReview, keepApprovedPlannerRow, onPlannerUpdate, rememberPlannerRow } from '../utils/voyage/planningInbox';
 import { companionBrief, matchesTripDigest, type TravelInvitation, type TripDraft } from '../utils/voyage/letter';
+import { allVoyageStops } from '../utils/voyage/itinerary';
 import type { VoyageReviewer } from '../utils/voyage/characterReview';
 import PlanPaper from '../components/voyage/VoyagePlanPaper';
 
@@ -13,8 +14,9 @@ import VoyageContextFields, { useVoyageContext } from './VoyageContextFields';
 import JourneyConsent from '../components/voyage/JourneyConsent';
 
 const stateLabels = { requested: '等待策划', draft: '等你审核', returned: '已退回修改', approved: '行程已批准',
-    character_review:'等角色审阅', character_later:'角色想晚些决定', declined:'角色已婉拒行程' };
+    character_review:'等角色审阅', character_later:'角色想晚些决定', superseded:'已接上其他行程', declined:'角色已婉拒行程' };
 type Operation = 'connect' | 'refresh' | 'submit' | 'approve' | 'return' | 'enableChat' | 'enableCharacter' | 'characterReview';
+const reviewKey=(request:PlannerRequest)=>[request.id,request.draft?.version,request.state,request.characterReview?.feedback].join('/');
 
 export default function VoyagePlanning({ letter, actor, reviewAs }: { letter: TravelInvitation; actor: Pick<CharacterProfile, 'id' | 'systemPrompt' | 'mountedWorldbooks'>; reviewAs?: VoyageReviewer }) {
     const [connection, setConnection] = useState(readConnection);
@@ -31,6 +33,7 @@ export default function VoyagePlanning({ letter, actor, reviewAs }: { letter: Tr
     const [returning, setReturning] = useState(false);
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState('');
+    const [sentForReread,setSentForReread]=useState('');
     const [savingConsent, setSavingConsent] = useState(false);
     const pending = useRef<AbortController | null>(null);
     const cachedConnection = useRef(connection);
@@ -72,12 +75,13 @@ export default function VoyagePlanning({ letter, actor, reviewAs }: { letter: Tr
             } else if (op === 'enableChat') {
                 row = await allowChatReview(c, id, signal);
             } else if (op === 'enableCharacter') {
-                if (request?.state === 'draft' && (!request.draft?.content.itinerary || request.draft.content.itinerary.stops.some(stop => !stop.visuals)))
+                if (request?.state === 'draft' && (!request.draft?.content.itinerary || allVoyageStops(request.draft.content.itinerary).some(stop => !stop.visuals)))
                     throw new Error('这份旧稿缺少分站资料。请先退回 Dot 补稿，再启用角色审稿。');
                 row = await requireCharacterReview(c, id, signal);
             } else if (op === 'characterReview') {
                 if (!request || !reviewAs) throw new Error('请重新打开这封邀请，再请角色审稿。');
                 row = await askForPlannerReview(c, serviceHash, request, letter, reviewAs, signal, !automatic);
+                if (!automatic && letter.journeyReviewsAmendment) setSentForReread(reviewKey(request));
             } else {
                 if (!request?.draft || request.state !== 'draft') throw new Error('请先刷新草稿。');
                 row = await reviewPlan(c, id, request.draft, op, feedback, signal);
@@ -182,11 +186,14 @@ export default function VoyagePlanning({ letter, actor, reviewAs }: { letter: Tr
             {request.referenceText && <details><summary>已发送的角色资料</summary><p className="voyage-letter-text">{request.referenceText}</p></details>}
             {request.reviewMode === 'chat' && request.state === 'draft' && <p>在 Dot 的聊天里回复「通过」，或告诉它想改哪里。</p>}
             {!request.requireCharacterReview && status?.requireCharacterReview && ['requested','draft','returned'].includes(request.state) && <button className="voyage-link" disabled={busy} onClick={() => void run('enableCharacter')}>启用角色审稿</button>}
-            {request.reviewMode === 'device' && status?.chatReviewAvailable && ['requested','draft','returned'].includes(request.state) && <button className="voyage-link" disabled={busy} onClick={() => void run('enableChat')}>改为在 Dot 聊天中审核</button>}
+            {request.reviewStage !== 'traveler_revision' && !letter.amendmentOrigin && request.reviewMode === 'device' && status?.chatReviewAvailable && ['requested','draft','returned'].includes(request.state) && <button className="voyage-link" disabled={busy} onClick={() => void run('enableChat')}>改为在 Dot 聊天中审核</button>}
             {request.characterReview && <><h3>角色的回信</h3><p className="voyage-letter-text">{request.characterReview.feedback}</p></>}
             {request.state === 'returned' && !request.characterReview && <><h3>修改意见</h3><p className="voyage-letter-text">{request.feedback}</p></>}
-            {(request.state === 'character_later' || request.state === 'character_review') && <button className="voyage-link" disabled={busy} onClick={() => void run('characterReview')}>
-                {request.state === 'character_later' ? '再听听角色的想法' : '请角色看行程'}</button>}
+            {(request.state === 'character_later' || request.state === 'character_review') && (
+                sentForReread===reviewKey(request)
+                    ? <span role="status">已送阅，等角色回信</span>
+                    : <button className="voyage-link" disabled={busy} onClick={() => void run('characterReview')}>
+                        {request.state === 'character_later' ? '再听听角色的想法' : '请角色看行程'}</button>)}
         </section>}
         {request?.state === 'draft' && request.draft && <>
             <PlanPaper draft={request.draft} approved={false}/>

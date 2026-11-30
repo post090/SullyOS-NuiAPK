@@ -48,6 +48,7 @@ export async function writeLetter(id: string, charId: string, change: (current?:
                 result = next.letter;
                 inboxChanged = result.planningServiceHash !== current?.planningServiceHash || result.planningPaused !== current?.planningPaused
                     || !!result.planningServiceHash && (!!result.approvedPlan !== !!current?.approvedPlan
+                        || !!result.amendmentTransfer && !result.amendmentTransfer.delivered && JSON.stringify(result.amendmentTransfer)!==JSON.stringify(current?.amendmentTransfer)
                         || !!result.planningPaused && !!result.pendingCharacterReview !== !!current?.pendingCharacterReview);
                 changed = true;
                 const reply = result.reply;
@@ -158,6 +159,8 @@ export async function saveApprovedPlan(id: string, charId: string, approved: Tri
     return writeLetter(id, charId, current => {
         if (current?.reply?.decision !== 'accept') throw new Error('这封邀请尚未被接受。');
         const previous = current.approvedPlan;
+        const transfer=current.amendmentTransfer;
+        if (transfer && transfer.kind!=='applied' && approved.version<=transfer.version) return;
         if (current.journey && previous && previous.digest !== approved.digest)
             throw new Error('这段旅程已登记。请通过途中变更调整剩余行程。');
         if (previous && approved.version < previous.version) return undefined;

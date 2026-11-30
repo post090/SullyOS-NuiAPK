@@ -3,8 +3,10 @@ import { amsgHooks, amsgStaleSkip, amsgFireSettled } from './index';
 import { resolveSullyCloudOwnership } from './cloudDataOwnership';
 import { amsgStateNamespace, packStateValue } from '../../../utils/amsgFirePack';
 import { readCloudJourney } from './voyageFire';
+import { AMSG_GLOBAL_NAMESPACE, AMSG_TOOL_CONFIG_KEY } from '../../../utils/amsgToolPack';
+import { AMSG_WEATHER_SNAPSHOT_KEY } from './realtimeWorld';
 import {
-    parseVoyageExperience, voyageRunNamespace, voyageStopAt, voyageReturnAt, voyageTaskUuid,
+    parseVoyageExperience, voyageRegistrationStops, voyageRunNamespace, voyageStopAt, voyageReturnAt, voyageTaskUuid,
     type VoyageExecutionJob,
 } from '../../../utils/voyage/execution';
 
@@ -14,6 +16,16 @@ const stop = {day:1,startLocal:'09:30',durationMinutes:90,flexibleMinutes:30,pla
 const job:VoyageExecutionJob={v:1,jobId:'c'.repeat(64),planDigest:'a'.repeat(64),letterId:'letter',charId:'traveller',
     destination:'湖城',timeZone:'Asia/Shanghai',startDate:'2026-12-01',endDate:'2026-12-01',identityContext:'我是喜欢水声的人。',
     stops:[stop,{...stop,startLocal:'11:00',place:'午后展厅',scene:'一盏玻璃灯映着红墙。'}]};
+const branched: VoyageExecutionJob = {...job,endDate:'2026-12-02',stops:[
+    {...stop,reviewLabel:'看画'}, {...stop,startLocal:'13:00',place:'岩岸',reviewLabel:'逛海边',scene:'白沙上搁着一个铃。'},
+    {...stop,day:2,startLocal:'12:00',reviewLabel:'午餐',route:'从原码头坐渡船到午餐地点'}
+],branches:[{atStop:0,rejoinAt:2,defaultLabel:'今天去海边',defaultCondition:'风浪合适时',
+    options:[{id:'tomorrow',label:'明早再走',condition:'次晨可出行',impact:'下午自由休息，另留半天去海边',
+        rejoinRoute:'北岸步行十分钟回到午餐地点',stops:[
+            {...stop,startLocal:'13:00',scene:'桌上有一封秘密礼物。',place:'馆内阅览室',route:'向右走到馆内二层'},
+            {...stop,day:2,startLocal:'09:00',scene:'蓝白色浪花拍在岩石上。',place:'北岸',route:'次晨乘海边巴士'}
+        ]},{id:'festival',label:'去节庆会场',condition:'仅官宣节庆日',impact:'略过海岸',rejoinRoute:'节庆巴士到午餐地点',
+            stops:[{...stop,startLocal:'14:00',availableOn:['2026-12-05']}]}]}]};
 async function rig() {
     vi.useFakeTimers({toFake:['Date']});
     vi.setSystemTime(voyageStopAt(job,0));
@@ -30,16 +42,22 @@ async function rig() {
     });
     const scheduleTask=vi.fn(async()=>({created:true as const,uuid:'mock',id:1,nextSendAt:'mock'}));
     const emitResult=vi.fn(async(payload:Record<string,unknown>)=>({messageId:String(payload.messageId),pushed:!!payload.notification}));
-    const taskMeta=(i:number)=>({charId:job.charId,amsgKind:'voyage-stop',amsgJobId:job.jobId,voyageStopIndex:i});
+    const taskMeta=(i:number,wake?:number)=>({charId:job.charId,amsgKind:'voyage-stop',amsgJobId:job.jobId,voyageStopIndex:i,
+        ...(wake && {voyageWakeAt:wake})});
     const ctx={userId:'owner',now:new Date(voyageStopAt(job,0)),task:{uuid:voyageTaskUuid(job.jobId,0),metadata:taskMeta(0)},scratch:{},
         readState,writeState,scheduleTask,emitResult};
-    const start=(i=0,at=voyageStopAt(job,i))=>{
-        ctx.task={metadata:taskMeta(i),uuid:voyageTaskUuid(job.jobId,i)};ctx.now=new Date(at);ctx.scratch={};
+    const start=(i=0,at=voyageStopAt(job,i),wake?:number)=>{
+        ctx.task={metadata:taskMeta(i,wake),uuid:voyageTaskUuid(job.jobId,i)};ctx.now=new Date(at);ctx.scratch={};
         return amsgHooks.onBeforeFire(ctx);
     };
     const reply=(value:unknown)=>amsgHooks.onLLMOutput({...ctx,sessionId:'session',llmResponse:{},llmOutputText:JSON.stringify(value),
         contactName:'旅人',metadata:ctx.task.metadata,taskId:1,taskUuid:ctx.task.uuid,occurrenceMs:ctx.now.getTime()});
     return {rows:table.get(ns)!,table,ctx,start,reply,taskMeta,emitResult,scheduleTask};
+}
+
+function rendered(plan:unknown) {
+    if (!plan || typeof plan !== 'object' || !('messages' in plan)) throw new Error('Expected a station prompt: '+JSON.stringify(plan));
+    return JSON.stringify(plan.messages);
 }
 
 describe('后台旅行',()=>{
@@ -79,7 +97,8 @@ describe('后台旅行',()=>{
             await r.start(); await r.reply({action:'visit',reply:'买了版画。',purchaseIndex:0});
             await r.start(1); await r.reply({action:'visit',reply:'收好第二幅。',purchaseIndex:0,changeRequest:'想去图书馆。'});
             const call=post.mock.calls.find(([url])=>String(url).endsWith('/travel-wish'));
-            expect(JSON.parse(String(call?.[1]?.body))).toEqual({planDigest:job.planDigest,stopIndex:1,wish:'想去图书馆。',funding:{budget:26,currency:'CNY'}});
+            expect(JSON.parse(String(call?.[1]?.body))).toEqual({planDigest:job.planDigest,stopIndex:1,wish:'想去图书馆。',
+                progress:[{stopIndex:0,action:'visit'},{stopIndex:1,action:'visit'}],funding:{budget:26,currency:'CNY'}});
         } finally { post.mockRestore(); }
     });
     it('只到点揭示本站；私下回复持久化，主动明信片单独投递且重试不重复',async()=>{
@@ -100,6 +119,64 @@ describe('后台旅行',()=>{
         expect(await r.start()).toMatchObject({skip:true});
         expect(r.emitResult).toHaveBeenCalledTimes(2);
         expect(readCloudJourney(r.table.get(amsgStateNamespace(job.charId))?.get('voyage:active'),exp!.timestamp)?.text).toContain('旧码头');
+    });
+    it('锁屏现场选择次晨去海边，共用时刻只触发所选接驳、保存真实回执并沿新路回接',async()=>{
+        const r=await rig();
+        r.rows.set('plan',JSON.stringify(branched));
+        const when=(i:number)=>voyageStopAt(branched,i);
+        const fallback=await r.start(1,when(1)); // stale/default task races the decision
+        expect(fallback).toMatchObject({skip:true});
+        expect(r.rows.has('experience:1')).toBe(false);
+        const registration=voyageRegistrationStops(branched);
+        expect(registration.filter(s=>s.firstSendTime===when(3))).toEqual([
+            {uuid:voyageTaskUuid(job.jobId,1),stopIndex:1,firstSendTime:when(3),voyageWakeAt:when(3)}]);
+        const prompt=rendered(await r.start(0,when(0),when(0)));
+        expect(prompt).toContain('明早再走');
+        expect(prompt).toContain('暂无已核实的目的地天气');
+        for(const secret of ['秘密礼物','蓝白色浪花','节庆会场','北岸步行','白沙上搁着']) expect(prompt).not.toContain(secret);
+        expect(r.scheduleTask).not.toHaveBeenCalled();
+        await expect(r.reply({action:'visit',reply:'想明天再去。',branchChoice:'festival'})).rejects.toThrow();
+        expect(r.rows.has('experience:0')).toBe(false);
+        await r.reply({action:'visit',reply:'想明天再去。',branchChoice:'tomorrow'});
+        expect(parseVoyageExperience(r.rows.get('experience:0'))?.branchChoice).toBe('tomorrow');
+        await r.start(0,when(0)); // same branch replay, no second private message
+        expect(r.emitResult).toHaveBeenCalledTimes(1);
+        expect(await r.start(1,when(1))).toMatchObject({skip:true});
+        expect(await r.start(5,when(5))).toMatchObject({skip:true});
+        expect([...r.rows.keys()].filter(key=>/^experience:[15]$/.test(key))).toEqual([]);
+        const afternoon=rendered(await r.start(1,when(1),when(1)));
+        expect(afternoon).toContain('向右走到馆内二层');
+        expect(afternoon).toContain('秘密礼物');
+        expect(afternoon).not.toContain('蓝白色浪花');
+        await r.reply({action:'rest',reply:'想在桌旁歇会儿。'});
+        expect(rendered(await r.start(4,when(4),when(4)))).toContain('次晨乘海边巴士');
+        await r.reply({action:'visit',reply:'浪声很好听。',purchaseIndex:0});
+        const joined=rendered(await r.start(2,when(2),when(2)));
+        expect(joined).toContain('北岸步行十分钟回到午餐地点');
+        expect(joined).not.toContain('从原码头坐渡船');
+        expect(joined).toContain('浪声很好听');
+        await r.reply({action:'visit',reply:'吃午餐啦。'});
+        const arrived=rendered(await r.start(6,when(6),when(6)));
+        expect(arrived).toContain('吃午餐啦');
+        expect(arrived).not.toContain('白沙上搁着');
+    });
+    it('分歧点复用目的地天气读数并保留时间，交棒后旧站不能预约或落账',async()=>{
+        const r=await rig();
+        r.rows.set('plan',JSON.stringify(branched));
+        const fetchedAt=voyageStopAt(job,0)-1000;
+        r.table.set(AMSG_GLOBAL_NAMESPACE,new Map([
+            [AMSG_TOOL_CONFIG_KEY,JSON.stringify({v:1,proxyWorkerUrl:'',weatherEnabled:true,weatherCity:'别的城市',weatherFreeSource:'open-meteo'})],
+            [AMSG_WEATHER_SNAPSHOT_KEY,JSON.stringify({city:job.destination,fetchedAt,
+                data:{city:job.destination,description:'大风伴雨',temp:5,source:'open-meteo'}})],
+        ]));
+        const prompt=rendered(await r.start());
+        expect(prompt).toContain('大风伴雨');
+        expect(prompt).toContain(new Date(fetchedAt).toISOString());
+        expect(prompt).not.toContain('别的城市');
+        r.rows.set('handoff:0','approved');
+        await r.reply({action:'visit',reply:'走主线',branchChoice:'default'});
+        expect(r.rows.has('experience:0')).toBe(false);
+        expect(r.scheduleTask).not.toHaveBeenCalled();
     });
     it('写出回信后断网，重试补投同一份结果；无图不冒充照片，无明确报价不成交',async()=>{
         const r=await rig();

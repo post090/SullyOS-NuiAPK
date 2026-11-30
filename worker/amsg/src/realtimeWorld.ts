@@ -154,6 +154,23 @@ const loadWeather = async (
   return null;
 };
 
+/** Reuse the enabled provider and city cache. Destination weather does not establish
+ * a ferry cancellation or venue closure. Keep the timestamp of the actual reading. */
+export async function voyageWeatherObservation(cfg: AmsgToolConfig, destination: string, now: number,
+  rows: StateRow[], namespace: string, write?: WriteState) {
+  if (!cfg.weatherEnabled || !destination.trim() || destination.length > 100) return;
+  const pending: StateRow[] = [];
+  const weather = await withBudget(loadWeather({...cfg,weatherCity:destination},now,rows,pending),
+    FETCH_BUDGET_MS,null,'旅途天气');
+  if (!weather) return;
+  const snapshot = parseSnapshot<WeatherSnapshot>(pending.length ? pending : rows,AMSG_WEATHER_SNAPSHOT_KEY,
+    v => v && v.city===destination.trim() && Number.isFinite(v.fetchedAt));
+  if (!snapshot || snapshot.fetchedAt > now || now-snapshot.fetchedAt > WEATHER_FALLBACK_MAX_AGE_MS) return;
+  if (pending.length && write) await write(namespace,pending).catch(()=>undefined);
+  return {place:weather.city,description:weather.description,celsius:weather.temp,source:weather.source,
+    checkedAt:new Date(snapshot.fetchedAt).toISOString()};
+}
+
 /** 热榜：同一时段 + 同一批平台复用快照，换时段才真去拉。 */
 const loadHotNews = async (
   cfg: AmsgToolConfig,

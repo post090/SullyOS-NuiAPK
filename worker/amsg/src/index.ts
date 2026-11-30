@@ -9,6 +9,9 @@ installAnthropicFetch(false);
 import { resolveSullyCloudOwnership } from './cloudDataOwnership';
 import { readCloudJourney, recordStaleVoyage, settleFailedVoyage, settleVoyageApiCall } from './voyageFire';
 import { ensureVoyageReceiptFence, hasVoyageD1 } from './voyageReceiptFence';
+import { settleRevisionCall } from './voyageRevision';
+import { VOYAGE_BOOKING_KIND } from './voyageBookings';
+import { VOYAGE_REVISION_KIND } from './voyageReviewQueue';
 import { VOYAGE_STOP_KIND, voyageRunNamespace } from '../../../utils/voyage/execution';
 import { pickStaleStoppedReplyKeys, reconcileStoppedReplies, stoppedReplyKey } from '../../../utils/amsgStoppedReply';
 /**
@@ -1175,6 +1178,10 @@ export const amsgFireSettled = async (
 ): Promise<void> => {
   if (await settleReproduction(info)) return;
   const kindFire=getKindFireStash(info.scratch);
+  if (kindFire?.kind === VOYAGE_REVISION_KIND) {
+    await settleRevisionCall(info,kindFire.state);
+    return;
+  }
   if (kindFire?.kind === VOYAGE_STOP_KIND) {
     try { await settleVoyageApiCall(info,kindFire.state); }
     finally { if (info.status==='failed' && info.willRetry===false) await settleFailedVoyage(info,kindFire.state); }
@@ -2100,7 +2107,7 @@ export const amsgHooks = {
       try {
         plan = await handler.beforeFire({ ctx, charId, taskMeta });
       } catch (error) {
-        if (taskKind === VOYAGE_STOP_KIND) throw error; // Durable writes and delivery can be retried.
+        if ([VOYAGE_STOP_KIND,VOYAGE_REVISION_KIND,VOYAGE_BOOKING_KIND].includes(taskKind)) throw error; // Durable writes and delivery can be retried.
         throw fail(error instanceof Error ? error.message : String(error), { kind: taskKind });
       }
       if ('skip' in plan) {
@@ -3505,7 +3512,7 @@ export const buildWorkerConfig = (env: Env) => {
     hooks: {
       ...amsgHooks,
       async onBeforeFire(ctx:FireCtx) {
-        if (readTaskKind(ctx.task.metadata)===VOYAGE_STOP_KIND && hasVoyageD1(env.DB)) await ensureVoyageReceiptFence(env.DB);
+        if ([VOYAGE_STOP_KIND,VOYAGE_REVISION_KIND].includes(readTaskKind(ctx.task.metadata) ?? '') && hasVoyageD1(env.DB)) await ensureVoyageReceiptFence(env.DB);
         return amsgHooks.onBeforeFire(ctx);
       },
     },
@@ -4095,6 +4102,8 @@ export default {
           // 旧代码执行，版本号对上了不代表新逻辑真的在跑。
           backgroundJobs: true,
           voyageExecution: true,
+          voyageBranches: true,
+          voyageCharacterRevisions: true,
           thirdPartyPush: true,
           diagnosticReproduction: 1,
           workerVersion: AMSG_BUNDLE_VERSION,

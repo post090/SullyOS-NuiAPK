@@ -1,7 +1,7 @@
 import type { VoyageReviewer } from './characterReview';
 import { PLANNER_INBOX_CHANGED, type TravelInvitation } from './letter';
 import { listInvitations, saveApprovedPlan, writeLetter } from './invitations';
-import { plannerHash, plannerRequestId, PLANNER_CONNECTION_CHANGED, readConnection, readPlan, type PlannerConnection, type PlannerRequest } from './planner';
+import { plannerHash, plannerRequestId, PLANNER_CONNECTION_CHANGED, readConnection, readPlan, sendAmendmentTransfer, type PlannerConnection, type PlannerRequest } from './planner';
 import { trackVoyageResult } from './analytics';
 
 const updates = new Set<(letter: TravelInvitation, origin: string, row: PlannerRequest) => void>();
@@ -14,7 +14,7 @@ export function onPlannerUpdate(listener: (letter: TravelInvitation, origin: str
 }
 
 export async function rememberPlannerRow(letter: TravelInvitation, serviceHash: string, row: PlannerRequest) {
-    const paused = row.state === 'declined' || row.state === 'character_later';
+    const paused = row.state === 'declined' || row.state === 'superseded' || row.state === 'character_later';
     await writeLetter(letter.id,letter.charId,current => {
         if (!current || current.reply?.decision !== 'accept') throw new Error('这封邀请尚未被接受。');
         if (current.planningServiceHash && current.planningServiceHash !== serviceHash) throw new Error('请连接寄出这封简报时使用的旅行服务。');
@@ -26,6 +26,10 @@ export async function rememberPlannerRow(letter: TravelInvitation, serviceHash: 
 /** A persisted claim protects one model call across screens, app restarts, and tabs without Web Locks. */
 export function askForPlannerReview(connection: PlannerConnection, serviceHash: string, row: PlannerRequest,
     letter: TravelInvitation, reviewer: VoyageReviewer, signal: AbortSignal, manual: boolean): Promise<PlannerRequest> {
+    if (letter.journeyReviewsAmendment) {
+        if (!manual || !row.draft || !['character_review','character_later'].includes(row.state)) return Promise.resolve(row);
+        return queueAmendmentReread(letter,row,signal);
+    }
     const draft = row.draft;
     if (!draft || !row.requireCharacterReview || row.state !== 'character_review' && !(row.state === 'character_later' && (manual || letter.pendingCharacterReview))) return Promise.resolve(row);
     const key = [serviceHash,row.id,draft.version,draft.digest].join('/');
@@ -81,9 +85,38 @@ export function askForPlannerReview(connection: PlannerConnection, serviceHash: 
     return result;
 }
 
+async function queueAmendmentReread(letter:TravelInvitation,row:PlannerRequest,signal:AbortSignal) {
+    const origin=letter.amendmentOrigin;
+    const parent=origin && (await listInvitations()).find(candidate=>candidate.id===origin.id && candidate.charId===letter.charId);
+    if (!origin || !parent?.journey || parent.journey.detached || parent.approvedPlan?.digest!==origin.digest || !row.draft ||
+        parent.journey.status==='cancelled' || await plannerRequestId(letter)!==row.id)
+        throw new Error('请重新打开这趟旅程再送阅。');
+    const {ActiveMsgClient}=await import('../activeMsgClient');
+    const {voyageRunNamespace}=await import('./execution');
+    const ns=voyageRunNamespace(letter.charId,parent.journey.jobId);
+    const suffix=origin.stopIndex+':'+row.draft.version+':'+row.draft.digest;
+    const feedback=row.state==='character_later' ? row.characterReview?.feedback : undefined;
+    const [stored,used]=await Promise.all([ActiveMsgClient.readClientStateValue(ns,'reread-wish:'+suffix),
+        ActiveMsgClient.readClientStateValue(ns,'reread-used:'+suffix)]);
+    const previous=stored ? JSON.parse(stored) : undefined;
+    const nonce=typeof previous?.nonce==='string' && previous.nonce!==used && previous.feedback===feedback ? previous.nonce : crypto.randomUUID();
+    signal.throwIfAborted();
+    await ActiveMsgClient.writeClientStateValue(ns,'reread-wish:'+suffix,JSON.stringify({nonce,feedback}));
+    await ActiveMsgClient.queueVoyageReview(letter.charId,parent.journey.jobId,origin.stopIndex,nonce);
+    return row;
+}
+
 export async function keepApprovedPlannerRow(row: PlannerRequest, letter: TravelInvitation, reviewer?: VoyageReviewer) {
     if (row.state !== 'approved' || !row.approvedDraft) return;
+    if (letter.journeyReviewsAmendment) return; // The independent traveler may still miss the connection before handoff.
     const saved = await saveApprovedPlan(letter.id,letter.charId,row.approvedDraft);
+    if (!saved.approvedPlan) return;
+    if (saved.amendmentOrigin && !saved.journey && reviewer && !saved.journeyReviewsAmendment) {
+        try {
+            const {arrangeAmendment}=await import('./changeover');
+            await arrangeAmendment(saved,reviewer.actor,reviewer.user,reviewer.config,true);
+        } catch (error) { return '已收到角色确认。'+(error instanceof Error?error.message:'可在旅途手帐查看后续安排。'); }
+    }
     if (saved.journeyConsent && !saved.amendmentOrigin && !saved.journey && saved.approvedPlan?.travelDates && reviewer) {
         try {
             const { registerJourney } = await import('./cloudJourney');
@@ -109,7 +142,20 @@ export async function checkPlannerInbox(findReviewer: FindReviewer, signal: Abor
     let waitForMore = false;
     for (const letter of letters) {
         if (!matches()) break;
-        if (letter.planningServiceHash !== hash || letter.planningPaused && !letter.pendingCharacterReview
+        if (letter.planningServiceHash !== hash || letter.journey?.detached) continue;
+        const transfer=letter.amendmentTransfer;
+        if (letter.amendmentOrigin && !letter.journeyReviewsAmendment && transfer && !transfer.delivered) {
+            try {
+                await sendAmendmentTransfer(connection,await plannerRequestId(letter),transfer,signal);
+                await writeLetter(letter.id,letter.charId,saved=>{
+                    const current=saved?.amendmentTransfer;
+                    if (!saved || saved.planningServiceHash!==hash || !current || current.delivered || current.version!==transfer.version
+                        || current.digest!==transfer.digest || current.kind!==transfer.kind) return;
+                    return {letter:{...saved,amendmentTransfer:{...current,delivered:true}}};
+                });
+            } catch { waitForMore=true; continue; }
+        }
+        if (letter.planningPaused && !letter.pendingCharacterReview
             || letter.reply?.decision !== 'accept' || letter.approvedPlan || letter.journey) continue;
         const reviewer = findReviewer(letter.charId);
         if (!reviewer) continue;
@@ -126,10 +172,10 @@ export async function checkPlannerInbox(findReviewer: FindReviewer, signal: Abor
             if (row.state === 'character_review' || row.state === 'character_later' && letter.pendingCharacterReview)
                 row = await askForPlannerReview(connection,hash,row,letter,reviewer,signal,false);
             if (signal.aborted) break;
-            if (!!letter.planningPaused !== (row.state === 'character_later' || row.state === 'declined')) await rememberPlannerRow(letter,hash,row);
+            if (!!letter.planningPaused !== (row.state === 'character_later' || row.state === 'superseded' || row.state === 'declined')) await rememberPlannerRow(letter,hash,row);
             for (const notify of updates) notify(letter,connection.origin,row);
             await keepApprovedPlannerRow(row,letter,reviewer);
-            if (!['approved','declined','character_later'].includes(row.state)) waitForMore = true;
+            if (!['approved','declined','superseded','character_later'].includes(row.state)) waitForMore = true;
         } catch {
             // Only network lookups repeat. A failed model attempt remains claimed until the owner explicitly asks again.
             waitForMore = true;

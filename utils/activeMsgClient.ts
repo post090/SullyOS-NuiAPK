@@ -3583,11 +3583,12 @@ export const ActiveMsgClient = {
     return (await this.probeBackgroundJobSupportDetailed()) === 'supported';
   },
 
-  async supportsVoyageExecution(): Promise<boolean> {
+  async supportsVoyageExecution(required?: {branches?: boolean; characterRevisions?: boolean}): Promise<boolean> {
     const config = await ensureWorkerReady();
     const { status, body } = await fetchWithAuthRaw('config-check', config, { method: 'GET' }, '查询云端旅行能力');
     if (status !== 200 || !body?.success) throw new Error('暂时联系不上主动消息服务，请稍后重试。');
-    return body.data?.voyageExecution === true;
+    return body.data?.voyageExecution === true && (!required?.branches || body.data?.voyageBranches === true)
+      && (!required?.characterRevisions || body.data?.voyageCharacterRevisions === true);
   },
 
   /**
@@ -3620,7 +3621,7 @@ export const ActiveMsgClient = {
     jobId: string;
     /** 一次性输入本体（会被 JSON 序列化 + 压缩后上传） */
     jobInput: unknown;
-    voyage?: { namespace: string; stops: Array<{ uuid: string; firstSendTime: number }> };
+    voyage?: { namespace: string; stops: Array<{ uuid: string; firstSendTime: number; stopIndex?:number; voyageWakeAt?:number }> };
     /** 这条任务该用哪一行凭据。行不在云端时这里负责补传 */
     credRow: LlmCredentialRow;
     /**
@@ -3683,7 +3684,7 @@ export const ActiveMsgClient = {
       const future = stop && stop.firstSendTime > Date.now() + 1000;
       const encrypted = await encryptPayload(client, stop ? { ...payload, uuid:stop.uuid,
         immediate:!future, ...(future && { firstSendTime:new Date(stop.firstSendTime).toISOString() }),
-        metadata:{...payload.metadata, voyageStopIndex:index} } : payload);
+        metadata:{...payload.metadata, voyageStopIndex:stop.stopIndex ?? index, ...(stop.voyageWakeAt && {voyageWakeAt:stop.voyageWakeAt})} } : payload);
       try {
         return await fetchWithAuth('schedule-message', globalConfig, {
           method: 'POST',
@@ -3722,7 +3723,10 @@ export const ActiveMsgClient = {
         const remote = await this.listRemoteTasksForChar(params.charId);
         if (remote.some(task => task.uuid === stop.uuid && task.messageSubtype === AMSG_BACKGROUND_JOB_SUBTYPE)) return {uuid:stop.uuid};
         // Completed one-off tasks no longer appear in the active task list.
-        const entry = await this.readClientStateValue(params.voyage!.namespace, 'experience:' + index);
+        const stopIndex = stop.stopIndex ?? index;
+        if (stop.voyageWakeAt && await this.readClientStateValue(params.voyage!.namespace, 'wake:' + stopIndex) === params.jobId)
+          return {uuid:stop.uuid};
+        const entry = await this.readClientStateValue(params.voyage!.namespace, 'experience:' + stopIndex);
         if (entry && JSON.parse(entry).jobId === params.jobId) return {uuid:stop.uuid};
       }
       if (!response?.success) {
@@ -4781,6 +4785,19 @@ export const ActiveMsgClient = {
     const globalConfig = await ensureWorkerReady();
     const client = await initializeClient(globalConfig);
     return client.getAttachment(ref);
+  },
+
+  async queueVoyageReview(charId:string,jobId:string,stopIndex:number,manualWakeId?:string) {
+    const {voyageAdjustedUuid}=await import('./voyage/execution');
+    const uuid=manualWakeId ?? await voyageAdjustedUuid(jobId,stopIndex,-1);
+    const config=await ensureWorkerReady(), client=await initializeClient(config);
+    const payload=await encryptPayload(client,{uuid,contactName:'旅程',messageType:'auto',messageSubtype:AMSG_BACKGROUND_JOB_SUBTYPE,
+      firstSendTime:new Date(Date.now()+120_000).toISOString(),recurrenceType:'none',
+      metadata:{charId,source:'active_msg_2',[AMSG_TASK_KIND_KEY]:'voyage-revision',[AMSG_JOB_ID_KEY]:jobId,voyageStopIndex:stopIndex,attempt:0},
+      credRefs:{chat:charCredId(charId,'chat')},messages:[{role:'user',content:AMSG2_PLACEHOLDER_PROMPT}]});
+    const response=await fetchWithAuth('schedule-message',config,{method:'POST',headers:{
+      'Content-Type':'application/json','X-Payload-Encrypted':'true','X-Encryption-Version':'1'},body:JSON.stringify(payload)},'等候策划回信');
+    if (!response?.success && response?.error?.code!=='TASK_UUID_CONFLICT') throw new Error(formatAmsgServerError(response,'等候回信的安排尚未登记。'));
   },
 
   async queueAdjustedVoyageStop(charId:string, jobId:string, stopIndex:number, scheduledAt:number) {

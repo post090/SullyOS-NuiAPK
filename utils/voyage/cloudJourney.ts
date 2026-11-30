@@ -7,7 +7,7 @@ import { resolveCharacterUser } from '../userPersona';
 import { SESSION_SPACE_ID } from '../userSpaces';
 import { companionBrief, matchesTripDigest, type TravelInvitation } from './letter';
 import { listInvitations, writeLetter } from './invitations';
-import { parseVoyageExecutionJob, voyageReturnAt, voyageRunNamespace, voyageStopAt, voyageTaskUuid, VOYAGE_STOP_KIND } from './execution';
+import { parseVoyageExecutionJob, voyageRegistrationStops, voyageReturnAt, voyageRunNamespace, voyageTaskUuid, VOYAGE_STOP_KIND } from './execution';
 import { plannerHash, readConnection, requestWishPass } from './planner';
 import { beginSelfFundedJourney, finishCancelledJourney, planSelfFunding } from './finance';
 import { applyVoyageResult } from './journal';
@@ -53,7 +53,8 @@ export function registerJourney(letter: TravelInvitation, actor: CharacterProfil
             throw new Error('这段时间已经有一趟旅行了。');
         const credRow = buildCharChatCredRow(actor, actor.activeMsg2Config, config);
         if (!credRow) throw new Error('请先配置角色的对话 API。');
-        if (!await ActiveMsgClient.supportsVoyageExecution()) throw new Error('请到设置的「主动消息 2.0」更新自己的 Worker 后重试。');
+        if (!await ActiveMsgClient.supportsVoyageExecution({ branches: !!itinerary.branches?.length, characterRevisions: !!saved.sendTravelWishes }))
+            throw new Error('请到设置的「主动消息 2.0」更新自己的 Worker 后重试。');
         const char = { ...actor };
         await injectMemoryPalace(char, undefined, draft.content.destination, resolveCharacterUser(user,char).name);
         const instructions = saved.proposal ? '这趟旅行由你自己提出、自费出发。你的旅行想法：' + saved.note : companionBrief(saved.companion);
@@ -63,7 +64,7 @@ export function registerJourney(letter: TravelInvitation, actor: CharacterProfil
         if (saved.sendTravelWishes && !deskConnection) throw new Error('请先连接旅行策划，或收起途中寄心愿的选项。');
         const changeDesk = deskConnection ? await requestWishPass(deskConnection,saved) : undefined;
         const job = parseVoyageExecutionJob({ v:1, jobId, charId:actor.id, letterId:saved.id, planDigest:draft.digest,
-            ...dates, destination:draft.content.destination, identityContext, stops:self?.stops ?? itinerary.stops, ...(self && { funding:self.funding }),
+            ...dates, destination:draft.content.destination, identityContext, stops:self?.stops ?? itinerary.stops, branches:self?.branches ?? itinerary.branches, ...(self && { funding:self.funding }),
             ...(saved.journeyUseVision && {useVision:true}), ...(changeDesk && {changeDesk}),
             companions:publicVoyageCompanions(saved, letters).join('、') || undefined });
         if (!job) throw new Error('行程或角色资料超出云端支持范围。');
@@ -79,11 +80,15 @@ export function registerJourney(letter: TravelInvitation, actor: CharacterProfil
         const uuid = voyageTaskUuid(jobId, 0);
         const response = await ActiveMsgClient.scheduleBackgroundJob({ kind:VOYAGE_STOP_KIND, charId:actor.id, charName:actor.name,
             jobKey:'plan', jobId, jobInput:job, credRow, voyage:{namespace:voyageRunNamespace(actor.id, jobId),
-                stops:Array.from({length:job.stops.length + 1}, (_, i) => ({uuid:voyageTaskUuid(jobId, i), firstSendTime:voyageStopAt(job, i)}))} });
+                stops:voyageRegistrationStops(job)} });
         if (response.uuid !== uuid) throw new Error('还没收到这趟行程的出发回执。请更新主动消息服务后重试。');
         const confirmed = await writeLetter(saved.id, actor.id, current => {
             if (!current?.journey || current.journey.jobId !== jobId || current.journey.status === 'cancelled') return undefined;
-            return {letter:{...current, journey:{...current.journey, registrationPending:false}}};
+            const prior=current.amendmentTransfer;
+            const recordTransfer=current.amendmentOrigin && current.planningServiceHash && !current.journeyReviewsAmendment
+                && !(prior?.kind==='applied' && prior.digest===draft.digest && prior.version===draft.version);
+            return {letter:{...current, journey:{...current.journey, registrationPending:false},
+                ...(recordTransfer && {amendmentTransfer:{version:draft.version,digest:draft.digest,kind:'applied' as const}})}};
         });
         if (!confirmed.journey?.registrationPending && confirmed.journey?.status !== 'cancelled') trackVoyageResult('depart', true);
         return confirmed;

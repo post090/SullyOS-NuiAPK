@@ -39,14 +39,14 @@ export function itineraryForCharacter(letter: TravelInvitation, draft: TripDraft
     const todayAtDestination = getLocalDateKey(nowInTimeZone(itinerary.timeZone, now));
     // Only project fields that the traveler may know before departure. Even the free-text outline may contain spoilers.
     const stops = itinerary.stops.map(stop => [
-        '第 ' + stop.day + ' 天', stop.place, '约 ' + stop.durationMinutes + ' 分钟',
+        '第 ' + stop.day + ' 天', stop.reviewLabel ?? stop.place, '约 ' + stop.durationMinutes + ' 分钟',
         stop.effort ? '强度' + travelEffortLabels[stop.effort] : '强度未注明',
         stop.flexibleMinutes === undefined ? '自由时间未注明' : '其中可自由安排 ' + stop.flexibleMinutes + ' 分钟',
         stop.availableOn?.length && '须在这些当地日期之一到访：' + stop.availableOn.join('、'),
     ].filter(Boolean).join('　'));
     const prompt = [
         '你收到一份待你审阅的虚拟旅行提案。行程尚未发生。',
-        '目的地：' + draft.content.destination, '行程版本：' + draft.version, ...stops,
+        '目的地：' + draft.content.destination, '行程版本：' + draft.version, draft.content.revisionBrief, ...stops,
         '行程至少占 ' + itineraryCalendarDays(itinerary) + ' 个当地日历日。',
         '你所在地今天是 ' + getScheduleDateKey(actor, now) + '；目的地 ' + itinerary.timeZone + ' 今天是 ' + todayAtDestination + '。',
         letter.proposal ? '自费申请，预算 ' + letter.proposal.budget + ' ' + letter.proposal.currency
@@ -88,7 +88,7 @@ async function askReviewer(letter: TravelInvitation, draft: TripDraft, reviewer:
     ].filter(Boolean).join('\n');
     await injectMemoryPalace(char, undefined, content, resolveCharacterUser(user,char).name);
     const messages = await ContextBuilder.buildCharacterRequest({ char, user, instructions:
-        '你是收信的旅行者。你看到的是人类已经看过的一版行程。以自己的意愿、作息和同行安排决定是否接受，没想好可以缓一缓，也可以婉拒。'
+        '你是收信的旅行者。首版由邀请人审阅过，后续修改由你和策划商定。以自己的意愿、作息和同行安排决定是否接受，没想好可以缓一缓，也可以婉拒。'
         + '只输出 JSON。decision 填 approve、return、later 或 decline。feedback 是以你的口吻写给旅行策划、也可以给邀请人看的短笺，1 至 1000 字；需要修改时写清想改的地方，只分享与旅程有关的意见。'
         + '同意时必须自己明确确定出发与结束两个日期，在 startDate 与 endDate 填目的地当地的 YYYY-MM-DD；用现在或将来的日期，覆盖全部行程。标明可到访日期的站点必须在旅程对应那天能参加，排不开可换日期或退回请策划调整。时间或请假还没定时选 later 或 return。'
         + '你还没出发，抵达时才会知道现场的人和事。'

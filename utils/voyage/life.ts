@@ -1,7 +1,8 @@
+import { voyageRouteIndexes, voyageStationByIndex, voyageSelections } from './route';
 import type { DailySchedule, ScheduleSlot } from '../../types';
 import { nowInTimeZone } from '../timezone';
 import { SESSION_SPACE_ID } from '../userSpaces';
-import { voyageEffectiveStopAt, voyageReturnAt, voyageRunNamespace } from './execution';
+import { voyageEffectiveStopAt, voyageReturnAt, voyageRunNamespace, voyageStopAt } from './execution';
 import { listInvitations, updateVoyageStopAdjustment } from './invitations';
 import { INVITATIONS_CHANGED, type TravelInvitation } from './letter';
 import { activeVoyageAt, replaceVoyageRegistrations, voyageLocalDate } from './lifeClock';
@@ -34,7 +35,7 @@ if (typeof window !== 'undefined') {
 function itineraryClock(letter: TravelInvitation) {
     const dates = letter.approvedPlan?.travelDates;
     const stops = letter.approvedPlan?.content.itinerary?.stops;
-    return dates && stops && { ...dates, stops };
+    return dates && stops && { ...dates, stops, branches:letter.approvedPlan?.content.itinerary?.branches };
 }
 
 interface ScheduledStop { stopIndex: number; scheduledAt: number; skip: boolean }
@@ -46,12 +47,14 @@ export function scheduledVoyageStops(letter: TravelInvitation): ScheduledStop[] 
     if (!job) return [];
     const experiences = new Map(letter.journey?.experiences.map(item => [item.stopIndex, item]));
     const adjustments = letter.journey?.adjustments ?? {};
-    const stops = job.stops.map((_stop, stopIndex) => {
+    const selections = voyageSelections(letter.journey?.experiences ?? []);
+    const order = voyageRouteIndexes(job,selections);
+    const stops = order.map((stopIndex, position) => {
         const experience = experiences.get(stopIndex);
-        const prior = experiences.get(stopIndex - 1);
+        const prior = experiences.get(order[position-1]);
         const scheduledAt = experience?.scheduledAt ?? voyageEffectiveStopAt(job, stopIndex, adjustments, prior && {
             stopIndex: prior.stopIndex, scheduledAt: prior.scheduledAt, extraMinutes: prior.delayMinutes,
-        });
+        }, order[position-1] ?? -1);
         return { stopIndex, scheduledAt, skip: experience ? experience.action === 'skip' : !!adjustments[stopIndex]?.skip };
     });
     computedStops.set(letter, stops);
@@ -73,17 +76,18 @@ export function projectVoyageDay(letter: TravelInvitation, at = new Date()): Dai
         { startTime: '00:00', activity: '旅途中的自由时间', location: destination, homePosition: { kind: 'away' } },
     ];
     const actual = journal.experiences.filter(item => item.timestamp <= at.getTime());
-    const recent = actual.slice().sort((a,b) => b.timestamp - a.timestamp).slice(0,2).reverse()
+    const recent = actual.filter(item=>item.reply).sort((a,b) => b.timestamp - a.timestamp).slice(0,2).reverse()
         .map(item => item.localDate + ' ' + item.place + '（' + actionLabels[item.action] + '）：' + item.reply.slice(0,450)).join('\n');
     const upcoming: string[] = [];
     for (const {stopIndex, scheduledAt, skip} of scheduledVoyageStops(letter)) {
-        const stop = plan.content.itinerary!.stops[stopIndex];
+        const stop = voyageStationByIndex(plan.content.itinerary!,stopIndex)!;
         const experience = actual.find(item => item.stopIndex === stopIndex);
+        const place = experience?.reply ? stop.place : stop.reviewLabel ?? stop.place;
         const startsOn = voyageLocalDate(dates.timeZone, new Date(scheduledAt));
         if (startsOn !== date) {
             const endAt = scheduledAt + (stop.durationMinutes + (experience?.delayMinutes ?? 0)) * 60_000;
             if (startsOn < date && !skip && voyageLocalDate(dates.timeZone, new Date(endAt - 1)) >= date) {
-                slots[0] = { ...slots[0], activity: '跨日行程 ' + stop.place, location: stop.place };
+                slots[0] = { ...slots[0], activity: '跨日行程 ' + place, location: place };
                 if (voyageLocalDate(dates.timeZone, new Date(endAt)) === date) slots.push({
                     startTime: clockLabel(nowInTimeZone(dates.timeZone, new Date(endAt))), activity: '旅途中的自由时间',
                     location: destination, homePosition: { kind:'away' },
@@ -93,8 +97,8 @@ export function projectVoyageDay(letter: TravelInvitation, at = new Date()): Dai
         }
         const activity = experience ? actionLabels[experience.action] : skip ? '已取消安排' : '计划到访';
         slots.push({ voyageStopIndex: stopIndex, startTime: clockLabel(nowInTimeZone(dates.timeZone, new Date(scheduledAt))),
-            activity: activity + ' ' + stop.place, location: stop.place, homePosition: { kind: 'away' } });
-        if (!experience && !skip) upcoming.push(stop.place);
+            activity: activity + ' ' + place, location: place, homePosition: { kind: 'away' } });
+        if (!experience && !skip) upcoming.push(place);
     }
     return {
         id: letter.charId + '_' + date, charId: letter.charId, date, generatedAt: journal.registeredAt,
@@ -114,6 +118,8 @@ export async function loadVoyageLives(): Promise<void> {
         } while (loaded && loaded !== pending);
     }
 }
+
+export class VoyageNeedsPlanning extends Error {}
 export async function getVoyageDailySchedule(charId: string, at = new Date()): Promise<DailySchedule | null> {
     try { await loadVoyageLives(); } catch { /* The last known registration still applies while offline. */ }
     const letter = activeVoyageAt(charId, at);
@@ -122,7 +128,7 @@ export async function getVoyageDailySchedule(charId: string, at = new Date()): P
 
 export function hasOccupiedVoyageStop(letter: TravelInvitation, now = Date.now()): boolean {
     return scheduledVoyageStops(letter).some(({stopIndex, scheduledAt, skip}) => {
-        const stop = letter.approvedPlan!.content.itinerary!.stops[stopIndex];
+        const stop = voyageStationByIndex(letter.approvedPlan!.content.itinerary!,stopIndex)!;
         const exp = letter.journey?.experiences.find(item => item.stopIndex === stopIndex);
         return !skip && exp?.action !== 'rest' && scheduledAt <= now
             && now < scheduledAt + (stop.durationMinutes + (exp?.delayMinutes ?? 0)) * 60_000;
@@ -143,18 +149,25 @@ async function submitVoyageAdjustment(letter: TravelInvitation, stopIndex: numbe
     if (!fresh || !job || !journey || journey.detached || journey.registrationPending || !['scheduled','traveling'].includes(journey.status)
         || journey.jobId !== letter.journey?.jobId || fresh.approvedPlan?.digest !== letter.approvedPlan?.digest) throw new Error('旅程已更新，请重新打开行程。');
     const stops = scheduledVoyageStops(fresh);
-    const target = stops[stopIndex];
+    const position = stops.findIndex(item=>item.stopIndex===stopIndex);
+    const target = stops[position];
     if (!target || journey.experiences.some(item => item.stopIndex === stopIndex) || Date.now() >= target.scheduledAt)
         throw new Error('这一站已经开始，不能再调整。');
     const previous = journey.adjustments?.[stopIndex];
     if (('skip' in adjustment && previous?.skip) || ('scheduledAt' in adjustment && !previous?.skip && previous?.scheduledAt === adjustment.scheduledAt)) return fresh;
     if (target.skip) throw new Error('这一站已经跳过。');
     if ('scheduledAt' in adjustment) {
-        const next = stops.slice(stopIndex + 1).find(stop => !stop.skip);
-        if (!Number.isSafeInteger(adjustment.scheduledAt) || adjustment.scheduledAt <= target.scheduledAt || adjustment.scheduledAt >= (next?.scheduledAt ?? voyageReturnAt(job)))
-            throw new Error('请把时间顺延到下一站或返程之前。');
-        const allowed = job.stops[stopIndex].availableOn;
-        if (allowed && !allowed.includes(voyageLocalDate(job.timeZone, new Date(adjustment.scheduledAt)))) throw new Error('这个日期没有已确认的开放场次。');
+        const next = stops.slice(position + 1).find(stop => !stop.skip);
+        if (!Number.isSafeInteger(adjustment.scheduledAt) || adjustment.scheduledAt <= Date.now()) throw new Error('请选择还来得及到达的时间。');
+        const stop = voyageStationByIndex(job,stopIndex)!;
+        const nominal = voyageStopAt(job,stopIndex);
+        const when = adjustment.scheduledAt;
+        const endsAt = when + stop.durationMinutes * 60000;
+        if (next && endsAt > next.scheduledAt || endsAt > voyageReturnAt(job))
+            throw new VoyageNeedsPlanning('这个时间会影响下一站或返程，需要旅行者请 Dot 重排接驳。');
+        if (when < target.scheduledAt || when > nominal + (stop.flexibleMinutes ?? 0) * 60000 ||
+            voyageLocalDate(job.timeZone,new Date(when)) !== voyageLocalDate(job.timeZone,new Date(nominal)))
+            throw new VoyageNeedsPlanning('这个时间超出本站预留的余量，需要旅行者请 Dot 核对接驳。');
     }
     const { ActiveMsgClient } = await import('../activeMsgClient');
     await ActiveMsgClient.writeClientStateValue(voyageRunNamespace(fresh.charId, journey.jobId), 'adjust:' + stopIndex,

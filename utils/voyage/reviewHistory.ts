@@ -27,7 +27,7 @@ export async function readVoyageReviewSnapshot(letterId:string, charId:string, v
 }
 
 export async function saveVoyageReviewEvent(letter:TravelInvitation, draft:TripDraft, kind:VoyageReviewEvent['kind'], text:string,
-    options:{roleText?:string; startDate?:string; endDate?:string} = {}) {
+    options:{roleText?:string; startDate?:string; endDate?:string; replayed?:boolean; recordedAt?:number} = {}) {
     const {version,digest} = draft;
     const textHash = options.roleText ? await plannerHash(options.roleText) : undefined;
     return writeLetter(letter.id,letter.charId,current => {
@@ -36,11 +36,12 @@ export async function saveVoyageReviewEvent(letter:TravelInvitation, draft:TripD
         const edition = history.filter(event => event.version === version && event.digest === digest);
         if (kind === 'received' && !options.roleText) throw new Error('缺少实际寄出的行程。');
         const latestReading = edition.filter(event => event.kind === 'received').at(-1);
-        if (kind === 'received' && textHash && latestReading?.textHash === textHash) return;
-        const reading = kind === 'received' ? (latestReading ? textHash : undefined) : latestReading?.reading;
+        const matchingReading = options.replayed && textHash ? edition.find(e => e.kind === 'received' && e.textHash === textHash) : undefined;
+        if (kind === 'received' && textHash && (matchingReading || latestReading?.textHash === textHash)) return;
+        const reading = kind === 'received' ? (latestReading ? textHash : undefined) : (matchingReading || latestReading)?.reading;
         if (kind !== 'received' && edition.some(event => event.kind === kind && event.reading === reading &&
             event.text === text && event.startDate === options.startDate && event.endDate === options.endDate)) return;
-        const at = Math.max(Date.now(), (history.at(-1)?.at ?? 0) + 1);
+        const at = Math.max(options.recordedAt && Number.isSafeInteger(options.recordedAt) ? options.recordedAt : Date.now(), (history.at(-1)?.at ?? 0) + 1);
         const event: VoyageReviewEvent = {kind,version,digest,at,text,...(reading && {reading}),...(textHash && {textHash}),...(options.startDate && {startDate:options.startDate}),...(options.endDate && {endDate:options.endDate})};
         const snapshot = kind === 'received' ? { id:editionKey(letter.id,letter.charId,version,digest) + (reading ? '@' + reading : ''),
             data:JSON.stringify({charId:letter.charId,roleText:options.roleText,draft}) } : undefined;

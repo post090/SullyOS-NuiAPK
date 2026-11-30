@@ -1,4 +1,5 @@
-import { MAX_VOYAGE_SOURCES, readItinerary, type VoyageOffer, type VoyageStop } from './itinerary';
+import { MAX_VOYAGE_SOURCES, readItinerary, type VoyageBranch, type VoyageOffer, type VoyageStop } from './itinerary';
+import { voyageStationByIndex, voyageStationCount } from './route';
 import { calendarDay, readTravelDates } from './reviewDates';
 import { parseModelCalls, type AmsgModelCall } from '../amsgApiCallRecords';
 
@@ -16,7 +17,9 @@ export function voyageTaskUuid(jobId:string, i:number):string {
 export async function voyageAdjustedUuid(jobId:string,i:number,when:number):Promise<string> {
     const bytes = await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify([jobId,i,when])));
     const hex = Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,'0')).join('');
-    return voyageTaskUuid(hex,i);
+    // -1 is the review mailbox before departure. Its UUID suffix still needs two
+    // hexadecimal digits; no real station can use 0xff.
+    return voyageTaskUuid(hex,i===-1 ? 255 : i);
 }
 export const voyageExperienceId = (jobId: string, index: number) => jobId + ':' + index;
 
@@ -36,6 +39,7 @@ export interface VoyageExecutionJob {
     funding?: {mode:'self'; currency:string; budget:number; offerPrices?:number[][]};
     changeDesk?: {origin:string;pass:string};
     stops: VoyageStop[];
+    branches?: VoyageBranch[];
 }
 export interface VoyageExperience {
     v: 1;
@@ -56,6 +60,7 @@ export interface VoyageExperience {
     collectedPhotoIndexes?: number[];
     purchase?: VoyageOffer;
     extraMinutes?: number;
+    branchChoice?: string;
     changeRequest?: string;
     usage?: {promptTokens?:number;completionTokens?:number};
     apiAttempt?: VoyageApiAttempt;
@@ -99,14 +104,14 @@ export function parseVoyageExecutionJob(raw: unknown): VoyageExecutionJob | null
             funding={mode:'self',currency:f.currency,budget:f.budget};
             if (f.offerPrices !== undefined) {
                 const rows = f.offerPrices;
-                if (!itinerary || !Array.isArray(rows) || rows.length !== itinerary.stops.length ||
-                    !rows.every((prices,i) => Array.isArray(prices) && prices.length === (itinerary.stops[i].offers?.length ?? 0) &&
+                if (!Array.isArray(rows) || rows.length !== voyageStationCount(itinerary) ||
+                    !rows.every((prices,i) => Array.isArray(prices) && prices.length === (voyageStationByIndex(itinerary,i)?.offers?.length ?? 0) &&
                         prices.every((n:unknown) => typeof n === 'number' && Number.isFinite(n) && n > 0))) return null;
                 funding.offerPrices = rows;
             }
         }
         return { v: 1, jobId: v.jobId, charId: v.charId, letterId: v.letterId, planDigest: v.planDigest,
-            identityContext: v.identityContext, destination: v.destination, ...dates, stops: itinerary.stops,
+            identityContext: v.identityContext, destination: v.destination, ...dates, stops: itinerary.stops, ...(itinerary.branches && {branches:itinerary.branches}),
             ...(v.useVision===true && {useVision:true}), ...(text(v.companions,1000) && {companions:v.companions}), ...(funding && {funding}),
             ...(changeDesk && {changeDesk}) };
     } catch { return null; }
@@ -129,6 +134,10 @@ export function parseVoyageExperience(raw: unknown): VoyageExperience | null {
             return { ...result, origin:'schedule', ...((reason==='missed' || reason==='schedule-skip' || reason==='model-unavailable') && {reason}) };
         }
         result.apiAttempt = readVoyageAttempt(v.apiAttempt);
+        if (v.branchChoice !== undefined) {
+            if (!text(v.branchChoice,64) || action === 'return') return null;
+            result.branchChoice = v.branchChoice;
+        }
         if (record(v.usage)) {
             const {promptTokens,completionTokens}=v.usage;
             if (index(promptTokens,Number.MAX_SAFE_INTEGER) || index(completionTokens,Number.MAX_SAFE_INTEGER))
@@ -179,21 +188,41 @@ function wallClock(day: number, time: string, timeZone: string): number {
     const candidates = [...new Set(probes.map(p=>target-(wall(p)-p)))].sort((a,b)=>a-b);
     return candidates.find(c=>wall(c)===target) ?? candidates.find(c=>wall(c)>target) ?? candidates[0];
 }
-type ItineraryClock = Pick<VoyageExecutionJob, 'startDate' | 'endDate' | 'timeZone' | 'stops'>;
+type ItineraryClock = Pick<VoyageExecutionJob, 'startDate' | 'endDate' | 'timeZone' | 'stops' | 'branches'>;
 export function voyageStopAt(job: ItineraryClock, i: number): number {
-    const stop = job.stops[i];
+    const stop = voyageStationByIndex(job,i);
     return stop ? wallClock(calendarDay(job.startDate)+stop.day-1, stop.startLocal, job.timeZone) : voyageReturnAt(job);
+}
+
+/** A forked itinerary registers clock times, not mutually exclusive destinations. One
+ * wake can serve multiple alternatives at the same instant. Only the committed path
+ * can open its station; a model/provider failure cannot strand later days of the trip. */
+export function voyageRegistrationStops(job: ItineraryClock & {jobId:string}) {
+    const wallSlots = new Set<string>();
+    return Array.from({length:voyageStationCount(job)+1},(_,stopIndex) => {
+        const firstSendTime = voyageStopAt(job,stopIndex);
+        return {uuid:voyageTaskUuid(job.jobId,stopIndex), stopIndex, firstSendTime,
+            ...(job.branches?.length && {voyageWakeAt:firstSendTime})};
+    }).sort((a,b)=>a.firstSendTime-b.firstSendTime || a.stopIndex-b.stopIndex).filter(slot => {
+        if (!slot.voyageWakeAt) return true;
+        const stop = voyageStationByIndex(job,slot.stopIndex);
+        const wallSlot = stop ? stop.day+':'+stop.startLocal : 'return';
+        if (wallSlots.has(wallSlot)) return false;
+        wallSlots.add(wallSlot);
+        return true;
+    });
 }
 export function voyageReturnAt(job: ItineraryClock): number {
     return wallClock(calendarDay(job.endDate)+1, '00:00', job.timeZone);
 }
 export function voyageEffectiveStopAt(job: ItineraryClock, i:number, adjustments: Record<number,{scheduledAt?:number;skip?:true}>,
-    previous?: {stopIndex:number;scheduledAt:number;extraMinutes?:number}): number {
-    if (!job.stops[i]) return voyageReturnAt(job);
+    previous?: {stopIndex:number;scheduledAt:number;extraMinutes?:number}, previousIndex = i-1): number {
+    const stop = voyageStationByIndex(job,i);
+    if (!stop) return voyageReturnAt(job);
     const nominal = voyageStopAt(job,i);
     let due = Math.max(nominal, adjustments[i]?.scheduledAt ?? nominal);
-    const prior = job.stops[i-1];
-    if (prior && previous?.stopIndex === i-1 && previous.extraMinutes && prior.day === job.stops[i].day) {
+    const prior = voyageStationByIndex(job,previousIndex);
+    if (prior && previous?.stopIndex === previousIndex && previous.extraMinutes && prior.day === stop.day) {
         due = Math.max(due, previous.scheduledAt + (prior.durationMinutes + previous.extraMinutes)*60000);
     }
     return due;

@@ -49,3 +49,9 @@ export function activeVoyageAt(charId?: string, at = new Date()): TravelInvitati
         return localDate >= dates.startDate && localDate <= dates.endDate;
     });
 }
+
+export function nextScheduledVoyage(charId:string,at=new Date()):TravelInvitation|undefined {
+    return registrations.filter(letter=>letter.charId===charId && letter.journey?.status==='scheduled' &&
+        letter.approvedPlan!.travelDates!.startDate>voyageLocalDate(letter.approvedPlan!.travelDates!.timeZone,at))
+        .sort((a,b)=>a.approvedPlan!.travelDates!.startDate.localeCompare(b.approvedPlan!.travelDates!.startDate))[0];
+}

@@ -628,3 +628,7 @@
 .voyage-reading-copy { white-space:pre-wrap; overflow-wrap:anywhere; padding:1rem; background:var(--voyage-face); border-left:3px solid var(--voyage-sheet-edge); line-height:1.7; }
 .voyage-preview-page .voyage-paper { padding:1rem; }
 @media (min-width:600px) { .voyage-preview-backdrop { align-items:center; padding:1rem; } .voyage-app.voyage-plan-preview {border-radius:18px;} }
+
+.voyage-stops .voyage-route-insert { margin: 0 0 1rem .65rem; padding: .55rem .9rem; border-inline-start: 3px solid #e8c56a; background: #fff9e7; }
+.voyage-route-insert section + section { border-top: 1px dashed #d7c9aa; }
+.voyage-route-insert h4 { margin: .9rem 0 .2rem; }

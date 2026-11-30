@@ -14,6 +14,7 @@ import { buildHomeDefinitionContext } from './homeDefinitionContext';
 import { isScheduleFeatureOn } from './scheduleFeature';
 import { buildScheduleInjection as buildScheduleInjectionText } from './scheduleInjection';
 import { getVoyageDailySchedule } from './voyage/life';
+import { nextScheduledVoyage } from './voyage/lifeClock';
 import { getHomeScheduleRooms } from './homeSchedule';
 import { TIME_AWARENESS_NOTE, TIME_FRAMING_CONVERSATIONAL } from './timeFramingNote';
 import { buildUserClockHint } from './amsgFirePack';
@@ -79,8 +80,12 @@ export const ContextBuilder = {
         const schedule = isScheduleFeatureOn(char)
             ? await (snapshot ?? getDailyScheduleForChar(char))
             : await getVoyageDailySchedule(char.id);
-        if (!schedule) return '';
-        return buildScheduleInjectionText(schedule, undefined, nowInTimeZone(resolveCharTimeZone(char)), {
+        const next = !schedule?.voyage && nextScheduledVoyage(char.id);
+        const plan = next ? next.approvedPlan : undefined;
+        const departure = plan?.travelDates ? '\n已约定的下一趟旅行：'+plan.content.destination+'，目的地当地 '+plan.travelDates.startDate+' 至 '+plan.travelDates.endDate+'。尚未出发。'
+            +(allowScheduleChange ? '想调整这趟旅程时，可写 [[ACTION:CHANGE_SCHEDULE | 旅迹 | 请策划 | 想调整的安排]]，新稿会寄回给你确认。' : '') : '';
+        if (!schedule) return departure;
+        return departure + buildScheduleInjectionText(schedule, undefined, nowInTimeZone(resolveCharTimeZone(char)), {
             includeFullDay: true, includeClock: char.timeAwarenessEnabled !== false,
             includeChangeInstruction: allowScheduleChange,
             homeRooms: allowScheduleChange ? getHomeScheduleRooms(char) : undefined,
