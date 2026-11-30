@@ -3914,7 +3914,19 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
       };
   }, []);
 
-  // 旧版本曾在 Push 后处理里只写宫殿、没写神经链接。每个角色升级后保守修一次：
+  useEffect(() => {
+      if (!isDataLoaded) return;
+      let stopped = false;
+      let dispose: (() => void) | undefined;
+      void import('../utils/voyage/planningInbox').then(({startPlannerInbox}) => {
+          if (!stopped) dispose = startPlannerInbox(id => {
+              const actor = charactersRef.current.find(character => character.id === id);
+              return actor && {actor,user:userProfileRef.current,config:apiConfigRef.current};
+          });
+      }).catch(() => undefined);
+      return () => { stopped = true; dispose?.(); };
+  }, [isDataLoaded]);
+
   useEffect(() => {
       if (!isDataLoaded) return;
       let stopped = false, busy = false, last = 0;

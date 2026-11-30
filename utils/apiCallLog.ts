@@ -63,6 +63,7 @@ export type ApiCallRoute =
     | 'cloud-instant-chat'
     | 'cloud-emotion-eval'
     | 'cloud-proactive'
+    | 'cloud-voyage'
     | 'cloud-plate-consolidate'
     | 'cloud-diagnostic';
 
@@ -1396,13 +1397,15 @@ export function settleCloudApiCall(input: {
  * 这类请求在云端发起时页面可能根本没开，本地不存在预先落下的 pending 第一笔；
  * 等推送或上线补收到达客户端时，直接按确定性 `id` 落一条终态记录（推送与补收双通道到达时按 `id` 幂等合并）。
  */
-export function recordCompletedCloudApiCall(input: {
+type CompletedCloudCall = {
     id: string;
     route: ApiCallRoute;
     baseUrl?: string;
     model?: string;
     backendModel?: string;
     ok: boolean;
+    status?: number;
+    totalTokens?: number;
     timestamp?: number;
     promptTokens?: number;
     completionTokens?: number;
@@ -1410,8 +1413,14 @@ export function recordCompletedCloudApiCall(input: {
     cacheWriteTokens?: number;
     tokensPartial?: boolean;
     meta?: ApiCallMeta;
-}): void {
-    try {
+};
+
+export function recordCompletedCloudApiCall(input: CompletedCloudCall): void {
+    void persistCompletedCloudApiCall(input).catch(() => {});
+}
+
+/** Outbox consumers may wait for the durable write before acknowledging a receipt. */
+export async function persistCompletedCloudApiCall(input: CompletedCloudCall): Promise<void> {
         const baseUrl = stripTrailingSlash(sanitizeUrlForLog(input.baseUrl || ''));
         const model = input.model || '';
         const meta = resolveApiCallMeta(input.meta);
@@ -1426,11 +1435,12 @@ export function recordCompletedCloudApiCall(input: {
             model: model || '—',
             ...(input.backendModel ? { backendModel: input.backendModel } : {}),
             ok: input.ok,
+            ...(input.status !== undefined && {status:input.status}),
             promptTokens,
             completionTokens,
-            totalTokens: promptTokens != null && completionTokens != null
+            totalTokens: input.totalTokens ?? (promptTokens != null && completionTokens != null
                 ? promptTokens + completionTokens
-                : undefined,
+                : undefined),
             ...(input.cacheReadTokens !== undefined ? { cacheReadTokens: input.cacheReadTokens } : {}),
             ...(input.cacheWriteTokens !== undefined ? { cacheWriteTokens: input.cacheWriteTokens } : {}),
             ...(input.tokensPartial ? { tokensPartial: true } : {}),
@@ -1440,10 +1450,6 @@ export function recordCompletedCloudApiCall(input: {
             charName: meta.charName,
             purpose: meta.purpose,
         };
-        import('./db')
-            .then(({ DB }) => DB.appendApiCallLog(entry))
-            .catch(() => {});
-    } catch {
-        // 同上
-    }
+        const {DB} = await import('./db');
+        await DB.appendApiCallLog(entry);
 }

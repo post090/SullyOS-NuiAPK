@@ -18,7 +18,8 @@ export function readVoyageReviewCard(value:unknown): (Omit<ReviewTarget,'charId'
         || typeof r.version !== 'number' || !Number.isSafeInteger(r.version) || r.version < 1) return;
     const k = r.kind;
     if (k !== 'received' && k !== 'approve' && k !== 'return' && k !== 'later' && k !== 'decline') return;
-    return { letterId:r.letterId,digest:r.digest,version:r.version,kind:k };
+    return { letterId:r.letterId,digest:r.digest,version:r.version,kind:k,
+        ...(typeof r.reading === 'string' && /^[a-f0-9]{64}$/.test(r.reading) && {reading:r.reading}) };
 }
 
 export function VoyagePreviewButton({target}: {target:ReviewTarget}) {

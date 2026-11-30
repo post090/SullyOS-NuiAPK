@@ -349,7 +349,7 @@ test('a trip wish can only open one new, unapproved brief per stop in its own si
   await reviewCharacter(db,owner,id,{...v,decision:'approve',feedback:'这天出发',startDate:'2026-12-01',endDate:'2026-12-01'});
   await assert.rejects(issueWishPass(env,'different-owner',id,v.digest),/找不到/);
   await assert.rejects(issueWishPass(env,owner,id,'0'.repeat(64)),/还没有定稿/);
-  const pass=await issueWishPass(env,owner,id,v.digest),input={planDigest:v.digest,stopIndex:0,wish:'我想看看附近修船的地方。'};
+  const pass=await issueWishPass(env,owner,id,v.digest),input={planDigest:v.digest,stopIndex:0,wish:'我想看看附近修船的地方。',funding:{budget:40,currency:'CNY'}};
   // Concurrent delivery is possible when the APK catches up while the cloud is retrying.
   const [first,again]=await Promise.all([deliverWish(env,pass,input),deliverWish(env,pass,input)]);
   assert.deepEqual(first,again);
@@ -358,6 +358,9 @@ test('a trip wish can only open one new, unapproved brief per stop in its own si
   assert.equal(wish.approvedDraft,null);
   assert.equal(wish.requireCharacterReview,true);
   assert.match(wish.brief,/附近修船/);
+  assert.match(wish.brief,/可用上限 40 CNY/);
+  assert.deepEqual(await deliverWish(env,pass,{...input,funding:{budget:18,currency:'CNY'}}),first);
+  assert.equal((await getRequest(db,owner,first.requestId)).brief,wish.brief);
   assert.ok(!wish.brief.includes('只给原策划看的私密参考'));
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM events WHERE owner=? AND request_id=?').bind(owner,first.requestId).first().n,1);
   assert.equal(db.prepare('SELECT reviewer_grant FROM request_options WHERE owner=? AND id=?').bind(owner,first.requestId).first().reviewer_grant,'reviewer');

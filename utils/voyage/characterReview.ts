@@ -16,7 +16,8 @@ import { itineraryCalendarDays } from './reviewDates';
 import { travelEffortLabels } from './itinerary';
 import { saveVoyageReviewEvent } from './reviewHistory';
 import { DB } from '../db';
-import { planSelfFunding, walletCurrency } from './finance';
+import { checkAmendmentFunding, planSelfFunding, walletCurrency } from './finance';
+import { amendmentParent } from './changeover';
 
 export interface VoyageReviewer { actor: CharacterProfile; user: UserProfile; config: APIConfig }
 
@@ -70,7 +71,8 @@ async function askReviewer(letter: TravelInvitation, draft: TripDraft, reviewer:
         const cash = wallet?.accounts.find(account => account.type === 'cash')?.balance ?? 0;
         try {
             const {required} = planSelfFunding({...letter,approvedPlan:draft});
-            if (!wallet || unit !== letter.proposal.currency || required > cash) budgetIssue = '可用旅费不足或钱包币种有变，请降低预算或推迟出发。';
+            if (letter.amendmentOrigin) checkAmendmentFunding({...letter,approvedPlan:draft},amendmentParent(letter,await listInvitations()),wallet,true);
+            else if (!wallet || unit !== letter.proposal.currency || required > cash) budgetIssue = '可用旅费不足或钱包币种有变，请降低预算或推迟出发。';
         } catch (error) { budgetIssue = error instanceof Error ? error.message : '整体费用尚未核实。'; }
         const rent = (wallet?.properties ?? []).reduce((sum,p)=>sum + (p.mode === 'renting' ? p.rentMonthly ?? 0 : p.mode === 'mortgaged' ? p.loanMonthly ?? 0 : 0),0);
         const loans = (wallet?.loans ?? []).reduce((sum,loan)=>sum + (loan.monthly ?? 0),0);
@@ -104,7 +106,7 @@ async function askReviewer(letter: TravelInvitation, draft: TripDraft, reviewer:
     return decision;
 }
 
-export async function deliverCharacterReview(c: PlannerConnection, expected: PlannerRequest, letter: TravelInvitation, reviewer: VoyageReviewer, signal: AbortSignal) {
+export async function deliverCharacterReview(c: PlannerConnection, expected: PlannerRequest, letter: TravelInvitation, reviewer: VoyageReviewer, signal: AbortSignal, savedReplyOnly = false) {
     if (reviewer.actor.id !== letter.charId || expected.id !== await plannerRequestId(letter)) throw new Error('找不到这封邀请的收信人。');
     const serviceHash = await plannerHash(c.origin);
     const run = async () => {
@@ -129,6 +131,7 @@ export async function deliverCharacterReview(c: PlannerConnection, expected: Pla
             throw new Error('角色上次的想法已更新，请刷新后再问。');
         }
         if (!receipt) {
+            if (savedReplyOnly) return expected;
             const decision = await askReviewer(saved, draft, reviewer, row, signal);
             const previousFeedback = row.state === 'character_later' ? row.characterReview?.feedback : undefined;
             const persisted = await rememberCharacterReview(saved.id, saved.charId, {requestId:row.id, serviceHash, ...decision, ...(previousFeedback && {previousFeedback})});

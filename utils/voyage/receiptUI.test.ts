@@ -9,6 +9,8 @@ import {readVoyageReviewSnapshot} from './reviewHistory';
 import type {TripDraft} from './letter';
 
 vi.mock('./reviewHistory',()=>({readVoyageReviewSnapshot:vi.fn()}));
+vi.mock('../../context/OSContext',()=>({useOSOptional:()=>null}));
+await import('../../components/voyage/VoyagePlanPreview');
 const target={letterId:'snap',digest:'e'.repeat(64),version:2,kind:'return'};
 const draft:TripDraft={version:2,digest:target.digest,content:{destination:'海港',outline:'沿街散步',weather:'晴',alternatives:'室内',sources:['https://example.org/port'],
     itinerary:{timeZone:'Asia/Tokyo',stops:[{day:1,startLocal:'08:10',durationMinutes:60,place:'画廊',route:'步行',cost:'免费',weatherPlan:'雨天进馆',
@@ -18,7 +20,6 @@ const draft:TripDraft={version:2,digest:target.digest,content:{destination:'海�
 
 it('opens the dated version on a chat receipt, isolates the actual role copy, and closes in place with Android Back',async()=>{
     vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT',true);
-    await import('../../components/voyage/VoyagePlanPreview');
     vi.mocked(readVoyageReviewSnapshot).mockResolvedValue({charId:'reader',roleText:'第 1 天画廊，约 60 分钟，轻松。',draft});
     const bubble={textColor:'#222222',backgroundColor:'#ffffff',borderRadius:16,opacity:1};
     const theme:ChatTheme={id:'paper',name:'测试',type:'preset',user:bubble,ai:bubble};
@@ -37,7 +38,7 @@ it('opens the dated version on a chat receipt, isolates the actual role copy, an
             const d=document.body.querySelector<HTMLElement>('[role="dialog"]');
             expect(d?.textContent,document.body.textContent || '空页面').toContain('第 1 天画廊，约 60 分钟，轻松。');return d!;
         });
-        expect(readVoyageReviewSnapshot).toHaveBeenCalledWith('snap','reader',2,target.digest);
+        expect(readVoyageReviewSnapshot).toHaveBeenCalledWith('snap','reader',2,target.digest,undefined);
         expect(dialog.textContent).not.toContain('红色帆船'); expect(dialog.querySelector('[role="tab"][aria-selected=true]')?.textContent).toBe('角色收到的行程');
         await act(async()=>dialog.querySelectorAll<HTMLButtonElement>('[role="tab"]')[1].click());
         expect(dialog.textContent).toContain('到站才看见的红色帆船');

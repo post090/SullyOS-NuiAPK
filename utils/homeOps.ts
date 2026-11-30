@@ -8,7 +8,7 @@
 
 import { CharHomeProfile, HomeItem, HomeLifeEventRecord, HomeRoom, HomeSupplyLevel } from '../types';
 import { buildHomeIntuition, normalizeHomeExpiryDate } from './assetGen';
-import { DB } from './db';
+import { openDB } from './db';
 
 export type HomeLifeEventInput =
     | { type: 'buy'; name: string; roomName?: string; kind?: 'durable' | 'consumable'; expiryDate?: string }
@@ -75,7 +75,8 @@ export function applyHomeLifeEvent(
             room = { id: newId('hr', now), name: roomName, icon: '🚪', items: [] };
             next.rooms.push(room);
         }
-        const existing = room.items.find(item => matchKey(item.name) === matchKey(name));
+        const souvenirId = options.source === 'voyage' && options.eventId ? options.eventId : undefined;
+        const existing = room.items.find(item => souvenirId ? item.id === souvenirId : matchKey(item.name) === matchKey(name));
         if (existing) {
             existing.kind = kind;
             existing.expiryDate = expiryDate;
@@ -83,7 +84,7 @@ export function applyHomeLifeEvent(
             existing.updatedAt = now;
         } else {
             room.items.push({
-                id: newId('hi', now), name, kind, expiryDate,
+                id: souvenirId ?? newId('hi', now), name, kind, expiryDate,
                 icon: kind === 'consumable' ? '🛒' : '📦',
                 note: '刚买的', updatedAt: now,
             });
@@ -176,21 +177,25 @@ export function applyHomeLifeEvent(
     return { profile: next, changed: true, summary };
 }
 
-// 多条推送同时落回、聊天与手动操作并发时，读改写仍按同一条队列执行。
-let homeQueue: Promise<unknown> = Promise.resolve();
-
-export function recordHomeLifeEvent(
+export async function recordHomeLifeEvent(
     charId: string,
     input: HomeLifeEventInput,
     options: HomeLifeEventOptions,
 ): Promise<HomeLifeEventResult | null> {
-    const run = homeQueue.then(async (): Promise<HomeLifeEventResult | null> => {
-        const current = await DB.getHomeProfile(charId);
-        if (!current) return null;
-        const result = applyHomeLifeEvent(current, input, options);
-        if (result.changed) await DB.saveHomeProfile(result.profile);
-        return result;
+    const db = await openDB();
+    // Serialize with incoming voyage receipts, including receipts in a second window.
+    return new Promise((resolve,reject) => {
+        const tx = db.transaction('char_homes','readwrite'), homes = tx.objectStore('char_homes');
+        const read = homes.get(charId);
+        let result:HomeLifeEventResult | null = null, cause:unknown;
+        read.onsuccess = () => {
+            if (!read.result) return;
+            try {
+                result = applyHomeLifeEvent(read.result,input,options);
+                if (result.changed) homes.put(result.profile);
+            } catch (err) { cause = err; tx.abort(); }
+        };
+        tx.oncomplete = () => resolve(result);
+        tx.onerror = tx.onabort = () => reject(cause ?? tx.error);
     });
-    homeQueue = run.catch(() => { /* 单次失败不阻塞后续生活事件 */ });
-    return run;
 }

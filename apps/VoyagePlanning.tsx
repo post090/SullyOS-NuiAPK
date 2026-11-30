@@ -1,13 +1,13 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ArrowsClockwise, CaretDown, Info } from '@phosphor-icons/react';
 import { trackVoyageResult } from '../utils/voyage/analytics';
-import { saveApprovedPlan } from '../utils/voyage/invitations';
+import { askForPlannerReview, keepApprovedPlannerRow, onPlannerUpdate, rememberPlannerRow } from '../utils/voyage/planningInbox';
 import { companionBrief, matchesTripDigest, type TravelInvitation, type TripDraft } from '../utils/voyage/letter';
 import type { VoyageReviewer } from '../utils/voyage/characterReview';
 import PlanPaper from '../components/voyage/VoyagePlanPaper';
 
 import { fundingBrief } from '../utils/voyage/finance';
-import { allowChatReview, makeConnection, plannerRequestId, readConnection, readPlan, readPlannerStatus, rememberConnection, requireCharacterReview, reviewPlan, submitBrief, type PlannerConnection, type PlannerRequest } from '../utils/voyage/planner';
+import { allowChatReview, makeConnection, plannerHash, plannerRequestId, readConnection, readPlan, readPlannerStatus, rememberConnection, requireCharacterReview, reviewPlan, submitBrief, type PlannerConnection, type PlannerRequest } from '../utils/voyage/planner';
 import type { CharacterProfile } from '../types';
 import VoyageContextFields, { useVoyageContext } from './VoyageContextFields';
 import JourneyConsent from '../components/voyage/JourneyConsent';
@@ -15,8 +15,6 @@ import JourneyConsent from '../components/voyage/JourneyConsent';
 const stateLabels = { requested: '等待策划', draft: '等你审核', returned: '已退回修改', approved: '行程已批准',
     character_review:'等角色审阅', character_later:'角色想晚些决定', declined:'角色已婉拒行程' };
 type Operation = 'connect' | 'refresh' | 'submit' | 'approve' | 'return' | 'enableChat' | 'enableCharacter' | 'characterReview';
-// The planning screen unmounts on Back. A failed model reply needs an explicit retry within this app session.
-const automaticallyAsked = new Set<string>();
 
 export default function VoyagePlanning({ letter, actor, reviewAs }: { letter: TravelInvitation; actor: Pick<CharacterProfile, 'id' | 'systemPrompt' | 'mountedWorldbooks'>; reviewAs?: VoyageReviewer }) {
     const [connection, setConnection] = useState(readConnection);
@@ -40,7 +38,7 @@ export default function VoyagePlanning({ letter, actor, reviewAs }: { letter: Tr
     const companion = [companionBrief(letter.companion), fundingBrief(letter)].filter(Boolean).join('\n');
     const briefLimit = 2000 - companion.length - 2;
 
-    async function run(op: Operation, supplied?: PlannerConnection) {
+    async function run(op: Operation, supplied?: PlannerConnection, automatic = false) {
         if (pending.current) return;
         const controller = new AbortController();
         const { signal } = controller;
@@ -49,7 +47,8 @@ export default function VoyagePlanning({ letter, actor, reviewAs }: { letter: Tr
         try {
             const c = supplied ?? (op === 'connect' ? makeConnection(address, password) : connection);
             if (!c) throw new Error('请先连接旅行服务。');
-            const id = await plannerRequestId(letter);
+            const [id, serviceHash] = await Promise.all([plannerRequestId(letter), plannerHash(c.origin)]);
+            if (letter.planningServiceHash && letter.planningServiceHash !== serviceHash) throw new Error('请连接寄出这封简报时使用的旅行服务。');
             let row: PlannerRequest | null;
             if (op === 'refresh' || op === 'connect') {
                 const [service, remote] = await Promise.all([readPlannerStatus(c, signal), readPlan(c, id, signal)]);
@@ -78,30 +77,23 @@ export default function VoyagePlanning({ letter, actor, reviewAs }: { letter: Tr
                 row = await requireCharacterReview(c, id, signal);
             } else if (op === 'characterReview') {
                 if (!request || !reviewAs) throw new Error('请重新打开这封邀请，再请角色审稿。');
-                const { deliverCharacterReview } = await import('../utils/voyage/characterReview');
-                row = await deliverCharacterReview(c, request, letter, reviewAs, signal);
+                row = await askForPlannerReview(c, serviceHash, request, letter, reviewAs, signal, !automatic);
             } else {
                 if (!request?.draft || request.state !== 'draft') throw new Error('请先刷新草稿。');
                 row = await reviewPlan(c, id, request.draft, op, feedback, signal);
             }
-            if (row?.state === 'approved' && row.approvedDraft) {
-                const saved = await saveApprovedPlan(letter.id, letter.charId, row.approvedDraft);
-                if (saved?.journeyConsent && !saved.amendmentOrigin && !saved.journey && saved.approvedPlan?.travelDates && reviewAs) {
-                    try {
-                        const { registerJourney } = await import('../utils/voyage/cloudJourney');
-                        await registerJourney(saved, reviewAs.actor, reviewAs.user, reviewAs.config);
-                    } catch (cause) {
-                        if (!signal.aborted) setError('行程已定稿，出发安排还没确认。可在旅途手帐重试。' + (cause instanceof Error ? ' ' + cause.message : ''));
-                    }
-                }
+            if (row) {
+                await rememberPlannerRow(letter, serviceHash, row);
+                const departureIssue = await keepApprovedPlannerRow(row, letter, reviewAs);
+                if (departureIssue && !signal.aborted) setError(departureIssue);
             }
             if (signal.aborted) return;
             setRequest(row); setLoaded(true); setReturning(false); setFeedback('');
-            trackVoyageResult(op, true);
+            if (op !== 'characterReview') trackVoyageResult(op, true);
         } catch (cause) {
             if (!signal.aborted) {
                 setError(cause instanceof Error ? cause.message : '旅行服务连接失败。');
-                trackVoyageResult(op, false);
+                if (op !== 'characterReview') trackVoyageResult(op, false);
             }
         } finally {
             if (pending.current === controller) { pending.current = null; setBusy(false); }
@@ -117,6 +109,11 @@ export default function VoyagePlanning({ letter, actor, reviewAs }: { letter: Tr
         return () => { current = false; };
     }, [letter.approvedPlan]);
     useEffect(() => () => { pending.current?.abort(); pending.current = null; }, [letter.id, letter.charId]);
+    useEffect(() => onPlannerUpdate((changed,origin,row) => {
+        if (letter.id === changed.id && letter.charId === changed.charId && cachedConnection.current?.origin === origin) {
+            setRequest(row); setLoaded(true);
+        }
+    }),[letter.id,letter.charId]);
     useEffect(() => {
         const refresh = () => {
             if (document.visibilityState !== 'hidden' && (!letter.approvedPlan || incomplete) && cachedConnection.current) void run('refresh', cachedConnection.current);
@@ -129,10 +126,8 @@ export default function VoyagePlanning({ letter, actor, reviewAs }: { letter: Tr
         if (busy || !connection || !reviewAs || request?.state !== 'character_review' || !request.draft || document.visibilityState === 'hidden') return;
         const key = [connection.origin, request.id, request.draft.version, request.draft.digest].join('/');
         if (attemptedReview.current === key) return;
-        if (automaticallyAsked.has(key) && !letter.pendingCharacterReview) return;
         attemptedReview.current = key;
-        automaticallyAsked.add(key);
-        void run('characterReview');
+        void run('characterReview', undefined, true);
     }, [busy, connection, request, reviewAs, letter.pendingCharacterReview]);
 
     function disconnect() {

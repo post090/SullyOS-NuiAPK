@@ -8,9 +8,9 @@ import VoyagePlanPaper from './VoyagePlanPaper';
 import './paperPalette.css';
 import '../../apps/voyage.css';
 
-export interface ReviewTarget { letterId:string; charId:string; version:number; digest:string }
+export interface ReviewTarget { letterId:string; charId:string; version:number; digest:string; reading?:string }
 
-export default function VoyagePlanPreview({letterId,charId,version,digest,onClose}:ReviewTarget & {onClose:()=>void}) {
+export default function VoyagePlanPreview({letterId,charId,version,digest,reading,onClose}:ReviewTarget & {onClose:()=>void}) {
     const [snapshot,setSnapshot] = useState<Awaited<ReturnType<typeof readVoyageReviewSnapshot>>>();
     const [message,setMessage] = useState('正在翻开行程…');
     const [tab,setTab] = useState<'role'|'full'>('role');
@@ -24,11 +24,11 @@ export default function VoyagePlanPreview({letterId,charId,version,digest,onClos
     useEffect(() => {
         let current = true;
         setSnapshot(undefined); setMessage('正在翻开行程…');
-        void readVoyageReviewSnapshot(letterId,charId,version,digest).then(saved => {
+        void readVoyageReviewSnapshot(letterId,charId,version,digest,reading).then(saved => {
             if (current) { setSnapshot(saved); setMessage(saved ? '' : '本机还没有这版寄稿的留底。'); }
         }).catch(() => { if (current) setMessage('这版行程暂时读不到。'); });
         return () => {current = false;};
-    },[letterId,charId,version,digest,retry]);
+    },[letterId,charId,version,digest,reading,retry]);
     useEffect(() => {
         const previous = document.activeElement;
         closeButton.current?.focus({preventScroll:true});

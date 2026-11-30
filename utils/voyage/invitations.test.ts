@@ -11,7 +11,7 @@ import { saveUserSpaces } from '../userSpaces';
 import { clearCharacterReview, listInvitations, rememberCharacterReview, saveApprovedPlan, saveInvitationReply, sendInvitation } from './invitations';
 import { invitationText, parseInvitationReply, VOYAGE_CONTEXT_PREFIX, VOYAGE_EDITION_PREFIX, VOYAGE_INVITE_PREFIX, type InvitationCompanion, type PendingCharacterReview, type TripDraft } from './letter';
 import { plannerRequestId } from './planner';
-import { applyVoyageResult, readJournalLetter } from './journal';
+import { applyVoyageApiCall, applyVoyageResult, readJournalLetter } from './journal';
 import { readVoyageReviewSnapshot, saveVoyageReviewEvent } from './reviewHistory';
 import { MemoryNodeDB } from '../memoryPalace/db';
 import { availableVoyageBooks, buildVoyageReference, readContextChoice, saveContextChoice } from './characterContext';
@@ -58,6 +58,30 @@ async function acceptAndApprove() {
 }
 
 describe('旅行邀请', () => {
+    it('把确实发生的每次后台调用记入本机 API 日志，重复收件合并，程序跳过不记账', async () => {
+        const saved=await acceptAndApprove(), jobId='9'.repeat(64);
+        await DB.saveAsset(VOYAGE_INVITE_PREFIX+saved.id,JSON.stringify({...saved,journey:{jobId,registeredAt:1,status:'scheduled',experiences:[]}}));
+        await DB.clearApiCallLog();
+        const now=Date.now(), experienceId=jobId+':0';
+        const base={v:1,resultKind:'voyage-experience',charId:firstChar,letterId:saved.id,jobId,
+            planDigest:saved.approvedPlan!.digest,experienceId,stopIndex:0,scheduledAt:now,timestamp:now};
+        const failed={...base,resultKind:'voyage-api-call',apiAttempt:{key:crypto.randomUUID(),
+            call:{index:1,completedAt:now,causes:[],ok:false,status:429}}};
+        expect(await applyVoyageApiCall({...failed,charId:secondChar})).toBe(false);
+        expect(await applyVoyageApiCall(failed)).toBe(true);
+        const success={...base,action:'skip',reply:'我今天更想坐着听水声。',apiAttempt:{key:crypto.randomUUID(),
+            call:{index:1,completedAt:now+1,causes:[],ok:true,promptTokens:120,completionTokens:12,cacheReadTokens:10,backendModel:'travel-model'}}};
+        expect(await Promise.all([applyVoyageResult(success),applyVoyageResult(success),applyVoyageApiCall(failed)])).toEqual([true,true,true]);
+        expect(await applyVoyageResult({...base,stopIndex:1,experienceId:jobId+':1',action:'return',origin:'schedule',reply:''})).toBe(true);
+        const logs=await DB.getApiCallLog();
+        expect(logs).toHaveLength(2);
+        expect(logs.every(log=>log.route==='cloud-voyage' && log.charId===firstChar && log.appName==='旅迹')).toBe(true);
+        expect(logs.find(log=>!log.ok)).toMatchObject({status:429,model:'—'});
+        expect(logs.find(log=>!log.ok)?.totalTokens).toBeUndefined();
+        expect(logs.find(log=>log.ok)).toMatchObject({totalTokens:132,cacheReadTokens:10,backendModel:'travel-model'});
+        expect(JSON.stringify(logs)).not.toContain(success.reply);
+        expect((await readJournalLetter(saved.id))?.journey?.experiences).toHaveLength(1);
+    });
     it('keeps each delivered edition, the matching role letter and one receipt per decision across retries', async () => {
         await send('offer');
         const letter = await saveInvitationReply(inboxId,firstChar,{decision:'accept',text:'想去看看。'});
@@ -72,6 +96,14 @@ describe('旅行邀请', () => {
         expect((await readJournalLetter(inboxId))?.reviewHistory?.map(event=>[event.version,event.kind])).toEqual([[1,'received'],[1,'return'],[2,'received']]);
         expect(await readVoyageReviewSnapshot(inboxId,secondChar,1,draft.digest)).toBeUndefined();
         expect(await readVoyageReviewSnapshot(inboxId,firstChar,1,draft.digest)).toMatchObject({roleText:delivered,draft});
+        expect((await readVoyageReviewSnapshot(inboxId,firstChar,2,updated.digest))?.roleText).toBe('在桥边多歇一会儿。');
+        await saveVoyageReviewEvent(letter,updated,'later','周五请假再确定。');
+        const reread = '在桥边多歇一会儿。\n你上一次看本版时说：周五请假再确定。';
+        await saveVoyageReviewEvent(letter,updated,'received','再次收到行程。',{roleText:reread});
+        const result = await saveVoyageReviewEvent(letter,updated,'approve','周五可以出发。');
+        const secondReading = result.reviewHistory?.at(-1)?.reading;
+        expect(secondReading).toMatch(/^[a-f0-9]{64}$/);
+        expect((await readVoyageReviewSnapshot(inboxId,firstChar,2,updated.digest,secondReading))?.roleText).toBe(reread);
         expect((await readVoyageReviewSnapshot(inboxId,firstChar,2,updated.digest))?.roleText).toBe('在桥边多歇一会儿。');
     });
     it('recovers out-of-order receipts once, retaining private replies, voluntary mail and the original photo credit after a backup', async () => {

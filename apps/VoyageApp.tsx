@@ -17,7 +17,7 @@ import VoyageParty from '../components/voyage/VoyageParty';
 import VoyageReceipt, { VoyagePreviewButton } from '../components/voyage/VoyageReceipt';
 import VoyagePlanning from './VoyagePlanning';
 import { VoyageCharacterSettings, VoyageRecipientTicket } from './VoyageContextFields';
-import { appShortcutLaunch, useAppShortcut } from '../utils/appShortcutLaunch';
+import { appShortcutLaunch, useAppShortcut, type ChatMessageAnchor } from '../utils/appShortcutLaunch';
 import './voyage.css';
 
 type Page = 'list' | 'compose' | 'letter' | 'planning' | 'context';
@@ -36,6 +36,7 @@ export default function VoyageApp() {
     const [page, setPage] = useState<Page>('list');
     const [letters, setLetters] = useState<TravelInvitation[]>([]);
     const [selected, select] = useState('');
+    const [chatOrigin,setChatOrigin] = useState<ChatMessageAnchor>();
     const [experienceId, setExperienceId] = useState<string>();
     const [recipient, setRecipient] = useState('');
     const [occasion, setOccasion] = useState<InvitationOccasion>('gift');
@@ -52,7 +53,7 @@ export default function VoyageApp() {
     const alive = useRef(false);
     const controller = useRef<AbortController>();
     const letter = letters.find(item => item.id === selected);
-    const reviewed = letter?.approvedPlan && letter.reviewHistory?.find(r => r.digest === letter.approvedPlan?.digest && r.version === letter.approvedPlan?.version);
+    const reviewed = letter?.approvedPlan && letter.reviewHistory?.filter(r => r.digest === letter.approvedPlan?.digest && r.version === letter.approvedPlan?.version).at(-1);
     const LetterPages = letter?.journey ? 'details' : 'section';
     const actor = characters.find(c => c.id === (letter?.charId || recipient)) ?? (page === 'context' ? characters[0] : undefined);
 
@@ -69,10 +70,16 @@ export default function VoyageApp() {
         return () => { current = false; window.removeEventListener(INVITATIONS_CHANGED, changed); };
     }, [reload]);
 
+    function returnToMessage(origin:ChatMessageAnchor) {
+        appShortcutLaunch.request({appId:AppID.Chat,characterId:origin.characterId,returnToChat:origin});
+        setActiveCharacterId(origin.characterId);
+        openApp(AppID.Chat);
+    }
     function back() {
         if (working.current && !controller.current) return true;
         if (working.current && controller.current) controller.current.abort();
         if (page === 'planning') { setPage('letter'); setError(''); return true; }
+        if (page === 'letter' && chatOrigin) { returnToMessage(chatOrigin); return true; }
         if (page === 'list') return false;
         setPage('list'); setError(''); return true;
     }
@@ -83,7 +90,10 @@ export default function VoyageApp() {
             const items = await listInvitations();
             if (!isCurrent()) return;
             const target = items.find(item => item.id === intent.resourceId && item.charId === intent.characterId);
-            if (target && characters.some(c => c.id === target.charId)) show(target, intent.entryId);
+            if (target && characters.some(c => c.id === target.charId)) {
+                setChatOrigin(intent.returnToChat?.characterId === target.charId ? intent.returnToChat : undefined);
+                show(target, intent.entryId);
+            }
             else setError('这封邀请已不在当前用户空间。');
         } catch { if (isCurrent()) setError('邀请暂时读不到，请重试。'); }
     });
@@ -170,7 +180,7 @@ export default function VoyageApp() {
                 {actor && <VoyageParty key={'party/' + letter.id} letter={letter} actor={actor} letters={letters}/>}
                 {!!letter.reviewHistory?.length && <section className="voyage-review-trail" aria-label="行程往来">
                     {letter.reviewHistory.map((receipt,i) => <VoyageReceipt key={receipt.digest + '/' + i} kind={receipt.kind}
-                        name={actor?.name} text={receipt.text} target={{letterId:letter.id,charId:letter.charId,version:receipt.version,digest:receipt.digest}}/>)}
+                        name={actor?.name} text={receipt.text} target={{letterId:letter.id,charId:letter.charId,version:receipt.version,digest:receipt.digest,reading:receipt.reading}}/>)}
                 </section>}
                 <VoyageWishes key={'wishes/'+letter.id} letter={letter} onOpen={show}/>
                 {letter.continuedBy && <button className="voyage-link" onClick={() => {
@@ -206,9 +216,12 @@ export default function VoyageApp() {
                     : <button className="voyage-primary" disabled={busy || !actor} onClick={() => void run('reply')}>{busy ? '正在等回信…' : '请对方回信'}</button>}
                 {letter.reply?.decision === 'later' && <button className="voyage-link" disabled={busy || !actor} onClick={() => void run('reply')}>{busy ? '正在等回信…' : '再问问对方'}</button>}
                 </LetterPages>}
-                {reviewed && <VoyagePreviewButton target={{letterId:letter.id,charId:letter.charId,version:reviewed.version,digest:reviewed.digest}}/>}
+                {reviewed && <VoyagePreviewButton target={{letterId:letter.id,charId:letter.charId,version:reviewed.version,digest:reviewed.digest,reading:reviewed.reading}}/>}
                 {letter.reply?.decision === 'accept' && (!letter.partyOrigin || letter.approvedPlan) && <button className={reviewed ? 'voyage-link' : 'voyage-primary'} onClick={() => setPage('planning')}>{reviewed ? '策划往来' : letter.approvedPlan ? '查看行程' : '旅行策划'} <CaretRight size={16}/></button>}
-                {actor && <button className="voyage-link" disabled={busy} onClick={() => { setActiveCharacterId(actor.id); openApp(AppID.Chat); }}>去聊天 <CaretRight size={15}/></button>}
+                {actor && <button className="voyage-link" disabled={busy} onClick={() => {
+                    if (chatOrigin && chatOrigin.characterId === actor.id) returnToMessage(chatOrigin);
+                    else { setActiveCharacterId(actor.id); openApp(AppID.Chat); }
+                }}>{chatOrigin?.characterId === actor.id ? '回到那条消息' : '去聊天'} <CaretRight size={15}/></button>}
             </>}
             {page === 'planning' && letter && actor && <VoyagePlanning key={letter.id} letter={letter} actor={actor} reviewAs={{ actor, user: userProfile, config: apiConfig }}/>}
             {error && <div role="alert" className="voyage-error">{error}{page === 'list' && <button onClick={() => { setError(''); refresh(n => n + 1); }}>重新读取</button>}</div>}

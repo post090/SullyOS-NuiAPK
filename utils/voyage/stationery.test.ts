@@ -5,11 +5,15 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { expect, it, vi } from 'vitest';
 import VoyageApp from '../../apps/VoyageApp';
+import { AppID } from '../../types';
+import { appShortcutLaunch } from '../appShortcutLaunch';
+import { handleLocalBack } from '../localBackHandlers';
 import { DB } from '../db';
 import * as invitations from './invitations';
 import { VOYAGE_CONTEXT_PREFIX, type VoyageMood } from './letter';
 
 const theme = vi.hoisted(() => ({ darkMode: false }));
+const navigation = vi.hoisted(() => ({openApp:vi.fn(),setActiveCharacterId:vi.fn()}));
 
 vi.mock('../../context/OSContext', () => ({
     useOS: () => ({
@@ -17,9 +21,23 @@ vi.mock('../../context/OSContext', () => ({
             { id: 'reader', name: '收件人', avatar: '', systemPrompt: '第一位的主提示词' },
             { id: 'guest', name: '旅伴', avatar: '', systemPrompt: '第二位的主提示词' },
         ],
-        theme, activeCharacterId: 'reader',
+        theme, activeCharacterId: 'reader', ...navigation,
     }),
 }));
+
+it('returns from the exact invitation to the chat message that opened it',async () => {
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT',true);
+    const origin = {characterId:'reader',messageId:712};
+    vi.spyOn(invitations,'listInvitations').mockResolvedValue([{id:'original',charId:'reader',occasion:'birthday',sentAt:1,note:'生日快乐！'}]);
+    appShortcutLaunch.request({appId:AppID.Voyage,resourceId:'original',characterId:'reader',returnToChat:origin});
+    const root = createRoot(document.createElement('div'));
+    try {
+        await act(async () => root.render(React.createElement(VoyageApp)));
+        await act(async () => {expect(handleLocalBack()).toBe(true);});
+        expect(navigation.openApp).toHaveBeenCalledWith(AppID.Chat);
+        expect(appShortcutLaunch.consume(AppID.Chat)?.returnToChat).toEqual(origin);
+    } finally { await act(async () => root.unmount()); vi.restoreAllMocks(); vi.unstubAllGlobals(); }
+});
 
 it.each([false, true])('keeps each traveller’s settings on the same stationery as the invitation (dark mode %s)', async darkMode => {
     theme.darkMode = darkMode;

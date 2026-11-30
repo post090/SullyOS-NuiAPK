@@ -1,5 +1,5 @@
 import { clearStaleMemoryMirror, openDB } from '../db';
-import { invitationText, INVITATIONS_CHANGED, matchesTripDigest, VOYAGE_INVITE_PREFIX, type InvitationOccasion, type InvitationCompanion, type InvitationReply, type TravelInvitation, type TripDraft, type PendingCharacterReview } from './letter';
+import { invitationText, INVITATIONS_CHANGED, PLANNER_INBOX_CHANGED, matchesTripDigest, VOYAGE_INVITE_PREFIX, type InvitationOccasion, type InvitationCompanion, type InvitationReply, type TravelInvitation, type TripDraft, type PendingCharacterReview } from './letter';
 import type { Message } from '../../types';
 
 const letterRange = () => IDBKeyRange.bound(VOYAGE_INVITE_PREFIX, VOYAGE_INVITE_PREFIX + '\uffff');
@@ -34,6 +34,7 @@ export async function writeLetter(id: string, charId: string, change: (current?:
         let failure: unknown;
         let messageId: number | undefined;
         let changed = false;
+        let inboxChanged = false;
         const character = tx.objectStore('characters').getKey(charId);
         const get = assets.get(key);
         get.onsuccess = () => {
@@ -45,6 +46,9 @@ export async function writeLetter(id: string, charId: string, change: (current?:
                 if (!next && current) { result = current; return; }
                 if (!next) throw new Error('邀请已不存在。');
                 result = next.letter;
+                inboxChanged = result.planningServiceHash !== current?.planningServiceHash || result.planningPaused !== current?.planningPaused
+                    || !!result.planningServiceHash && (!!result.approvedPlan !== !!current?.approvedPlan
+                        || !!result.planningPaused && !!result.pendingCharacterReview !== !!current?.pendingCharacterReview);
                 changed = true;
                 const reply = result.reply;
                 assets.put({ id: key, data: JSON.stringify(result) });
@@ -70,6 +74,7 @@ export async function writeLetter(id: string, charId: string, change: (current?:
                 } catch { /* IndexedDB has already committed. */ }
             }
             if (changed && typeof window !== 'undefined') window.dispatchEvent(new CustomEvent(INVITATIONS_CHANGED, { detail: { charId, messageId } }));
+            if (inboxChanged && typeof window !== 'undefined') window.dispatchEvent(new Event(PLANNER_INBOX_CHANGED));
             resolve(result);
         };
     });

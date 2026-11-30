@@ -1363,7 +1363,7 @@ var init_buildInfo = __esm({
   "utils/buildInfo.ts"() {
     "use strict";
     init_appVersion();
-    BUILD_LABEL = `${"main"}@${"5e8a7ce8"}`;
+    BUILD_LABEL = `${"main"}@${"2fb2c15c"}`;
   }
 });
 
@@ -10343,6 +10343,7 @@ var stripDisabledMonthlyRecall = (text5, char) => isMonthlyRecallEnabled(char) ?
 
 // utils/amsgApiCallRecords.ts
 var INSTANT_API_CALLS_RESULT_KIND = "instant-api-calls";
+var CAUSES = ["recall", "schedule", "search", "diary", "notes", "xhs", "mcp", "tools"];
 var count = (value) => typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : void 0;
 function modelCallCauses(names) {
   return [...new Set(names.map((name) => {
@@ -10374,6 +10375,24 @@ function makeModelCall(input) {
     cacheWriteTokens: count(usage?.cache_creation_input_tokens ?? usage?.prompt_tokens_details?.cache_write_tokens),
     ...typeof response?.model === "string" && response.model ? { backendModel: response.model.slice(0, 200) } : {}
   };
+}
+function parseModelCalls(value) {
+  if (!Array.isArray(value) || !value.length || value.length > 32) return null;
+  const result = [];
+  for (let i = 0; i < value.length; i++) {
+    const row = value[i];
+    if (!row || row.index !== i + 1 || !count(row.completedAt) || typeof row.ok !== "boolean" || !Array.isArray(row.causes) || row.causes.length > CAUSES.length || row.causes.some((cause) => !CAUSES.includes(cause))) return null;
+    const clean2 = { index: row.index, completedAt: row.completedAt, ok: row.ok, causes: [...new Set(row.causes)] };
+    for (const key of ["promptTokens", "completionTokens", "totalTokens", "cacheReadTokens", "cacheWriteTokens", "status"]) {
+      if (row[key] !== void 0) {
+        if (count(row[key]) === void 0) return null;
+        clean2[key] = row[key];
+      }
+    }
+    if (typeof row.backendModel === "string" && row.backendModel) clean2.backendModel = row.backendModel.slice(0, 200);
+    result.push(clean2);
+  }
+  return result;
 }
 
 // utils/amsgReproduction.ts
@@ -11868,6 +11887,11 @@ async function voyageAdjustedUuid(jobId, i, when) {
   return voyageTaskUuid(hex, i);
 }
 var voyageExperienceId = (jobId, index2) => jobId + ":" + index2;
+function readVoyageAttempt(raw2) {
+  if (!record2(raw2) || typeof raw2.key !== "string" || !/^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i.test(raw2.key)) return;
+  const call = parseModelCalls([raw2.call])?.[0];
+  if (call && Number.isSafeInteger(call.completedAt) && call.completedAt > 0) return { key: raw2.key, call };
+}
 var isVoyageJobId = (v) => typeof v === "string" && /^[a-f0-9]{64}$/.test(v);
 var text2 = (v, max) => typeof v === "string" && !!v.trim() && v.length <= max;
 var record2 = (v) => !!v && typeof v === "object" && !Array.isArray(v);
@@ -11896,6 +11920,11 @@ function parseVoyageExecutionJob(raw2) {
       const f = v.funding;
       if (!record2(f) || f.mode !== "self" || typeof f.currency !== "string" || !/^[A-Z]{3}$/.test(f.currency) || typeof f.budget !== "number" || !Number.isFinite(f.budget) || f.budget < 0) return null;
       funding = { mode: "self", currency: f.currency, budget: f.budget };
+      if (f.offerPrices !== void 0) {
+        const rows = f.offerPrices;
+        if (!itinerary || !Array.isArray(rows) || rows.length !== itinerary.stops.length || !rows.every((prices, i) => Array.isArray(prices) && prices.length === (itinerary.stops[i].offers?.length ?? 0) && prices.every((n) => typeof n === "number" && Number.isFinite(n) && n > 0))) return null;
+        funding.offerPrices = rows;
+      }
     }
     return {
       v: 1,
@@ -11941,6 +11970,7 @@ function parseVoyageExperience(raw2) {
       const reason = v.reason;
       return { ...result, origin: "schedule", ...(reason === "missed" || reason === "schedule-skip" || reason === "model-unavailable") && { reason } };
     }
+    result.apiAttempt = readVoyageAttempt(v.apiAttempt);
     if (record2(v.usage)) {
       const { promptTokens, completionTokens } = v.usage;
       if (index(promptTokens, Number.MAX_SAFE_INTEGER) || index(completionTokens, Number.MAX_SAFE_INTEGER))
@@ -12037,7 +12067,7 @@ async function resolveSullyCloudOwnership(input) {
           return null;
         }
       }
-      if (typeof input.value === "string" && (input.key === "plan" || input.key?.startsWith("experience:"))) {
+      if (typeof input.value === "string" && (input.key === "plan" || input.key?.startsWith("experience:") || input.key?.startsWith("api:"))) {
         try {
           const v = record3(JSON.parse(await unpackStateValue(input.value)));
           if (v.jobId === jobId && text3(v.charId)) return character(String(v.charId), "voyage");
@@ -12447,7 +12477,22 @@ function readAssistantThinking(message, override) {
 }
 
 // worker/amsg/src/voyageDesk.ts
-async function forwardVoyageWish(ctx, job, result) {
+function fundingForWish(job, history) {
+  const funding = job.funding;
+  if (!funding) return void 0;
+  let spent = 0;
+  for (const event of history) {
+    const paid = event.purchase;
+    if (!paid) continue;
+    const index2 = job.stops[event.stopIndex]?.offers?.findIndex((o) => o.label === paid.label && o.kind === paid.kind && o.amount === paid.amount && o.currency === paid.currency);
+    const charge = index2 !== void 0 && index2 >= 0 ? funding.offerPrices?.[event.stopIndex]?.[index2] : void 0;
+    if (charge === void 0 && paid.currency !== funding.currency) return { currency: funding.currency };
+    spent += charge ?? paid.amount;
+  }
+  const digits = new Intl.NumberFormat("en", { style: "currency", currency: funding.currency }).resolvedOptions().maximumFractionDigits ?? 2;
+  return { currency: funding.currency, budget: Number(Math.max(0, funding.budget - spent).toFixed(digits)) };
+}
+async function forwardVoyageWish(ctx, job, result, history) {
   const desk = job.changeDesk;
   if (!desk || !result.changeRequest || !ctx.readState || !ctx.writeState) return;
   const ns = voyageRunNamespace(job.charId, job.jobId), key = "wish:" + result.stopIndex;
@@ -12461,7 +12506,7 @@ async function forwardVoyageWish(ctx, job, result) {
       credentials: "omit",
       signal: AbortSignal.timeout(5e3),
       headers: { "Content-Type": "application/json", Authorization: "Bearer " + desk.pass },
-      body: JSON.stringify({ planDigest: job.planDigest, stopIndex: result.stopIndex, wish: result.changeRequest })
+      body: JSON.stringify({ planDigest: job.planDigest, stopIndex: result.stopIndex, wish: result.changeRequest, funding: fundingForWish(job, history) })
     });
     if (!res.ok) return;
     const ack = await res.json();
@@ -12596,7 +12641,7 @@ async function save(ctx, s, proposed) {
     throw new Error("\u65C5\u884C\u8BB0\u5F55\u5C1A\u672A\u5199\u5165\uFF0C\u8BF7\u91CD\u8BD5");
   }
   if (await cancelled(ctx, s)) return;
-  if (result.changeRequest && s.job.changeDesk) await forwardVoyageWish(ctx, s.job, result);
+  if (result.changeRequest && s.job.changeDesk) await forwardVoyageWish(ctx, s.job, result, [...s.history, result]);
   if (s.i < s.job.stops.length) {
     const snapshots = [...s.history, result].filter((e) => e.reply && !e.origin);
     const latest = snapshots[snapshots.length - 1];
@@ -12709,10 +12754,18 @@ var voyageHandler = {
       }
     }
     if (await cancelled(ctx, s)) return { skip: true, reason: "voyage-cancelled" };
+    s.attemptKey = crypto.randomUUID();
     return { messages: messages(s, imageUrl), state: s };
   },
   async llmOutput({ ctx, state }) {
     const s = state;
+    if (s.attemptKey) s.apiAttempt = { key: s.attemptKey, call: makeModelCall({
+      index: 1,
+      causes: [],
+      ok: true,
+      completedAt: Date.now(),
+      response: ctx.llmResponse
+    }) };
     const fresh = await station(ctx, s.job.charId, { amsgJobId: s.job.jobId, voyageStopIndex: s.i }, s.started);
     const done = { decision: "skip-push", reason: "voyage-station" };
     if (!fresh || await cancelled(ctx, s)) return done;
@@ -12746,6 +12799,7 @@ var voyageHandler = {
       ...base(s, Math.max(s.started, Date.now())),
       action: reply.action,
       reply: reply.reply,
+      apiAttempt: s.apiAttempt,
       ...usage && { usage: { promptTokens: usage.prompt_tokens, completionTokens: usage.completion_tokens } },
       ...stop && share && { share },
       ...purchase && { purchase },
@@ -12767,6 +12821,24 @@ async function settleFailedVoyage(ctx, state) {
   const s = state;
   if (s.hasImageFallback || await cancelled(ctx, s)) return;
   await save(ctx, s, { ...systemOutcome(s, Date.now()), reason: "model-unavailable" });
+}
+async function settleVoyageApiCall(ctx, state) {
+  const s = state;
+  if (!s.attemptKey || !s.apiAttempt && !(typeof ctx.llmCalls === "number" && ctx.llmCalls > 0)) return;
+  if (await cancelled(ctx, s)) return;
+  const saved = parseVoyageExperience(await read(ctx, s.ns, "experience:" + s.i));
+  if (saved?.apiAttempt?.key === s.attemptKey) return;
+  const status = ctx.error && typeof ctx.error === "object" && "llmStatus" in ctx.error ? ctx.error.llmStatus : void 0;
+  const attempt = s.apiAttempt ?? { key: s.attemptKey, call: makeModelCall({
+    index: 1,
+    causes: [],
+    ok: false,
+    completedAt: Date.now(),
+    ...typeof status === "number" && status >= 100 && status <= 599 && { status }
+  }) };
+  const payload = { ...base(s, attempt.call.completedAt), resultKind: "voyage-api-call", apiAttempt: attempt };
+  await put(ctx, s.ns, "api:" + s.i + ":" + attempt.key, JSON.stringify(payload));
+  await ctx.emitResult?.({ ...payload, messageId: "voyage-api-" + payload.experienceId + "-" + attempt.key, notification: { show: false } });
 }
 
 // worker/amsg/src/voyageReceiptFence.ts
@@ -24681,7 +24753,7 @@ function buildScheduledPush(message, build, extraMeta, bannerBody) {
 }
 
 // utils/amsgBundleVersion.ts
-var AMSG_BUNDLE_VERSION = "2026-11-30";
+var AMSG_BUNDLE_VERSION = "2026-11-30.2";
 
 // worker/amsg/src/reproduction.ts
 async function writeDiagnosticStage(writeState, runId, event, fields = {}) {
@@ -30756,7 +30828,11 @@ var amsgFireSettled = async (info) => {
   if (await settleReproduction(info)) return;
   const kindFire = getKindFireStash(info.scratch);
   if (kindFire?.kind === VOYAGE_STOP_KIND) {
-    if (info.status === "failed" && info.willRetry === false) await settleFailedVoyage(info, kindFire.state);
+    try {
+      await settleVoyageApiCall(info, kindFire.state);
+    } finally {
+      if (info.status === "failed" && info.willRetry === false) await settleFailedVoyage(info, kindFire.state);
+    }
     return;
   }
   const stash = getFireStash(info.scratch);

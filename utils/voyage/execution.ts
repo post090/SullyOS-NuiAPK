@@ -1,5 +1,6 @@
 import { MAX_VOYAGE_SOURCES, readItinerary, type VoyageOffer, type VoyageStop } from './itinerary';
 import { calendarDay, readTravelDates } from './reviewDates';
+import { parseModelCalls, type AmsgModelCall } from '../amsgApiCallRecords';
 
 export const VOYAGE_STOP_KIND = 'voyage-stop';
 export const VOYAGE_EXPERIENCE_KIND = 'voyage-experience';
@@ -32,7 +33,7 @@ export interface VoyageExecutionJob {
     identityContext: string;
     useVision?: true;
     companions?: string;
-    funding?: {mode:'self'; currency:string; budget:number};
+    funding?: {mode:'self'; currency:string; budget:number; offerPrices?:number[][]};
     changeDesk?: {origin:string;pass:string};
     stops: VoyageStop[];
 }
@@ -57,6 +58,14 @@ export interface VoyageExperience {
     extraMinutes?: number;
     changeRequest?: string;
     usage?: {promptTokens?:number;completionTokens?:number};
+    apiAttempt?: VoyageApiAttempt;
+}
+
+export interface VoyageApiAttempt { key: string; call: AmsgModelCall }
+export function readVoyageAttempt(raw: unknown): VoyageApiAttempt | undefined {
+    if (!record(raw) || typeof raw.key !== 'string' || !/^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i.test(raw.key)) return;
+    const call = parseModelCalls([raw.call])?.[0];
+    if (call && Number.isSafeInteger(call.completedAt) && call.completedAt > 0) return {key: raw.key, call};
 }
 
 export const isVoyageJobId = (v: unknown): v is string => typeof v === 'string' && /^[a-f0-9]{64}$/.test(v);
@@ -88,6 +97,13 @@ export function parseVoyageExecutionJob(raw: unknown): VoyageExecutionJob | null
             if (!record(f) || f.mode !== 'self' || typeof f.currency!=='string' || !/^[A-Z]{3}$/.test(f.currency)
                 || typeof f.budget!=='number' || !Number.isFinite(f.budget) || f.budget<0) return null;
             funding={mode:'self',currency:f.currency,budget:f.budget};
+            if (f.offerPrices !== undefined) {
+                const rows = f.offerPrices;
+                if (!itinerary || !Array.isArray(rows) || rows.length !== itinerary.stops.length ||
+                    !rows.every((prices,i) => Array.isArray(prices) && prices.length === (itinerary.stops[i].offers?.length ?? 0) &&
+                        prices.every((n:unknown) => typeof n === 'number' && Number.isFinite(n) && n > 0))) return null;
+                funding.offerPrices = rows;
+            }
         }
         return { v: 1, jobId: v.jobId, charId: v.charId, letterId: v.letterId, planDigest: v.planDigest,
             identityContext: v.identityContext, destination: v.destination, ...dates, stops: itinerary.stops,
@@ -112,6 +128,7 @@ export function parseVoyageExperience(raw: unknown): VoyageExperience | null {
             const reason=v.reason;
             return { ...result, origin:'schedule', ...((reason==='missed' || reason==='schedule-skip' || reason==='model-unavailable') && {reason}) };
         }
+        result.apiAttempt = readVoyageAttempt(v.apiAttempt);
         if (record(v.usage)) {
             const {promptTokens,completionTokens}=v.usage;
             if (index(promptTokens,Number.MAX_SAFE_INTEGER) || index(completionTokens,Number.MAX_SAFE_INTEGER))

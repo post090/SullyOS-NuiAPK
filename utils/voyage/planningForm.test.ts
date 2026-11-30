@@ -7,13 +7,23 @@ import { expect, it, vi } from 'vitest';
 import VoyagePlanning from '../../apps/VoyagePlanning';
 import { VoyageCharacterSettings } from '../../apps/VoyageContextFields';
 import { makeConnection, rememberConnection } from './planner';
-import { DB } from '../db';
+import { DB, openDB } from '../db';
 import { companionBrief, VOYAGE_CONTEXT_PREFIX, type TravelInvitation, type TripDraft } from './letter';
 import type { CharacterProfile } from '../../types';
 import * as invitations from './invitations';
 import * as characterReview from './characterReview';
 import * as cloudJourney from './cloudJourney';
 import type { PlannerRequest } from './planner';
+
+async function storeAcceptedLetter(letter:TravelInvitation) {
+    const db = await openDB();
+    await new Promise<void>((resolve,reject) => {
+        const tx = db.transaction('characters','readwrite');
+        tx.objectStore('characters').put({id:letter.charId});
+        tx.oncomplete = () => resolve(); tx.onabort = () => reject(tx.error);
+    });
+    await invitations.writeLetter(letter.id,letter.charId,() => ({letter}));
+}
 
 it('keeps notes with their recipient and sends exactly the preview only on submission', async () => {
     vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
@@ -45,6 +55,8 @@ it('keeps notes with their recipient and sends exactly the preview only on submi
         worldbookIds: [other.id, disabled.id] }));
     const letter: TravelInvitation = { id:'letter-with-notes', charId:one.id, occasion:'gift', note:'私人邀请',sentAt:1,
         reply:{ at:2, decision:'accept', text:'去散步吧' } };
+    await storeAcceptedLetter(letter);
+    await storeAcceptedLetter({...letter,id:'next-letter'});
     const setting = (actor: CharacterProfile) => React.createElement(VoyageCharacterSettings, { key: actor.id, actor });
     const button = (name: string) => Array.from(host.querySelectorAll('button')).find(el => el.textContent === name);
     async function render(view: React.ReactElement) {
@@ -117,7 +129,7 @@ it('keeps notes with their recipient and sends exactly the preview only on submi
         await act(async () => button('发给 Dot，在聊天中审核')!.click());
         await vi.waitFor(() => expect(submissions).toHaveLength(1));
         expect(JSON.parse(submissions[0])).toEqual({ brief: letter.reply!.text + '\n\n' + companionBrief(), referenceText: preview, reviewMode:'chat', requireCharacterReview:true });
-        expect(host.textContent).toContain('已发送的角色资料');
+        await vi.waitFor(() => expect(host.textContent).toContain('已发送的角色资料'));
 
         await render(React.createElement(VoyagePlanning, { key: 'next-letter', letter: { ...letter, id: 'next-letter' }, actor: one }));
         expect(host.querySelector('pre')?.textContent).toBe(preview);
@@ -169,6 +181,7 @@ it('asks once on an owner-approved version and waits for an explicit second invi
         reply:{at:2,decision:'accept' as const,text:'我愿意'}},
         reviewAs:{actor,user:{name:'同行人',avatar:'',bio:''},config:{baseUrl:'https://model.example.org',apiKey:'example',model:'sample'}}};
     const draft: TripDraft = {version:1,digest:'5'.repeat(64),content:{destination:'城里',outline:'散步',weather:'晴',alternatives:'歇脚',sources:['https://example.org/guide']}};
+    await storeAcceptedLetter(props.letter);
     let row: PlannerRequest = {id:'',state:'character_review',reviewMode:'chat',requireCharacterReview:true,brief:'散步',referenceText:'',feedback:null,draft,approvedDraft:null,characterReview:null};
     vi.spyOn(DB,'getAsset').mockResolvedValue(null);
     vi.stubGlobal('fetch',vi.fn(async (url:string) => {
@@ -188,6 +201,7 @@ it('asks once on an owner-approved version and waits for an explicit second invi
         await vi.waitFor(() => expect(host.textContent).toContain('等我排好班再来。'));
         expect(review).toHaveBeenCalledTimes(1);
         await act(async () => button('刷新')!.click());
+        await vi.waitFor(() => expect(button('再听听角色的想法')?.disabled).toBe(false));
         expect(review).toHaveBeenCalledTimes(1);
         await act(async () => button('再听听角色的想法')!.click());
         await vi.waitFor(() => expect(review).toHaveBeenCalledTimes(2));
@@ -240,6 +254,7 @@ it.each([false,true])('arranges departure on a dated final approval only with th
             itinerary:{timeZone:'Asia/Tokyo',stops:[{day:1,startLocal:'10:00',durationMinutes:40,place:'河畔',route:'步行',cost:'免费',weatherPlan:'下雨改在亭内',
                 placeNotes:'河湾',scene:'桥头飘来花香',choices:['散步','歇脚'],sourceNumbers:[1]}]}}};
     const saved = {...letter,approvedPlan:approved};
+    await storeAcceptedLetter(letter);
     vi.spyOn(invitations,'saveApprovedPlan').mockResolvedValue(saved);
     const register = vi.spyOn(cloudJourney,'registerJourney').mockResolvedValue(saved);
     vi.stubGlobal('fetch',vi.fn(async (url:string) => url.endsWith('/status')
@@ -266,6 +281,7 @@ it('refreshes an incomplete cached approval on open while a complete old text ap
     let remote: TripDraft = full;
     const actor = { id:'older-reader',systemPrompt:'' };
     const letter: TravelInvitation = { id:'older-snapshot', charId:actor.id, occasion:'gift',note:'',sentAt:1, reply:{at:2,decision:'accept',text:'好'} };
+    await storeAcceptedLetter(letter);
     const save = vi.spyOn(invitations, 'saveApprovedPlan').mockResolvedValue({ ...letter, approvedPlan:full });
     const fetcher = vi.fn(async (url:string) => url.endsWith('/status') ? Response.json({subscriptions:1}) :
         Response.json({ id:url.split('/').pop(), brief:'半日', state:'approved', draft:remote, approvedDraft:remote }));

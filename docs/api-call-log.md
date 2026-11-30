@@ -15,6 +15,7 @@
    - `cloud-proactive`：云端定时主动消息，含面板排程、角色自排提醒、离开后消息、见面离开提醒、纯动作回执，以及模型已执行但判定不发送或因对话重叠避让而跳过的轮次（`utils/activeMsgRuntime.ts` + `utils/amsgFireSkipResultApply.ts`）
    - `cloud-plate-consolidate`：记忆宫殿云端后台门牌整理（`utils/memoryPalace/roomPlateCloud.ts` + `worker/amsg/src/plateFire.ts`）
    - `cloud-diagnostic`：主动消息诊断复现测试（`utils/activeMsgRuntime.ts` + `worker/amsg/src/reproduction.ts`）
+   - `cloud-voyage`：旅行到站回应与返程回顾。每次实际请求按经历和尝试编号去重，模型已给出响应但行动格式无效时保留该响应的用量，接口失败单独记录。单纯到点跳过、改期和补投不产生调用。旧 Worker 只从已确认的角色原话回填成功调用，缺少的用量留空。
 
 私聊表情通过独立识图 API 获取描述时记为「表情识图」，图库「一键起名」使用全局主 API，每次提交一组图片记一条「表情看图起名」调用。对话模型直接接收表情图片时仍是原来的聊天请求。
 

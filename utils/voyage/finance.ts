@@ -54,7 +54,31 @@ export function planSelfFunding(letter: TravelInvitation) {
         quoteVoyageOffer(letter,offer,proposal.currency)!.converted)),0);
     const required = roundAmount(Math.max(estimate.amount, maximumPurchases),proposal.currency);
     if (required > proposal.budget) throw new Error('已审报价超过角色的预算，请调低消费或修改行程。');
-    return { required, stops, funding:{mode:'self' as const,currency:proposal.currency,budget:required} };
+    const offerPrices = stops.map(stop => (stop.offers ?? []).map(offer => quoteVoyageOffer(letter,offer,proposal.currency)!.converted));
+    return { required, stops, funding:{mode:'self' as const,currency:proposal.currency,budget:required,offerPrices} };
+}
+
+/** The continuation uses the same budget envelope. If the old trip keeps running, its
+ * outstanding hold must still cover receipts which haven't reached this device. */
+export function remainingVoyageBudget(parent:TravelInvitation, wallet:CharWalletProfile | null | undefined, replacing:boolean) {
+    const proposal = parent.proposal;
+    if (!proposal || !wallet || walletCurrency(wallet) !== proposal.currency || wallet.charId !== parent.charId ||
+        !parent.journey || parent.journey.detached) throw new Error('无法核对原旅行的钱包与预算，请先查看原手帐。');
+    const paid = parent.journey.experiences.reduce((sum,entry) => sum + (entry.purchase?.charged ?? 0),0);
+    const hold = wallet.accounts.find(account => account.id === holdId(parent.journey!.jobId))?.balance ?? 0;
+    const cash = wallet.accounts.find(account => account.type === 'cash')?.balance ?? 0;
+    const available = Math.min(proposal.budget - paid - (replacing ? 0 : hold), cash + (replacing ? hold : 0));
+    return {budget:roundAmount(Math.max(0,available),proposal.currency),currency:proposal.currency};
+}
+
+export function checkAmendmentFunding(child:TravelInvitation,parent:TravelInvitation | undefined,wallet:CharWalletProfile | null | undefined,replacing:boolean) {
+    if (!child.amendmentOrigin) return;
+    if (!parent || child.charId !== parent.charId || child.amendmentOrigin.id !== parent.id ||
+        child.amendmentOrigin.digest !== parent.approvedPlan?.digest || child.proposal?.currency !== parent.proposal?.currency)
+        throw new Error('新行程的付款方式与原旅行不符，请核对申请。');
+    if (!parent.proposal) return;
+    const available = remainingVoyageBudget(parent,wallet,replacing);
+    if (planSelfFunding(child).required > available.budget) throw new Error('扣除已发生与仍在预留的旅费后，新行程可用 ' + available.budget + ' ' + available.currency + '，请调整报价。');
 }
 
 export function reserveVoyageFunds(profile: CharWalletProfile | undefined, jobId: string, required: number, currency: string) {
@@ -125,6 +149,13 @@ export async function beginSelfFundedJourney(letter: TravelInvitation, jobId:str
                 || current.journey && (current.journey.jobId !== jobId || current.journey.detached || current.journey.status === 'cancelled')) throw new Error('这封旅行申请已更新。');
             if (!current.journey) {
                 const self = planSelfFunding(current);
+                if (current.amendmentOrigin) {
+                    const source = await result(store.get(VOYAGE_INVITE_PREFIX + current.amendmentOrigin.id));
+                    const parent:TravelInvitation | undefined = source && JSON.parse(source.data);
+                    if (parent?.continuedBy?.letterId !== current.id || parent.continuedBy.digest !== current.approvedPlan?.digest)
+                        throw new Error('尚未确认接上这段行程。');
+                    checkAmendmentFunding(current,parent,wallet,false);
+                }
                 wallets.put(reserveVoyageFunds(wallet,jobId,self.required,self.funding.currency));
                 current.journeyConsent = true;
                 current.journey = { jobId,status:'scheduled',registrationPending:true,registeredAt:Date.now(),experiences:[] };

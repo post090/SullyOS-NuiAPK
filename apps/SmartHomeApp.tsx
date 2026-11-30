@@ -125,7 +125,11 @@ const SmartHomeApp: React.FC = () => {
                 if (home) walletHint = `${home.name}（${home.mode === 'renting' ? '租的' : home.mode === 'mortgaged' ? '还贷中' : '自有'}）`;
             } catch { /* 钱包没档案就自由发挥 */ }
             const next = await generateHomeProfile(selChar, apiConfig, walletHint, isReroll ? profile : null);
-            await DB.saveHomeProfile(next);
+            if (isReroll) await DB.saveHomeProfile(next);
+            else {
+                const {receiveVoyageSouvenirs} = await import('../utils/voyage/souvenirs');
+                await receiveVoyageSouvenirs(selChar.id,{newHome:next});
+            }
             await reload();
             addToast(isReroll ? '已重新生成住所档案' : `${selChar.name}的家已统计完成`, 'success');
         } catch (e) {

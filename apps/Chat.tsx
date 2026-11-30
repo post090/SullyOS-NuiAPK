@@ -3993,10 +3993,18 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
         appShortcutLaunch.request({ appId: AppID.FAQ, entryId: SULLY_HELP_DESK_ID });
         openApp(AppID.FAQ);
     }, [openApp]);
-    const openVoyageInvitation = useCallback((id: string, charId: string, experienceId?: string) => {
-        appShortcutLaunch.request({ appId: AppID.Voyage, resourceId: id, characterId: charId, entryId: experienceId });
+    const openVoyageInvitation = useCallback((id: string, charId: string, experienceId?: string, messageId?: number) => {
+        appShortcutLaunch.request({ appId: AppID.Voyage, resourceId: id, characterId: charId, entryId: experienceId,
+            ...(messageId && !homePhone ? {returnToChat:{characterId:charId,messageId}} : {}) });
         openApp(AppID.Voyage);
-    }, [openApp]);
+    }, [openApp,homePhone]);
+    useEffect(() => {
+        if (homePhone || activeApp !== AppID.Chat || !activeCharacterId) return;
+        const anchor = appShortcutLaunch.consume(AppID.Chat)?.returnToChat;
+        if (anchor?.characterId === activeCharacterId) void handleJumpToMessageInChat(anchor.messageId);
+    // The jump reads the conversation that was active when the return shortcut was consumed.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [homePhone, activeApp, activeCharacterId]);
     const tailProfileGesture = useChatTailProfileGesture(char?.id, !selectionMode && !profileOpen && modalType === 'none' && showPanel === 'none' && windowedFocusMsgId === null && !isInputFocused && messages.length > 0, openCharacterProfile);
     const locatingChat = isTyping || instantChatPending;
     React.useEffect(() => {

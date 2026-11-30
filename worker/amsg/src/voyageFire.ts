@@ -2,10 +2,11 @@ import { amsgStateNamespace, unpackStateValue } from '../../../utils/amsgFirePac
 import { AMSG_BACKGROUND_JOB_SUBTYPE } from '../../../utils/amsgTaskKinds';
 import { MIN_SCHEDULE_LEAD_MS } from '../../../utils/amsgFireSchedule';
 import { readAssistantMessage, splitInlineThinking } from '../../../utils/assistantThinking';
+import { makeModelCall } from '../../../utils/amsgApiCallRecords';
 import {
     isVoyageJobId, parseVoyageExecutionJob, parseVoyageExperience, readVoyageChangeDesk, VOYAGE_EXPERIENCE_KIND, VOYAGE_STOP_KIND,
     voyageAdjustedUuid, voyageEffectiveStopAt, voyageExperienceId, voyageReturnAt, voyageRunNamespace, voyageStopAt, voyageTaskUuid,
-    type VoyageExecutionJob, type VoyageExperience,
+    type VoyageExecutionJob, type VoyageExperience, type VoyageApiAttempt,
 } from '../../../utils/voyage/execution';
 import type { FireKindHandler, KindTransport } from './fireKinds';
 import { forwardVoyageWish } from './voyageDesk';
@@ -20,6 +21,8 @@ interface Station {
     skip: boolean;
     history: VoyageExperience[];
     hasImageFallback?: boolean;
+    attemptKey?: string;
+    apiAttempt?: VoyageApiAttempt;
 }
 
 async function read(ctx:KindTransport, ns:string, key:string) {
@@ -124,7 +127,7 @@ async function save(ctx:KindTransport,s:Station, proposed:VoyageExperience) {
         throw new Error('旅行记录尚未写入，请重试');
     }
     if (await cancelled(ctx,s)) return;
-    if (result.changeRequest && s.job.changeDesk) await forwardVoyageWish(ctx,s.job,result);
+    if (result.changeRequest && s.job.changeDesk) await forwardVoyageWish(ctx,s.job,result,[...s.history,result]);
     if (s.i<s.job.stops.length) {
         const snapshots = [...s.history,result].filter(e=>e.reply && !e.origin);
         const latest = snapshots[snapshots.length-1];
@@ -222,10 +225,13 @@ export const voyageHandler:FireKindHandler = {
             }
         }
         if (await cancelled(ctx,s)) return {skip:true,reason:'voyage-cancelled'};
+        s.attemptKey=crypto.randomUUID();
         return {messages:messages(s,imageUrl),state:s};
     },
     async llmOutput({ctx,state}) {
         const s=state as Station;
+        if (s.attemptKey) s.apiAttempt = {key:s.attemptKey,call:makeModelCall({index:1,causes:[],ok:true,
+            completedAt:Date.now(),response:ctx.llmResponse})};
         const fresh=await station(ctx,s.job.charId,{amsgJobId:s.job.jobId,voyageStopIndex:s.i},s.started);
         const done={decision:'skip-push' as const,reason:'voyage-station'};
         if (!fresh || await cancelled(ctx,s)) return done;
@@ -247,7 +253,7 @@ export const voyageHandler:FireKindHandler = {
             ? {kind:requested.kind,caption:requested.caption,...(acts && photoValid(requested.photoIndex) && {photoIndex:requested.photoIndex})}:undefined;
         const purchase=acts && typeof reply.purchaseIndex==='number' && Number.isInteger(reply.purchaseIndex) ? stop?.offers?.[reply.purchaseIndex]:undefined;
         const usage=(ctx.llmResponse as {usage?:{prompt_tokens?:number;completion_tokens?:number}}|undefined)?.usage;
-        const value=parseVoyageExperience({...base(s,Math.max(s.started,Date.now())),action:reply.action,reply:reply.reply,
+        const value=parseVoyageExperience({...base(s,Math.max(s.started,Date.now())),action:reply.action,reply:reply.reply,apiAttempt:s.apiAttempt,
             ...(usage && {usage:{promptTokens:usage.prompt_tokens,completionTokens:usage.completion_tokens}}),
             ...(stop && share && {share}), ...(purchase && {purchase}), ...(stop && typeof reply.changeRequest==='string' && reply.changeRequest.trim() && {changeRequest:reply.changeRequest}),
             ...(acts && Array.isArray(reply.collectedPhotoIndexes) && {collectedPhotoIndexes:[...new Set(reply.collectedPhotoIndexes.filter(photoValid))]}),
@@ -271,4 +277,20 @@ export async function settleFailedVoyage(ctx:KindTransport,state:unknown) {
     // A provider that could not answer did not create a lived experience. A different task for a
     // later station still fires. Preserve a genuine receipt if only the push transport failed.
     await save(ctx,s,{...systemOutcome(s,Date.now()),reason:'model-unavailable'});
+}
+
+/** Preserve a real model request even if this attempt errored or produced an unusable action.
+ * The accepted response already carries the same receipt in its private journal envelope. */
+export async function settleVoyageApiCall(ctx:KindTransport & {llmCalls?:unknown;error?:unknown}, state:unknown) {
+    const s=state as Station;
+    if (!s.attemptKey || (!s.apiAttempt && !(typeof ctx.llmCalls === 'number' && ctx.llmCalls > 0))) return;
+    if (await cancelled(ctx,s)) return;
+    const saved = parseVoyageExperience(await read(ctx,s.ns,'experience:'+s.i));
+    if (saved?.apiAttempt?.key === s.attemptKey) return;
+    const status = ctx.error && typeof ctx.error==='object' && 'llmStatus' in ctx.error ? ctx.error.llmStatus : undefined;
+    const attempt = s.apiAttempt ?? {key:s.attemptKey,call:makeModelCall({index:1,causes:[],ok:false,
+        completedAt:Date.now(),...(typeof status==='number' && status>=100 && status<=599 && {status})})};
+    const payload = {...base(s,attempt.call.completedAt), resultKind:'voyage-api-call', apiAttempt:attempt};
+    await put(ctx,s.ns,'api:'+s.i+':'+attempt.key,JSON.stringify(payload));
+    await ctx.emitResult?.({...payload,messageId:'voyage-api-'+payload.experienceId+'-'+attempt.key,notification:{show:false}});
 }

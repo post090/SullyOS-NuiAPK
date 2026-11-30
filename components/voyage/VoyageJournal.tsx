@@ -20,6 +20,7 @@ function JournalEntry({ entry, letter, selected }: { entry: VoyageExperience; le
     const stop = letter.approvedPlan?.content.itinerary?.stops[entry.stopIndex];
     const photos = keptPhotos(entry);
     const purchase = entry.purchase;
+    const { addToast } = useOS();
     useEffect(() => {
         if (!selected || !ref.current) return;
         ref.current.focus({ preventScroll: true });
@@ -39,6 +40,13 @@ function JournalEntry({ entry, letter, selected }: { entry: VoyageExperience; le
             {purchase.converted !== undefined && <><dt>钱包折算</dt><dd>{purchase.walletCurrency} {purchase.converted}</dd></>}
             {purchase.rateDate && <><dt>当时汇率</dt><dd>{purchase.exchangeRate}（{purchase.rateDate}）</dd></>}
             <dt>实际扣款</dt><dd>{purchase.charged === 0 && !letter.proposal ? '0（赠礼减免）' : [purchase.walletCurrency,purchase.charged].filter(v => v !== undefined).join(' ')}</dd></dl>}
+        {purchase?.souvenir && (purchase.storage === 'home' ? <small>已放入栖居</small>
+            : <button type="button" className="voyage-link" onClick={async () => {
+                try {
+                    const {receiveVoyageSouvenirs} = await import('../../utils/voyage/souvenirs');
+                    await receiveVoyageSouvenirs(letter.charId,{letterId:letter.id,experienceId:entry.id});
+                } catch (cause) { addToast(cause instanceof Error ? cause.message : '纪念品暂时未能放入栖居。','info'); }
+            }}><Suitcase size={15}/>收进栖居</button>)}
     </article>;
 }
 

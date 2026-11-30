@@ -9,6 +9,9 @@ import { applyVoyageResult, readJournalLetter } from './journal';
 import { refreshVoyageLives } from './life';
 import type { TravelInvitation } from './letter';
 import { VOYAGE_INVITE_PREFIX } from './letter';
+import { openTravelWish } from './wishes';
+import * as planner from './planner';
+import { receiveVoyageSouvenirs } from './souvenirs';
 import type { VoyageOffer, VoyageStop } from './itinerary';
 
 const actor = 'voyage-finance-test', id = 'travel-finance', jobId = 'e'.repeat(64), digest = 'a'.repeat(64);
@@ -34,8 +37,8 @@ beforeEach(async()=>{
     vi.spyOn(Date,'now').mockReturnValue(Date.UTC(2026,10,30,8));
     const db=await openDB();
     await new Promise<void>((resolve,reject)=>{
-        const tx=db.transaction(['characters','assets','char_wallets','wallet_transactions','messages'],'readwrite');
-        for (const k of ['assets','char_wallets','wallet_transactions','messages']) tx.objectStore(k).clear();
+        const tx=db.transaction(['characters','assets','char_wallets','char_homes','wallet_transactions','messages'],'readwrite');
+        for (const k of ['assets','char_wallets','char_homes','wallet_transactions','messages']) tx.objectStore(k).clear();
         tx.objectStore('characters').put({id:actor,name:'旅行者',memories:[]});
         tx.oncomplete=()=>resolve();tx.onabort=()=>reject(tx.error);
     });
@@ -45,6 +48,62 @@ beforeEach(async()=>{
 afterEach(()=>vi.restoreAllMocks());
 
 describe('self-funded journeys settle in the actual wallet',()=>{
+    it('quotes only spendable money when opening a wish and rechecks the frozen original ledger when departing',async()=>{
+        await beginSelfFundedJourney(letter(),jobId);
+        await applyVoyageResult({...receipt(0,offer),changeRequest:'再找一家美术馆。'});
+        vi.spyOn(planner,'readConnection').mockReturnValue({origin:'https://example.org',token:'device'});
+        vi.spyOn(planner,'readPlan').mockResolvedValue(null);
+        const parent=(await next())!, entry=parent.journey!.experiences[0];
+        const origin={id:parent.id,digest,stopIndex:0};
+        const newId=await planner.plannerHash(JSON.stringify(['voyage-wish',actor,origin]));
+        const post=vi.spyOn(planner,'postTravelWish').mockResolvedValue(await planner.plannerRequestId({id:newId,charId:actor,amendmentOrigin:origin}));
+        const child=await openTravelWish(parent,entry);
+        expect(post.mock.calls[0][4]).toEqual({budget:70,currency:'CNY'});
+        expect(child.proposal).toEqual({budget:70,currency:'CNY'});
+        const updated={...child,approvedPlan:letter().approvedPlan!};
+        await DB.saveAsset(VOYAGE_INVITE_PREFIX+child.id,JSON.stringify(updated));
+        const continuing={...parent,continuedBy:{letterId:child.id,digest,approvedAt:Date.now()}};
+        await save(continuing);
+        const childJob='c'.repeat(64);
+        // The parent still holds 30. A parallel departure cannot spend it twice.
+        await expect(beginSelfFundedJourney(updated,childJob)).rejects.toThrow('可用 40 CNY');
+        await applyVoyageResult(receipt(1,offer));
+        await finishCancelledJourney((await next())!);
+        await settleCharExpense({charId:actor,kind:'income',amount:100,note:'稿费'});
+        // The wallet has 140 cash, but the original 100 budget has only 40 left.
+        await expect(beginSelfFundedJourney(updated,childJob)).rejects.toThrow('可用 40 CNY');
+        expect(await holds()).toHaveLength(0);
+        const itinerary=updated.approvedPlan.content.itinerary!;
+        itinerary.stops=[stop];itinerary.estimatedBudget={amount:35,currency:'CNY'};
+        await DB.saveAsset(VOYAGE_INVITE_PREFIX+child.id,JSON.stringify(updated));
+        await settleCharExpense({charId:actor,kind:'spend',amount:109,note:'生活费'});
+        await expect(beginSelfFundedJourney(updated,childJob)).rejects.toThrow('可用 31 CNY');
+        await settleCharExpense({charId:actor,kind:'income',amount:4,note:'稿费'});
+        await beginSelfFundedJourney(updated,childJob);
+        expect(await cash()).toBe(0); expect((await holds())[0].balance).toBe(35);
+    });
+    it('stores each souvenir once when the home exists or is first created, keeping meals out of inventory',async()=>{
+        const gift=letter();delete gift.proposal;
+        const lunch = {...offer,kind:'consumable' as const,label:'午餐'};
+        gift.approvedPlan!.content.itinerary!.stops.push({...stop,offers:[lunch]});
+        gift.journey={jobId,registeredAt:1,status:'traveling',experiences:[]};
+        await save(gift);
+        await applyVoyageResult(receipt(0,offer));
+        const first=(await next())!.journey!.experiences[0];
+        expect(first.purchase).toMatchObject({storage:'luggage',charged:0});
+        expect(await DB.getHomeProfile(actor)).toBeNull();
+        await expect(receiveVoyageSouvenirs(actor,{letterId:id,experienceId:first.id})).rejects.toThrow('建立栖居档案');
+        const freshHome={charId:actor,generatedAt:1,rooms:[],supplies:[]};
+        await Promise.all([receiveVoyageSouvenirs(actor,{newHome:freshHome}),receiveVoyageSouvenirs(actor,{newHome:freshHome})]);
+        expect((await next())!.journey!.experiences[0].purchase?.storage).toBe('home');
+        await applyVoyageResult(receipt(1,offer));
+        await applyVoyageResult(receipt(1,offer));
+        await applyVoyageResult({...receipt(2,lunch),action:'visit'});
+        await receiveVoyageSouvenirs(actor,{letterId:id,experienceId:first.id});
+        const items=(await DB.getHomeProfile(actor))!.rooms.flatMap(room=>room.items);
+        expect(items.map(item=>item.id)).toEqual(['voyage/'+jobId+':0','voyage/'+jobId+':1']);
+        expect(await cash()).toBe(100);
+    });
     it('reserves once and records the historical rate; a return delivered first cannot release in-flight spending money',async()=>{
         const l=letter();
         await Promise.all([beginSelfFundedJourney(l,jobId),beginSelfFundedJourney(l,jobId)]);

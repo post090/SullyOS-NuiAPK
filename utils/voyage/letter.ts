@@ -10,11 +10,14 @@ export interface VoyageReviewEvent {
     digest: string;
     at: number;
     text: string;
+    reading?: string;
+    textHash?: string;
     startDate?: string;
     endDate?: string;
 }
 export const VOYAGE_CONTEXT_PREFIX = 'voyage_context_v1/';
 export const INVITATIONS_CHANGED = 'sully-voyage-invitations-changed';
+export const PLANNER_INBOX_CHANGED = 'sully-voyage-planner-inbox';
 export type TripDraft = {
     version: number;
     digest: string;
@@ -62,6 +65,8 @@ export interface TravelInvitation {
     pendingCharacterReview?: PendingCharacterReview;
     reviewHistory?: VoyageReviewEvent[];
     planningServiceHash?: string;
+    planningPaused?: boolean;
+    planningReviewAttempt?: { version: number; digest: string };
 }
 
 export const invitationTitle = (occasion: InvitationOccasion) => occasion === 'birthday' ? '生日旅行邀请' : '旅行邀请';
@@ -85,6 +90,11 @@ export function companionBrief(companion: InvitationCompanion = 'recipient'): st
 
 export function invitationStatus(letter: TravelInvitation): string {
     if (letter.approvedPlan) return '行程已批准';
+    const lastReview = letter.reviewHistory?.at(-1);
+    if (lastReview) return {
+        received:'已收到行程', approve:'已确认行程', return:'有一封修改笺',
+        later:'想晚些定行程', decline:'已婉拒行程',
+    }[lastReview.kind];
     if (!letter.reply) return '等回信';
     return { accept: '已接受', later: '晚些决定', decline: '已婉拒' }[letter.reply.decision];
 }

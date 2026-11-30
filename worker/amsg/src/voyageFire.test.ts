@@ -44,6 +44,44 @@ async function rig() {
 
 describe('后台旅行',()=>{
     afterEach(()=>vi.useRealTimers());
+    it('真实模型失败可独立记账；纯调度跳过不产生调用，补投同次失败保持同一编号',async()=>{
+        const r=await rig();
+        await r.start();
+        const settled={...r.ctx,task:{retry_count:1},status:'failed',willRetry:true,error:{llmStatus:429,privateError:'secret detail'}};
+        await amsgFireSettled({...settled,llmCalls:0});
+        expect(r.emitResult).not.toHaveBeenCalled();
+        await amsgFireSettled({...settled,llmCalls:1});
+        await amsgFireSettled({...settled,llmCalls:1});
+        const [first,second]=r.emitResult.mock.calls.map(([row])=>row);
+        expect(second.messageId).toBe(first.messageId);
+        expect(first).toMatchObject({resultKind:'voyage-api-call',experienceId:job.jobId+':0',notification:{show:false},
+            apiAttempt:{call:{index:1,ok:false,status:429}}});
+        expect(JSON.stringify(first)).not.toContain('secret detail');
+        expect(r.rows.has('experience:0')).toBe(false);
+        expect([...r.rows.keys()].filter(k=>k.startsWith('api:'))).toHaveLength(1);
+        await r.start();
+        await r.reply({action:'visit',reply:'在木船边等了一会。'});
+        const receipt=parseVoyageExperience(r.rows.get('experience:0'));
+        expect(receipt?.apiAttempt?.call.ok).toBe(true);
+        expect(receipt?.apiAttempt?.key).not.toBe((first.apiAttempt as {key:string}).key);
+        const before=r.emitResult.mock.calls.length;
+        await amsgFireSettled({...r.ctx,task:{retry_count:2},llmCalls:1,status:'skipped'});
+        expect(r.emitResult).toHaveBeenCalledTimes(before);
+    });
+    it('离线寄补查心愿时按已购商品的审批汇价计算可用旅费',async()=>{
+        const r = await rig();
+        const abroad = {...stop.offers[0],currency:'JPY',amount:300};
+        const stops = job.stops.map(s=>({...s,offers:[abroad]}));
+        r.rows.set('plan',await packStateValue(JSON.stringify({...job,stops,funding:{mode:'self',currency:'CNY',budget:50,offerPrices:[[12],[12]]},
+            changeDesk:{origin:'https://example.account.workers.dev',pass:'test.signature'}})));
+        const post=vi.spyOn(globalThis,'fetch').mockResolvedValue(new Response(JSON.stringify({requestId:'d'.repeat(64)})));
+        try {
+            await r.start(); await r.reply({action:'visit',reply:'买了版画。',purchaseIndex:0});
+            await r.start(1); await r.reply({action:'visit',reply:'收好第二幅。',purchaseIndex:0,changeRequest:'想去图书馆。'});
+            const call=post.mock.calls.find(([url])=>String(url).endsWith('/travel-wish'));
+            expect(JSON.parse(String(call?.[1]?.body))).toEqual({planDigest:job.planDigest,stopIndex:1,wish:'想去图书馆。',funding:{budget:26,currency:'CNY'}});
+        } finally { post.mockRestore(); }
+    });
     it('只到点揭示本站；私下回复持久化，主动明信片单独投递且重试不重复',async()=>{
         const r=await rig();
         const before=await r.start();

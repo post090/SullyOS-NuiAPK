@@ -6,11 +6,12 @@ import { applyHomeLifeEvent } from '../homeOps';
 import type { MemoryNode } from '../memoryPalace/types';
 import { getLocalDateKey } from '../localDate';
 import { nowInTimeZone } from '../timezone';
-import { parseVoyageExperience, type VoyageExperience as Receipt } from './execution';
+import { parseVoyageExperience, readVoyageAttempt, voyageExperienceId, type VoyageExperience as Receipt } from './execution';
+import { persistCompletedCloudApiCall } from '../apiCallLog';
 import { INVITATIONS_CHANGED, VOYAGE_INVITE_PREFIX, type TravelInvitation } from './letter';
 import { trackVoyageResult } from './analytics';
 import type { VoyageExperience, VoyageShareCard } from './journalTypes';
-import type { VoyagePhoto } from './photos';
+import { cacheJourneyPhoto, type KeptPhoto } from './photoCache';
 import { plannerHash } from './planner';
 
 const requestValue = <T>(req: IDBRequest<T>) => new Promise<T>((resolve, reject) => {
@@ -24,7 +25,39 @@ export async function readJournalLetter(letterId: string): Promise<TravelInvitat
     return row && JSON.parse(row.data);
 }
 
-type KeptPhoto = {photo:VoyagePhoto; photoRef:string};
+type UsageEvent = Pick<Receipt,'experienceId'|'charId'|'timestamp'|'action'|'origin'|'reply'|'apiAttempt'|'usage'>;
+const accounted = new Set<string>();
+export async function accountVoyageExperience(event: UsageEvent, charName?: string) {
+    const attempt=event.apiAttempt;
+    if (!attempt && (event.origin || !event.reply)) return;
+    const id='cloud-voyage-'+event.experienceId+(attempt ? '/'+attempt.key : '');
+    if (accounted.has(id)) return;
+    const call=attempt?.call;
+    await persistCompletedCloudApiCall({...(call ?? event.usage), id,route:'cloud-voyage',timestamp:call?.completedAt ?? event.timestamp,ok:call?.ok ?? true,
+        meta:{appId:'voyage',appName:'旅迹',charId:event.charId,charName,
+            purpose:event.action==='return'?'旅途回顾':'旅行到站回应'}});
+    accounted.add(id);
+    if (accounted.size > 512) accounted.delete(accounted.values().next().value!);
+}
+
+/** A model request may fail and retry without creating a journal entry. */
+export async function applyVoyageApiCall(raw: unknown): Promise<boolean> {
+    if (!raw || typeof raw !== 'object' || !('resultKind' in raw) || raw.resultKind !== 'voyage-api-call'
+        || !('letterId' in raw) || typeof raw.letterId !== 'string' || !('apiAttempt' in raw)) return false;
+    const attempt=readVoyageAttempt(raw.apiAttempt);
+    const letter=await readJournalLetter(raw.letterId);
+    const journey=letter?.journey, plan=letter?.approvedPlan;
+    const index='stopIndex' in raw ? raw.stopIndex : undefined;
+    const stops=plan?.content.itinerary?.stops;
+    if (!attempt || !journey || journey.detached || !stops || !('jobId' in raw) || raw.jobId!==journey.jobId
+        || !('charId' in raw) || raw.charId!==letter.charId || !('planDigest' in raw) || raw.planDigest!==plan.digest
+        || typeof index!=='number' || !Number.isInteger(index) || index<0 || index>stops.length
+        || !('experienceId' in raw) || raw.experienceId!==voyageExperienceId(journey.jobId,index)) return false;
+    await accountVoyageExperience({experienceId:raw.experienceId,charId:letter.charId,timestamp:attempt.call.completedAt,
+        action:index===stops.length?'return':'skip',reply:'',apiAttempt:attempt},(await DB.getCharacter(letter.charId))?.name);
+    return true;
+}
+
 async function selectedPhotos(receipt: Receipt, letter: TravelInvitation) {
     const photos = letter.approvedPlan?.content.itinerary?.stops[receipt.stopIndex]?.visuals?.photos ?? [];
     const indices = new Set(receipt.collectedPhotoIndexes);
@@ -37,38 +70,6 @@ async function selectedPhotos(receipt: Receipt, letter: TravelInvitation) {
         kept.set(index, {photo, photoRef:'blobref:b_' + await plannerHash(photo.imageUrl)});
     }
     return { kept:[...kept.values()], shared: sharedIndex === undefined ? undefined : kept.get(sharedIndex) };
-}
-
-const downloads = new Map<string, Promise<void>>();
-const photoLimit = 10 * 1024 * 1024;
-async function storePhoto({photo, photoRef}: KeptPhoto) {
-    const key = photoRef.slice('blobref:'.length);
-    if (await DB.getBlobAsset(key)) return;
-    const abort = new AbortController();
-    const timer = setTimeout(() => abort.abort(), 20000);
-    try {
-        const res = await fetch(photo.imageUrl, {credentials:'omit', referrerPolicy:'no-referrer', signal:abort.signal});
-        const type = res.headers.get('content-type')?.split(';')[0] || '';
-        if (!res.ok || !/^image\/(png|jpeg|webp|avif|gif)$/i.test(type) || Number(res.headers.get('content-length')) > photoLimit || !res.body) return;
-        const reader = res.body.getReader(), chunks: BlobPart[] = [];
-        let total = 0;
-        for (;;) {
-            const {done, value} = await reader.read();
-            if (done) break;
-            total += value.byteLength;
-            if (total > photoLimit) { await reader.cancel(); return; }
-            chunks.push(new Uint8Array(value).buffer);
-        }
-        if (total) await DB.putBlobAsset(key, new Blob(chunks, {type}));
-    } finally { abort.abort(); clearTimeout(timer); }
-}
-export function cacheJourneyPhoto(photo: KeptPhoto) {
-    let job = downloads.get(photo.photoRef);
-    if (!job) {
-        job = storePhoto(photo).catch(() => undefined).finally(() => downloads.delete(photo.photoRef));
-        downloads.set(photo.photoRef, job);
-    }
-    return job;
 }
 
 export async function applyVoyageResult(raw: unknown): Promise<boolean> {
@@ -86,6 +87,7 @@ export async function applyVoyageResult(raw: unknown): Promise<boolean> {
         tx.onabort = tx.onerror = () => reject(tx.error || new Error('这页手帐暂时没有保存。'));
     });
     let changed = false;
+    let charName: string | undefined;
     let messageId: number | undefined;
     let fragment: CharacterProfile['memories'][number] | undefined;
     try {
@@ -100,12 +102,17 @@ export async function applyVoyageResult(raw: unknown): Promise<boolean> {
         const journal = letter?.journey, plan = letter?.approvedPlan;
         if (!letter || !actor || !plan || !journal || journal.jobId !== event.jobId || journal.detached || letter.charId !== event.charId
             || plan.digest !== event.planDigest || !plan.content.itinerary || !plan.travelDates) { await done; return false; }
-        if (journal.cancelledAt && event.timestamp > journal.cancelledAt || journal.experiences.some(item => item.id === event.experienceId)
-            || event.action === 'return' && journal.completedAt) { await done; return true; }
+        if (journal.cancelledAt && event.timestamp > journal.cancelledAt) { await done; return true; }
+        if (journal.experiences.some(item => item.id === event.experienceId) || event.action === 'return' && journal.completedAt) {
+            await done;
+            await accountVoyageExperience(event,actor.name);
+            return true;
+        }
         const stop = plan.content.itinerary.stops[event.stopIndex];
         if (event.action === 'return' ? event.stopIndex !== plan.content.itinerary.stops.length : !stop) { await done; return false; }
         const place = stop?.place ?? plan.content.destination;
         const localDate = getLocalDateKey(nowInTimeZone(plan.travelDates.timeZone, new Date(event.scheduledAt)));
+        charName = actor.name;
         const purchase = event.purchase;
         if (purchase && !stop?.offers?.some(p => p.kind === purchase.kind && p.currency === purchase.currency
             && p.amount === purchase.amount && p.label === purchase.label)) throw new Error('本站消费没有可核对的定价。');
@@ -120,7 +127,7 @@ export async function applyVoyageResult(raw: unknown): Promise<boolean> {
                 place, localDate, action:event.action, reply:event.reply, ...(kept.length && {photos:kept}),
                 ...(event.share && {share:{kind:event.share.kind,caption:event.share.caption}}), ...(shared && shared),
                 ...(event.extraMinutes && {delayMinutes:event.extraMinutes}), ...(event.changeRequest && {changeRequest:event.changeRequest}),
-                ...(paid && {purchase:paid})};
+                ...(paid && {purchase:{...paid,...(paid.souvenir && {storage:home ? 'home' as const : 'luggage' as const})}})};
             journal.experiences.push(entry);
             journal.experiences.sort((a,b) => a.stopIndex - b.stopIndex);
             if (journal.status === 'scheduled') journal.status = 'traveling';
@@ -180,6 +187,7 @@ export async function applyVoyageResult(raw: unknown): Promise<boolean> {
         if (event.action === 'return') trackVoyageResult('home', true);
     }
     for (const photo of kept) void cacheJourneyPhoto(photo);
+    await accountVoyageExperience(event,charName);
     return true;
     });
 }

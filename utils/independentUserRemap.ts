@@ -1,5 +1,6 @@
 import { createLocalId } from './localId';
 import { collectBlobRefs } from './backupBlobs';
+import { VOYAGE_PHOTO_RETRY_KEY } from './voyage/journalPhotos';
 import { isSharedSpaceKey } from './userSpaces';
 import { VOYAGE_EDITION_PREFIX, VOYAGE_INVITE_PREFIX, type TravelInvitation } from './voyage/letter';
 
@@ -7,7 +8,7 @@ import { VOYAGE_EDITION_PREFIX, VOYAGE_INVITE_PREFIX, type TravelInvitation } fr
 export const newImportedBlobId = () => `b_${Date.now().toString(36)}_${createLocalId().replace(/-/g, '')}`;
 
 /** Connections and pending deliveries belong to the original installation, not the copied history. */
-export const canMigrateLocalKey = (key: string) => !isSharedSpaceKey(key)
+export const canMigrateLocalKey = (key: string) => key !== VOYAGE_PHOTO_RETRY_KEY && !isSharedSpaceKey(key)
     && !/location|geolocation|latitude|longitude|privacy|user_spaces_catalog|import.*progress|^sully_(?:user_spaces|active_user_space|space_)|amsg|active.?msg|push_|notification_target|pending.*(?:job|result)/i.test(key);
 
 const referenceField = (key: string) => /(?:Ids?|_ids?)$/.test(key)
@@ -116,9 +117,13 @@ export function createIndependentUserRemap(blobIds: Map<string, string>) {
             if (store === 'assets' && typeof row.id === 'string' && row.id.startsWith(VOYAGE_INVITE_PREFIX)
                 && typeof copy.data === 'string') {
                 const letter: TravelInvitation = JSON.parse(copy.data);
-                if (letter.pendingCharacterReview || letter.journey || letter.journeyConsent || letter.journeyUseVision) {
+                if (letter.pendingCharacterReview || letter.planningServiceHash || letter.planningPaused || letter.planningReviewAttempt
+                    || letter.journey || letter.journeyConsent || letter.journeyUseVision || letter.sendTravelWishes) {
                     // Its remote request belongs to the original character in the source space.
                     delete letter.pendingCharacterReview;
+                    delete letter.planningServiceHash;
+                    delete letter.planningPaused;
+                    delete letter.planningReviewAttempt;
                     delete letter.journeyConsent;
                     delete letter.sendTravelWishes;
                     delete letter.journeyUseVision;

@@ -1,7 +1,8 @@
 import type { APIConfig, CharacterProfile, UserProfile } from '../../types';
 import { SESSION_SPACE_ID } from '../userSpaces';
 import { voyageReturnAt, voyageStopAt } from './execution';
-import { planSelfFunding } from './finance';
+import { checkAmendmentFunding } from './finance';
+import { DB } from '../db';
 import { listInvitations, writeLetter } from './invitations';
 import { matchesTripDigest, type TravelInvitation } from './letter';
 
@@ -26,6 +27,7 @@ function inspect(child:TravelInvitation, letters:TravelInvitation[]) {
         throw new Error('这份心愿与原来的旅行记录不符，请重新打开原手帐。');
     if (!child.approvedPlan || !child.approvedPlan.travelDates || child.reply?.decision !== 'accept')
         throw new Error('这段新行程需要双方先确认路线和日期。');
+    if (child.proposal?.currency !== parent.proposal?.currency) throw new Error('新行程的付款方式与原旅行不符，请核对申请。');
     if (parent.continuedBy && (parent.continuedBy.letterId !== child.id || parent.continuedBy.digest !== child.approvedPlan.digest))
         throw new Error('原来的旅程已经接上另一份行程。');
     const next = clock(child), first = voyageStopAt(next,0);
@@ -49,9 +51,16 @@ export async function arrangeAmendment(child:TravelInvitation,actor:CharacterPro
         const fresh = letters.find(row => row.id === child.id && row.charId === actor.id);
         if (!fresh || child.charId !== actor.id || !child.approvedPlan || fresh.approvedPlan?.digest !== child.approvedPlan.digest)
             throw new Error('新行程刚刚更新，请重新看一遍。');
-        const {parent,overlaps} = inspect(fresh,letters);
+        let {parent,overlaps} = inspect(fresh,letters);
         if (!await matchesTripDigest(fresh.approvedPlan)) throw new Error('这份新行程的内容不完整，请重新同步。');
-        if (fresh.proposal) planSelfFunding(fresh);
+        if (fresh.proposal && !fresh.journey && overlaps && (confirmed || parent.continuedBy)) {
+            // Collect receipts that arrived while the phone was away before offering to stop
+            // the original route. Any final receipt racing cancellation is still checked at debit.
+            const {recoverJourney} = await import('./catchUp');
+            await recoverJourney(parent);
+            ({parent,overlaps} = inspect(fresh,await listInvitations()));
+        }
+        if (fresh.proposal && !fresh.journey) checkAmendmentFunding(fresh,parent,await DB.getWalletProfile(actor.id),overlaps);
         if (!parent.continuedBy) {
             if (!confirmed) throw new Error('等待确认新的出发安排。');
             await writeLetter(parent.id,actor.id,current => {

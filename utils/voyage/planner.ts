@@ -29,6 +29,7 @@ export interface PlannerRequest {
     previousCharacterFeedback?: string;
 }
 const sessionKey = 'voyage/planner/' + SESSION_SPACE_ID;
+export const PLANNER_CONNECTION_CHANGED = 'sully-voyage-planner-connection';
 
 export function makeConnection(address: string, password: string): PlannerConnection {
     let url: URL;
@@ -40,8 +41,11 @@ export function makeConnection(address: string, password: string): PlannerConnec
 }
 export function rememberConnection(connection: PlannerConnection | null) {
     try {
+        const previous = readConnection();
         if (connection) sessionStorage.setItem(sessionKey, JSON.stringify(connection));
         else sessionStorage.removeItem(sessionKey);
+        if (previous?.origin !== connection?.origin || previous?.token !== connection?.token)
+            window.dispatchEvent(new Event(PLANNER_CONNECTION_CHANGED));
     } catch { /* The current screen can still connect with session storage disabled. */ }
 }
 export function readConnection(): PlannerConnection | null {
@@ -172,9 +176,9 @@ export async function requestWishPass(connection:PlannerConnection, letter:Trave
     return {origin:connection.origin,pass:data.pass};
 }
 
-export async function postTravelWish(connection:PlannerConnection, parent:TravelInvitation, index:number, wish:string) {
+export async function postTravelWish(connection:PlannerConnection, parent:TravelInvitation, index:number, wish:string, funding?:TravelInvitation['proposal']) {
     const data = await deviceFetch(connection,'requests/'+await plannerRequestId(parent)+'/wish',
-        AbortSignal.timeout(20000),{planDigest:parent.approvedPlan?.digest,stopIndex:index,wish});
+        AbortSignal.timeout(20000),{planDigest:parent.approvedPlan?.digest,stopIndex:index,wish,...(funding && {funding})});
     if (!isRecord(data) || typeof data.requestId!=='string') throw new Error('策划暂时没有确认收信。');
     return data.requestId;
 }

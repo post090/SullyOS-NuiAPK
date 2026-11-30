@@ -7,7 +7,7 @@ import { INSTANT_API_CALLS_RESULT_KIND, makeModelCall, modelCallCauses, type Ams
 // No request/tenant credentials are retained in the isolate.
 installAnthropicFetch(false);
 import { resolveSullyCloudOwnership } from './cloudDataOwnership';
-import { readCloudJourney, recordStaleVoyage, settleFailedVoyage } from './voyageFire';
+import { readCloudJourney, recordStaleVoyage, settleFailedVoyage, settleVoyageApiCall } from './voyageFire';
 import { ensureVoyageReceiptFence, hasVoyageD1 } from './voyageReceiptFence';
 import { VOYAGE_STOP_KIND, voyageRunNamespace } from '../../../utils/voyage/execution';
 import { pickStaleStoppedReplyKeys, reconcileStoppedReplies, stoppedReplyKey } from '../../../utils/amsgStoppedReply';
@@ -1176,7 +1176,8 @@ export const amsgFireSettled = async (
   if (await settleReproduction(info)) return;
   const kindFire=getKindFireStash(info.scratch);
   if (kindFire?.kind === VOYAGE_STOP_KIND) {
-    if (info.status==='failed' && info.willRetry===false) await settleFailedVoyage(info,kindFire.state);
+    try { await settleVoyageApiCall(info,kindFire.state); }
+    finally { if (info.status==='failed' && info.willRetry===false) await settleFailedVoyage(info,kindFire.state); }
     return;
   }
   const stash = getFireStash(info.scratch);

@@ -96,7 +96,7 @@ it('renders assistant mail as a scalloped postcard or a corner-mounted photo and
     await render(card);
     const find = () => host.querySelector<HTMLButtonElement>('button.voyage-share');
     expect(find()?.dataset.kind).toBe('postcard'); expect(find()?.querySelector('.voyage-share-stamp')).not.toBeNull();
-    find()!.click(); expect(open).toHaveBeenCalledWith(letter.id,actor.id,entry.id);
+    find()!.click(); expect(open).toHaveBeenCalledWith(letter.id,actor.id,entry.id,5);
     await render({ ...card, kind:'photo', photo:bridge });
     expect(find()?.querySelector('img')?.getAttribute('src')).toBe(bridge.imageUrl);
     await act(async () => find()!.querySelector('img')!.dispatchEvent(new Event('error')));

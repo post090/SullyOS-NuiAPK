@@ -47,7 +47,7 @@ export async function resolveSullyCloudOwnership(input: SullyCloudResourceInput)
         try { return character(decodeURIComponent(rest.slice(0,separator)), 'voyage'); }
         catch { return null; }
       }
-      if (typeof input.value === 'string' && (input.key === 'plan' || input.key?.startsWith('experience:'))) {
+        if (typeof input.value === 'string' && (input.key === 'plan' || input.key?.startsWith('experience:') || input.key?.startsWith('api:'))) {
         try {
           const v=record(JSON.parse(await unpackStateValue(input.value)));
           if (v.jobId === jobId && text(v.charId)) return character(String(v.charId),'voyage');

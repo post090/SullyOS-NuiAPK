@@ -34,7 +34,23 @@ export async function deliverWish(env, pass, input) {
     const brief = ['旅途中提出的补充策划',plan.content.destination,'原定旅程 '+plan.travelDates.startDate+' 至 '+plan.travelDates.endDate,
         '提出愿望的站点：'+stop.place,'旅行者想请你调查：'+wish.trim(),
         '请只为接下来的活动准备资料。已发生的经历保留；新的日期、花费和行动仍须双方同意。'].join('\n');
+    let fundingNote = '';
+    if (input.funding !== undefined) {
+        const f = input.funding;
+        if (!f || typeof f.currency !== 'string' || !/^[A-Z]{3}$/.test(f.currency) ||
+            (f.budget !== undefined && (!Number.isFinite(f.budget) || f.budget < 0))) throw new InputError('补查预算格式不正确');
+        fundingNote = '\n补查预算：这是原自费旅行的延续。' + (f.budget !== undefined ? '可用上限 ' + f.budget + ' ' + f.currency + '。' : '余额待旅行者核对。')
+            + '只估接下来的支出，以 ' + f.currency + ' 填写 estimatedBudget；提供可核对的商品报价和必要汇率。';
+    }
+    // A replay from the phone can have a newer balance than the offline request.
+    // Keep the first accepted estimate and all versions already reviewed under this ID.
     const grant = await env.DB.prepare('SELECT reviewer_grant FROM request_options WHERE owner=? AND id=?').bind(owner,id).first();
-    await createRequest(env.DB,owner,requestId,brief,'',grant?.reviewer_grant ?? null,true);
+    try {
+        await createRequest(env.DB,owner,requestId,brief+fundingNote,'',grant?.reviewer_grant ?? null,true);
+    } catch (error) {
+        if (!(error instanceof InputError) || error.status !== 409) throw error;
+        const previous = await env.DB.prepare('SELECT brief FROM requests WHERE owner=? AND id=?').bind(owner,requestId).first();
+        if (!previous || (previous.brief !== brief && !previous.brief.startsWith(brief+'\n补查预算：'))) throw error;
+    }
     return {owner,requestId};
 }

@@ -25,7 +25,7 @@ export interface VoyageExperience {
     photo?: VoyagePhoto;
     photoRef?: string;
     photos?: Array<{ photo: VoyagePhoto; photoRef?: string }>;
-    purchase?: { name: string; amount: number; currency: string; charged: number; souvenir?: boolean;
+    purchase?: { name: string; amount: number; currency: string; charged: number; souvenir?: boolean; storage?: 'luggage' | 'home';
         walletCurrency?: string; converted?: number; exchangeRate?: number; rateDate?: string; rateSource?: string };
 }
 

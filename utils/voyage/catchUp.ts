@@ -2,7 +2,9 @@ import type { APIConfig, CharacterProfile, UserProfile } from '../../types';
 import { ActiveMsgClient } from '../activeMsgClient';
 import { parseVoyageExperience, voyageRunNamespace } from './execution';
 import { cancelJourney, registerJourney } from './cloudJourney';
-import { applyVoyageResult, cacheJourneyPhoto, readJournalLetter } from './journal';
+import { accountVoyageExperience, applyVoyageApiCall, applyVoyageResult, readJournalLetter } from './journal';
+import { cacheJourneyPhoto } from './photoCache';
+import { keptPhotos } from './journalPhotos';
 import { listInvitations, updateVoyageStopAdjustment } from './invitations';
 import { finishCancelledJourney } from './finance';
 import type { TravelInvitation } from './letter';
@@ -18,8 +20,12 @@ export async function recoverJourney(letter: TravelInvitation) {
     const receipts = entries.filter(e => /^experience:\d+$/.test(e.key)).map(e => parseVoyageExperience(e.value));
     for (const e of receipts.sort((a,b) => (a?.stopIndex ?? 0) - (b?.stopIndex ?? 0))) {
         if (!e || e.jobId !== journal.jobId || e.charId !== letter.charId || e.letterId !== letter.id) throw new Error('云端到站记录与这趟旅行不匹配。');
-        if (known.has(e.experienceId)) continue;
+        if (e.planDigest!==letter.approvedPlan?.digest) throw new Error('云端记录的旅行版本不匹配。');
+        if (known.has(e.experienceId)) { await accountVoyageExperience(e); continue; }
         if (!await applyVoyageResult(e)) throw new Error('旅行回执尚未核对。');
+    }
+    for (const e of entries) {
+        if (e.key.startsWith('api:')) await applyVoyageApiCall(JSON.parse(e.value));
     }
     if (frozen) {
         await finishCancelledJourney(letter);
@@ -78,9 +84,24 @@ export async function catchUpJourneys(actors: CharacterProfile[], user: UserProf
             if (letter.journey.status !== 'cancelled' && (letter.journey.status !== 'completed' || letter.journey.experiences.length !== count)) {
                 await recoverJourney(letter);
             }
-            for (const entry of letter.journey.experiences) {
-                for (const kept of entry.photos ?? []) if (kept.photoRef) await cacheJourneyPhoto({photo:kept.photo,photoRef:kept.photoRef});
-            }
         } catch { /* An unreachable service leaves the invitation and confirmed journal intact for the next visit. */ }
+    }
+    // A slow remote image must never delay receipt processing for the next traveler.
+    if (!photosPending) photosPending=refreshPhotos(letters,actors).finally(()=>{photosPending=undefined;});
+}
+
+let photosPending: Promise<void> | undefined;
+async function refreshPhotos(letters: TravelInvitation[], actors: CharacterProfile[]) {
+    const seen=new Set<string>();
+    let fetched=0;
+    for (const letter of letters) {
+        if (!letter.journey || letter.journey.detached || !actors.some(actor=>actor.id===letter.charId)) continue;
+        for (const entry of letter.journey.experiences) {
+            for (const kept of keptPhotos(entry)) {
+                if (!kept.photoRef || seen.has(kept.photoRef)) continue;
+                seen.add(kept.photoRef);
+                if (await cacheJourneyPhoto({photo:kept.photo,photoRef:kept.photoRef})==='attempted' && ++fetched>=4) return;
+            }
+        }
     }
 }

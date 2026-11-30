@@ -5,6 +5,8 @@ import {arrangeAmendment,assertAmendmentReady} from './changeover';
 import {cancelJourney,registerJourney} from './cloudJourney';
 import * as invitations from './invitations';
 import type {TravelInvitation,TripDraft} from './letter';
+import * as recovery from './catchUp';
+import {DB} from '../db';
 
 vi.mock('./cloudJourney',()=>({cancelJourney:vi.fn(),registerJourney:vi.fn()}));
 const actor:CharacterProfile = {id:'traveler',name:'旅人',description:'',systemPrompt:'',avatar:'',memories:[]};
@@ -55,4 +57,21 @@ it('rejects past starts, a stale original and a wrong traveler before cancelling
     child.amendmentOrigin={...child.amendmentOrigin!,digest:'wrong'};
     await expect(arrangeAmendment(child,actor,user,config,true)).rejects.toThrow('不符');
     expect(cancelJourney).not.toHaveBeenCalled(); expect(registerJourney).not.toHaveBeenCalled();
+});
+
+it('recovers offline purchases before cancelling the original route for an unaffordable replacement',async()=>{
+    parent.proposal={budget:100,currency:'CNY'}; child.proposal={...parent.proposal};
+    const plan=child.approvedPlan!;
+    plan.content.itinerary!.estimatedBudget={currency:'CNY',amount:80};
+    plan.digest=createHash('sha256').update(JSON.stringify(plan.content)).digest('hex');
+    vi.spyOn(DB,'getWalletProfile').mockResolvedValue({charId:actor.id,generatedAt:1,accounts:[{id:'cash',name:'零钱',type:'cash',balance:120}],
+        properties:[],loans:[],valuables:[],visibility:'full'});
+    vi.spyOn(recovery,'recoverJourney').mockImplementation(async()=>{
+        parent.journey!.experiences[0].purchase={name:'车票',currency:'CNY',amount:35,charged:35};
+    });
+    await expect(arrangeAmendment(child,actor,user,config,true)).rejects.toThrow('可用 65 CNY');
+    expect(recovery.recoverJourney).toHaveBeenCalledOnce();
+    expect(parent.continuedBy).toBeUndefined();
+    expect(cancelJourney).not.toHaveBeenCalled();
+    expect(registerJourney).not.toHaveBeenCalled();
 });

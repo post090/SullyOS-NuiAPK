@@ -32,7 +32,7 @@ it('opens only the original invitation from the recipient chat, preserving ordin
         expect(find()?.querySelector('[lang="en"]')?.textContent).toBe('Happy Birthday');
         expect(find()?.querySelector('.voyage-invite-body')?.id).toBe(find()?.getAttribute('aria-describedby'));
         find()!.click();
-        expect(open).toHaveBeenCalledWith('test-letter','test-recipient');
+        expect(open).toHaveBeenCalledWith('test-letter','test-recipient',undefined,msg.id);
         await render({ ...msg, content: msg.content.replace('[旅迹 ', '[旅迹 · ') });
         expect(find()?.textContent).toContain('请选自己想去的地方。');
         expect(find()?.textContent).not.toContain('[旅迹');
@@ -48,7 +48,7 @@ it('opens only the original invitation from the recipient chat, preserving ordin
         expect(ticket()?.querySelector('.voyage-invite-note')?.textContent).toBe(note);
         expect(ticket()?.querySelector('.voyage-invite-body > span')?.textContent).toBe(invitationBody);
         ticket()!.click();
-        expect(open).toHaveBeenLastCalledWith('gift','test-recipient');
+        expect(open).toHaveBeenLastCalledWith('gift','test-recipient',undefined,gift.id);
         await render({ ...gift, content: invitationText('gift', note, 'offer') });
         expect(ticket()?.querySelector('.voyage-invite-note')?.textContent).toBe(note);
         expect(ticket()?.querySelector('.voyage-invite-body > span')?.textContent).toBe(invitationBodyFor('offer'));
