@@ -1,5 +1,5 @@
 import { spaceDatabaseName, SESSION_SPACE_ID, DEFAULT_SPACE_ID, createSpaceStorage, rawSpaceStorage, listUserSpaces, assertUserSpaceAvailable } from './userSpaces';
-import { VOYAGE_CONTEXT_PREFIX, VOYAGE_INVITE_PREFIX } from './voyage/letter';
+import { VOYAGE_CONTEXT_PREFIX, VOYAGE_EDITION_PREFIX, VOYAGE_INVITE_PREFIX } from './voyage/letter';
 import { clearEmojiOriginals } from './emojiOriginals';
 import { patchEmojiOriginal, patchSentSticker } from './emojiBackup';
 import { withSharedAssetLock, canCoordinateAssetDeletion } from './sharedAssetLock';
@@ -717,6 +717,8 @@ export const DB = {
       const transaction = db.transaction([STORE_CHARACTERS, STORE_ASSETS], 'readwrite');
       transaction.objectStore(STORE_CHARACTERS).delete(id);
       transaction.objectStore(STORE_ASSETS).delete(VOYAGE_CONTEXT_PREFIX + id);
+      const editions = VOYAGE_EDITION_PREFIX + encodeURIComponent(id) + '/';
+      transaction.objectStore(STORE_ASSETS).delete(IDBKeyRange.bound(editions, editions + '\uffff'));
       const letters = transaction.objectStore(STORE_ASSETS).openCursor(IDBKeyRange.bound(VOYAGE_INVITE_PREFIX, VOYAGE_INVITE_PREFIX + '\uffff'));
       letters.onsuccess = () => {
         const cursor = letters.result;
@@ -2408,7 +2410,12 @@ export const DB = {
 
   saveWalletProfile: async (profile: CharWalletProfile): Promise<void> => {
       const db = await openDB();
-      db.transaction(STORE_CHAR_WALLETS, 'readwrite').objectStore(STORE_CHAR_WALLETS).put(profile);
+      await new Promise<void>((resolve,reject) => {
+          const tx = db.transaction(STORE_CHAR_WALLETS, 'readwrite');
+          tx.oncomplete = () => resolve();
+          tx.onabort = tx.onerror = () => reject(tx.error);
+          tx.objectStore(STORE_CHAR_WALLETS).put(profile);
+      });
   },
 
   deleteWalletProfile: async (charId: string): Promise<void> => {
@@ -2728,6 +2735,7 @@ export const DB = {
   },
 
   saveDailySchedule: async (schedule: DailySchedule): Promise<void> => {
+      if (schedule.voyage) throw new Error('旅行日程请在旅迹的行程册中修改。');
       const db = await openDB();
       return new Promise((resolve, reject) => {
           const transaction = db.transaction(STORE_DAILY_SCHEDULE, 'readwrite');

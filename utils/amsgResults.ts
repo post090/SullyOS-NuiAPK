@@ -115,6 +115,14 @@ const dispatchOne = async (payload: unknown, context?: AmsgResultContext): Promi
 
   try {
     switch (resultKind) {
+      case 'voyage-experience': {
+        const { applyVoyageResult } = await import('./voyage/journal');
+        return await applyVoyageResult(payload);
+      }
+      case 'voyage-share-ready': {
+        const { receiveJourneyMailNotice } = await import('./voyage/catchUp');
+        return await receiveJourneyMailNotice(payload);
+      }
       case 'assistant-actions': {
         const { applyAmsgActionResult } = await import('./amsgActionResult');
         return await applyAmsgActionResult(payload);

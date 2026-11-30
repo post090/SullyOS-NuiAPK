@@ -17,6 +17,9 @@
 import type { CharacterProfile, DailySchedule, ScheduleRevision, ScheduleSlot } from '../types';
 import { DB } from './db';
 import { getDailyScheduleForChar } from './dailySchedule';
+import { activeVoyageAt } from './voyage/lifeClock';
+import { reviseVoyageStop } from './voyage/life';
+import { wallClockToTimestamp } from './timezone';
 import { getScheduleWallClock } from './scheduleTime';
 import { safeFetchJson } from './safeApi';
 import { extractAssistantText } from './emotionApply';
@@ -69,8 +72,9 @@ const nowHHMM = (char: CharacterProfile): string => {
 const fmtSlots = (slots: ScheduleSlot[]): string =>
     slots.map(s => `- ${s.startTime} ${s.emoji || ''} ${s.activity}${s.location ? `（${s.location}）` : ''}${s.description ? `（${s.description}）` : ''}`).join('\n');
 
-const revisionHomePrompt = (char: CharacterProfile): string =>
-    buildHomeSchedulePrompt(getHomeScheduleRooms(char), 'changes 中每个 after');
+const revisionHomePrompt = (char: CharacterProfile): string => activeVoyageAt(char.id)
+    ? '\n本日是已经确认的旅行日程。只可把未来已有的站点顺延或跳过，modify 仅可修改 startTime，保留 activity 原文。不得新增站点、安排回家、上班或编写到站体验。'
+    : buildHomeSchedulePrompt(getHomeScheduleRooms(char), 'changes 中每个 after');
 
 // ── 修订载荷解析（merged 情绪 raw / standalone 独立 raw 共用） ──────
 
@@ -101,7 +105,7 @@ const sanitizeSlot = (s: any, homeRooms?: readonly HomeScheduleRoom[]): Schedule
 function sanitizePayload(j: any, char: CharacterProfile): RevisionPayload | null {
     if (!j || typeof j !== 'object') return null;
     const rawChanges = Array.isArray(j.changes) ? j.changes : [];
-    const homeRooms = getHomeScheduleRooms(char);
+    const homeRooms = activeVoyageAt(char.id) ? [] : getHomeScheduleRooms(char);
     const changes: RevisionPayload['changes'] = [];
     for (const c of rawChanges) {
         if (!c || typeof c !== 'object') continue;
@@ -179,6 +183,25 @@ async function applyRevisionInner(
     const schedule = await getDailyScheduleForChar(char);
     if (!schedule || !Array.isArray(schedule.slots) || schedule.slots.length === 0) return false;
     const now = nowHHMM(char);
+    if (schedule.voyage) {
+        let letter = activeVoyageAt(char.id);
+        if (!letter) return false;
+        let changed = false;
+        for (const change of payload.changes) {
+            const before = schedule.slots.find(slot => slot.voyageStopIndex !== undefined && slot.startTime === change.before?.startTime);
+            if (!before || before.startTime <= now || change.type === 'add') continue;
+            const after = change.after;
+            if (change.type === 'modify' && (!after || after.activity !== before.activity || after.startTime <= before.startTime)) continue;
+            try {
+                letter = await reviseVoyageStop(letter, before.voyageStopIndex!, change.type === 'remove' ? { skip: true } :
+                    { scheduledAt: wallClockToTimestamp(schedule.date + 'T' + after!.startTime, schedule.voyage.timeZone) });
+                changed = true;
+            } catch (error) {
+                console.warn('[Voyage] 无法调整这一站', error instanceof Error ? error.message : '提交失败');
+            }
+        }
+        return changed;
+    }
     let slots = [...schedule.slots];
     const applied: RevisionPayload['changes'] = [];
 

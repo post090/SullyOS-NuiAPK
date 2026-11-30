@@ -58,6 +58,7 @@ export type Directive =
   | { type: 'transfer_accept' }
   | { type: 'transfer_return' }
   | { type: 'add_event'; title: string; date: string }
+  | { type: 'voyage_propose'; budget: number; idea: string }
   // 角色改自己今天的日程 [[ACTION:CHANGE_SCHEDULE | 22:00 | 陪你聊天]]。不在 SIDE_EFFECT_TAGS
   // 里而走旁路，理由同转账：解析要认中文别名 / 全角标点 / 漏括号那一堆写法，那份容错
   // 跟客户端共用一份源码（utils/scheduleChangeParse）。
@@ -185,6 +186,10 @@ interface SideEffectSpec {
 }
 
 const SIDE_EFFECT_TAGS: SideEffectSpec[] = [
+  {
+    re: /\[\[ACTION:VOYAGE_PROPOSE\s*\|\s*(\d{1,10}(?:\.\d{1,2})?)\s*\|\s*([^\]\n|]{1,600})\]\]/gi,
+    toDirective: (m) => Number(m[1]) > 0 ? {type:'voyage_propose',budget:Number(m[1]),idea:m[2].trim()} : null,
+  },
   // [[ACTION:POKE]]
   {
     re: /\[\[ACTION:POKE\]\]/g,

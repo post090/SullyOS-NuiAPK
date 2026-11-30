@@ -1,0 +1,18 @@
+.voyage-photo-album { flex:1; min-height:0; overflow:auto; overscroll-behavior:contain; padding:1rem 1rem calc(1rem + var(--safe-bottom,0px)); background:var(--voyage-bg); color:var(--voyage-text); overflow-wrap:anywhere; }
+.voyage-photo-album > * { max-width:36rem; margin:0 auto; }
+.voyage-photo-album > p { color:var(--voyage-muted); padding:.75rem; }
+.voyage-photo-album > p button { min-height:44px; padding-inline:1rem; text-decoration:underline; }
+.voyage-photo-album h2 { font:650 1.36rem/1.4 var(--voyage-serif); }
+.voyage-album-trips { display:grid; gap:.8rem; }
+.voyage-album-trips button { display:grid; grid-template-columns:4.5rem minmax(0,1fr) auto; align-items:center; gap:1rem; padding:.5rem 1rem .5rem .5rem; text-align:start; background:var(--voyage-face); border:1px solid var(--voyage-line); border-radius:5px 13px 9px 5px; }
+.voyage-album-trips button > :first-child { width:4.5rem; height:4.5rem; object-fit:cover; border-radius:3px; }
+.voyage-album-trips small, .voyage-album-print time { display:block; font-size:.78rem; color:var(--voyage-muted); }
+.voyage-album-day h3 { padding:1rem 0 .5rem; color:var(--voyage-muted); font-size:.82rem; }
+.voyage-album-day > div { display:grid; grid-template-columns:repeat(auto-fill,minmax(min(8rem,100%),1fr)); gap:.65rem; }
+.voyage-album-day button, .voyage-album-print { background:var(--voyage-face); border:1px solid var(--voyage-line); border-radius:5px; box-shadow:0 2px 0 var(--voyage-tint); padding:.38rem; }
+.voyage-album-day button > :first-child { width:100%; aspect-ratio:1; object-fit:cover; }
+.voyage-album-day button > span:last-child { display:block; padding-top:.38rem; font-size:.8rem; }
+.voyage-album-print { padding:clamp(.5rem,3%,1rem); }
+.voyage-album-print > :first-child { display:block; width:100%; max-height:65dvh; object-fit:contain; }
+.voyage-album-print figcaption { display:grid; gap:.4rem; padding:.75rem .25rem .1rem; }
+.voyage-album-print button { display:flex; align-items:center; gap:.45rem; min-height:44px; justify-self:start; font-weight:600; color:var(--voyage-ink); }

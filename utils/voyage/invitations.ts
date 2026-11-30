@@ -3,7 +3,11 @@ import { invitationText, INVITATIONS_CHANGED, matchesTripDigest, VOYAGE_INVITE_P
 import type { Message } from '../../types';
 
 const letterRange = () => IDBKeyRange.bound(VOYAGE_INVITE_PREFIX, VOYAGE_INVITE_PREFIX + '\uffff');
-type Change = { letter: TravelInvitation; message?: Pick<Message, 'role' | 'content'> };
+type Change = {
+    letter: TravelInvitation;
+    snapshot?: { id: string; data: string };
+    message?: Pick<Message, 'role' | 'content'> & { metadata?: Record<string, unknown>; timestamp?: number };
+};
 
 export async function listInvitations(): Promise<TravelInvitation[]> {
     const db = await openDB();
@@ -20,7 +24,7 @@ export async function listInvitations(): Promise<TravelInvitation[]> {
 }
 
 /** A letter and its corresponding chat message commit together, including after a retry or a second tab. */
-async function writeLetter(id: string, charId: string, change: (current?: TravelInvitation) => Change | undefined): Promise<TravelInvitation> {
+export async function writeLetter(id: string, charId: string, change: (current?: TravelInvitation) => Change | undefined): Promise<TravelInvitation> {
     const db = await openDB();
     return new Promise((resolve, reject) => {
         const tx = db.transaction(['characters', 'assets', 'messages'], 'readwrite');
@@ -44,10 +48,12 @@ async function writeLetter(id: string, charId: string, change: (current?: Travel
                 changed = true;
                 const reply = result.reply;
                 assets.put({ id: key, data: JSON.stringify(result) });
+                if (next.snapshot) assets.put(next.snapshot);
                 if (!next.message) return;
                 const save = tx.objectStore('messages').add({
-                    charId, type: 'text', ...next.message, timestamp: reply?.at ?? result.sentAt,
-                    metadata: { voyageInvitationId: id, voyageOccasion: result.occasion, deliveryId: `voyage/${id}/${reply ? 'reply/' + reply.at : 'gift'}` }
+                    charId, type: 'text', ...next.message, timestamp: next.message.timestamp ?? reply?.at ?? result.sentAt,
+                    metadata: next.message.metadata ?? { voyageInvitationId: id, voyageOccasion: result.occasion, ...(result.proposal && { voyageFunding:'self' }),
+                        ...(reply && !result.proposal && {voyageInvitationDecision:reply.decision}), deliveryId: `voyage/${id}/${reply ? 'reply/' + reply.at : 'gift'}` }
                 });
                 save.onsuccess = () => {
                     messageId = Number(save.result);
@@ -69,7 +75,7 @@ async function writeLetter(id: string, charId: string, change: (current?: Travel
     });
 }
 
-export function sendInvitation(id: string, charId: string, occasion: InvitationOccasion, rawNote: string, companion: InvitationCompanion = 'recipient') {
+export function sendInvitation(id: string, charId: string, occasion: InvitationOccasion, rawNote: string, companion: InvitationCompanion = 'recipient', journeyConsent = false, journeyUseVision = false) {
     const note = rawNote.trim();
     if (!id || !charId || note.length > 600) throw new Error('请选择收件角色，留言限 600 字。');
     return writeLetter(id, charId, current => {
@@ -77,7 +83,7 @@ export function sendInvitation(id: string, charId: string, occasion: InvitationO
             if (current.note !== note || current.occasion !== occasion || (current.companion ?? 'recipient') !== companion) throw new Error('这封邀请已送出，请重新写一封。');
             return undefined;
         }
-        return { letter: { id, charId, occasion, note, companion, sentAt: Date.now() }, message: { role: 'user', content: invitationText(occasion, note, companion) } };
+        return { letter: { id, charId, occasion, note, companion, sentAt: Date.now(), ...(journeyConsent && { journeyConsent: true }), ...(journeyUseVision && { journeyUseVision:true }) }, message: { role: 'user', content: invitationText(occasion, note, companion) } };
     });
 }
 
@@ -86,6 +92,22 @@ export function saveInvitationReply(id: string, charId: string, reply: Invitatio
         if (!current || current.reply && (current.reply.decision !== 'later' || current.reply.at !== reconsiderAt)) return undefined;
         const at = Math.max(Date.now(), (current.reply?.at ?? 0) + 1);
         return { letter: { ...current, reply: { ...reply, at } }, message: { role: 'assistant', content: reply.text } };
+    });
+}
+
+export async function proposeSelfFundedTravel(charId:string, budget:number, idea:string, source:string, at:number) {
+    const { DB } = await import('../db');
+    const { plannerHash } = await import('./planner');
+    const wallet = await DB.getWalletProfile(charId);
+    if (!wallet) throw new Error('角色需要先建立钱包档案才能申请自费旅行。');
+    const currency = wallet.currency ?? 'CNY';
+    if (!/^[A-Z]{3}$/.test(currency) || !Number.isFinite(budget) || budget <= 0 || budget > Number.MAX_SAFE_INTEGER
+        || !idea.trim() || idea.trim().length > 600) throw new Error('请核对旅行想法和预算。');
+    const id = 'proposal-' + await plannerHash(JSON.stringify([charId,source,idea.trim(),budget,currency]));
+    return writeLetter(id,charId,current => current ? undefined : {
+        letter:{ id,charId,occasion:'gift',note:idea.trim(), sentAt:at, proposal:{budget,currency},
+            reply:{decision:'accept',text:idea.trim(),at} },
+        message:{ role:'assistant',content:idea.trim() },
     });
 }
 
@@ -117,11 +139,22 @@ export function clearCharacterReview(id: string, charId: string, pending: Pendin
     });
 }
 
+export function updateVoyageStopAdjustment(id: string, charId: string, jobId: string, stopIndex: number, adjustment: { scheduledAt: number } | { skip: true }) {
+    return writeLetter(id, charId, current => {
+        const journey = current?.journey;
+        if (!current || !journey || journey.jobId !== jobId || journey.detached || !['scheduled','traveling'].includes(journey.status)
+            || journey.experiences.some(item => item.stopIndex === stopIndex)) throw new Error('最新的旅程已有变化，请刷新。');
+        return { letter: { ...current, journey: { ...journey, adjustments: { ...journey.adjustments, [stopIndex]: adjustment } } } };
+    });
+}
+
 export async function saveApprovedPlan(id: string, charId: string, approved: TripDraft) {
     const verified = await matchesTripDigest(approved);
     return writeLetter(id, charId, current => {
         if (current?.reply?.decision !== 'accept') throw new Error('这封邀请尚未被接受。');
         const previous = current.approvedPlan;
+        if (current.journey && previous && previous.digest !== approved.digest)
+            throw new Error('这段旅程已登记。请通过途中变更调整剩余行程。');
         if (previous && approved.version < previous.version) return undefined;
         if (previous && approved.version === previous.version) {
             if (previous.digest !== approved.digest) throw new Error('行程版本不一致，请核对连接的服务。');

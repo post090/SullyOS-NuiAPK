@@ -1222,7 +1222,9 @@ const ChatModals: React.FC<ChatModalsProps> = ({
                         </div>
                     )}
 
-                    {isScheduleFeatureEnabled && (
+                    {scheduleData?.voyage ? (
+                        <ScheduleCard schedule={scheduleData} character={activeCharacter} />
+                    ) : isScheduleFeatureEnabled && (
                         <>
                             {/* Schedule Style Selector */}
                             {onScheduleStyleChange && (

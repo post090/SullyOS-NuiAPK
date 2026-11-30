@@ -40,6 +40,11 @@ const parseDirectiveBody = (input: string): ParsedBody => {
     const rest = body
         .slice(keyword[0].length)
         .replace(/^\s*[:：|=→>\-]+\s*/u, '');
+    if (/^旅迹\s*[|｜]/u.test(rest)) {
+        const voyage = /^旅迹\s*[|｜]\s*([^|｜]{1,160}?)\s*[|｜]\s*(跳过|延至(?:[01]\d|2[0-3]):[0-5]\d)$/u.exec(rest);
+        return { recognized: true, directive: voyage
+            ? { startTime: '旅迹', place: voyage[1].trim(), activity: voyage[2] } : null };
+    }
     // canonical: 18:30；同时兜底 18：30 /（18:30）/ 18点30分 / 18时。
     const time = rest.match(/[（(]?\s*(\d{1,2})\s*(?:[:：点时])\s*(\d{1,2})?\s*(?:分)?\s*[）)]?/u);
     if (!time || time.index == null) return { recognized: true, directive: null };

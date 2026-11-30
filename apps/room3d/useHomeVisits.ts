@@ -3,6 +3,7 @@ import type {HomeEditor} from './editor.js';
 import {claimHomeVisit,reconcileHomeVisits,releaseHomeVisit,HOME_VISITS_EVENT,type HomeVisit} from '../../utils/homeVisits';
 import {homeRecords,makeHomeRecord} from '../../utils/homeRecords';
 import {createLocalId} from '../../utils/localId.js';
+import {activeVoyageAt} from '../../utils/voyage/lifeClock';
 
 /** Only a visible, successfully loaded scene records an arrival. Leases expire after crashes. */
 export function useHomeVisits(editor:HomeEditor,ownerId:string,ready:boolean,manualIds:string[],availableIds:string[],onError:(message:string)=>void){
@@ -20,7 +21,7 @@ export function useHomeVisits(editor:HomeEditor,ownerId:string,ready:boolean,man
    try{
     const visits=await reconcileHomeVisits();if(disposed)return;setRows(visits);
     const config=latest.current,now=Date.now(),active=config.ready&&!document.hidden&&editor.getHomeScene().present;
-    const candidates=active?visits.filter(v=>v.hostId===ownerId&&['accepted','arrived'].includes(v.status)&&v.startsAt<=now&&v.endsAt>now&&config.availableIds.includes(v.guestId)):[];
+    const candidates=active&&!activeVoyageAt(ownerId)?visits.filter(v=>v.hostId===ownerId&&['accepted','arrived'].includes(v.status)&&v.startsAt<=now&&v.endsAt>now&&config.availableIds.includes(v.guestId)&&!activeVoyageAt(v.guestId)):[];
     const capacity=new Set(config.manualIds);const desired:HomeVisit[]=[];
     for(const v of candidates){if(!capacity.has(v.guestId)&&capacity.size>=3)continue;capacity.add(v.guestId);desired.push(v);}
     for(const [id,v] of live.current){if(desired.some(next=>next.id===id))continue;if(visits.some(r=>r.id===id&&['done','cancelled','declined'].includes(r.status)))record(v,false);await releaseHomeVisit(id,session.current);live.current.delete(id);}

@@ -1,0 +1,58 @@
+import {createHash,webcrypto} from 'node:crypto';
+import {afterEach,beforeEach,expect,it,vi} from 'vitest';
+import type {CharacterProfile} from '../../types';
+import {arrangeAmendment,assertAmendmentReady} from './changeover';
+import {cancelJourney,registerJourney} from './cloudJourney';
+import * as invitations from './invitations';
+import type {TravelInvitation,TripDraft} from './letter';
+
+vi.mock('./cloudJourney',()=>({cancelJourney:vi.fn(),registerJourney:vi.fn()}));
+const actor:CharacterProfile = {id:'traveler',name:'旅人',description:'',systemPrompt:'',avatar:'',memories:[]};
+const user = {name:'寄信人',avatar:'',bio:''}, config={model:'test',baseUrl:'https://example.org',apiKey:'example'};
+function plan(startLocal:string):TripDraft {
+    const content = {destination:'河岸',outline:'散步',weather:'留意预报',alternatives:'阅读',sources:[],itinerary:{timeZone:'Asia/Tokyo',stops:[
+        {day:1,startLocal,durationMinutes:30,place:'码头',route:'步行',cost:'免费',weatherPlan:'室内',placeNotes:'',scene:'码头飘来烤栗子香',choices:['走走','歇歇'],sourceNumbers:[]},
+    ]}};
+    return {version:1,digest:createHash('sha256').update(JSON.stringify(content)).digest('hex'),content,
+        travelDates:{startDate:'2080-12-02',endDate:'2080-12-03',timeZone:'Asia/Tokyo'}};
+}
+let parent:TravelInvitation, child:TravelInvitation;
+beforeEach(()=>{
+    vi.stubGlobal('crypto',webcrypto);
+    parent={id:'original',charId:actor.id,sentAt:1,occasion:'gift',note:'',reply:{at:2,decision:'accept',text:'好'},approvedPlan:plan('08:00'),
+        journey:{jobId:'oldjob',registeredAt:1,status:'traveling',experiences:[{id:'first',stopIndex:0,scheduledAt:5,timestamp:6,place:'码头',
+            localDate:'2080-12-02',action:'stay',reply:'还有一幅画想看看',changeRequest:'想看展览'}]}};
+    child={id:'continuation',charId:actor.id,sentAt:5,occasion:'gift',note:'想看展览',reply:{at:6,decision:'accept',text:'想去'},approvedPlan:plan('12:00'),
+        amendmentOrigin:{id:parent.id,digest:parent.approvedPlan!.digest,stopIndex:0}};
+    vi.spyOn(invitations,'listInvitations').mockImplementation(async()=>[parent,child]);
+    vi.spyOn(invitations,'writeLetter').mockImplementation(async (id,_charId,change)=>{
+        if(id !== parent.id) throw Error('unexpected write');
+        parent=change(parent)?.letter ?? parent; return parent;
+    });
+    vi.mocked(cancelJourney).mockImplementation(async()=> {
+        parent={...parent,journey:{...parent.journey!,status:'cancelled'}}; return parent;
+    });
+    vi.mocked(registerJourney).mockImplementation(async saved=> {assertAmendmentReady(saved,[parent,child]);return saved;});
+});
+afterEach(()=>{vi.restoreAllMocks();vi.clearAllMocks();vi.unstubAllGlobals();});
+
+it('requires explicit confirmation to free the original dates, retaining the original page across a failed second registration',async()=>{
+    await expect(arrangeAmendment(child,actor,user,config,false)).rejects.toThrow('等待确认');
+    expect(()=>assertAmendmentReady(child,[parent,child])).toThrow(); expect(cancelJourney).not.toHaveBeenCalled();
+    vi.mocked(registerJourney).mockRejectedValueOnce(Error('网络中断'));
+    await expect(arrangeAmendment(child,actor,user,config,true)).rejects.toThrow('网络中断');
+    expect(parent.journey?.experiences[0].reply).toBe('还有一幅画想看看');
+    expect(parent.continuedBy?.letterId).toBe(child.id); expect(cancelJourney).toHaveBeenCalledOnce();
+    await arrangeAmendment(child,actor,user,config,false);
+    expect(registerJourney).toHaveBeenCalledTimes(2); expect(cancelJourney).toHaveBeenCalledOnce();
+});
+it('rejects past starts, a stale original and a wrong traveler before cancelling any remaining stops',async()=>{
+    const old = child.approvedPlan!, dates=old.travelDates!;
+    child.approvedPlan={...old,travelDates:{...dates,startDate:'2000-12-02',endDate:'2000-12-03'}};
+    await expect(arrangeAmendment(child,actor,user,config,true)).rejects.toThrow('第一站');
+    child.approvedPlan=old;
+    await expect(arrangeAmendment(child,{...actor,id:'other'},user,config,true)).rejects.toThrow();
+    child.amendmentOrigin={...child.amendmentOrigin!,digest:'wrong'};
+    await expect(arrangeAmendment(child,actor,user,config,true)).rejects.toThrow('不符');
+    expect(cancelJourney).not.toHaveBeenCalled(); expect(registerJourney).not.toHaveBeenCalled();
+});

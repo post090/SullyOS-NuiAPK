@@ -12,6 +12,7 @@ import { companionBrief, VOYAGE_CONTEXT_PREFIX, type TravelInvitation, type Trip
 import type { CharacterProfile } from '../../types';
 import * as invitations from './invitations';
 import * as characterReview from './characterReview';
+import * as cloudJourney from './cloudJourney';
 import type { PlannerRequest } from './planner';
 
 it('keeps notes with their recipient and sends exactly the preview only on submission', async () => {
@@ -113,7 +114,7 @@ it('keeps notes with their recipient and sends exactly the preview only on submi
         expect(host.querySelector('pre')?.textContent).toBe(preview);
         await act(async () => button('采用对方的回信')!.click());
         expect(submissions).toHaveLength(0);
-        await act(async () => button('发给点点，在聊天中审核')!.click());
+        await act(async () => button('发给 Dot，在聊天中审核')!.click());
         await vi.waitFor(() => expect(submissions).toHaveLength(1));
         expect(JSON.parse(submissions[0])).toEqual({ brief: letter.reply!.text + '\n\n' + companionBrief(), referenceText: preview, reviewMode:'chat', requireCharacterReview:true });
         expect(host.textContent).toContain('已发送的角色资料');
@@ -122,13 +123,13 @@ it('keeps notes with their recipient and sends exactly the preview only on submi
         expect(host.querySelector('pre')?.textContent).toBe(preview);
         await act(async () => button('采用对方的回信')!.click());
         current = { ...one, mountedWorldbooks: [] };
-        await act(async () => button('发给点点，在聊天中审核')!.click());
+        await act(async () => button('发给 Dot，在聊天中审核')!.click());
         await vi.waitFor(() => expect(host.querySelector('[role=alert]')?.textContent).toContain('核对预览'));
         expect(submissions).toHaveLength(1);
         expect(host.querySelectorAll('input[type=checkbox]')).toHaveLength(0);
         expect(host.querySelector('.voyage-attachments summary')?.textContent).toContain('暂无可选');
         expect(host.querySelector('pre')?.textContent).toBe(withoutBook);
-        await act(async () => button('发给点点，在聊天中审核')!.click());
+        await act(async () => button('发给 Dot，在聊天中审核')!.click());
         await vi.waitFor(() => expect(submissions).toHaveLength(2));
         expect(JSON.parse(submissions[1])).toEqual({ brief: letter.reply!.text + '\n\n' + companionBrief(), referenceText: withoutBook, reviewMode: 'chat', requireCharacterReview:true });
         expect(JSON.parse(settings.get(VOYAGE_CONTEXT_PREFIX + one.id)!).worldbookIds).toEqual([]);
@@ -225,6 +226,34 @@ it('loads reference photos on opening a stop and retains the attribution and sou
         await act(async () => root.unmount());
         vi.unstubAllGlobals();
     }
+});
+
+it.each([false,true])('arranges departure on a dated final approval only with this letter’s consent (%s)', async consent => {
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT',true);
+    vi.stubGlobal('crypto',webcrypto);
+    const actor: CharacterProfile = {id:'ready-role',name:'旅人',avatar:'',description:'',systemPrompt:'',memories:[]};
+    const user = {name:'收信人',avatar:'',bio:''}, config = {baseUrl:'https://example.org/v1',model:'example',apiKey:'fixture'};
+    const letter:TravelInvitation = {id:'consent-form',charId:actor.id,occasion:'gift',sentAt:1,note:'',
+        reply:{decision:'accept',text:'愿意',at:2},journeyConsent:consent};
+    const approved: TripDraft = {version:1,digest:'e'.repeat(64),travelDates:{startDate:'2080-11-01',endDate:'2080-11-01',timeZone:'Asia/Tokyo'},
+        content:{destination:'小镇',outline:'散步',weather:'留意天气',alternatives:'休息',sources:['https://example.org/walk'],
+            itinerary:{timeZone:'Asia/Tokyo',stops:[{day:1,startLocal:'10:00',durationMinutes:40,place:'河畔',route:'步行',cost:'免费',weatherPlan:'下雨改在亭内',
+                placeNotes:'河湾',scene:'桥头飘来花香',choices:['散步','歇脚'],sourceNumbers:[1]}]}}};
+    const saved = {...letter,approvedPlan:approved};
+    vi.spyOn(invitations,'saveApprovedPlan').mockResolvedValue(saved);
+    const register = vi.spyOn(cloudJourney,'registerJourney').mockResolvedValue(saved);
+    vi.stubGlobal('fetch',vi.fn(async (url:string) => url.endsWith('/status')
+        ? Response.json({subscriptions:1,requireCharacterReview:true})
+        : Response.json({id:url.split('/').pop(),state:'approved',brief:'小镇',draft:approved,approvedDraft:approved,requireCharacterReview:true,
+            characterReview:{version:approved.version,decision:'approve',feedback:'已经约好。',startDate:'2080-11-01',endDate:'2080-11-01'}})));
+    rememberConnection(makeConnection('https://planner.example.org','p'.repeat(43)));
+    const host = document.createElement('div'), root = createRoot(host);
+    try {
+        await act(async () => root.render(React.createElement(VoyagePlanning,{letter,actor,reviewAs:{actor,user,config}})));
+        await vi.waitFor(() => expect(host.querySelector('.voyage-plan')).not.toBeNull());
+        if (consent) expect(register).toHaveBeenCalledWith(saved,actor,user,config);
+        else expect(register).not.toHaveBeenCalled();
+    } finally { await act(async () => root.unmount()); rememberConnection(null); vi.restoreAllMocks(); vi.unstubAllGlobals(); }
 });
 
 it('refreshes an incomplete cached approval on open while a complete old text approval stays offline', async () => {

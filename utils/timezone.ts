@@ -4,6 +4,7 @@
 // 夜间判断」都按这个时区折算，让 ta 真的活在自己的本地时间里。两者可任意组合。
 
 import { CharacterProfile } from '../types';
+import { activeVoyageAt } from './voyage/lifeClock';
 
 /** 常用时区清单（友好中文标签）。用 IANA id，自动处理夏令时。 */
 export const COMMON_TIMEZONES: { id: string; label: string }[] = [
@@ -25,10 +26,15 @@ export const COMMON_TIMEZONES: { id: string; label: string }[] = [
 ];
 
 /** 取角色当前生效的时区 id；未开启自定义时区时返回 undefined（= 跟随本机）。 */
-export const resolveCharTimeZone = (
+export const residentTimeZone = (
     char?: Pick<CharacterProfile, 'customTimezoneEnabled' | 'customTimezone'> | null,
 ): string | undefined =>
     char?.customTimezoneEnabled && char.customTimezone ? char.customTimezone : undefined;
+
+export const resolveCharTimeZone = (
+    char?: (Pick<CharacterProfile, 'customTimezoneEnabled' | 'customTimezone'> & { id?: string }) | null,
+    at = new Date(),
+): string | undefined => activeVoyageAt(char?.id, at)?.approvedPlan?.travelDates?.timeZone ?? residentTimeZone(char);
 
 /** 时区 id → 友好标签；不在清单里就原样返回 id。 */
 export const tzLabel = (tz: string): string =>

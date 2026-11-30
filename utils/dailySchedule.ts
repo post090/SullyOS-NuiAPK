@@ -2,6 +2,7 @@ import { CharacterProfile, DailySchedule } from '../types';
 import { DB } from './db';
 import { getLocalDateKey } from './localDate';
 import { nowInTimeZone, resolveCharTimeZone } from './timezone';
+import { getVoyageDailySchedule } from './voyage/life';
 
 /**
  * Load a schedule for the requested calendar timezone (device time by default).
@@ -56,9 +57,9 @@ export async function getLocalDailySchedule(
 }
 
 /** 按角色自己的日历日读取日程；未开启自定义时区时保持原本的手机时间行为。 */
-export function getDailyScheduleForChar(
+export async function getDailyScheduleForChar(
     char: Pick<CharacterProfile, 'id' | 'customTimezoneEnabled' | 'customTimezone'>,
     at: Date = new Date(),
 ): Promise<DailySchedule | null> {
-    return getLocalDailySchedule(char.id, at, resolveCharTimeZone(char));
+    return await getVoyageDailySchedule(char.id, at) ?? getLocalDailySchedule(char.id, at, resolveCharTimeZone(char, at));
 }

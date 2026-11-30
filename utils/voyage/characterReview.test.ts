@@ -5,11 +5,13 @@ import { ContextBuilder } from '../context';
 import { safeFetchJson } from '../safeApi';
 import { deliverCharacterReview, itineraryForCharacter, reconcileCharacterReceipt } from './characterReview';
 import * as invitations from './invitations';
+import { saveVoyageReviewEvent } from './reviewHistory';
 import type { TravelInvitation, TripDraft } from './letter';
 import { makeConnection, plannerHash, plannerRequestId, readCharacterDecision, readPlan, type PlannerRequest } from './planner';
 
 vi.mock('../context', () => ({ContextBuilder:{buildCharacterRequest:vi.fn(async (_input, history) => history)}}));
 vi.mock('../memoryPalace/pipeline', () => ({injectMemoryPalace:vi.fn()}));
+vi.mock('./reviewHistory', () => ({saveVoyageReviewEvent:vi.fn()}));
 vi.mock('../safeApi', async origin => ({...await origin<typeof import('../safeApi')>(), safeFetchJson:vi.fn()}));
 afterEach(() => { vi.restoreAllMocks(); vi.clearAllMocks(); vi.unstubAllGlobals(); });
 
@@ -59,7 +61,7 @@ it('keeps an owner-approved draft pending without dates, and refuses a final rec
 it('uses the character model once across a failed write and sends only its saved review to the planner', async () => {
     vi.stubGlobal('crypto',webcrypto);
     const id = await plannerRequestId(invitation);
-    const row: PlannerRequest = {id,brief:'简报',state:'character_review',draft,approvedDraft:null,referenceText:'点点的私有资料',previousCharacterFeedback:'请少走一点路',
+    const row: PlannerRequest = {id,brief:'简报',state:'character_review',draft,approvedDraft:null,referenceText:'Dot 的私有资料',previousCharacterFeedback:'请少走一点路',
         feedback:null,characterReview:null,requireCharacterReview:true,reviewMode:'chat'};
     let stored: TravelInvitation = {...invitation};
     vi.spyOn(invitations,'listInvitations').mockImplementation(async () => [stored]);
@@ -87,6 +89,9 @@ it('uses the character model once across a failed write and sends only its saved
     expect(stored.pendingCharacterReview).toBeUndefined();
     expect(safeFetchJson).toHaveBeenCalledTimes(1);
     expect(ContextBuilder.buildCharacterRequest).toHaveBeenCalledTimes(1);
+    const delivered = vi.mocked(ContextBuilder.buildCharacterRequest).mock.calls[0][1] as {content:string}[];
+    expect(saveVoyageReviewEvent).toHaveBeenCalledWith(expect.anything(),expect.anything(),'received',expect.any(String),{roleText:delivered[0].content});
+    expect(saveVoyageReviewEvent).toHaveBeenCalledWith(expect.anything(),expect.anything(),'approve',approval.feedback,expect.objectContaining(approval));
     expect(JSON.stringify(vi.mocked(ContextBuilder.buildCharacterRequest).mock.lastCall)).not.toContain(row.referenceText);
     expect(JSON.stringify(vi.mocked(ContextBuilder.buildCharacterRequest).mock.lastCall)).toContain('请少走一点路');
     const allowed = {version:draft.version,digest:draft.digest,...approval};

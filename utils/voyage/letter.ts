@@ -1,7 +1,18 @@
 import type { VoyageItinerary } from './itinerary';
 import type { CharacterReviewBody } from './planner';
+import type { VoyageJournal } from './journalTypes';
 
 export const VOYAGE_INVITE_PREFIX = 'voyage_invitation_v1/';
+export const VOYAGE_EDITION_PREFIX = 'voyage_review_edition_v1/';
+export interface VoyageReviewEvent {
+    kind: 'received' | 'approve' | 'return' | 'later' | 'decline';
+    version: number;
+    digest: string;
+    at: number;
+    text: string;
+    startDate?: string;
+    endDate?: string;
+}
 export const VOYAGE_CONTEXT_PREFIX = 'voyage_context_v1/';
 export const INVITATIONS_CHANGED = 'sully-voyage-invitations-changed';
 export type TripDraft = {
@@ -31,15 +42,26 @@ export type VoyageMood = typeof voyageMoods[number];
 export const readVoyageMood = (value: unknown) => voyageMoods.find(mood => mood === value);
 export type InvitationReply = { decision: InvitationDecision; text: string; moodSticker?: VoyageMood };
 export interface TravelInvitation {
+    proposal?: { budget: number; currency: string };
     id: string;
     charId: string;
+    partyOrigin?: { id: string; charId: string; hostName: string; guestName: string; digest: string };
+    partyOffers?: Record<string, { decision: InvitationDecision; digest: string; guestName: string; at: number }>;
     occasion: InvitationOccasion;
     companion?: InvitationCompanion;
     note: string;
     sentAt: number;
     reply?: InvitationReply & { at: number };
     approvedPlan?: TripDraft;
+    journey?: VoyageJournal;
+    journeyConsent?: boolean;
+    journeyUseVision?: boolean;
+    sendTravelWishes?: boolean;
+    amendmentOrigin?: { id:string; digest:string; stopIndex:number };
+    continuedBy?: { letterId:string; digest:string; approvedAt:number };
     pendingCharacterReview?: PendingCharacterReview;
+    reviewHistory?: VoyageReviewEvent[];
+    planningServiceHash?: string;
 }
 
 export const invitationTitle = (occasion: InvitationOccasion) => occasion === 'birthday' ? '生日旅行邀请' : '旅行邀请';

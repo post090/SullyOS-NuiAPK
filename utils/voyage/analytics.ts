@@ -1,6 +1,10 @@
 import { trackEvent } from '../analytics';
 
 export function trackVoyageResult(step: unknown, succeeded: boolean) {
+    if (step === 'depart' || step === 'cancel' || step === 'mail' || step === 'home') {
+        trackEvent(succeeded ? '旅迹行程进展' : '旅迹行程未完成', {step});
+        return;
+    }
     if (step === 'send' || step === 'reply') {
         if (succeeded) trackEvent(step === 'send' ? '送出旅行邀请' : '收到旅行回信');
         else trackEvent('旅行邀请未完成', { step });

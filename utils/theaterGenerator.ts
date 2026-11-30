@@ -175,7 +175,7 @@ export async function generateSlotTheater(
     forceRegenerate: boolean = false,
 ): Promise<DailySchedule | null> {
 
-    if (!isScheduleFeatureOn(char)) return null;
+    if (!isScheduleFeatureOn(char) || schedule.voyage) return null;
     const slot = schedule.slots[slotIndex];
     if (!slot) return null;
 

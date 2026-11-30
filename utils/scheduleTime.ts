@@ -2,13 +2,13 @@ import type { CharacterProfile, ScheduleSlot } from '../types';
 import { getLocalDateKey } from './localDate';
 import { nowInTimeZone, resolveCharTimeZone } from './timezone';
 
-type ScheduleCharacter = Pick<CharacterProfile, 'customTimezoneEnabled' | 'customTimezone'>;
+type ScheduleCharacter = Pick<CharacterProfile, 'customTimezoneEnabled' | 'customTimezone'> & { id?: string };
 
 /** 当前绝对时刻 → 角色所在地的墙上时间；未启用自定义时区时跟随设备。 */
 export const getScheduleWallClock = (
     char?: ScheduleCharacter | null,
     base: Date = new Date(),
-): Date => nowInTimeZone(resolveCharTimeZone(char), base);
+): Date => nowInTimeZone(resolveCharTimeZone(char, base), base);
 
 /** 角色所在地的日历日 key。 */
 export const getScheduleDateKey = (

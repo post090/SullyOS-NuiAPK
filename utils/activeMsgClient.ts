@@ -76,6 +76,7 @@ import { parseAmsgTickReport } from './amsgTickReport';
 import { getInstantChatPending, isInstantChatSendInFlight } from './amsgInstantChat';
 import {
   buildCharChatCredRow,
+  charCredId,
   buildCharEmotionCredRow,
   buildCharInstantCredRow,
   chunkCredRows,
@@ -152,7 +153,7 @@ import type { AmsgEmotionEvalSpec } from '../worker/amsg/src/emotionEval';
 import type { AmsgSarModuleSnapshot } from './vrWorld/sarEnvelopeCore';
 import { listRecallableMonths } from './agenticTools';
 import { ChatPrompts } from './chatPrompts';
-import { nowInTimeZone, resolveCharTimeZone, tzAwarenessNote } from './timezone';
+import { nowInTimeZone, residentTimeZone, resolveCharTimeZone, tzAwarenessNote } from './timezone';
 import { DB } from './db';
 import { copyWorkerBundleToClipboard } from './workerDeploy';
 import { collectMcpFireServers, getMcpUseNativeTools } from './mcpClient';
@@ -1226,7 +1227,8 @@ export const buildFirePack = async (
   }
   // 角色的时间参照系：开了自定义时区用角色的，没开用设备的。worker 渲染一切给角色看的
   // 时间（当前时间、日程日期、排程清单）都按它来。
-  const charTz = resolveCharTimeZone(char);
+  // This persistent template outlives a journey. The server reads current travel state at fire time.
+  const charTz = residentTimeZone(char);
   const tzId = charTz ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
   // 用户设备自己的钟。跟 tzId 分开存：角色排消息时得知道「对方那边现在几点」，
   // 不然异国恋角色会把「晚上聊两句」排到用户的凌晨三点，而且没有任何线索能让它避开。
@@ -1239,7 +1241,7 @@ export const buildFirePack = async (
   // 只摘渲染会读到的字段：整份日程里还挂着每个时段缓存的小剧场台词和看板图，
   // 带上去只是白占云端状态的体积（fire_pack 本来就有几万字）。
   const homeRooms = timeAware ? getHomeScheduleRooms(char).map(({id, name, level}) => ({id, name, level})) : [];
-  const scene: AmsgFireScene | null = schedule
+  const scene: AmsgFireScene | null = schedule && !schedule.voyage
     ? {
         charId: char.id,
         // 这份表是角色当地「今天」的安排，到点先比日期再用（见 renderFireSceneBlock）。
@@ -3581,6 +3583,13 @@ export const ActiveMsgClient = {
     return (await this.probeBackgroundJobSupportDetailed()) === 'supported';
   },
 
+  async supportsVoyageExecution(): Promise<boolean> {
+    const config = await ensureWorkerReady();
+    const { status, body } = await fetchWithAuthRaw('config-check', config, { method: 'GET' }, '查询云端旅行能力');
+    if (status !== 200 || !body?.success) throw new Error('暂时联系不上主动消息服务，请稍后重试。');
+    return body.data?.voyageExecution === true;
+  },
+
   /**
    * 排一条**后台任务**：不说话的那种活儿（门牌整理是第一个），跑完把结果送回客户端。
    *
@@ -3611,6 +3620,7 @@ export const ActiveMsgClient = {
     jobId: string;
     /** 一次性输入本体（会被 JSON 序列化 + 压缩后上传） */
     jobInput: unknown;
+    voyage?: { namespace: string; stops: Array<{ uuid: string; firstSendTime: number }> };
     /** 这条任务该用哪一行凭据。行不在云端时这里负责补传 */
     credRow: LlmCredentialRow;
     /**
@@ -3632,7 +3642,7 @@ export const ActiveMsgClient = {
 
     const now = stampStateUpdatedAt();
     await putClientStateOrThrow(client, [{
-      namespace: AMSG_JOB_NAMESPACE,
+      namespace: params.voyage?.namespace ?? AMSG_JOB_NAMESPACE,
       key: params.jobKey,
       owner: { type: 'character', id: params.charId, label: params.charName },
       value: await packStateValue(JSON.stringify(params.jobInput)),
@@ -3667,8 +3677,13 @@ export const ActiveMsgClient = {
       messages: [{ role: 'user', content: AMSG2_PLACEHOLDER_PROMPT }],
     };
 
-    const postSchedule = async () => {
-      const encrypted = await encryptPayload(client, payload);
+    const postSchedule = async (index: number) => {
+      assertWriteCurrent();
+      const stop = params.voyage?.stops[index];
+      const future = stop && stop.firstSendTime > Date.now() + 1000;
+      const encrypted = await encryptPayload(client, stop ? { ...payload, uuid:stop.uuid,
+        immediate:!future, ...(future && { firstSendTime:new Date(stop.firstSendTime).toISOString() }),
+        metadata:{...payload.metadata, voyageStopIndex:index} } : payload);
       try {
         return await fetchWithAuth('schedule-message', globalConfig, {
           method: 'POST',
@@ -3691,20 +3706,37 @@ export const ActiveMsgClient = {
       }
     };
 
-    let response = await postSchedule();
-    // 与排程那条路同款自愈：本地指纹底账记着传过、云端其实没有（换过 master key /
-    // 点过「清空云端数据」）。绕过指纹强传一次再重排一次，只自愈一次。
-    if (!response?.success && response?.error?.code === 'CREDENTIAL_NOT_FOUND') {
-      console.warn(`${ACTIVE_MSG_RUNTIME_HEADER} 云端没有这行凭据，补传后重排一次`, params.credRow.credId);
-      forgetCredIds([params.credRow.credId]);
-      await putLlmCredentialRows([params.credRow], { force: true, client });
-      response = await postSchedule();
-    }
+    const submit = async (index: number) => {
+      let response = await postSchedule(index);
+      // 与排程那条路同款自愈：本地指纹底账记着传过、云端其实没有（换过 master key /
+      // 点过「清空云端数据」）。绕过指纹强传一次再重排一次，只自愈一次。
+      if (!response?.success && response?.error?.code === 'CREDENTIAL_NOT_FOUND') {
+        console.warn(`${ACTIVE_MSG_RUNTIME_HEADER} 云端没有这行凭据，补传后重排一次`, params.credRow.credId);
+        forgetCredIds([params.credRow.credId]);
+        await putLlmCredentialRows([params.credRow], { force: true, client });
+        response = await postSchedule(index);
+      }
 
-    if (!response?.success) {
-      throw new Error(formatAmsgServerError(response, '后台任务创建失败。'));
+      const stop = params.voyage?.stops[index];
+      if (stop && response?.error?.code === 'TASK_UUID_CONFLICT') {
+        const remote = await this.listRemoteTasksForChar(params.charId);
+        if (remote.some(task => task.uuid === stop.uuid && task.messageSubtype === AMSG_BACKGROUND_JOB_SUBTYPE)) return {uuid:stop.uuid};
+        // Completed one-off tasks no longer appear in the active task list.
+        const entry = await this.readClientStateValue(params.voyage!.namespace, 'experience:' + index);
+        if (entry && JSON.parse(entry).jobId === params.jobId) return {uuid:stop.uuid};
+      }
+      if (!response?.success) {
+        throw new Error(formatAmsgServerError(response, '后台任务创建失败。'));
+      }
+      if (stop && response.data?.uuid !== stop.uuid) throw new Error('云端旅行登记编号不符，请更新 Worker。');
+      return response.data as { uuid: string };
+    };
+    if (!params.voyage) return submit(0);
+    for (let i = 0; i < params.voyage.stops.length; i += 3) {
+      const group = params.voyage.stops.slice(i, i + 3);
+      await Promise.all(group.map((_, offset) => submit(i + offset)));
     }
-    return response.data as { uuid: string };
+    return {uuid:params.voyage.stops[0].uuid};
   },
 
   /**
@@ -4751,7 +4783,32 @@ export const ActiveMsgClient = {
     return client.getAttachment(ref);
   },
 
+  async queueAdjustedVoyageStop(charId:string, jobId:string, stopIndex:number, scheduledAt:number) {
+    const {voyageAdjustedUuid, voyageRunNamespace, VOYAGE_STOP_KIND} = await import('./voyage/execution');
+    const uuid = await voyageAdjustedUuid(jobId,stopIndex,scheduledAt);
+    const config = await ensureWorkerReady();
+    const client = await initializeClient(config);
+    const future = scheduledAt > Date.now() + 1000;
+    const payload = await encryptPayload(client,{uuid,contactName:'旅程',messageType:'auto',messageSubtype:AMSG_BACKGROUND_JOB_SUBTYPE,
+      immediate:!future,...(future && {firstSendTime:new Date(scheduledAt).toISOString()}),recurrenceType:'none',
+      metadata:{charId,source:'active_msg_2',[AMSG_TASK_KIND_KEY]:VOYAGE_STOP_KIND,[AMSG_JOB_ID_KEY]:jobId,voyageStopIndex:stopIndex},
+      credRefs:{chat:charCredId(charId,'chat')},messages:[{role:'user',content:AMSG2_PLACEHOLDER_PROMPT}]});
+    const response = await fetchWithAuth('schedule-message',config,{method:'POST',headers:{
+      'Content-Type':'application/json','X-Payload-Encrypted':'true','X-Encryption-Version':'1'},body:JSON.stringify(payload)},'顺延旅途站点');
+    if (response?.success && response.data?.uuid === uuid) return;
+    if (response?.error?.code === 'TASK_UUID_CONFLICT') {
+      if ((await this.listRemoteTasksForChar(charId)).some(task=>task.uuid===uuid && task.messageSubtype===AMSG_BACKGROUND_JOB_SUBTYPE)) return;
+      if (await this.readClientStateValue(voyageRunNamespace(charId,jobId),'experience:' + stopIndex)) return;
+    }
+    throw new Error(formatAmsgServerError(response,'站点提醒尚未安排，请重试。'));
+  },
+
   async readClientStateValue(namespace: string, key: string): Promise<string | null> {
+    const entries = await this.readClientStateEntries(namespace);
+    return entries.find(e => e.key === key)?.value || null;
+  },
+
+  async readClientStateEntries(namespace: string): Promise<Array<{key:string;value:string}>> {
     const config = await ensureWorkerReady();
     const client = await initializeClient(config);
     const response = await client.getClientState(namespace);
@@ -4759,8 +4816,7 @@ export const ActiveMsgClient = {
       throw new Error(formatAmsgServerError(response, '读取云端状态失败。'));
     }
     const entries = (response.data?.entries ?? []) as Array<{ key: string; value: string }>;
-    const hit = entries.find((e) => e?.key === key);
-    return hit?.value ? hit.value : null;
+    return entries;
   },
 
   /**

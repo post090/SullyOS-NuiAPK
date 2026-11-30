@@ -1,4 +1,5 @@
 import { loadCharacterContextMessages } from '../chatContextRange';
+import { getVoyageDailySchedule } from '../voyage/life';
 /**
  * 「家园」演绎引擎 —— 一轮"观测"的完整闭环。
  *
@@ -325,9 +326,12 @@ export async function runWorldEpisode(deps: WorldEpisodeDeps): Promise<WorldEpis
         migrateWorldDaySegs(world);
         recoverWorldProgress(world, lastEpisodes);
 
-        const members = world.memberIds
+        const residents = world.memberIds
             .map(id => characters.find(c => c.id === id))
             .filter(Boolean) as CharacterProfile[];
+        // Parallel simulations can still be observed. Real-life home episodes only involve residents who are at home.
+        const trips = world.timeMode === 'sim' ? [] : await Promise.all(residents.map(char => getVoyageDailySchedule(char.id)));
+        const members = residents.filter((_char, i) => !trips[i]);
         if (members.length === 0) return { ok: false, reason: 'no-members' };
 
         // API 优先级：世界私有覆盖（旧数据）> 家园全局设置（localStorage）> 全局聊天默认

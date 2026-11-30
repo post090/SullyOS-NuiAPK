@@ -3,8 +3,9 @@ import React,{act} from 'react';
 import {createRoot} from 'react-dom/client';
 import {beforeEach,afterEach,it,expect,vi} from 'vitest';
 import {useHomeSchedule} from '../apps/room3d/useHomeSchedule';
-const mocks=vi.hoisted(()=>({read:vi.fn(),position:vi.fn()}));
+const mocks=vi.hoisted(()=>({read:vi.fn(),position:vi.fn(),voyage:vi.fn<()=>Promise<null|{voyage:{destination:string}}>>(async()=>null)}));
 vi.mock('./dailySchedule',()=>({getDailyScheduleForChar:mocks.read}));
+vi.mock('./voyage/life',()=>({getVoyageDailySchedule:mocks.voyage}));
 vi.mock('./homePresence',()=>({homePresence:mocks.position}));
 vi.mock('./homeVisits',async original=>({...await original<typeof import('./homeVisits')>(),readHomeVisits:vi.fn(async()=>[])}));
 vi.mock('./scheduleTime',()=>({getCurrentScheduleSlotIndex:()=>0}));
@@ -16,6 +17,13 @@ function Harness({suspended=false,on=true}:{suspended?:boolean;on?:boolean}){con
 beforeEach(()=>{vi.useFakeTimers();enabled=true;busy=false;vi.clearAllMocks();mocks.read.mockResolvedValue({date:'2026-10-03',slots:[{startTime:'00:00',activity:'休息'}]});mocks.position.mockReturnValue({kind:'home',roomId:'r'});host=document.createElement('div');document.body.append(host);root=createRoot(host);});
 afterEach(()=>{act(()=>root.unmount());host.remove();vi.useRealTimers();});
 async function render(props={}){await act(async()=>{root.render(React.createElement(Harness,props));});}
+it('keeps a traveler away even with routine generation switched off',async()=>{
+ mocks.voyage.mockResolvedValueOnce({voyage:{destination:'海边'}});
+ await render({on:false});
+ expect(editor.setResidentRoom).toHaveBeenCalledWith(null,true);
+ expect(mocks.read).not.toHaveBeenCalled();
+ expect(editor.performHomeAction).not.toHaveBeenCalled();
+});
 it('waits for manual activity and runs once per schedule slot',async()=>{busy=true;await render();expect(editor.performHomeAction).not.toHaveBeenCalled();busy=false;await act(async()=>vi.advanceTimersByTime(15000));expect(editor.performHomeAction).toHaveBeenCalledWith('bed','local');await act(async()=>vi.advanceTimersByTime(90000));expect(editor.performHomeAction).toHaveBeenCalledOnce();});
 it('honors autonomy and suspension switches',async()=>{enabled=false;await render();expect(editor.performHomeAction).not.toHaveBeenCalled();enabled=true;await render({suspended:true});await act(async()=>vi.advanceTimersByTime(15000));expect(editor.performHomeAction).not.toHaveBeenCalled();await render();expect(editor.performHomeAction).toHaveBeenCalledOnce();});
 it('hides an away resident and never starts a home activity',async()=>{mocks.position.mockReturnValue({kind:'away'});await render();expect(editor.setResidentRoom).toHaveBeenCalledWith(null,true);expect(host.textContent).toBe('true');expect(editor.performHomeAction).not.toHaveBeenCalled();});

@@ -264,6 +264,9 @@ export function rollRoom(
     return allowed[Math.floor(normalized * allowed.length)];
 }
 
+import { activeVoyageAt } from '../voyage/lifeClock';
+import { getVoyageDailySchedule, hasOccupiedVoyageStop } from '../voyage/life';
+
 export async function runVRSession(deps: VRSessionDeps): Promise<VRSessionResult> {
     if (typeof navigator !== 'undefined' && navigator.locks) {
         return navigator.locks.request('vr-character-session:' + deps.char.id, { ifAvailable: true }, lock =>
@@ -275,6 +278,10 @@ async function runVRSessionUnlocked(deps: VRSessionDeps): Promise<VRSessionResul
     const { char, characters, apiConfig, userProfile, groups, realtimeConfig, memoryPalaceConfig, updateUserProfile, forcedRoom, forcedSARActivity, forcedLetterId, manual } = deps;
     if (!char.vrState?.enabled) return { ok: false, reason: 'not-enabled' };
     if (!manual && !allowsAutomaticVR(char.vrState)) return { ok: false, reason: 'manual-only' };
+    if (!manual && await getVoyageDailySchedule(char.id)) {
+        const voyage = activeVoyageAt(char.id);
+        if (voyage && hasOccupiedVoyageStop(voyage)) return { ok: false, reason: 'traveling' };
+    }
     const updateCharacter = (id: string, patch: Partial<CharacterProfile>) =>
         deps.updateCharacter(id, current => withLatestVRParticipation(current, patch));
 

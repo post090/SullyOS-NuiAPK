@@ -16,7 +16,7 @@ export type HomeLifeEventInput =
     | { type: 'consume' | 'discard'; name: string };
 
 export interface HomeLifeEventOptions {
-    source: 'chat' | 'manual';
+    source: HomeLifeEventRecord['source'];
     now?: number;
     /** 同一消息重放时保持稳定；完全相同的事件不会执行两次。 */
     eventId?: string;

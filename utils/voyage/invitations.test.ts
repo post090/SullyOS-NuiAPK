@@ -9,8 +9,11 @@ import { createIndependentUserRemap } from '../independentUserRemap';
 import { exportUserSpaces, importUserSpaces } from '../userSpaceBackup';
 import { saveUserSpaces } from '../userSpaces';
 import { clearCharacterReview, listInvitations, rememberCharacterReview, saveApprovedPlan, saveInvitationReply, sendInvitation } from './invitations';
-import { invitationText, parseInvitationReply, VOYAGE_CONTEXT_PREFIX, VOYAGE_INVITE_PREFIX, type InvitationCompanion, type PendingCharacterReview, type TripDraft } from './letter';
+import { invitationText, parseInvitationReply, VOYAGE_CONTEXT_PREFIX, VOYAGE_EDITION_PREFIX, VOYAGE_INVITE_PREFIX, type InvitationCompanion, type PendingCharacterReview, type TripDraft } from './letter';
 import { plannerRequestId } from './planner';
+import { applyVoyageResult, readJournalLetter } from './journal';
+import { readVoyageReviewSnapshot, saveVoyageReviewEvent } from './reviewHistory';
+import { MemoryNodeDB } from '../memoryPalace/db';
 import { availableVoyageBooks, buildVoyageReference, readContextChoice, saveContextChoice } from './characterContext';
 
 const inboxId = 'example-letter';
@@ -55,6 +58,64 @@ async function acceptAndApprove() {
 }
 
 describe('旅行邀请', () => {
+    it('keeps each delivered edition, the matching role letter and one receipt per decision across retries', async () => {
+        await send('offer');
+        const letter = await saveInvitationReply(inboxId,firstChar,{decision:'accept',text:'想去看看。'});
+        const delivered = '第一天沿河散步，约 45 分钟。';
+        const receive = () => saveVoyageReviewEvent(letter,draft,'received','收到行程。',{roleText:delivered});
+        await Promise.all([receive(),receive()]);
+        await Promise.all([1,2].map(() => saveVoyageReviewEvent(letter,draft,'return','想少走一点路。')));
+        const updated = {...draft,version:2,digest:'b'.repeat(64)};
+        await saveVoyageReviewEvent(letter,updated,'received','收到修订稿。',{roleText:'在桥边多歇一会儿。'});
+        const cards = (await DB.getMessagesByCharId(firstChar)).filter(m=>m.metadata?.voyageReviewCard);
+        expect(cards.map(card=>card.content)).toEqual(['收到行程。','想少走一点路。','收到修订稿。']);
+        expect((await readJournalLetter(inboxId))?.reviewHistory?.map(event=>[event.version,event.kind])).toEqual([[1,'received'],[1,'return'],[2,'received']]);
+        expect(await readVoyageReviewSnapshot(inboxId,secondChar,1,draft.digest)).toBeUndefined();
+        expect(await readVoyageReviewSnapshot(inboxId,firstChar,1,draft.digest)).toMatchObject({roleText:delivered,draft});
+        expect((await readVoyageReviewSnapshot(inboxId,firstChar,2,updated.digest))?.roleText).toBe('在桥边多歇一会儿。');
+    });
+    it('recovers out-of-order receipts once, retaining private replies, voluntary mail and the original photo credit after a backup', async () => {
+        const saved = await acceptAndApprove();
+        const jobId = '3'.repeat(64);
+        const plan = saved.approvedPlan!;
+        const itinerary = plan.content.itinerary!;
+        itinerary.stops.push({...itinerary.stops[0],place:'书店',startLocal:'14:00'});
+        const actor = (await DB.getCharacter(firstChar))!;
+        await DB.saveCharacter({...actor, memoryPalaceEnabled:true, autoArchiveEnabled:true});
+        await DB.saveAsset(VOYAGE_INVITE_PREFIX + saved.id, JSON.stringify({...saved, journeyConsent:true,
+            journey:{jobId, registeredAt:1, status:'scheduled', experiences:[]}}));
+        const from = Date.parse('2026-12-05T10:00:00+08:00');
+        const receipt = (i:number, reply:string, action:string) => ({v:1, resultKind:'voyage-experience', charId:firstChar,
+            letterId:saved.id,jobId,planDigest:plan.digest,experienceId:jobId+':'+i,stopIndex:i,scheduledAt:from+i*3600000,timestamp:from+i*3600000+50,reply,action});
+        const privatePage = receipt(0,'桥下还有一圈水纹。','visit');
+        const mail = {...receipt(1,'我把翻过的那页书留给自己。','stay'),share:{kind:'photo',photoIndex:0,caption:'给你看看这座桥。'}};
+        const photo = itinerary.stops[0].visuals!.photos[0];
+        const photoKey = 'b_' + createHash('sha256').update(photo.imageUrl).digest('hex');
+        await DB.putBlobAsset(photoKey, new Blob(['photo-bytes'],{type:'image/png'}));
+        expect(await applyVoyageResult({...mail, charId:secondChar})).toBe(false);
+        expect(await applyVoyageResult(receipt(2,'想把今天记下来。','return'))).toBe(true);
+        expect(await Promise.all([applyVoyageResult(mail), applyVoyageResult(mail), applyVoyageResult(privatePage)])).toEqual([true,true,true]);
+        const letter = (await readJournalLetter(saved.id))!;
+        expect(letter.journey).toMatchObject({status:'completed',returnReply:'想把今天记下来。', experiences:[
+            {id:jobId+':0',reply:privatePage.reply},{id:jobId+':1',reply:mail.reply,photos:[{photo,photoRef:'blobref:'+photoKey}]}]});
+        const chats = await DB.getMessagesByCharId(firstChar);
+        expect(chats.filter(m => m.metadata?.voyageShare)).toHaveLength(1);
+        expect(chats.map(m => m.content)).toContain(mail.share.caption);
+        expect(chats.map(m => m.content)).not.toContain(privatePage.reply);
+        expect(chats.map(m => m.content)).not.toContain(mail.reply);
+        expect(await MemoryNodeDB.getById('voyage/'+privatePage.experienceId)).toMatchObject({charId:firstChar, content:expect.stringContaining(privatePage.reply)});
+        const zip = await JSZip.loadAsync(await (await exportUserSpaces('full','current')).arrayBuffer());
+        await clearRecords();
+        await DB.deleteBlobAsset(photoKey);
+        await importUserSpaces(zip);
+        expect(await readJournalLetter(saved.id)).toEqual(letter);
+        expect((await DB.getBlobAsset(photoKey))?.size).toBe(11);
+        const remap = createIndependentUserRemap(new Map());
+        remap.noteCharacter(firstChar); remap.finish();
+        const copied = JSON.parse(remap.row('assets',{id:VOYAGE_INVITE_PREFIX+saved.id,data:JSON.stringify(letter)}).data);
+        expect(copied.journeyConsent).toBeUndefined();
+        expect(copied.journey).toMatchObject({detached:true,status:'completed'});
+    });
     it('previews exact user-selected source text and restores the per-character choice from a text backup', async () => {
         const mounted = { id: 'one', title: '同名条目', content: '  第一段\n第二段  ' };
         const other = { id: 'two', title: '同名条目', content: '不能混入' };
@@ -81,6 +142,28 @@ describe('旅行邀请', () => {
         expect(remap.row('assets', { id: key, data: JSON.stringify(choice) }).id).toBe(VOYAGE_CONTEXT_PREFIX + remap.newId(firstChar));
         await DB.deleteCharacter(firstChar);
         expect(await DB.getAsset(key)).toBeFalsy();
+    });
+    it('restores the original signed review and changes only its owner on independent import', async () => {
+        const owner = 'recipient/amsg';
+        const suffix = '/letter%2Famsg/1/' + draft.digest;
+        const key = VOYAGE_EDITION_PREFIX + encodeURIComponent(owner) + suffix;
+        const otherKey = VOYAGE_EDITION_PREFIX + encodeURIComponent(owner + '-other') + suffix;
+        const edition = { charId: owner, roleText: '  ' + owner + '\n', draft: { ...draft, content: { ...draft.content, outline:owner } } };
+        const data = JSON.stringify(edition);
+        await DB.saveAsset(key, data);
+        await DB.saveAsset(otherKey, JSON.stringify({ ...edition, charId: owner + '-other' }));
+        const zip = await JSZip.loadAsync(await (await exportUserSpaces('text_only', 'current')).arrayBuffer());
+        await clearRecords();
+        await importUserSpaces(zip);
+        expect(await DB.getAsset(key)).toBe(data);
+        const remap = createIndependentUserRemap(new Map());
+        remap.noteCharacter(owner); remap.finish();
+        const mapped = remap.row('assets', { id:key, data });
+        expect(mapped.id).toBe(VOYAGE_EDITION_PREFIX + encodeURIComponent(remap.newId(owner)!) + suffix);
+        expect(JSON.parse(mapped.data)).toEqual({ ...edition, charId:remap.newId(owner) });
+        await DB.deleteCharacter(owner);
+        expect(await DB.getAsset(key)).toBeFalsy();
+        expect(await DB.getAsset(otherKey)).toBeTruthy();
     });
     it('commits one invitation and one private chat message on concurrent sends, and validates the recipient', async () => {
         const [first, retry] = await Promise.all([send(), send()]);

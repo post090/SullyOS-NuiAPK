@@ -14,6 +14,12 @@ const textFields = {
     scene: [1400, '虚拟到站现场。用现在时直接写眼前的景象、声音、食物或自然的偶遇，也可以静静无人。在角色可以自由选择的地方停笔。天气条件及备选写入 weatherPlan。'],
 } as const;
 
+export interface VoyageOffer {
+    label: string;
+    currency: string;
+    amount: number;
+    kind: 'souvenir' | 'consumable';
+}
 export interface VoyageStop {
     day: number;
     startLocal: string;
@@ -30,17 +36,31 @@ export interface VoyageStop {
     choices: string[];
     sourceNumbers: number[];
     visuals?: StopPhotos;
+    offers?: VoyageOffer[];
 }
-export interface VoyageItinerary { timeZone: string; stops: VoyageStop[] }
+export interface VoyageRate { from: string; to: string; rate: number; asOf: string; sourceNumber: number }
+export interface VoyageItinerary { timeZone: string; stops: VoyageStop[]; estimatedBudget?: { currency: string; amount: number }; exchangeRates?: VoyageRate[] }
 
 export const itinerarySchema = {
     type: 'object', additionalProperties: false, required: ['timeZone', 'stops'],
     properties: {
         timeZone: { type: 'string', description: '目的地 IANA 时区，例如 Asia/Shanghai' },
+        estimatedBudget: {type:'object', description:'自费申请必填，用钱包币种估计整个旅程的交通、食宿、门票及购物总额；费用和来源分站写入 cost。',additionalProperties:false,required:['amount','currency'],
+            properties:{amount:{type:'number',minimum:0},currency:{type:'string',pattern:'^[A-Z]{3}$'}}},
+        exchangeRates: {type:'array',maxItems:16,description:'外币消费折算的钱包币种汇率快照，1 单位 from 等于 rate 单位 to。仅使用来源中确有记录的报价及日期。',items:{
+            type:'object',additionalProperties:false,required:['from','to','rate','asOf','sourceNumber'],properties:{
+                from:{type:'string',pattern:'^[A-Z]{3}$'},to:{type:'string',pattern:'^[A-Z]{3}$'}, rate:{type:'number',exclusiveMinimum:0},
+                asOf:{type:'string',format:'date'},sourceNumber:{type:'integer',minimum:1}}}},
         stops: { type: 'array', minItems: 1, maxItems: maxStops, items: {
             type: 'object', additionalProperties: false,
             required: ['day', 'startLocal', 'durationMinutes', ...Object.keys(textFields), 'choices', 'sourceNumbers', 'visuals'],
             properties: {
+                offers: { type: 'array', maxItems: 8, description: '仅收录有对应来源且有明确单价的可选商品。价格是当地货币的十进制金额，不录入估价、区间或待核实价格。', items: {
+                    type: 'object', additionalProperties: false, required: ['label', 'currency', 'amount', 'kind'], properties: {
+                        label: { type: 'string', maxLength: 120 }, currency: { type: 'string', pattern: '^[A-Z]{3}$' },
+                        amount: { type: 'number', exclusiveMinimum: 0 }, kind: { enum: ['souvenir', 'consumable'] },
+                    },
+                } },
                 visuals: stopPhotosSchema,
                 day: { type: 'integer', minimum: 1, description: '旅程第几天，从 1 开始' },
                 startLocal: { type: 'string', pattern: localClock.source, description: '建议抵达的当地时间 HH:mm' },
@@ -84,10 +104,21 @@ function readStop(input: unknown, sourceCount: number): VoyageStop {
         || !input.sourceNumbers.every((n: unknown): n is number => integer(n) && n >= 1 && n <= sourceCount)
         || new Set(input.sourceNumbers).size !== input.sourceNumbers.length) throw new Error('请关联本站实际使用的来源序号');
     const field = (key: keyof typeof textFields) => readText(input[key], textFields[key][0], textFields[key][1]);
+    let offers: VoyageOffer[] | undefined;
+    if (input.offers !== undefined) {
+        if (!Array.isArray(input.offers) || input.offers.length > 8) throw new Error('每站最多八项有明确单价的商品');
+        offers = input.offers.map((offer: unknown) => {
+            if (!record(offer) || typeof offer.currency !== 'string' || !/^[A-Z]{3}$/.test(offer.currency)
+                || typeof offer.amount !== 'number' || !Number.isFinite(offer.amount) || offer.amount <= 0 || offer.amount > Number.MAX_SAFE_INTEGER
+                || (offer.kind !== 'souvenir' && offer.kind !== 'consumable')) throw new Error('请核对商品单价、币种和类型');
+            return { label: readText(offer.label, 120, '商品名称'), currency: offer.currency, amount: offer.amount, kind: offer.kind };
+        });
+    }
     return { day: input.day, startLocal: input.startLocal, durationMinutes: input.durationMinutes, place: field('place'),
         route: field('route'), cost: field('cost'), weatherPlan: field('weatherPlan'), placeNotes: field('placeNotes'), scene: field('scene'),
         choices, sourceNumbers: input.sourceNumbers, ...(effort !== undefined && { effort }), ...(flexibleMinutes !== undefined && { flexibleMinutes }),
-        ...(dates !== undefined && { availableOn: dates }), ...(input.visuals !== undefined && { visuals: readStopPhotos(input.visuals) }) };
+        ...(dates !== undefined && { availableOn: dates }), ...(input.visuals !== undefined && { visuals: readStopPhotos(input.visuals) }),
+        ...(offers !== undefined && { offers }) };
 }
 export function readItinerary(value: unknown, sourceCount: number): VoyageItinerary {
     if (!record(value) || !Array.isArray(value.stops) || !value.stops.length || value.stops.length > maxStops) throw new Error('请提交按站展开的行程资料');
@@ -98,5 +129,27 @@ export function readItinerary(value: unknown, sourceCount: number): VoyageItiner
         const prev = stops[i - 1], next = stops[i];
         if (next.day < prev.day || (next.day === prev.day && next.startLocal < prev.startLocal)) throw new Error('分站资料须按目的地当地时间排序');
     }
-    return { timeZone, stops };
+    const itinerary: VoyageItinerary = { timeZone, stops };
+    const currency = (code:unknown): code is string => typeof code === 'string' && /^[A-Z]{3}$/u.test(code);
+    if (value.estimatedBudget !== undefined) {
+        const estimate = value.estimatedBudget;
+        if (!record(estimate) || !currency(estimate.currency) || typeof estimate.amount !== 'number' || !Number.isFinite(estimate.amount)
+            || estimate.amount < 0 || estimate.amount > Number.MAX_SAFE_INTEGER) throw new Error('请核对整个旅程的预计费用与币种');
+        itinerary.estimatedBudget = { currency:estimate.currency, amount:estimate.amount };
+    }
+    if (value.exchangeRates !== undefined) {
+        if (!Array.isArray(value.exchangeRates) || value.exchangeRates.length > 16) throw new Error('旅程汇率过多');
+        const pairs = new Set<string>();
+        itinerary.exchangeRates = value.exchangeRates.map((entry:unknown) => {
+            if (!record(entry) || !currency(entry.from) || !currency(entry.to) || entry.from === entry.to || typeof entry.rate !== 'number'
+                || !Number.isFinite(entry.rate) || entry.rate <= 0 || typeof entry.asOf !== 'string' || !Number.isFinite(calendarDay(entry.asOf))
+                || typeof entry.sourceNumber !== 'number' || !Number.isInteger(entry.sourceNumber) || entry.sourceNumber < 1 || entry.sourceNumber > sourceCount)
+                throw new Error('汇率须有明确币种、有效日期和可核对的来源');
+            const pair = entry.from + '/' + entry.to;
+            if (pairs.has(pair)) throw new Error('同一币种对存在重复报价');
+            pairs.add(pair);
+            return { from:entry.from, to:entry.to, rate:entry.rate, asOf:entry.asOf, sourceNumber:entry.sourceNumber };
+        });
+    }
+    return itinerary;
 }

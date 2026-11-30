@@ -7,6 +7,9 @@ import { INSTANT_API_CALLS_RESULT_KIND, makeModelCall, modelCallCauses, type Ams
 // No request/tenant credentials are retained in the isolate.
 installAnthropicFetch(false);
 import { resolveSullyCloudOwnership } from './cloudDataOwnership';
+import { readCloudJourney, recordStaleVoyage, settleFailedVoyage } from './voyageFire';
+import { ensureVoyageReceiptFence, hasVoyageD1 } from './voyageReceiptFence';
+import { VOYAGE_STOP_KIND, voyageRunNamespace } from '../../../utils/voyage/execution';
 import { pickStaleStoppedReplyKeys, reconcileStoppedReplies, stoppedReplyKey } from '../../../utils/amsgStoppedReply';
 /**
  * SullyOS 主动消息 2.0（amsg2）— 单用户 Cloudflare Worker 入口。
@@ -1167,9 +1170,15 @@ export const amsgFireSettled = async (
     outboxed?: unknown;
     scratch: Record<string, unknown>;
     writeState: WriteState;
+    readState?: FireCtx['readState'];
   },
 ): Promise<void> => {
   if (await settleReproduction(info)) return;
+  const kindFire=getKindFireStash(info.scratch);
+  if (kindFire?.kind === VOYAGE_STOP_KIND) {
+    if (info.status==='failed' && info.willRetry===false) await settleFailedVoyage(info,kindFire.state);
+    return;
+  }
   const stash = getFireStash(info.scratch);
   if (!stash) return;   // onBeforeFire 没走到挂 stash 那步（比如取 fire_pack 就失败了）
 
@@ -1387,6 +1396,7 @@ export const amsgStaleSkip = async (
     skippedCount: number;
     nextSendAt: string | null;
     writeState: WriteState;
+    readState?: FireCtx['readState'];
     emitResult?: EmitResult;
   },
 ): Promise<void> => {
@@ -1399,6 +1409,7 @@ export const amsgStaleSkip = async (
   // 但它排在这个 hook 后面、看不到 kind，只能在这儿再挡一道。
   const taskKind = readTaskKind(meta);
   if (taskKind) {
+    if (taskKind === VOYAGE_STOP_KIND) await recordStaleVoyage(info, meta, Date.now());
     console.log('[amsg:stale-skip] 后台任务过期跳过，不写 last_skip', {
       taskId: task?.id ?? null, kind: taskKind, action: info.action,
     });
@@ -2088,6 +2099,7 @@ export const amsgHooks = {
       try {
         plan = await handler.beforeFire({ ctx, charId, taskMeta });
       } catch (error) {
+        if (taskKind === VOYAGE_STOP_KIND) throw error; // Durable writes and delivery can be retried.
         throw fail(error instanceof Error ? error.message : String(error), { kind: taskKind });
       }
       if ('skip' in plan) {
@@ -2170,7 +2182,7 @@ export const amsgHooks = {
     if ((instant || !sharedPack) && input?.firePackRef !== undefined && !boundPack) throw fail('绑定的即时输入无法解析');
     if (!boundPack && sharedReadError) throw fail('fire_pack 解压失败（数据损坏）', { error: String(sharedReadError) });
     // 即时任务只读自己的输入；定时任务优先最新共享快照，首次离线自排以绑定模板兜底。
-    const pack = instant ? boundPack ?? sharedPack : sharedPack ?? boundPack;
+    let pack = instant ? boundPack ?? sharedPack : sharedPack ?? boundPack;
     if (!pack) throw fail(`fire_pack 解析失败：${describeFirePackVersion(boundJson || sharedJson)}`);
     if (instant && boundPack && (!packRow || sharedPack) && ctx.writeState && !charRows.some(row => row.key === stoppedReplyKey(ctx.task.uuid || ''))) {
       const inputStamp = typeof input?.firePackUpdatedAt === 'number' ? input.firePackUpdatedAt : boundPack.builtAt;
@@ -2189,6 +2201,12 @@ export const amsgHooks = {
     // 连发上限以前跟着 fire_pack 走。前端还没换新版（没传过 limits 那份）时，老包上那个值
     // 就是用户设过的上限——拿默认值顶掉的话，设了「不限」或 10 条报备的人会突然被卡在 3 条。
     // 新前端第一次上传就会带上 limits，这条退路自然用不上了。
+    let journey = readCloudJourney(charRows.find(r=>r.key==='voyage:active')?.value, ctx.now.getTime());
+    if (journey) {
+      const cancelled = await ctx.readState(voyageRunNamespace(charId,journey.jobId), {key:'cancelled'});
+      if (cancelled.some(row=>row.key==='cancelled' && !!row.value)) journey=null;
+      else pack={...pack,tzId:journey.timeZone,scene:null};
+    }
     const legacyUnanswered = (pack as { maxUnansweredSends?: unknown }).maxUnansweredSends;
     const limits = limitsRecord || legacyUnanswered === undefined
       ? recordLimits
@@ -2590,7 +2608,10 @@ export const amsgHooks = {
     // 拉不到 / 超时都只是返回空串，那一段整个消失，这次触发照常往下走。
     const worldArgs = {
       charId,
-      toolConfig,
+      toolConfig: journey ? { ...toolConfig,
+        weatherEnabled: !!journey.destination && toolConfig.weatherEnabled,
+        weatherCity: journey.destination || '', weatherCities: {},
+      } : toolConfig,
       userName: pack.targetName,
       timeAwarenessEnabled: toolPack.timeAwarenessEnabled,
       tzId: pack.tzId,
@@ -2599,9 +2620,10 @@ export const amsgHooks = {
       globalNamespace: AMSG_GLOBAL_NAMESPACE,
       writeState: ctx.writeState,
     };
-    const [realtimeWorldBlock, userHoliday] = await Promise.all([
+    const [worldBlock, userHoliday] = await Promise.all([
       buildRealtimeWorldBlock(worldArgs), buildUserHolidayBlock(worldArgs),
     ]);
+    const realtimeWorldBlock = journey && !instant ? [worldBlock,journey.text].filter(Boolean).join('\n\n') : worldBlock;
 
     // MCP 说明块 / 「给自己排下一条」说明块：两条路都要，只是挂的位置不同
     // （主动消息接在渲染好的 prompt 后面，即时对话拼进末尾追加的那个 system 块）。
@@ -2723,6 +2745,9 @@ export const amsgHooks = {
         // 没有「互动对象」段时本地也没有这一行，不另外追加。
         if (profileMessage) profileMessage.content = insertUserHolidayInProfile(profileMessage.content as string, userHoliday, pack.userBioLength);
       }
+      // The handset's earlier context can still contain yesterday's home scene. Place the actual
+      // voyage receipt after those cached messages, with no stop descriptions from the future.
+      if (journey) instantMessages.push({ role: 'system', content: journey.text });
       // 与本地私聊同款：有 MCP 工具时最后一条是那句提醒。
       if (mcpTailReminder) instantMessages.push({ role: 'system', content: mcpTailReminder });
 
@@ -3476,7 +3501,13 @@ export const buildWorkerConfig = (env: Env) => {
     // 满血 fire-time hooks（onBeforeFire 现场填槽 + onLLMOutput 分类 +
     // executeToolCalls 服务端工具循环）；总超时用库默认 240s，轮数由 onBeforeFire 按
     // 是否接入 MCP 返回 5 / 12；即时对话再把总超时抬到 INSTANT_TOTAL_TIMEOUT_MS。
-    hooks: amsgHooks,
+    hooks: {
+      ...amsgHooks,
+      async onBeforeFire(ctx:FireCtx) {
+        if (readTaskKind(ctx.task.metadata)===VOYAGE_STOP_KIND && hasVoyageD1(env.DB)) await ensureVoyageReceiptFence(env.DB);
+        return amsgHooks.onBeforeFire(ctx);
+      },
+    },
     leaseHeartbeatMs: 1000,
     // 用户主动触发的即时对话：生成失败本轮就结束，由用户决定是否重发。
     // 策略由上游在 onBeforeFire 前解析，读取上下文失败也覆盖；整批入箱后仍可补推原文。
@@ -3489,7 +3520,11 @@ export const buildWorkerConfig = (env: Env) => {
     //   触发，角色自排任务碰上「只做了副作用没说话」就会漏账变成幽灵任务。
     // onStaleSkip: 过期不补发时给面板留一句「为什么没响」（见 amsgStaleSkip）。
     onFireSettled: amsgFireSettled,
-    onStaleSkip: amsgStaleSkip,
+    onStaleSkip: hasVoyageD1(env.DB) ? async (...args:Parameters<typeof amsgStaleSkip>)=>{
+      const [,info]=args;
+      if (readTaskKind(info.metadata as Record<string,unknown>)===VOYAGE_STOP_KIND && hasVoyageD1(env.DB)) await ensureVoyageReceiptFence(env.DB);
+      return amsgStaleSkip(...args);
+    } : amsgStaleSkip,
     // 同一个角色的多条任务不并发跑：两条撞在一起时用户会收到两条互不知情的消息，
     // 而且 self_log 是读-改-写整份，后写的会盖掉先写的那条「我说过什么」。分组键取
     // 角色 id，上游按它同跳去重 + 跨跳看租约，被拦下的任务一个字段都不动，下一跳原样再来。
@@ -4058,6 +4093,7 @@ export default {
           // 正常，而门牌永远不更新。报的是**这份代码有没有**，不是版本号：自更新永远由
           // 旧代码执行，版本号对上了不代表新逻辑真的在跑。
           backgroundJobs: true,
+          voyageExecution: true,
           thirdPartyPush: true,
           diagnosticReproduction: 1,
           workerVersion: AMSG_BUNDLE_VERSION,

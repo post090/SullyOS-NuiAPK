@@ -588,6 +588,7 @@ ${groupLogStr}\n`;
                 walletHasProfile = !!wallet;
                 homeHasProfile = !!home;
                 const lines: string[] = [];
+                if (wallet) lines.push('如果你确实想自费旅行，可以在聊天中提出想法，并附 [[ACTION:VOYAGE_PROPOSE|预算数字|旅行想法]]。预算以你的钱包币种 ' + (wallet.currency ?? 'CNY') + ' 计。发起后由策划调查，行程还要双方确认。随意闲聊无需提出。');
                 if (wallet?.intuition) lines.push(`- 钱的直觉：${wallet.intuition}。`);
                 if (home?.intuition) lines.push(`- 家里的直觉：${home.intuition}。`);
                 if (lines.length === 0) return '';

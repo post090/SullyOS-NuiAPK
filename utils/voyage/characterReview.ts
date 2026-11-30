@@ -14,6 +14,9 @@ import { companionBrief, type TravelInvitation, type TripDraft } from './letter'
 import { plannerHash, plannerRequestId, readCharacterDecision, readPlan, submitCharacterReview, type PlannerConnection, type PlannerRequest } from './planner';
 import { itineraryCalendarDays } from './reviewDates';
 import { travelEffortLabels } from './itinerary';
+import { saveVoyageReviewEvent } from './reviewHistory';
+import { DB } from '../db';
+import { planSelfFunding, walletCurrency } from './finance';
 
 export interface VoyageReviewer { actor: CharacterProfile; user: UserProfile; config: APIConfig }
 
@@ -24,6 +27,8 @@ export async function reconcileCharacterReceipt(c: PlannerConnection, row: Plann
     const sameVersion = row.draft.version === receipt.version && row.draft.digest === receipt.digest;
     const completed = row.state === 'approved' || row.state === 'returned' || row.state === 'declined';
     const savedLater = row.state === 'character_later' && receipt.decision === 'later' && row.characterReview?.feedback === receipt.feedback;
+    if (sameVersion && (completed || savedLater) && row.characterReview?.decision === receipt.decision && row.characterReview.feedback === receipt.feedback)
+        await saveVoyageReviewEvent(letter,row.draft,receipt.decision,receipt.feedback,receipt);
     if (superseded || sameVersion && (completed || savedLater)) await clearCharacterReview(letter.id,letter.charId,receipt);
 }
 
@@ -43,8 +48,9 @@ export function itineraryForCharacter(letter: TravelInvitation, draft: TripDraft
         '目的地：' + draft.content.destination, '行程版本：' + draft.version, ...stops,
         '行程至少占 ' + itineraryCalendarDays(itinerary) + ' 个当地日历日。',
         '你所在地今天是 ' + getScheduleDateKey(actor, now) + '；目的地 ' + itinerary.timeZone + ' 今天是 ' + todayAtDestination + '。',
-        companionBrief(letter.companion),
-        letter.note && '邀请人给你的原信：' + letter.note,
+        letter.proposal ? '自费申请，预算 ' + letter.proposal.budget + ' ' + letter.proposal.currency
+            + '。全程费用估计：' + (itinerary.estimatedBudget ? itinerary.estimatedBudget.amount + ' ' + itinerary.estimatedBudget.currency : '尚未核实，应退回补充') : companionBrief(letter.companion),
+        letter.note && (letter.proposal ? '你提交的旅行想法：' : '邀请人给你的原信：') + letter.note,
         letter.reply && '你之前的回信：' + letter.reply.text,
     ].filter(Boolean).join('\n');
     return { prompt, todayAtDestination };
@@ -56,8 +62,25 @@ async function askReviewer(letter: TravelInvitation, draft: TripDraft, reviewer:
     if (!api.baseUrl || !api.model) throw new Error('请先配置角色或全局对话 API，再请角色看行程。');
     const char = { ...actor };
     const { prompt, todayAtDestination } = itineraryForCharacter(letter, draft, actor);
+    let balanceNote = '';
+    let budgetIssue = '';
+    if (letter.proposal) {
+        const wallet = await DB.getWalletProfile(char.id);
+        const unit = walletCurrency(wallet);
+        const cash = wallet?.accounts.find(account => account.type === 'cash')?.balance ?? 0;
+        try {
+            const {required} = planSelfFunding({...letter,approvedPlan:draft});
+            if (!wallet || unit !== letter.proposal.currency || required > cash) budgetIssue = '可用旅费不足或钱包币种有变，请降低预算或推迟出发。';
+        } catch (error) { budgetIssue = error instanceof Error ? error.message : '整体费用尚未核实。'; }
+        const rent = (wallet?.properties ?? []).reduce((sum,p)=>sum + (p.mode === 'renting' ? p.rentMonthly ?? 0 : p.mode === 'mortgaged' ? p.loanMonthly ?? 0 : 0),0);
+        const loans = (wallet?.loans ?? []).reduce((sum,loan)=>sum + (loan.monthly ?? 0),0);
+        balanceNote = '仅供你自己权衡：零钱 ' + cash + ' ' + unit + '，每月收入 ' + (wallet?.monthlyIncome ?? 0)
+            + '，每月房租、月供及贷款 ' + (rent+loans) + '。还要留出平时生活费。回复策划只说明是否负担得起或想怎样改，无须透露账目。'
+            + (budgetIssue ? '预算核对：' + budgetIssue + '。请选择退回、稍后或婉拒。' : '');
+    }
     const content = [
         prompt,
+        balanceNote,
         row.previousCharacterFeedback && '你对之前版本提出过的修改：' + row.previousCharacterFeedback,
         row.characterReview && '你上一次看本版时说：' + row.characterReview.feedback,
     ].filter(Boolean).join('\n');
@@ -73,8 +96,10 @@ async function askReviewer(letter: TravelInvitation, draft: TripDraft, reviewer:
         method:'POST', signal, headers: { 'Content-Type':'application/json', Authorization:'Bearer ' + (api.apiKey || 'sk-none') },
         body:JSON.stringify({model:api.model, messages, stream:api.stream ?? false, max_tokens:api.maxTokens ?? 1200})
     }, 0, 0, {appId:'voyage', appName:'旅迹', purpose:'旅行行程审阅', charId:char.id, charName:char.name});
+    await saveVoyageReviewEvent(letter,draft,'received',`已收到第 ${draft.version} 版行程。`,{roleText:content});
     signal.throwIfAborted();
     const decision = readCharacterDecision(extractJson(extractContent(data), {silent:true}), draft);
+    if (decision.decision === 'approve' && budgetIssue) return {version:draft.version,digest:draft.digest,decision:'return' as const,feedback:'旅费核对：' + budgetIssue};
     if (decision.startDate && decision.startDate < todayAtDestination) throw new Error('角色选择的出发日期已过，请再请对方确认。');
     return decision;
 }
@@ -113,6 +138,7 @@ export async function deliverCharacterReview(c: PlannerConnection, expected: Pla
         }
         signal.throwIfAborted();
         const acknowledged = await submitCharacterReview(c, row.id, receipt, signal);
+        await saveVoyageReviewEvent(saved,draft,receipt.decision,receipt.feedback,receipt);
         await clearCharacterReview(saved.id, saved.charId, receipt);
         return acknowledged;
     };

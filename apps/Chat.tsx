@@ -38,6 +38,8 @@ import { buildChatFineTuneCss, mergeChatFineTune } from '../utils/chatFineTuneCs
 import TokenImg from '../components/os/TokenImg';
 import { generateDailyScheduleForChar, isScheduleFeatureOn } from '../utils/scheduleGenerator';
 import { getDailyScheduleForChar } from '../utils/dailySchedule';
+import { getVoyageDailySchedule } from '../utils/voyage/life';
+import { INVITATIONS_CHANGED } from '../utils/voyage/letter';
 import { useLocalDateKey } from '../hooks/useLocalDateKey';
 import { resolveCharTimeZone } from '../utils/timezone';
 import { generateSlotTheater } from '../utils/theaterGenerator';
@@ -1362,15 +1364,12 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
     // Auto-generate daily schedule (fire-and-forget on chat load)
     // 总开关关闭时完全跳过：不查询 DB、不调用副 API、不跑兜底
     useEffect(() => {
-        if (!char || !apiConfig.apiKey) return;
-        if (!isScheduleFeatureOn(char)) {
-            setScheduleData(null);
-            return;
-        }
+        if (!char) return;
         let current = true;
-        getDailyScheduleForChar(char).then(existing => {
+        const normal = isScheduleFeatureOn(char);
+        (normal ? getDailyScheduleForChar(char) : getVoyageDailySchedule(char.id)).then(existing => {
             if (!current) return;
-            if (!existing) {
+            if (!existing && normal && apiConfig.apiKey) {
                 // Generate in background, don't block chat
                 generateDailySchedule(char, false);
             } else {
@@ -1387,10 +1386,14 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
             const detail = (e as CustomEvent).detail as { charId?: string } | undefined;
             if (detail?.charId && detail.charId !== char.id) return;
             // 走 getDailyScheduleForChar（内部解析角色自定义时区），与本文件其他日程读取一致
-            getDailyScheduleForChar(char).then(s => { if (s) setScheduleData(s); }).catch(() => {});
+            (isScheduleFeatureOn(char) ? getDailyScheduleForChar(char) : getVoyageDailySchedule(char.id)).then(setScheduleData).catch(() => {});
         };
         window.addEventListener('schedule-revised', onRevised);
-        return () => window.removeEventListener('schedule-revised', onRevised);
+        window.addEventListener(INVITATIONS_CHANGED, onRevised);
+        return () => {
+            window.removeEventListener('schedule-revised', onRevised);
+            window.removeEventListener(INVITATIONS_CHANGED, onRevised);
+        };
     }, [activeCharacterId]);
 
     // 每次真正打开聊天设置时从角色持久化值重新初始化；避免用户在记忆宫殿页
@@ -2435,9 +2438,8 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
     // --- Schedule Handlers ---
     useEffect(() => {
         if (!char || (!profileOpen && modalType !== 'schedule')) return;
-        if (!isScheduleFeatureOn(char)) { setScheduleData(null); return; }
         let current = true;
-        getDailyScheduleForChar(char).then(schedule => {
+        (isScheduleFeatureOn(char) ? getDailyScheduleForChar(char) : getVoyageDailySchedule(char.id)).then(schedule => {
             if (current) setScheduleData(schedule);
         }).catch(() => { if (current) setScheduleData(null); });
         return () => { current = false; };
@@ -3991,8 +3993,8 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
         appShortcutLaunch.request({ appId: AppID.FAQ, entryId: SULLY_HELP_DESK_ID });
         openApp(AppID.FAQ);
     }, [openApp]);
-    const openVoyageInvitation = useCallback((id: string, charId: string) => {
-        appShortcutLaunch.request({ appId: AppID.Voyage, resourceId: id, characterId: charId });
+    const openVoyageInvitation = useCallback((id: string, charId: string, experienceId?: string) => {
+        appShortcutLaunch.request({ appId: AppID.Voyage, resourceId: id, characterId: charId, entryId: experienceId });
         openApp(AppID.Voyage);
     }, [openApp]);
     const tailProfileGesture = useChatTailProfileGesture(char?.id, !selectionMode && !profileOpen && modalType === 'none' && showPanel === 'none' && windowedFocusMsgId === null && !isInputFocused && messages.length > 0, openCharacterProfile);

@@ -3,6 +3,9 @@ import { DB } from './db';
 import { getDailyScheduleForChar } from './dailySchedule';
 import { getCurrentScheduleSlotIndex, getScheduleWallClock } from './scheduleTime';
 import { getLocalDateKey } from './localDate';
+import { activeVoyageAt } from './voyage/lifeClock';
+import { projectVoyageDay, reviseVoyageStop } from './voyage/life';
+import { wallClockToTimestamp } from './timezone';
 import { extractScheduleChangeDirectives } from './scheduleChangeParse';
 import type { ExtractedScheduleChanges, ScheduleChangeDirective } from './scheduleChangeParse';
 import { getHomeScheduleRooms, resolveHomeSchedulePlace, type HomeScheduleCharacter } from './homeSchedule';
@@ -198,6 +201,29 @@ export const applyScheduleChangeDirectives = async (
     const schedule = await getDailyScheduleForChar(char);
     if (!schedule) {
         return { schedule: null, changes: [], rejectedCount: directives.length, rejectedReason: 'no-slot' };
+    }
+    if (schedule.voyage) {
+        let letter = activeVoyageAt(char.id);
+        const changes: AppliedScheduleChange[] = [];
+        for (const directive of directives) {
+            if (!letter || directive.startTime !== '旅迹') continue;
+            const matches = schedule.slots.filter(slot => slot.voyageStopIndex !== undefined && slot.location === directive.place);
+            if (matches.length !== 1) continue;
+            const slot = matches[0];
+            const delay = /^延至((?:[01]\d|2[0-3]):[0-5]\d)$/u.exec(directive.activity);
+            if (!delay && directive.activity !== '跳过') continue;
+            try {
+                const next = await reviseVoyageStop(letter, slot.voyageStopIndex!, delay
+                    ? { scheduledAt: wallClockToTimestamp(schedule.date + 'T' + delay[1], schedule.voyage.timeZone) } : { skip: true });
+                changes.push({ startTime: slot.startTime, before: slot.activity, after: directive.activity + ' ' + slot.location });
+                letter = next;
+            } catch (error) {
+                if (!(error instanceof Error)) throw error;
+                console.warn('[Voyage] 旅行日程改动未生效', error.message);
+            }
+        }
+        return { schedule: (letter && projectVoyageDay(letter)) || schedule, changes, rejectedCount: directives.length - changes.length,
+            ...(changes.length ? {} : { rejectedReason: 'no-slot' as const }) };
     }
 
     const applied = applyScheduleChanges(schedule, directives, char, at);

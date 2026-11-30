@@ -1,5 +1,7 @@
 import { SullyHelpCard } from './SullyHelpCard';
 import { VoyageInvitationCard } from '../voyage/VoyageInvitation';
+import { readVoyageShare, VoyageShareCard } from '../voyage/VoyageShareCard';
+import VoyageReceipt, { readVoyageReviewCard } from '../voyage/VoyageReceipt';
 import { BUILTIN_SULLY_ID } from '../../utils/sullyIdentity';
 import { avatarDecorationImageStyle, isAnniversaryFrame } from '../../utils/anniversaryGifts';
 
@@ -1370,7 +1372,7 @@ interface MessageItemProps {
     /** 点求职工作台聚合卡 → 跳转上岸计划 App */
     onOpenJobHunt?: () => void;
     onOpenSullyHelp?: () => void;
-    onOpenVoyageInvitation?: (id: string, charId: string) => void;
+    onOpenVoyageInvitation?: (id: string, charId: string, experienceId?: string) => void;
     /** 打开协同文件柜里的原始 Blob；消息本身只保存 assetId 引用。 */
     onOpenCollaborationFile?: (m: Message) => void | Promise<void>;
     /** 思考链卡片视觉与交互 */
@@ -2397,6 +2399,23 @@ const MessageItem = React.memo(({
         return commonLayout(<SullyHelpCard onOpen={onOpenSullyHelp} />);
     }
 
+    const reviewCard = m.type === 'text' ? readVoyageReviewCard(m.metadata?.voyageReviewCard) : undefined;
+    if (reviewCard) {
+        return commonLayout(<VoyageReceipt kind={reviewCard.kind} name={charName} text={m.content} disabled={selectionMode}
+            target={{...reviewCard,charId:m.charId}}/>, 'voyage-share-slot');
+    }
+    const letterDecision:unknown = m.metadata?.voyageInvitationDecision;
+    if (m.type === 'text' && m.role === 'assistant' && typeof m.metadata?.voyageInvitationId === 'string'
+        && (letterDecision === 'accept' || letterDecision === 'later' || letterDecision === 'decline')) {
+        const id:string = m.metadata.voyageInvitationId;
+        return commonLayout(<VoyageReceipt kind={letterDecision} name={charName} text={m.content} disabled={selectionMode}
+            onOpen={onOpenVoyageInvitation ? () => onOpenVoyageInvitation(id,m.charId) : undefined}/>, 'voyage-share-slot');
+    }
+    const voyageShare = m.type === 'text' && m.role === 'assistant' ? readVoyageShare(m.metadata?.voyageShare) : undefined;
+    if (voyageShare && onOpenVoyageInvitation) {
+        return commonLayout(<VoyageShareCard card={voyageShare} text={m.content} disabled={selectionMode}
+            onOpen={() => onOpenVoyageInvitation(voyageShare.letterId, m.charId, voyageShare.experienceId)}/>, 'voyage-share-slot');
+    }
     if (m.type === 'text' && isUser && typeof m.metadata?.voyageInvitationId === 'string' && onOpenVoyageInvitation) {
         const id = m.metadata.voyageInvitationId;
         const occasion = m.metadata.voyageOccasion === 'birthday' ? 'birthday' : 'gift';
@@ -4343,7 +4362,11 @@ const MessageItem = React.memo(({
     );
 }, (prev, next) => {
     return prev.msg.id === next.msg.id &&
+           prev.msg.role === next.msg.role &&
            prev.msg.content === next.msg.content &&
+           prev.msg.metadata?.voyageShare === next.msg.metadata?.voyageShare &&
+           prev.msg.metadata?.voyageReviewCard === next.msg.metadata?.voyageReviewCard &&
+           prev.msg.metadata?.voyageInvitationDecision === next.msg.metadata?.voyageInvitationDecision &&
            // 可交互卡片的状态活在 metadata 里（生活记录卡确认/否决、转账卡收退款）。
            // 这里不深比整个 metadata（可能含大对象），只盯这几个会改变渲染的状态位——
            // 否则用户点了「确认」，DB 已更新、消息已重载，卡片却因 memo 判等而纹丝不动。

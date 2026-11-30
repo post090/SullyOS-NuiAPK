@@ -960,6 +960,7 @@ export interface SlotTheater {
 }
 
 export interface ScheduleSlot {
+    voyageStopIndex?: number;
     startTime: string;    // "08:00"
     activity: string;     // "晨跑"
     description?: string; // "在河边慢跑"
@@ -985,6 +986,8 @@ export interface ScheduleRevision {
 }
 
 export interface DailySchedule {
+    /** Projected from a registered itinerary and actual replies. Never stored as a routine daily schedule. */
+    voyage?: { letterId: string; destination: string; timeZone: string; recent: string; outline: string };
     id: string;           // `${charId}_${date}`
     charId: string;
     date: string;         // YYYY-MM-DD
@@ -2816,6 +2819,8 @@ export interface WalletTransaction {
 }
 
 export interface CharWalletProfile {
+    /** Existing balances were displayed in yuan. Adding the unit never revalues old balances. */
+    currency?: string;
     charId: string;            // keyPath；'__user__' 为用户档案（P1 用户只有零钱账户）
     generatedAt: number;
     rerollCount?: number;
@@ -2872,7 +2877,7 @@ export interface HomeLifeEventRecord {
     name: string;
     summary: string;
     timestamp: number;
-    source: 'chat' | 'manual';
+    source: 'chat' | 'manual' | 'voyage';
 }
 
 export interface CharHomeProfile {

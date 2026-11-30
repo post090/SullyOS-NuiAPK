@@ -3871,7 +3871,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
       };
       window.addEventListener(PHONE_EVIDENCE_SYNCED, phoneEvidenceSyncHandler);
       const onVoyageMessage = (event: Event) => {
-          if ((event as CustomEvent<{ messageId?: number }>).detail?.messageId !== undefined) setLastMsgTimestamp(Date.now());
+          if ((event as CustomEvent<{ messageId?: number }>).detail?.messageId !== undefined) setLastMsgTimestamp(previous => Math.max(Date.now(), previous + 1));
       };
       window.addEventListener(INVITATIONS_CHANGED, onVoyageMessage);
       window.addEventListener('amsg2-tasks-adopted', tasksAdoptedHandler);
@@ -3915,6 +3915,27 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
   }, []);
 
   // 旧版本曾在 Push 后处理里只写宫殿、没写神经链接。每个角色升级后保守修一次：
+  useEffect(() => {
+      if (!isDataLoaded) return;
+      let stopped = false, busy = false, last = 0;
+      const run = () => {
+          if (stopped || busy || document.visibilityState === 'hidden' || Date.now() - last < 30000) return;
+          busy = true;
+          last = Date.now();
+          void import('../utils/voyage/catchUp').then(({catchUpJourneys}) => {
+              if (!stopped) return catchUpJourneys(charactersRef.current, userProfileRef.current, apiConfigRef.current);
+          }).catch(() => undefined).finally(() => { busy = false; });
+      };
+      run();
+      document.addEventListener('visibilitychange', run);
+      window.addEventListener('online', run);
+      return () => {
+          stopped = true;
+          document.removeEventListener('visibilitychange', run);
+          window.removeEventListener('online', run);
+      };
+  }, [isDataLoaded]);
+
   // 只补“最后一条 palace 日志之后整天完全空白”的聊天提取节点，不调 API、不动水位线。
   useEffect(() => {
       if (!isDataLoaded) return;

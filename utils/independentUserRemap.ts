@@ -1,7 +1,7 @@
 import { createLocalId } from './localId';
 import { collectBlobRefs } from './backupBlobs';
 import { isSharedSpaceKey } from './userSpaces';
-import { VOYAGE_INVITE_PREFIX, type TravelInvitation } from './voyage/letter';
+import { VOYAGE_EDITION_PREFIX, VOYAGE_INVITE_PREFIX, type TravelInvitation } from './voyage/letter';
 
 // 「迁入为新用户」改编号规则的唯一一份。整份数据一次改完的 remapIndependentUser（independentUserImport.ts）也调用这里。
 export const newImportedBlobId = () => `b_${Date.now().toString(36)}_${createLocalId().replace(/-/g, '')}`;
@@ -94,14 +94,39 @@ export function createIndependentUserRemap(blobIds: Map<string, string>) {
         newId: (id: string) => ids.get(id),
         /** 主库一行；返回 null 表示这行属于原来那台设备，不迁入。 */
         row(store: string, row: any): any {
+            if (store === 'assets' && typeof row.id === 'string' && row.id.startsWith(VOYAGE_EDITION_PREFIX)) {
+                const edition = JSON.parse(row.data);
+                const newOwner = charIds.get(edition.charId);
+                const key = row.id.slice(VOYAGE_EDITION_PREFIX.length).split('/');
+                if (!newOwner || key.length !== 4 || key[0] !== encodeURIComponent(edition.charId)) return null;
+                key[0] = encodeURIComponent(newOwner);
+                return { ...row, id: VOYAGE_EDITION_PREFIX + key.join('/'), data: JSON.stringify({ ...edition, charId: newOwner }) };
+            }
             if (store === 'assets' && /user_spaces_catalog|amsg|active.?msg|pending.*(?:job|result)/i.test(row.id)) return null;
             const copy = walk(row);
+            if (store === 'char_wallets' && Array.isArray(copy.accounts)) {
+                const reserves = copy.accounts.filter((account: {id:string}) => account.id.startsWith('voyage-reserve/'));
+                if (reserves.length) {
+                    let cash = copy.accounts.find((account:{type:string}) => account.type === 'cash');
+                    if (!cash) { cash = {id:'restored-travel-cash',type:'cash',name:'零钱',balance:0}; copy.accounts.push(cash); }
+                    for (const reserve of reserves) cash.balance = Math.round((cash.balance + reserve.balance) * 1000) / 1000;
+                    copy.accounts = copy.accounts.filter((account:{id:string}) => !account.id.startsWith('voyage-reserve/'));
+                }
+            }
             if (store === 'assets' && typeof row.id === 'string' && row.id.startsWith(VOYAGE_INVITE_PREFIX)
-                && typeof copy.data === 'string' && copy.data.includes('"pendingCharacterReview"')) {
+                && typeof copy.data === 'string') {
                 const letter: TravelInvitation = JSON.parse(copy.data);
-                if (letter.pendingCharacterReview) {
+                if (letter.pendingCharacterReview || letter.journey || letter.journeyConsent || letter.journeyUseVision) {
                     // Its remote request belongs to the original character in the source space.
                     delete letter.pendingCharacterReview;
+                    delete letter.journeyConsent;
+                    delete letter.sendTravelWishes;
+                    delete letter.journeyUseVision;
+                    if (letter.journey) {
+                        letter.journey.detached = true;
+                        delete letter.journey.registrationPending;
+                        if (letter.journey.status !== 'completed') letter.journey.status = 'cancelled';
+                    }
                     copy.data = JSON.stringify(letter);
                 }
             }

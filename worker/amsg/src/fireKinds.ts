@@ -18,6 +18,8 @@ import { readTaskKind } from '../../../utils/amsgTaskKinds';
 import { PLATE_CONSOLIDATE_KIND } from '../../../utils/amsgPlateJob';
 import { plateConsolidateHandler } from './plateFire';
 import { reproductionHandler } from './reproduction';
+import { voyageHandler } from './voyageFire';
+import { VOYAGE_STOP_KIND } from '../../../utils/voyage/execution';
 
 /** client_state 的写入口（value 传 null 即删除该 key）。 */
 export type KindWriteState = (
@@ -31,20 +33,28 @@ export type KindWriteState = (
  * 结构化取一份而不是从 index.ts import FireCtx：那边要 import 这里的注册表，
  * 反过来再 import 类型就成了循环。字段是 FireCtx 的子集，结构上天然兼容。
  */
-export interface KindFireCtx {
+export interface KindTransport {
+  readState?: (namespace: string, options?: {key: string}) => Promise<Array<{key: string; value: string}>>;
+  writeState?: KindWriteState;
+  scheduleTask?: (options: { firstSendTime: string; recurrenceType: string; messageType: string; messageSubtype: string;
+    metadata: Record<string,unknown>; uuid:string; tzId:string }) => Promise<{created:boolean}>;
+  throwIfCancelled?: () => void;
+  emitResult?: (payload: Record<string, unknown>) => Promise<{messageId:string;pushed:boolean}>;
+}
+export interface KindFireCtx extends KindTransport {
   task: {
     id?: string | number | null;
     uuid?: string | null;
     metadata?: Record<string, unknown>;
   };
-  readState: (namespace: string) => Promise<Array<{ key: string; value: string }>>;
+  readState: NonNullable<KindTransport['readState']>;
   writeState?: KindWriteState;
   now: Date;
   scratch: Record<string, unknown>;
 }
 
 /** handler 用得上的那部分每轮 session ctx。 */
-export interface KindSessionCtx {
+export interface KindSessionCtx extends KindTransport {
   llmOutputText: string;
   /** 以下三项只给跳过诊断用（见 ./skipDiagnostics），上游每轮都会给。 */
   sessionId?: string;
@@ -64,7 +74,9 @@ export interface KindSessionCtx {
 export type KindFirePlan =
   | { skip: true; reason: string }
   | {
-      messages: Array<{ role: 'system' | 'user' | 'assistant'; content: string }>;
+      messages: Array<{ role: 'system' | 'user' | 'assistant'; content: string | Array<
+        {type:'text';text:string} | {type:'image_url';image_url:{url:string}}
+      > }>;
       /** 跨到 onLLMOutput 的上下文，库把它原样挂在 scratch 上带过去 */
       state: unknown;
       /** 这一次 fire 单独放宽超时（要同步调 claimLeaseMs 的那个值，库自己管） */
@@ -109,7 +121,7 @@ export interface FireKindHandler {
  */
 export const FIRE_KIND_HANDLERS: Record<string, FireKindHandler> = Object.assign(
   Object.create(null) as Record<string, FireKindHandler>,
-  { [PLATE_CONSOLIDATE_KIND]: plateConsolidateHandler, diagnostic: reproductionHandler },
+  { [PLATE_CONSOLIDATE_KIND]: plateConsolidateHandler, [VOYAGE_STOP_KIND]: voyageHandler, diagnostic: reproductionHandler },
 );
 
 /** 挂在 scratch 上跨 hook 传递的键。 */

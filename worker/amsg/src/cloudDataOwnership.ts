@@ -5,6 +5,7 @@ import { parseCharCredId } from '../../../utils/amsgLlmCredentials';
 import { AMSG_STATE_NAMESPACE_PREFIX, unpackStateValue } from '../../../utils/amsgFirePack';
 import { isSidechannelKey } from '../../../utils/amsgClientStateDelete';
 import { parsePlateJobInput } from '../../../utils/amsgPlateJob';
+import { isVoyageJobId } from '../../../utils/voyage/execution';
 
 export interface SullyCloudResourceInput {
   type: string;
@@ -37,6 +38,23 @@ export async function resolveSullyCloudOwnership(input: SullyCloudResourceInput)
     : diagnosticRunId(record(record(input.payload).metadata)) ?? diagnosticRunId(record(record(input.task).metadata));
   if (diagnosticId) return { owner: { type: 'diagnostic', id: diagnosticId, label: '主动消息复现' }, kind: 'diagnostic' };
   if (input.type === 'state') {
+    if (input.namespace?.startsWith('amsg:voyage:')) {
+      const rest = input.namespace.slice('amsg:voyage:'.length);
+      const separator = rest.lastIndexOf(':');
+      const jobId = rest.slice(separator+1);
+      if (!isVoyageJobId(jobId)) return null;
+      if (separator>0) {
+        try { return character(decodeURIComponent(rest.slice(0,separator)), 'voyage'); }
+        catch { return null; }
+      }
+      if (typeof input.value === 'string' && (input.key === 'plan' || input.key?.startsWith('experience:'))) {
+        try {
+          const v=record(JSON.parse(await unpackStateValue(input.value)));
+          if (v.jobId === jobId && text(v.charId)) return character(String(v.charId),'voyage');
+        } catch { /* explicit ownership can also be provided by the authenticated uploader */ }
+      }
+      return null;
+    }
     if (input.namespace === INSTANT_INPUT_NAMESPACE && typeof input.value === 'string') {
       const envelope = parseInstantInputEnvelope(input.value);
       return envelope ? character(envelope.charId, 'instant-input') : null;

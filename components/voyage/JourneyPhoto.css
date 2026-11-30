@@ -1,0 +1,3 @@
+.voyage-photo-missing { display:flex; align-items:center; justify-content:center; gap:.4rem; padding:.6rem; overflow-wrap:anywhere; text-align:center; color:var(--voyage-muted,#746349); background:var(--voyage-tint,#f0e6cc); }
+.voyage-photo-credit { display:flex; flex-wrap:wrap; gap:.35rem .75rem; font-size:.78rem; }
+.voyage-photo-credit a { text-decoration:underline; text-underline-offset:.15em; }

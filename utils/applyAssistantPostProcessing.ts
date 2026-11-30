@@ -345,6 +345,7 @@ export type PostProcessDirective =
     | { type: 'transfer_accept' }
     | { type: 'transfer_return' }
     | { type: 'add_event'; title: string; date: string }
+    | { type: 'voyage_propose'; budget: number; idea: string }
     | { type: 'change_schedule'; time: string; activity: string; place?: string }
     | { type: 'schedule_message'; time: string; text: string }
     // song 是主动消息 2.0 的定时路径后补的「角色说的是哪首歌」（见 chatParser 的
@@ -401,8 +402,13 @@ function reconstructDirectiveTags(directives: PostProcessDirective[] | undefined
             case 'add_event':
                 parts.push(`[[ACTION:ADD_EVENT|${d.title}|${d.date}]]`);
                 break;
+            case 'voyage_propose':
+                parts.push('[[ACTION:VOYAGE_PROPOSE|' + d.budget + '|' + d.idea + ']]');
+                break;
             case 'change_schedule':
-                parts.push(`[[ACTION:CHANGE_SCHEDULE|${d.time}|${d.activity}${d.place ? `|${d.place}` : ''}]]`);
+                parts.push(d.time === '旅迹'
+                    ? '[[ACTION:CHANGE_SCHEDULE|旅迹|' + d.place + '|' + d.activity + ']]'
+                    : `[[ACTION:CHANGE_SCHEDULE|${d.time}|${d.activity}${d.place ? `|${d.place}` : ''}]]`);
                 break;
             case 'schedule_message':
                 parts.push(`[schedule_message | ${d.time} | fixed | ${d.text}]`);

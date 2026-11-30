@@ -220,6 +220,16 @@ export const ChatParser = {
             ...(inheritMeta ? { metadata: { ...inheritMeta, ...(msg.metadata || {}) } } : {}),
         });
 
+        const travelProposal = /\[\[ACTION:VOYAGE_PROPOSE\s*\|\s*(\d{1,10}(?:\.\d{1,2})?)\s*\|\s*([^\]\n|]{1,600})\]\]/iu.exec(content);
+        if (travelProposal) {
+            content = content.replace(travelProposal[0],'').trim();
+            try {
+                const {proposeSelfFundedTravel} = await import('./voyage/invitations');
+                const at = messageTimestamp ?? Date.now();
+                const origin = inheritMeta?.activeMsg2?.messageId || String(messageTimestamp ?? '');
+                await replyStep(() => proposeSelfFundedTravel(charId,Number(travelProposal[1]),travelProposal[2],origin,at));
+            } catch (error) { addToast(error instanceof Error ? error.message : '旅行申请未保存。','error'); }
+        }
         const withoutHandoff = content.replace(SULLY_HELP_COMMAND, '');
         if (withoutHandoff !== content) {
             content = withoutHandoff.trim();
@@ -348,11 +358,15 @@ export const ChatParser = {
         // 记账是无声的背景动作，不落聊天消息、不 toast——流水去钱包 App 看。
         const EXPENSE_RE = /\[\[\s*ACTION\s*[:：]\s*(SPEND|INCOME)\s*[:：]\s*[¥￥]?\s*([0-9][0-9,]*(?:\.[0-9]{1,2})?)\s*(?:元)?\s*(?:\|\s*([^\]]*?))?\s*\]\]/gi;
         let expenseMatch: RegExpExecArray | null;
+        let travelingAtSend: Promise<boolean> | undefined;
+        const checkTravel = () => travelingAtSend ??= import('./voyage/finance').then(m => m.wasTravelingWhenSent(charId,messageTimestamp ?? Date.now()))
+            .catch(() => { addToast('暂时无法核对旅行记录，这笔消费尚未记账。','error'); return true; });
         while ((expenseMatch = EXPENSE_RE.exec(content)) !== null) {
             const kind = expenseMatch[1].toUpperCase() === 'SPEND' ? 'spend' as const : 'income' as const;
             const amount = expenseMatch[2].replace(/,/g, '');
             const note = (expenseMatch[3] || '').trim() || undefined;
-            await settleCharExpense({ charId, kind, amount, note });
+            if (kind === 'spend' && await checkTravel() && !note?.startsWith('日常:')) continue;
+            await settleCharExpense({ charId, kind, amount, note:note?.replace(/^日常:/u,'') });
         }
         content = content.replace(EXPENSE_RE, '').trim();
 
@@ -364,6 +378,8 @@ export const ChatParser = {
             const fields = (homeMatch[2] || '').split('|').slice(1).map(field => field.trim());
             let input: HomeLifeEventInput;
             if (action === 'BUY') {
+                if (await checkTravel() && !fields[1]?.startsWith('家中:')) continue;
+                if (fields[1]?.startsWith('家中:')) fields[1] = fields[1].slice(3);
                 const kindText = (fields[2] || '').toLowerCase();
                 const dateInKindField = /^\d{4}-\d{2}-\d{2}$/.test(kindText);
                 input = {

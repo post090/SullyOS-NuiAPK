@@ -52,7 +52,12 @@ export function readConnection(): PlannerConnection | null {
 }
 
 // Copies imported as new characters get new request IDs. Neither local ID travels to the planner.
-export async function plannerRequestId(letter: Pick<TravelInvitation, 'id' | 'charId'>) {
+export async function plannerRequestId(letter: Pick<TravelInvitation, 'id' | 'charId' | 'amendmentOrigin'>) {
+    if (letter.amendmentOrigin) {
+        const source = letter.amendmentOrigin;
+        const parent = await plannerHash(JSON.stringify([source.id,letter.charId]));
+        return plannerHash(JSON.stringify([parent,'wish',source.stopIndex,source.digest]));
+    }
     return plannerHash(JSON.stringify([letter.id, letter.charId]));
 }
 export async function plannerHash(text: string) {
@@ -155,6 +160,23 @@ export async function readPlannerStatus(connection: PlannerConnection, signal: A
     const result = await deviceFetch(connection, 'status', signal);
     if (!isRecord(result) || typeof result.subscriptions !== 'number' || !Number.isSafeInteger(result.subscriptions) || result.subscriptions < 0) throw new Error('该地址没有返回旅行服务状态。');
     return { subscriptions: result.subscriptions, chatReviewAvailable: result.chatReviewAvailable === true, characterReference: result.characterReference === true, requireCharacterReview: result.requireCharacterReview === true };
+}
+
+export async function requestWishPass(connection:PlannerConnection, letter:TravelInvitation) {
+    if (!letter.approvedPlan || !/^https:\/\/[a-z0-9-]+\.[a-z0-9-]+\.workers\.dev$/i.test(connection.origin))
+        throw new Error('途中寄出的策划心愿需要已配对的 workers.dev 旅行服务。');
+    const data = await deviceFetch(connection,'requests/'+await plannerRequestId(letter)+'/wish-pass',
+        AbortSignal.timeout(20000),{planDigest:letter.approvedPlan.digest});
+    if (!isRecord(data) || typeof data.pass!=='string' || !/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]{43}$/.test(data.pass) || data.pass.length>1024)
+        throw new Error('策划服务尚未支持途中收信，请先更新。');
+    return {origin:connection.origin,pass:data.pass};
+}
+
+export async function postTravelWish(connection:PlannerConnection, parent:TravelInvitation, index:number, wish:string) {
+    const data = await deviceFetch(connection,'requests/'+await plannerRequestId(parent)+'/wish',
+        AbortSignal.timeout(20000),{planDigest:parent.approvedPlan?.digest,stopIndex:index,wish});
+    if (!isRecord(data) || typeof data.requestId!=='string') throw new Error('策划暂时没有确认收信。');
+    return data.requestId;
 }
 export async function readPlan(c: PlannerConnection, id: string, signal: AbortSignal) {
     const result = await deviceFetch(c, 'requests/' + encodeURIComponent(id), signal, undefined, true);

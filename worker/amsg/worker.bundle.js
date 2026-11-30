@@ -139,7 +139,7 @@ var init_localDate = __esm({
 });
 
 // utils/mcpFireCore.ts
-var DEFAULT_MAX_TOOL_NAME_LEN, MCP_FIRE_NAME_PREFIX, MCP_FIRE_NAME_BUDGET, sanitizeMcpToolName, withMcpDedupeSuffix, serverSlug, buildMcpNameMap, MCP_RESULT_MAX_CHARS, formatMcpToolResult, stripTextFakedMcpCalls, escapeRegExp, stripQuotes2, positionalKeys, coerceBySchema, splitTopLevel, parseFakedArgs, extractTextFakedMcpCalls, MCP_LATEST_HANDSHAKE_PROTOCOL_VERSION, MCP_SUPPORTED_HANDSHAKE_PROTOCOL_VERSIONS, MCP_REQUEST_TIMEOUT_MS, createMcpSessionState, buildRpcRequest, parseSse, parseResp, readSseResponse, postCore, formatMcpRpcError, initializeCore, ensureInitializedCore, isRecord, resolveLocalSchemaRef, schemaAccepts, normalizeMcpValueBySchema, normalizeMcpToolArguments, targetHost, callMcpToolCore, buildMcpDirectHeaders, filterMcpServersForChar, buildMcpFireTools, MCP_TAIL_REMINDER, buildMcpFireBlock;
+var DEFAULT_MAX_TOOL_NAME_LEN, MCP_FIRE_NAME_PREFIX, MCP_FIRE_NAME_BUDGET, sanitizeMcpToolName, withMcpDedupeSuffix, serverSlug, buildMcpNameMap, MCP_RESULT_MAX_CHARS, formatMcpToolResult, stripTextFakedMcpCalls, escapeRegExp2, stripQuotes2, positionalKeys, coerceBySchema, splitTopLevel, parseFakedArgs, extractTextFakedMcpCalls, MCP_LATEST_HANDSHAKE_PROTOCOL_VERSION, MCP_SUPPORTED_HANDSHAKE_PROTOCOL_VERSIONS, MCP_REQUEST_TIMEOUT_MS, createMcpSessionState, buildRpcRequest, parseSse, parseResp, readSseResponse, postCore, formatMcpRpcError, initializeCore, ensureInitializedCore, isRecord, resolveLocalSchemaRef, schemaAccepts, normalizeMcpValueBySchema, normalizeMcpToolArguments, targetHost, callMcpToolCore, buildMcpDirectHeaders, filterMcpServersForChar, buildMcpFireTools, MCP_TAIL_REMINDER, buildMcpFireBlock;
 var init_mcpFireCore = __esm({
   "utils/mcpFireCore.ts"() {
     "use strict";
@@ -150,9 +150,9 @@ var init_mcpFireCore = __esm({
       const len = Math.max(1, maxLen);
       return (name || "tool").replace(/[^A-Za-z0-9_-]/g, "_").slice(0, len);
     };
-    withMcpDedupeSuffix = (base, i, maxLen = DEFAULT_MAX_TOOL_NAME_LEN) => {
+    withMcpDedupeSuffix = (base2, i, maxLen = DEFAULT_MAX_TOOL_NAME_LEN) => {
       const suffix = `_${i}`;
-      return base.slice(0, Math.max(0, maxLen - suffix.length)) + suffix;
+      return base2.slice(0, Math.max(0, maxLen - suffix.length)) + suffix;
     };
     serverSlug = (server, maxLen = DEFAULT_MAX_TOOL_NAME_LEN) => sanitizeMcpToolName(server.name, maxLen).slice(0, 20);
     buildMcpNameMap = (servers, opts = {}) => {
@@ -187,7 +187,7 @@ var init_mcpFireCore = __esm({
       for (const call of calls) cleaned = cleaned.split(call.matched).join("");
       return cleaned.replace(/\n{3,}/g, "\n\n").trim();
     };
-    escapeRegExp = (s) => s.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
+    escapeRegExp2 = (s) => s.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
     stripQuotes2 = (s) => {
       const t = s.trim();
       const m = t.match(/^(['"`「『])([\s\S]*)(['"`」』])$/);
@@ -279,7 +279,7 @@ var init_mcpFireCore = __esm({
       const seen = /* @__PURE__ */ new Set();
       for (const [name, { exposed, hit }] of lookup) {
         const schema = hit.tool.inputSchema;
-        const esc = escapeRegExp(name);
+        const esc = escapeRegExp2(name);
         const parenRe = new RegExp(`(^|[^\\w./])${esc}\\s*\\(([^)]*)\\)`, "g");
         for (const m of content.matchAll(parenRe)) {
           const matched = m[0].slice(m[1].length);
@@ -336,9 +336,9 @@ var init_mcpFireCore = __esm({
       if (!isNotification) req.id = ++session2.nextId;
       return req;
     };
-    parseSse = (text3) => {
+    parseSse = (text5) => {
       const dataLines = [];
-      for (const line of text3.split("\n")) {
+      for (const line of text5.split("\n")) {
         if (line.startsWith("data: ")) dataLines.push(line.slice(6));
         else if (line.startsWith("data:")) dataLines.push(line.slice(5));
       }
@@ -350,22 +350,22 @@ var init_mcpFireCore = __esm({
       }
       return null;
     };
-    parseResp = (text3, contentType) => {
-      if (contentType.includes("text/event-stream") || /^\s*(event:|data:)/.test(text3)) {
-        const parsed = parseSse(text3);
+    parseResp = (text5, contentType) => {
+      if (contentType.includes("text/event-stream") || /^\s*(event:|data:)/.test(text5)) {
+        const parsed = parseSse(text5);
         if (parsed) return parsed;
       }
       try {
-        return JSON.parse(text3);
+        return JSON.parse(text5);
       } catch {
-        const m = text3.match(/\{[\s\S]*\}/);
+        const m = text5.match(/\{[\s\S]*\}/);
         if (m) {
           try {
             return JSON.parse(m[0]);
           } catch {
           }
         }
-        throw new Error(`MCP: \u65E0\u6CD5\u89E3\u6790\u54CD\u5E94: ${text3.slice(0, 300)}`);
+        throw new Error(`MCP: \u65E0\u6CD5\u89E3\u6790\u54CD\u5E94: ${text5.slice(0, 300)}`);
       }
     };
     readSseResponse = async (resp, expectedId) => {
@@ -429,7 +429,7 @@ var init_mcpFireCore = __esm({
           const hint = target.fetchErrorHint || "";
           throw new Error(`MCP \u8BF7\u6C42\u5931\u8D25: ${e?.message || e}\u3002${hint}`);
         }
-        const readText = async () => {
+        const readText2 = async () => {
           try {
             return await resp.text();
           } catch (e) {
@@ -443,12 +443,12 @@ var init_mcpFireCore = __esm({
         const newSid = resp.headers.get("Mcp-Session-Id") || resp.headers.get("mcp-session-id");
         if (newSid) session2.sessionId = newSid;
         if (resp.status === 401 || resp.status === 403) {
-          const txt = await readText().catch(() => "");
+          const txt = await readText2().catch(() => "");
           throw new Error(`MCP \u9274\u6743\u5931\u8D25 (${resp.status}): Token \u53EF\u80FD\u65E0\u6548\u6216\u8FC7\u671F\u3002${txt.slice(0, 120)}`);
         }
         if (resp.status === 202) return { response: null };
         if (!resp.ok) {
-          const txt = await readText().catch(() => "");
+          const txt = await readText2().catch(() => "");
           throw new Error(`MCP HTTP ${resp.status}: ${txt.slice(0, 200)}`);
         }
         if (!expectResponse) return { response: null };
@@ -457,8 +457,8 @@ var init_mcpFireCore = __esm({
           if (ct.includes("text/event-stream")) {
             return { response: await readSseResponse(resp, body.id) };
           }
-          const text3 = await readText();
-          return { response: parseResp(text3, ct) };
+          const text5 = await readText2();
+          return { response: parseResp(text5, ct) };
         } catch (e) {
           target.signal?.throwIfAborted();
           if (controller.signal.aborted) {
@@ -548,10 +548,10 @@ var init_mcpFireCore = __esm({
       let normalized = value;
       if (typeof normalized === "string" && (acceptsObject || acceptsArray)) {
         for (let i = 0; i < 3 && typeof normalized === "string"; i++) {
-          const text3 = normalized.trim();
-          if (!text3) break;
+          const text5 = normalized.trim();
+          if (!text5) break;
           try {
-            normalized = JSON.parse(text3);
+            normalized = JSON.parse(text5);
           } catch {
             break;
           }
@@ -805,15 +805,15 @@ function assertUserSpaceAvailable(id) {
   if (isUserSpaceDeleting(id)) throw new Error("\u8FD9\u4E2A\u7528\u6237\u6B63\u5728\u5220\u9664\uFF0C\u8BF7\u5728\u7528\u6237\u7A7A\u95F4\u4E2D\u7EE7\u7EED\u5B8C\u6210\u5220\u9664");
 }
 function listUserSpaces() {
-  const text3 = raw?.getItem(CATALOG_KEY);
-  if (!text3) return [{ id: DEFAULT_SPACE_ID, name: "\u9ED8\u8BA4\u7528\u6237" }];
-  const entries2 = JSON.parse(text3);
+  const text5 = raw?.getItem(CATALOG_KEY);
+  if (!text5) return [{ id: DEFAULT_SPACE_ID, name: "\u9ED8\u8BA4\u7528\u6237" }];
+  const entries2 = JSON.parse(text5);
   if (!Array.isArray(entries2) || !entries2.length || entries2.some((s) => !validId(s?.id) || typeof s.name !== "string") || new Set(entries2.map((s) => s.id)).size !== entries2.length) throw new Error("\u7528\u6237\u7A7A\u95F4\u76EE\u5F55\u635F\u574F\uFF0C\u8BF7\u4ECE\u5907\u4EFD\u6062\u590D\uFF1B\u539F\u6570\u636E\u672A\u6539\u52A8");
   return entries2;
 }
-function spaceDatabaseName(base, id = SESSION_SPACE_ID) {
+function spaceDatabaseName(base2, id = SESSION_SPACE_ID) {
   if (!validId(id)) throw new Error("\u65E0\u6548\u7684\u7528\u6237\u7A7A\u95F4\u7F16\u53F7");
-  return id === DEFAULT_SPACE_ID ? base : `${base}__${id}`;
+  return id === DEFAULT_SPACE_ID ? base2 : `${base2}__${id}`;
 }
 function splitSettings(key, input) {
   if (key === "os_user_location_privacy_v1") {
@@ -848,8 +848,8 @@ function createSpaceStorage(storage, id) {
     get length() {
       return keys().length;
     },
-    key(index) {
-      return keys()[index] ?? null;
+    key(index2) {
+      return keys()[index2] ?? null;
     },
     getItem(key) {
       key = String(key);
@@ -983,6 +983,17 @@ var init_userSpaces = __esm({
     isSharedSpaceKey = (key) => sharedKeys.has(key) || /(?:^|_)(?:api_config|api_key|proxy_url)$/.test(key) || /^(?:amsg2_(?:fcm|native|unified|cloud_generations:)|sullyos_(?:update_|notice_)|sully-beauty-author)/.test(key);
     privateKey = (id, key) => id === DEFAULT_SPACE_ID ? key : `${PREFIX}${id}:${key}`;
     isInternalKey = (key) => key.startsWith(PREFIX) || key === CATALOG_KEY || key === ACTIVE_KEY || key === SPACE_DELETIONS_KEY;
+  }
+});
+
+// utils/voyage/letter.ts
+var VOYAGE_INVITE_PREFIX, VOYAGE_EDITION_PREFIX, VOYAGE_CONTEXT_PREFIX;
+var init_letter = __esm({
+  "utils/voyage/letter.ts"() {
+    "use strict";
+    VOYAGE_INVITE_PREFIX = "voyage_invitation_v1/";
+    VOYAGE_EDITION_PREFIX = "voyage_review_edition_v1/";
+    VOYAGE_CONTEXT_PREFIX = "voyage_context_v1/";
   }
 });
 
@@ -1135,8 +1146,8 @@ var init_localRead = __esm({
 });
 
 // utils/friendFeedMaterial.ts
-function friendCommentKey(authorId, text3) {
-  const folded = text3.normalize("NFKC").toLowerCase().replace(/[\s\u200b\ufe0f]+/gu, "");
+function friendCommentKey(authorId, text5) {
+  const folded = text5.normalize("NFKC").toLowerCase().replace(/[\s\u200b\ufe0f]+/gu, "");
   const words = folded.replace(/\p{P}/gu, "") || folded;
   return JSON.stringify([Array.from(words).length < 12 ? authorId : "", words]);
 }
@@ -1150,7 +1161,7 @@ var init_friendFeedMaterial = __esm({
   "utils/friendFeedMaterial.ts"() {
     "use strict";
     FRIEND_FEED_EXCERPT_LIMIT = 1200;
-    friendFeedExcerpt = (text3) => text3.length > FRIEND_FEED_EXCERPT_LIMIT ? `${text3.slice(0, FRIEND_FEED_EXCERPT_LIMIT)}\u2026` : text3;
+    friendFeedExcerpt = (text5) => text5.length > FRIEND_FEED_EXCERPT_LIMIT ? `${text5.slice(0, FRIEND_FEED_EXCERPT_LIMIT)}\u2026` : text5;
   }
 });
 
@@ -1215,12 +1226,12 @@ var init_backupExport = __esm({
 
 // utils/friendFeedSettings.ts
 function resolveFriendIdentities(value) {
-  if (!record2(value)) return {};
-  return Object.fromEntries(Object.entries(value).filter(([, v]) => record2(v)).map(([id, raw2]) => {
+  if (!record4(value)) return {};
+  return Object.fromEntries(Object.entries(value).filter(([, v]) => record4(v)).map(([id, raw2]) => {
     const v = raw2, seen = /* @__PURE__ */ new Set();
     const accounts = [];
     if (Array.isArray(v.accounts)) for (const a of v.accounts) {
-      if (!record2(a) || typeof a.id !== "string" || !a.id || a.id === "main" || seen.has(a.id) || typeof a.name !== "string" || !a.name.trim()) continue;
+      if (!record4(a) || typeof a.id !== "string" || !a.id || a.id === "main" || seen.has(a.id) || typeof a.name !== "string" || !a.name.trim()) continue;
       const accountId = a.id.slice(0, 100);
       if (seen.has(accountId)) continue;
       seen.add(accountId);
@@ -1247,7 +1258,7 @@ function resolveFriendFeedSettings(value) {
       name: value.weiboProfile.name.trim().slice(0, 150),
       avatar: typeof value.weiboProfile.avatar === "string" && /^https:\/\/[a-z\d.-]+\.sinaimg\.cn\/[^\s]{1,1900}$/i.test(value.weiboProfile.avatar) ? value.weiboProfile.avatar : void 0
     } : void 0,
-    coverImages: record2(value?.coverImages) ? Object.fromEntries(Object.entries(value.coverImages).filter((entry) => typeof entry[1] === "string" && /^blobref:[a-zA-Z0-9_-]+$/.test(entry[1]))) : {},
+    coverImages: record4(value?.coverImages) ? Object.fromEntries(Object.entries(value.coverImages).filter((entry) => typeof entry[1] === "string" && /^blobref:[a-zA-Z0-9_-]+$/.test(entry[1]))) : {},
     interactionPrompt: typeof value?.interactionPrompt === "string" ? value.interactionPrompt.slice(0, 3e3) : defaults.interactionPrompt,
     npcPrompt: typeof value?.npcPrompt === "string" ? value.npcPrompt.slice(0, 3e3) : defaults.npcPrompt,
     theme: ["island", "moments", "insta", "journal", "weibo", "twitter"].includes(value?.theme || "") ? value.theme : defaults.theme,
@@ -1259,13 +1270,13 @@ function resolveFriendFeedSettings(value) {
     realContentEnabled: value?.realContentEnabled === true,
     hideRealPosts: value?.hideRealPosts === true,
     shareImagesEnabled: value?.shareImagesEnabled === true,
-    characterWeights: record2(value?.characterWeights) ? Object.fromEntries(Object.entries(value.characterWeights).map(([id, v]) => [id, weight(v, 10)])) : {},
+    characterWeights: record4(value?.characterWeights) ? Object.fromEntries(Object.entries(value.characterWeights).map(([id, v]) => [id, weight(v, 10)])) : {},
     contentWeights: { self: weight(value?.contentWeights?.self, 60), related: weight(value?.contentWeights?.related, 30), stranger: weight(value?.contentWeights?.stranger, 10) },
     identities: resolveFriendIdentities(value?.identities),
     npcEnabled: typeof value?.npcEnabled === "boolean" ? value.npcEnabled : true
   };
 }
-var DEFAULT_FRIEND_FEED_PROMPT, DEFAULT_FRIEND_NPC_PROMPT, defaultFriendFeedSettings, weight, record2, tags;
+var DEFAULT_FRIEND_FEED_PROMPT, DEFAULT_FRIEND_NPC_PROMPT, defaultFriendFeedSettings, weight, record4, tags;
 var init_friendFeedSettings = __esm({
   "utils/friendFeedSettings.ts"() {
     "use strict";
@@ -1299,7 +1310,7 @@ var init_friendFeedSettings = __esm({
       identities: {}
     });
     weight = (value, fallback) => typeof value === "number" && Number.isFinite(value) ? Math.max(0, Math.min(100, Math.round(value))) : fallback;
-    record2 = (v) => !!v && typeof v === "object" && !Array.isArray(v);
+    record4 = (v) => !!v && typeof v === "object" && !Array.isArray(v);
     tags = (v) => Array.isArray(v) ? [...new Set(v.filter((s) => typeof s === "string").map((s) => s.trim().slice(0, 30)).filter(Boolean))].slice(0, 8) : [];
   }
 });
@@ -1321,14 +1332,16 @@ function applyFriendFeedMedia(feed, media) {
   const settings = media.coverImages ? { ...feed.settings ?? defaultFriendFeedSettings(), coverImages: { ...feed.settings?.coverImages, ...media.coverImages } } : feed.settings;
   return { ...feed, settings, posts: feed.posts.map((p) => pictures.has(p.id) ? { ...p, images: pictures.get(p.id).map((i) => ({ ...i })) } : p) };
 }
-var isActivityTextAsset;
+var isVoyageTextAsset, isActivityTextAsset;
 var init_activityBackup = __esm({
   "utils/activityBackup.ts"() {
     "use strict";
     init_friendFeedImages();
     init_backupExport();
     init_friendFeedSettings();
-    isActivityTextAsset = (id) => ["friend_feed_v1", "friend_feed_api", "home_visits_v1"].includes(id) || id.startsWith("friend_feed_eval_v1_") || id.startsWith("home_secrets_v1_") || id.startsWith("font_library_");
+    init_letter();
+    isVoyageTextAsset = (id) => [VOYAGE_INVITE_PREFIX, VOYAGE_CONTEXT_PREFIX, VOYAGE_EDITION_PREFIX].some((prefix) => id.startsWith(prefix));
+    isActivityTextAsset = (id) => ["friend_feed_v1", "friend_feed_api", "home_visits_v1"].includes(id) || id.startsWith("friend_feed_eval_v1_") || id.startsWith("home_secrets_v1_") || id.startsWith("font_library_") || isVoyageTextAsset(id);
   }
 });
 
@@ -1350,7 +1363,7 @@ var init_buildInfo = __esm({
   "utils/buildInfo.ts"() {
     "use strict";
     init_appVersion();
-    BUILD_LABEL = `${"main"}@${"efe0a7ba"}`;
+    BUILD_LABEL = `${"main"}@${"5e8a7ce8"}`;
   }
 });
 
@@ -1431,12 +1444,12 @@ function flushDatabaseOpenDiagnostics() {
 function schedulePersistence() {
   if (held || scheduled) return;
   scheduled = true;
-  const save2 = () => {
+  const save3 = () => {
     scheduled = false;
     if (!held) flushDatabaseOpenDiagnostics();
   };
-  if (typeof window !== "undefined" && typeof window.requestIdleCallback === "function") window.requestIdleCallback(save2, { timeout: 2e3 });
-  else setTimeout(save2, 1e3);
+  if (typeof window !== "undefined" && typeof window.requestIdleCallback === "function") window.requestIdleCallback(save3, { timeout: 2e3 });
+  else setTimeout(save3, 1e3);
 }
 function recordDatabaseOpen(phase, details = {}, error) {
   const entry = {
@@ -1603,7 +1616,7 @@ var init_chatProfileAppearance = __esm({
 });
 
 // utils/beautyShareContract.ts
-function text2(value, label, max, required = false) {
+function text4(value, label, max, required = false) {
   if (typeof value !== "string") throw Error(`${label}\u683C\u5F0F\u4E0D\u6B63\u786E`);
   const result = value.trim();
   if (result.length > max || required && !result) throw Error(`${label}${required ? "\u4E0D\u80FD\u4E3A\u7A7A\uFF0C\u4E14" : ""}\u6700\u591A ${max} \u5B57`);
@@ -1616,16 +1629,16 @@ function validateBeautyMetadata(value) {
   if (value.bugFeedback !== "welcome" && value.bugFeedback !== "self-fix") throw Error("\u8BF7\u9009\u62E9\u53CD\u9988\u504F\u597D");
   if (value.allowPublicListing !== void 0 && typeof value.allowPublicListing !== "boolean") throw Error("\u8BF7\u786E\u8BA4\u662F\u5426\u5141\u8BB8\u516C\u5F00\u5C55\u793A");
   return {
-    name: text2(value.name, "\u7F8E\u5316\u540D", 80, true),
-    credit: text2(value.credit, "\u7F72\u540D", 60, true),
+    name: text4(value.name, "\u7F8E\u5316\u540D", 80, true),
+    credit: text4(value.credit, "\u7F72\u540D", 60, true),
     platforms: [...new Set(value.platforms)],
-    contact: text2(value.contact, "\u8054\u7CFB\u8BF4\u660E", 160),
+    contact: text4(value.contact, "\u8054\u7CFB\u8BF4\u660E", 160),
     allowRemix: value.allowRemix,
     allowRedistribute: value.allowRedistribute,
     ...value.allowPublicListing !== void 0 ? { allowPublicListing: value.allowPublicListing } : {},
-    exportVersion: text2(value.exportVersion, "\u5BFC\u51FA\u7248\u672C", 80, true),
+    exportVersion: text4(value.exportVersion, "\u5BFC\u51FA\u7248\u672C", 80, true),
     bugFeedback: value.bugFeedback,
-    message: text2(value.message, "\u4F5C\u8005\u7559\u8A00", 2e3)
+    message: text4(value.message, "\u4F5C\u8005\u7559\u8A00", 2e3)
   };
 }
 var BEAUTY_MAX_BYTES, BEAUTY_PLATFORMS, isRecord2;
@@ -1647,7 +1660,7 @@ function clean(key, value) {
     if (typeof value !== "string") throw Error("\u7F8E\u5316\u5F15\u5BFC\u8BB0\u5F55\u65E0\u6548");
     return value.slice(0, 40);
   }
-  if (!record3(value)) throw Error("\u7F8E\u5316\u504F\u597D\u683C\u5F0F\u65E0\u6548");
+  if (!record5(value)) throw Error("\u7F8E\u5316\u504F\u597D\u683C\u5F0F\u65E0\u6548");
   if (key === REPO) return Object.fromEntries(Object.entries(value).filter(([id, status]) => code(id) && (status === "manual" || status === "submitted")));
   if (key === DEFAULTS) {
     const metadata = validateBeautyMetadata({ ...value, name: "\u5907\u4EFD\u9ED8\u8BA4\u4FE1\u606F" });
@@ -1657,9 +1670,9 @@ function clean(key, value) {
     if (!Array.isArray(value.uses) || !Array.isArray(value.reminded)) throw Error("\u7F8E\u5316\u4F7F\u7528\u8BB0\u5F55\u65E0\u6548");
     const uses = value.uses.flatMap((item) => {
       try {
-        if (!record3(item) || typeof item.target !== "string" || item.target.length > 200 || !Number.isFinite(item.startedAt) || item.startedAt < 0) throw Error();
+        if (!record5(item) || typeof item.target !== "string" || item.target.length > 200 || !Number.isFinite(item.startedAt) || item.startedAt < 0) throw Error();
         const s = item.share;
-        if (!record3(s) || !code(s.code) || !["appearance", "chat-decoration"].includes(s.kind) || typeof s.revision !== "string" || s.revision.length > 200 || typeof s.sha256 !== "string" || !Number.isFinite(s.bytes)) throw Error();
+        if (!record5(s) || !code(s.code) || !["appearance", "chat-decoration"].includes(s.kind) || typeof s.revision !== "string" || s.revision.length > 200 || typeof s.sha256 !== "string" || !Number.isFinite(s.bytes)) throw Error();
         const share = { code: s.code, kind: s.kind, revision: s.revision, metadata: validateBeautyMetadata(s.metadata), bytes: s.bytes, sha256: s.sha256 };
         return [{ target: item.target, startedAt: item.startedAt, share }];
       } catch {
@@ -1681,12 +1694,12 @@ function exportBeautyPreferences() {
 }
 function importBeautyPreferences(value) {
   if (value === void 0) return;
-  if (!record3(value) || value.version !== 1 || !record3(value.values)) throw Error("\u7F8E\u5316\u504F\u597D\u5907\u4EFD\u7248\u672C\u65E0\u6548");
+  if (!record5(value) || value.version !== 1 || !record5(value.values)) throw Error("\u7F8E\u5316\u504F\u597D\u5907\u4EFD\u7248\u672C\u65E0\u6548");
   const entries2 = [USAGE, REPO, DEFAULTS, ...FLAGS].filter((key) => Object.prototype.hasOwnProperty.call(value.values, key)).map((key) => [key, clean(key, value.values[key])]);
   for (const [key, data] of entries2) localStorage.setItem(key, FLAGS.includes(key) ? data : JSON.stringify(data));
   if (typeof window !== "undefined") for (const name of ["sully-beauty-usage-change", "sully-beauty-repo-status-change"]) window.dispatchEvent(new Event(name));
 }
-var USAGE, REPO, DEFAULTS, FLAGS, record3, code;
+var USAGE, REPO, DEFAULTS, FLAGS, record5, code;
 var init_beautyPreferencesBackup = __esm({
   "utils/beautyPreferencesBackup.ts"() {
     "use strict";
@@ -1695,7 +1708,7 @@ var init_beautyPreferencesBackup = __esm({
     REPO = "sully-beauty-repo-status-v1";
     DEFAULTS = "sully-beauty-author-defaults-v1";
     FLAGS = ["sullyos_chat_wardrobe_update_v2_seen", "sullyos_chat_wardrobe_guide_v2_done", "sully-beauty-catalog-notice-v1", "sully-beauty-author-notice-v1"];
-    record3 = (value) => !!value && typeof value === "object" && !Array.isArray(value);
+    record5 = (value) => !!value && typeof value === "object" && !Array.isArray(value);
     code = (value) => typeof value === "string" && /^S-[A-F0-9]{12}$/.test(value);
   }
 });
@@ -1742,23 +1755,23 @@ var init_beautyAuthorBackup = __esm({
 });
 
 // utils/homeTurns.ts
-function isRoutineHomeWalk(record4) {
-  return record4.kind === "action" && /(?:在房间里走动|走了几步)[。！]?$/u.test(record4.text);
+function isRoutineHomeWalk(record6) {
+  return record6.kind === "action" && /(?:在房间里走动|走了几步)[。！]?$/u.test(record6.text);
 }
 function assignHomeTurns(records) {
   const byRecord = /* @__PURE__ */ new Map(), sealed = /* @__PURE__ */ new Set();
   let current;
-  return records.map((record4) => {
-    const linked = record4.replyTo ? byRecord.get(record4.replyTo) : void 0;
-    let turn = record4.turnId || linked;
+  return records.map((record6) => {
+    const linked = record6.replyTo ? byRecord.get(record6.replyTo) : void 0;
+    let turn = record6.turnId || linked;
     if (!turn) {
-      if (!current || (record4.source === "user" || record4.source === "local") && sealed.has(current)) current = record4.id;
+      if (!current || (record6.source === "user" || record6.source === "local") && sealed.has(current)) current = record6.id;
       turn = current;
     }
     if (!current || !linked) current = turn;
-    byRecord.set(record4.id, turn);
-    if (record4.kind === "message" || record4.initiative) sealed.add(turn);
-    return record4.turnId === turn ? record4 : { ...record4, turnId: turn };
+    byRecord.set(record6.id, turn);
+    if (record6.kind === "message" || record6.initiative) sealed.add(turn);
+    return record6.turnId === turn ? record6 : { ...record6, turnId: turn };
   });
 }
 var init_homeTurns = __esm({
@@ -1768,79 +1781,79 @@ var init_homeTurns = __esm({
 });
 
 // utils/homeSharedEvents.ts
-function isSharedHomeRecord(record4) {
-  const scene = record4.sharedScene;
-  return !!scene && typeof scene.homeOwnerId === "string" && !!scene.homeOwnerId && Array.isArray(scene.participantIds) && scene.participantIds.length > 1 && scene.participantIds.every((id) => typeof id === "string" && !!id && id !== "user") && new Set(scene.participantIds).size === scene.participantIds.length && scene.participantIds.includes(scene.homeOwnerId) && typeof record4.actorId === "string" && !!record4.actorId && typeof record4.actorName === "string" && !!record4.actorName;
+function isSharedHomeRecord(record6) {
+  const scene = record6.sharedScene;
+  return !!scene && typeof scene.homeOwnerId === "string" && !!scene.homeOwnerId && Array.isArray(scene.participantIds) && scene.participantIds.length > 1 && scene.participantIds.every((id) => typeof id === "string" && !!id && id !== "user") && new Set(scene.participantIds).size === scene.participantIds.length && scene.participantIds.includes(scene.homeOwnerId) && typeof record6.actorId === "string" && !!record6.actorId && typeof record6.actorName === "string" && !!record6.actorName;
 }
 function preserveHomeSharedIdentity(previous, records) {
-  const old = new Map(previous.map((record4) => [record4.id, record4]));
-  return records.map((record4) => {
-    const original = old.get(record4.id);
-    if (!original) return record4;
-    return { ...record4, actorId: original.actorId, actorName: original.actorName, targetIds: original.targetIds, sharedScene: original.sharedScene };
+  const old = new Map(previous.map((record6) => [record6.id, record6]));
+  return records.map((record6) => {
+    const original = old.get(record6.id);
+    if (!original) return record6;
+    return { ...record6, actorId: original.actorId, actorName: original.actorName, targetIds: original.targetIds, sharedScene: original.sharedScene };
   });
 }
-function homeSharedEventText(record4) {
-  const who = record4.actorName || record4.actorId || "\u89D2\u8272";
-  if (record4.kind === "message") return `[${record4.roomName}] ${who}\u8BF4\uFF1A${record4.text}`;
-  return `[${record4.roomName}] ${record4.text.startsWith(who) ? record4.text : who + "\uFF1A" + record4.text}`;
+function homeSharedEventText(record6) {
+  const who = record6.actorName || record6.actorId || "\u89D2\u8272";
+  if (record6.kind === "message") return `[${record6.roomName}] ${who}\u8BF4\uFF1A${record6.text}`;
+  return `[${record6.roomName}] ${record6.text.startsWith(who) ? record6.text : who + "\uFF1A" + record6.text}`;
 }
 var sharedHomeEventKey;
 var init_homeSharedEvents = __esm({
   "utils/homeSharedEvents.ts"() {
     "use strict";
-    sharedHomeEventKey = (record4) => `home-shared:${JSON.stringify([record4.sharedScene.homeOwnerId, record4.id])}`;
+    sharedHomeEventKey = (record6) => `home-shared:${JSON.stringify([record6.sharedScene.homeOwnerId, record6.id])}`;
   }
 });
 
 // utils/homeContextSegments.ts
 function assignHomeContextSegments(previous, input, last, hwm, legacy = []) {
-  const old = new Map(previous.map((record4) => [record4.id, record4.contextSegmentId]));
+  const old = new Map(previous.map((record6) => [record6.id, record6.contextSegmentId]));
   const inherited = /* @__PURE__ */ new Map();
   const assigned = assignHomeTurns(input);
   for (const row of legacy) {
     const key = row.metadata?.homeTurnId || row.metadata?.homeRecordId;
     if (!key) continue;
     const ids = row.metadata.homeRecordIds || [row.metadata.homeRecordId].filter(Boolean);
-    for (const record4 of assigned) if (ids.includes(record4.id) || !ids.length && record4.turnId === key) inherited.set(record4.id, key);
+    for (const record6 of assigned) if (ids.includes(record6.id) || !ids.length && record6.turnId === key) inherited.set(record6.id, key);
   }
   const extendable = last?.metadata?.source === "home" && last.metadata.homeContextVersion === 3 && !last.metadata.homeLegacy && !last.metadata.homeContextSealed && last.metadata.homeContextKind === "actions" && last.id > hwm ? last : void 0;
   let open2, end = -Infinity;
-  return [...assigned].sort((a, b) => a.at - b.at).map((record4) => {
-    const existing = old.get(record4.id) || inherited.get(record4.id);
-    if (isSharedHomeRecord(record4)) {
+  return [...assigned].sort((a, b) => a.at - b.at).map((record6) => {
+    const existing = old.get(record6.id) || inherited.get(record6.id);
+    if (isSharedHomeRecord(record6)) {
       open2 = void 0;
-      end = record4.at;
-      return { ...record4, contextSegmentId: sharedHomeEventKey(record4) };
+      end = record6.at;
+      return { ...record6, contextSegmentId: sharedHomeEventKey(record6) };
     }
-    if (isRoutineHomeWalk(record4)) return { ...record4, contextSegmentId: existing || record4.id };
+    if (isRoutineHomeWalk(record6)) return { ...record6, contextSegmentId: existing || record6.id };
     if (existing) {
-      open2 = extendable && existing === extendable.metadata.homeTurnId && record4.id === extendable.metadata.homeRecordIds.at(-1) ? existing : void 0;
-      end = record4.at;
-      return { ...record4, contextSegmentId: existing };
+      open2 = extendable && existing === extendable.metadata.homeTurnId && record6.id === extendable.metadata.homeRecordIds.at(-1) ? existing : void 0;
+      end = record6.at;
+      return { ...record6, contextSegmentId: existing };
     }
-    const action = isHomeActionRecord(record4);
-    const key = action && open2 && record4.at >= end ? open2 : record4.id;
+    const action = isHomeActionRecord(record6);
+    const key = action && open2 && record6.at >= end ? open2 : record6.id;
     open2 = action ? key : void 0;
-    end = record4.at;
-    return { ...record4, contextSegmentId: key };
+    end = record6.at;
+    return { ...record6, contextSegmentId: key };
   });
 }
 function homeSegmentMessages(charId, records) {
   const groups = /* @__PURE__ */ new Map();
   let actions;
-  for (const record4 of [...records].sort((a, b) => a.at - b.at)) {
-    if (isSharedHomeRecord(record4)) {
+  for (const record6 of [...records].sort((a, b) => a.at - b.at)) {
+    if (isSharedHomeRecord(record6)) {
       actions = void 0;
-      groups.set(sharedHomeEventKey(record4), [record4]);
+      groups.set(sharedHomeEventKey(record6), [record6]);
       continue;
     }
-    if (isRoutineHomeWalk(record4)) continue;
-    const action = isHomeActionRecord(record4);
-    const key = record4.contextSegmentId || (action ? actions : void 0) || record4.id;
+    if (isRoutineHomeWalk(record6)) continue;
+    const action = isHomeActionRecord(record6);
+    const key = record6.contextSegmentId || (action ? actions : void 0) || record6.id;
     actions = action ? key : void 0;
     const group = groups.get(key) || [];
-    group.push(record4);
+    group.push(record6);
     groups.set(key, group);
   }
   return [...groups].map(([key, events]) => homeSegmentMessage(charId, key, events));
@@ -1897,7 +1910,7 @@ var init_homeContextSegments = __esm({
     "use strict";
     init_homeTurns();
     init_homeSharedEvents();
-    isHomeActionRecord = (record4) => record4.kind !== "message" && !record4.initiative;
+    isHomeActionRecord = (record6) => record6.kind !== "message" && !record6.initiative;
   }
 });
 
@@ -1922,7 +1935,7 @@ var init_localId = __esm({
 // utils/homeRecords.ts
 function homeRecords(home) {
   if (Array.isArray(home?.records)) return home.records.filter(isHomeRecord);
-  return (home?.activityLog ?? []).filter((e) => e && Number.isFinite(e.at) && Math.abs(e.at) < 864e13 && typeof e.label === "string" && typeof e.roomName === "string").map((e, index) => ({ id: `legacy-${e.at}-${index}`, at: e.at, kind: "action", source: "user", actor: "character", text: `\u5F00\u59CB${e.label}`, roomId: e.roomId, roomName: e.roomName }));
+  return (home?.activityLog ?? []).filter((e) => e && Number.isFinite(e.at) && Math.abs(e.at) < 864e13 && typeof e.label === "string" && typeof e.roomName === "string").map((e, index2) => ({ id: `legacy-${e.at}-${index2}`, at: e.at, kind: "action", source: "user", actor: "character", text: `\u5F00\u59CB${e.label}`, roomId: e.roomId, roomName: e.roomName }));
 }
 function isHomeRecord(e) {
   const v = e;
@@ -1978,7 +1991,7 @@ var init_secretNote = __esm({
 function syncHomeSharedMessages(tx, ownerId, previous, records, onInsert, onChange) {
   const before = new Map(previous.filter(isSharedHomeRecord).map((r) => [r.id, r]));
   const after = new Map(records.filter(isSharedHomeRecord).map((r) => [r.id, r]));
-  const messages = tx.objectStore("messages"), characters = tx.objectStore("characters");
+  const messages2 = tx.objectStore("messages"), characters = tx.objectStore("characters");
   for (const eventId of /* @__PURE__ */ new Set([...before.keys(), ...after.keys()])) {
     const old = before.get(eventId), next = after.get(eventId), event = old || next;
     if (event.sharedScene.homeOwnerId !== ownerId || JSON.stringify(old) === JSON.stringify(next)) continue;
@@ -1988,7 +2001,7 @@ function syncHomeSharedMessages(tx, ownerId, previous, records, onInsert, onChan
       exists.onsuccess = () => {
         if (!exists.result) return;
         const projected = next ? homeSegmentMessage(charId, key, [next]) : void 0;
-        const lookup = messages.index("charId_homeTurn").openCursor(IDBKeyRange.only([charId, key]));
+        const lookup = messages2.index("charId_homeTurn").openCursor(IDBKeyRange.only([charId, key]));
         let found = false;
         lookup.onsuccess = () => {
           const cursor = lookup.result;
@@ -1996,14 +2009,14 @@ function syncHomeSharedMessages(tx, ownerId, previous, records, onInsert, onChan
             const row = cursor.value;
             if (row.metadata?.homeSharedOwnerId === ownerId && row.type !== "secret_note") {
               found = true;
-              deleteLinkedSecretNotes(messages, row);
+              deleteLinkedSecretNotes(messages2, row);
               onChange(charId, !!row.metadata?.secretNoteIds?.length);
               if (projected) cursor.update({ ...row, ...projected, metadata: { ...row.metadata, ...projected.metadata, secretNoteIds: [] } });
               else cursor.delete();
             }
             cursor.continue();
           } else if (projected && !found && !old) {
-            const add = messages.add(projected);
+            const add = messages2.add(projected);
             add.onsuccess = () => {
               onInsert(tx, charId, add.result);
               onChange(charId, false);
@@ -2027,7 +2040,7 @@ var init_homeSharedMessageBridge = __esm({
 function persistCharacterWithHomeMessages(db, input, onInsert) {
   return new Promise((resolve, reject) => {
     const tx = db.transaction(["characters", "messages", "assets"], "readwrite");
-    const characters = tx.objectStore("characters"), messages = tx.objectStore("messages");
+    const characters = tx.objectStore("characters"), messages2 = tx.objectStore("messages");
     const id = typeof input === "string" ? input : input.id;
     const firstInserted = /* @__PURE__ */ new Map(), changedCharacters = /* @__PURE__ */ new Set([id]), changedNotes = /* @__PURE__ */ new Set();
     const inserted = (tx2, charId, key) => {
@@ -2054,18 +2067,18 @@ function persistCharacterWithHomeMessages(db, input, onInsert) {
           changedCharacters.add(charId);
           if (notes) changedNotes.add(charId);
         });
-        const turns = homeSegmentMessages(id, records.filter((record4) => !isSharedHomeRecord(record4)));
+        const turns = homeSegmentMessages(id, records.filter((record6) => !isSharedHomeRecord(record6)));
         const pending = new Map(turns.map((turn) => [turn.metadata.homeTurnId, turn]));
         const insert = (turn) => {
-          const add = messages.add(turn);
+          const add = messages2.add(turn);
           add.onsuccess = () => inserted(tx, id, add.result);
         };
         if (previous?.homeContextBridgeVersion === 3) {
-          const before = new Map(homeSegmentMessages(id, assignHomeTurns(oldRecords.filter((record4) => !isSharedHomeRecord(record4)))).map((turn) => [turn.metadata.homeTurnId, turn]));
+          const before = new Map(homeSegmentMessages(id, assignHomeTurns(oldRecords.filter((record6) => !isSharedHomeRecord(record6)))).map((turn) => [turn.metadata.homeTurnId, turn]));
           for (const key of /* @__PURE__ */ new Set([...before.keys(), ...pending.keys()])) {
             const next = pending.get(key);
             if (JSON.stringify(before.get(key)) === JSON.stringify(next)) continue;
-            const lookup = messages.index("charId_homeTurn").openCursor(IDBKeyRange.only([id, key]));
+            const lookup = messages2.index("charId_homeTurn").openCursor(IDBKeyRange.only([id, key]));
             let found = false;
             lookup.onsuccess = () => {
               const cursor = lookup.result;
@@ -2073,7 +2086,7 @@ function persistCharacterWithHomeMessages(db, input, onInsert) {
                 const row = cursor.value;
                 if (row.metadata?.source === "home" && row.type !== "secret_note") {
                   if (row.metadata?.secretNoteIds?.length) notesChanged = true;
-                  deleteLinkedSecretNotes(messages, row);
+                  deleteLinkedSecretNotes(messages2, row);
                   if (next) {
                     cursor.update({ ...row, ...next, metadata: { ...row.metadata, ...next.metadata, secretNoteIds: [] } });
                     found = true;
@@ -2090,12 +2103,12 @@ function persistCharacterWithHomeMessages(db, input, onInsert) {
           const projected = pending.get(key);
           const ids = row.metadata.homeRecordIds || [row.metadata.homeRecordId].filter(Boolean);
           if (projected && ids.every((recordId) => projected.metadata.homeRecordIds.includes(recordId)))
-            messages.put({ ...row, ...projected, metadata: { ...row.metadata, ...projected.metadata, homeLegacy: true } });
+            messages2.put({ ...row, ...projected, metadata: { ...row.metadata, ...projected.metadata, homeLegacy: true } });
           pending.delete(key);
         }
         for (const turn of [...pending.values()].sort((a, b) => a.timestamp - b.timestamp)) insert(turn);
       };
-      const latest = messages.index("charId").openCursor(IDBKeyRange.only(id), "prev");
+      const latest = messages2.index("charId").openCursor(IDBKeyRange.only(id), "prev");
       latest.onsuccess = () => {
         const cursor = latest.result;
         if (cursor?.value.groupId) {
@@ -2115,7 +2128,7 @@ function persistCharacterWithHomeMessages(db, input, onInsert) {
             return;
           }
           const legacy = [];
-          const scan = messages.index("charId_source").openCursor(IDBKeyRange.only([id, "home"]));
+          const scan = messages2.index("charId_source").openCursor(IDBKeyRange.only([id, "home"]));
           scan.onsuccess = () => {
             const item = scan.result;
             if (item) {
@@ -2155,31 +2168,31 @@ var init_homeMessageBridge = __esm({
 
 // utils/phoneEvidence.ts
 function applyPhoneEvidenceChatLink(character2, link) {
-  if (character2.id !== link.charId || !character2.phoneState?.records?.some((record4) => record4.id === link.recordId)) return character2;
-  return { ...character2, phoneState: { ...character2.phoneState, records: character2.phoneState.records.map((record4) => record4.id === link.recordId ? { ...record4, systemMessageId: link.messageId } : record4) } };
+  if (character2.id !== link.charId || !character2.phoneState?.records?.some((record6) => record6.id === link.recordId)) return character2;
+  return { ...character2, phoneState: { ...character2.phoneState, records: character2.phoneState.records.map((record6) => record6.id === link.recordId ? { ...record6, systemMessageId: link.messageId } : record6) } };
 }
 function phoneFieldToText(input, fallback = "") {
-  const text3 = renderPhoneField(input, /* @__PURE__ */ new Set()).trim();
-  return text3 || fallback;
+  const text5 = renderPhoneField(input, /* @__PURE__ */ new Set()).trim();
+  return text5 || fallback;
 }
-function normalizePhoneEvidence(record4) {
-  const raw2 = record4;
+function normalizePhoneEvidence(record6) {
+  const raw2 = record6;
   const value = phoneFieldToText(raw2.value);
   return {
-    ...record4,
+    ...record6,
     title: phoneFieldToText(raw2.title, "Unknown"),
     detail: phoneFieldToText(raw2.detail, "..."),
     value: value || void 0
   };
 }
-function buildPhoneEvidenceChatCard(record4, appName) {
-  const normalized = normalizePhoneEvidence(record4);
+function buildPhoneEvidenceChatCard(record6, appName) {
+  const normalized = normalizePhoneEvidence(record6);
   const app = phoneFieldToText(appName, "\u624B\u673A");
   const content = normalized.type === "chat" ? `[\u4F60\u624B\u673A\u7684\u804A\u5929\u8F6F\u4EF6] \u4F60\u548C\u300C${normalized.title}\u300D\u7684\u5BF9\u8BDD\uFF1A${normalized.detail.replace(/\n/g, " ")}` : `[\u4F60\u624B\u673A\u7684${app}] ${normalized.title}${normalized.value ? ` \xB7 ${normalized.value}` : ""} \u2014 ${normalized.detail}`;
   return {
     content,
     metadata: {
-      deliveryId: phoneEvidenceDeliveryId(record4.id),
+      deliveryId: phoneEvidenceDeliveryId(record6.id),
       phoneCard: {
         app,
         kind: normalized.type,
@@ -2206,15 +2219,15 @@ var init_phoneEvidence = __esm({
         const objectValue = input;
         if (seen.has(objectValue)) return "[\u5FAA\u73AF\u5F15\u7528]";
         seen.add(objectValue);
-        let text3;
+        let text5;
         if (Array.isArray(input)) {
-          text3 = input.map((item) => renderPhoneField(item, seen)).filter(Boolean).join("\n");
+          text5 = input.map((item) => renderPhoneField(item, seen)).filter(Boolean).join("\n");
         } else {
           const entries2 = Object.entries(input);
-          text3 = entries2.length ? entries2.map(([key, value]) => `${key}: ${renderPhoneField(value, seen)}`).join("\n") : "";
+          text5 = entries2.length ? entries2.map(([key, value]) => `${key}: ${renderPhoneField(value, seen)}`).join("\n") : "";
         }
         seen.delete(objectValue);
-        return text3;
+        return text5;
       }
       return String(input);
     };
@@ -2226,31 +2239,31 @@ function mergePhoneGeneration(current, generation) {
   let contacts = [...current?.contacts || []];
   const aliases = /* @__PURE__ */ new Map();
   for (const incoming of generation.contacts || []) {
-    const base = generation.baseContacts?.find((contact) => contact.id === incoming.id);
-    if (base && JSON.stringify(base) === JSON.stringify(incoming)) continue;
-    const index = contacts.findIndex((contact) => contact.id === incoming.id || (incoming.linkedCharId ? contact.linkedCharId === incoming.linkedCharId : contact.name.trim().toLowerCase() === incoming.name.trim().toLowerCase()));
-    if (index < 0) {
-      if (base) {
+    const base2 = generation.baseContacts?.find((contact) => contact.id === incoming.id);
+    if (base2 && JSON.stringify(base2) === JSON.stringify(incoming)) continue;
+    const index2 = contacts.findIndex((contact) => contact.id === incoming.id || (incoming.linkedCharId ? contact.linkedCharId === incoming.linkedCharId : contact.name.trim().toLowerCase() === incoming.name.trim().toLowerCase()));
+    if (index2 < 0) {
+      if (base2) {
         aliases.set(incoming.id, void 0);
         continue;
       }
       contacts.push(incoming);
       continue;
     }
-    const latest = contacts[index];
+    const latest = contacts[index2];
     aliases.set(incoming.id, latest.id);
     const merged = { ...latest };
     for (const key of Object.keys(incoming)) {
       if (key === "id") continue;
-      if (base ? JSON.stringify(latest[key]) === JSON.stringify(base[key]) : latest[key] === void 0) {
+      if (base2 ? JSON.stringify(latest[key]) === JSON.stringify(base2[key]) : latest[key] === void 0) {
         merged[key] = incoming[key];
       }
     }
     if (latest.note) merged.note = latest.note;
-    contacts[index] = merged;
+    contacts[index2] = merged;
   }
-  const ids = new Set((current?.records || []).map((record4) => record4.id));
-  const records = generation.records.filter((record4) => !ids.has(record4.id)).map((record4) => record4.contactId && aliases.has(record4.contactId) ? { ...record4, contactId: aliases.get(record4.contactId) } : record4);
+  const ids = new Set((current?.records || []).map((record6) => record6.id));
+  const records = generation.records.filter((record6) => !ids.has(record6.id)).map((record6) => record6.contactId && aliases.has(record6.contactId) ? { ...record6, contactId: aliases.get(record6.contactId) } : record6);
   return { ...current, records: [...current?.records || [], ...records], ...generation.contacts ? { contacts } : {} };
 }
 var PHONE_GENERATION_COMMITTED;
@@ -2418,8 +2431,8 @@ function exportPostOfficeLocal() {
     const out = {};
     const dev = localStorage.getItem(DEVICE_KEY);
     if (dev) out[DEVICE_KEY] = dev;
-    const base = localStorage.getItem(BASE_KEY);
-    if (base) out[BASE_KEY] = base;
+    const base2 = localStorage.getItem(BASE_KEY);
+    if (base2) out[BASE_KEY] = base2;
     return Object.keys(out).length ? out : void 0;
   } catch {
     return void 0;
@@ -3055,9 +3068,9 @@ var init_activeMsgStore = __esm({
           const tx = db.transaction(STORE_INBOX, "readonly");
           const request = tx.objectStore(STORE_INBOX).getAll();
           request.onsuccess = () => {
-            const messages = request.result || [];
-            messages.sort((a, b) => (a.sentAt || a.receivedAt) - (b.sentAt || b.receivedAt));
-            resolve(messages);
+            const messages2 = request.result || [];
+            messages2.sort((a, b) => (a.sentAt || a.receivedAt) - (b.sentAt || b.receivedAt));
+            resolve(messages2);
           };
           request.onerror = () => reject(request.error);
         });
@@ -3078,10 +3091,10 @@ var init_activeMsgStore = __esm({
           const tx = db.transaction(STORE_INBOX, "readwrite");
           const store = tx.objectStore(STORE_INBOX);
           const request = store.getAll();
-          let messages = [];
+          let messages2 = [];
           request.onsuccess = () => {
-            messages = (request.result || []).filter((message) => (charId === void 0 || message.charId === charId) && !leave?.(message));
-            messages.sort((a, b) => {
+            messages2 = (request.result || []).filter((message) => (charId === void 0 || message.charId === charId) && !leave?.(message));
+            messages2.sort((a, b) => {
               const aSess = a.metadata?.sessionId;
               const bSess = b.metadata?.sessionId;
               if (aSess && aSess === bSess) {
@@ -3091,10 +3104,10 @@ var init_activeMsgStore = __esm({
               }
               return (a.sentAt || a.receivedAt) - (b.sentAt || b.receivedAt);
             });
-            messages.forEach((m) => store.delete(m.messageId));
+            messages2.forEach((m) => store.delete(m.messageId));
           };
           request.onerror = () => reject(request.error);
-          tx.oncomplete = () => resolve(messages);
+          tx.oncomplete = () => resolve(messages2);
           tx.onabort = () => reject(tx.error || new Error("inbox consume aborted"));
           tx.onerror = () => reject(tx.error);
         });
@@ -3138,8 +3151,8 @@ var init_activeMsgStore = __esm({
       /** 合并新候选（按 id 去重），顺手清 48h 前的老记录，封顶 10 条防无界增长。 */
       async upsertExpiredNotices(charId, records) {
         const byId = new Map((await this.getExpiredNotices(charId)).map((r) => [r.id, r]));
-        for (const record4 of records) {
-          if (!byId.has(record4.id)) byId.set(record4.id, record4);
+        for (const record6 of records) {
+          if (!byId.has(record6.id)) byId.set(record6.id, record6);
         }
         const cutoff = Date.now() - EXPIRED_NOTICES_TTL_MS;
         const alive = [...byId.values()].filter((r) => r.createdAt >= cutoff).sort((a, b) => b.occurrenceMs - a.occurrenceMs);
@@ -3299,14 +3312,14 @@ function dataUrlToBlob(dataUrl) {
   const mimeMatch = header.match(/^data:([^;,]+)/i);
   const mime = mimeMatch && mimeMatch[1].trim() || "application/octet-stream";
   if (!/;[ \t]*base64[ \t]*$/i.test(header)) {
-    const text3 = dataUrl.slice(comma + 1).replace(/(?:%[0-9A-Fa-f]{2})+/g, (m) => {
+    const text5 = dataUrl.slice(comma + 1).replace(/(?:%[0-9A-Fa-f]{2})+/g, (m) => {
       try {
         return decodeURIComponent(m);
       } catch {
         return m;
       }
     });
-    return new Blob([text3], { type: mime });
+    return new Blob([text5], { type: mime });
   }
   const b64 = dataUrl.slice(comma + 1).replace(/(?:%[0-9A-Fa-f]{2})+/g, (m) => {
     try {
@@ -3850,7 +3863,7 @@ async function* allSpaceReferenceSources() {
   }
 }
 async function isSharedAssetReferenced(id) {
-  for await (const text3 of allSpaceReferenceSources()) if (text3.includes(id)) return true;
+  for await (const text5 of allSpaceReferenceSources()) if (text5.includes(id)) return true;
   return false;
 }
 async function putSharedImage(blob) {
@@ -4075,8 +4088,8 @@ var init_contentFavorites = __esm({
     compactHash = (input) => {
       let a = 2166136261;
       let b = 2654435769;
-      for (let index = 0; index < input.length; index++) {
-        const code2 = input.charCodeAt(index);
+      for (let index2 = 0; index2 < input.length; index2++) {
+        const code2 = input.charCodeAt(index2);
         a = Math.imul(a ^ code2, 16777619);
         b = Math.imul(b ^ code2, 2246822507);
       }
@@ -4116,7 +4129,7 @@ var init_contentFavorites = __esm({
       if (typeof item.id !== "string" || !item.id) return null;
       if (typeof item.charId !== "string" || typeof item.charName !== "string") return null;
       const now = Date.now();
-      const base = {
+      const base2 = {
         id: item.id,
         charId: item.charId,
         charName: item.charName || "\u672A\u77E5\u89D2\u8272",
@@ -4129,7 +4142,7 @@ var init_contentFavorites = __esm({
           return snapshot && Number.isSafeInteger(entry.messageId) && typeof entry.senderName === "string" ? [{ ...snapshot, messageId: entry.messageId, senderName: entry.senderName }] : [];
         }) : void 0;
         return {
-          ...base,
+          ...base2,
           kind: "chat",
           messageId: item.messageId,
           snapshot: sanitizeSnapshot(item.snapshot),
@@ -4146,7 +4159,7 @@ var init_contentFavorites = __esm({
           return true;
         });
         if (!references.length) return null;
-        return { ...base, kind: "image", fingerprint: item.fingerprint, references };
+        return { ...base2, kind: "image", fingerprint: item.fingerprint, references };
       }
       return null;
     };
@@ -4170,8 +4183,8 @@ var init_contentFavorites = __esm({
     sortContentFavorites = (items) => [...items].sort((a, b) => b.sourceTimestamp - a.sourceTimestamp || b.favoritedAt - a.favoritedAt || b.id.localeCompare(a.id));
     listContentFavorites = async () => sortContentFavorites(await loadIndex());
     getContentFavoriteById = async (id) => (await loadIndex()).find((item) => item.id === id) || null;
-    saveConversationContentFavorite = async (messages, charId, charName, userName) => withWriteLock(async () => {
-      const selected = [...new Map(messages.filter((message) => message.charId === charId && Number.isSafeInteger(message.id)).map((message) => [message.id, message])).values()].sort((a, b) => a.id - b.id);
+    saveConversationContentFavorite = async (messages2, charId, charName, userName) => withWriteLock(async () => {
+      const selected = [...new Map(messages2.filter((message) => message.charId === charId && Number.isSafeInteger(message.id)).map((message) => [message.id, message])).values()].sort((a, b) => a.id - b.id);
       if (!selected.length) throw new Error("\u8BF7\u5148\u9009\u62E9\u8981\u6536\u85CF\u7684\u804A\u5929\u6D88\u606F");
       const conversation = await Promise.all(selected.map(async (message) => ({
         messageId: message.id,
@@ -4221,7 +4234,7 @@ var init_contentFavorites = __esm({
           ...previousReferences,
           reference,
           ...linkedGalleryImage ? [{ source: "gallery", charId: linkedGalleryImage.charId, galleryImageId: linkedGalleryImage.id }] : []
-        ].filter((candidate, index, all) => all.findIndex((other) => referenceKey(other) === referenceKey(candidate)) === index);
+        ].filter((candidate, index2, all) => all.findIndex((other) => referenceKey(other) === referenceKey(candidate)) === index2);
         favorite = {
           id,
           kind: "image",
@@ -4268,7 +4281,7 @@ var init_contentFavorites = __esm({
         { source: "gallery", charId: image.charId, galleryImageId: image.id },
         ...linkedMessage?.charId === image.charId && linkedMessage.type === "image" && linkedMessage.content === image.url ? [{ source: "chat", charId: image.charId, messageId: linkedMessage.id }] : []
       ];
-      const references = referenceCandidates.filter((candidate, index, all) => all.findIndex((other) => referenceKey(other) === referenceKey(candidate)) === index);
+      const references = referenceCandidates.filter((candidate, index2, all) => all.findIndex((other) => referenceKey(other) === referenceKey(candidate)) === index2);
       const favorite = {
         id,
         kind: "image",
@@ -4483,8 +4496,8 @@ var init_friendFeedLimits = __esm({
 // utils/friendFeedGraph.ts
 function validFriendGraph(value) {
   const g = value;
-  const record4 = (v) => !!v && typeof v === "object" && !Array.isArray(v);
-  return !!g && g.version === 1 && Array.isArray(g.accounts) && g.accounts.every((a) => a && [a.id, a.ownerId, a.accountId].every((s) => typeof s === "string" && s.length > 0)) && new Set(g.accounts.map((a) => a.id)).size === g.accounts.length && new Set(g.accounts.map((a) => JSON.stringify([a.ownerId, a.accountId]))).size === g.accounts.length && record4(g.follows) && Object.values(g.follows).every((a) => Array.isArray(a) && a.every((id) => typeof id === "string")) && record4(g.known) && Object.values(g.known).every((v) => record4(v) && Object.values(v).every((b) => typeof b === "boolean")) && (g.learned === void 0 || record4(g.learned) && Object.values(g.learned).every((v) => record4(v) && Object.values(v).every((rows) => Array.isArray(rows) && rows.every((e) => e && typeof e.evidenceId === "string" && typeof e.quote === "string"))));
+  const record6 = (v) => !!v && typeof v === "object" && !Array.isArray(v);
+  return !!g && g.version === 1 && Array.isArray(g.accounts) && g.accounts.every((a) => a && [a.id, a.ownerId, a.accountId].every((s) => typeof s === "string" && s.length > 0)) && new Set(g.accounts.map((a) => a.id)).size === g.accounts.length && new Set(g.accounts.map((a) => JSON.stringify([a.ownerId, a.accountId]))).size === g.accounts.length && record6(g.follows) && Object.values(g.follows).every((a) => Array.isArray(a) && a.every((id) => typeof id === "string")) && record6(g.known) && Object.values(g.known).every((v) => record6(v) && Object.values(v).every((b) => typeof b === "boolean")) && (g.learned === void 0 || record6(g.learned) && Object.values(g.learned).every((v) => record6(v) && Object.values(v).every((rows) => Array.isArray(rows) && rows.every((e) => e && typeof e.evidenceId === "string" && typeof e.quote === "string"))));
 }
 function friendAccountRef(feed, row) {
   return feed.accountGraph?.accounts.find((a) => a.ownerId === row.authorId && a.accountId === (row.accountId || "main"));
@@ -4800,20 +4813,20 @@ function parseFriendFeed(raw2) {
   if (!raw2) return emptyFriendFeed();
   const data = JSON.parse(raw2);
   if (data.accountGraph !== void 0 && !validFriendGraph(data.accountGraph)) throw new Error("\u54D4\u54D4\u8D26\u53F7\u5173\u7CFB\u65E0\u6CD5\u8BFB\u53D6\uFF0C\u8BF7\u4FDD\u7559\u5907\u4EFD");
-  const text3 = (s) => typeof s === "string";
+  const text5 = (s) => typeof s === "string";
   const time = (n) => typeof n === "number" && Number.isFinite(n) && Math.abs(n) < 864e13;
-  const ids = (a) => Array.isArray(a) && a.every(text3);
-  const comment = (p) => p && text3(p.id) && text3(p.authorId) && !!p.authorId && text3(p.authorName) && text3(p.text) && time(p.createdAt) && (p.editedAt === void 0 || time(p.editedAt)) && (p.accountId === void 0 || text3(p.accountId)) && (p.accountTags === void 0 || ids(p.accountTags)) && (p.sourceReply === void 0 || isFriendSourceReply(p.sourceReply)) && (p.localReply === void 0 || p.localReply && text3(p.localReply.id) && text3(p.localReply.authorId) && text3(p.localReply.authorName) && text3(p.localReply.text));
-  if (data?.version !== 1 || !Array.isArray(data.circles) || !Array.isArray(data.posts) || !data.circles.every((c) => c && text3(c.id) && text3(c.name) && text3(c.description) && ids(c.memberIds) && time(c.createdAt) && (c.interactionPrompt === void 0 || text3(c.interactionPrompt)) && (c.realContentEnabled === void 0 || typeof c.realContentEnabled === "boolean")) || !data.posts.every((p) => comment(p) && text3(p.circleId) && ids(p.audienceIds) && (p.imageCards === void 0 || validFriendImageCards(p.imageCards)) && (p.images === void 0 || Array.isArray(p.images) && p.images.length <= FRIEND_POST_IMAGE_LIMIT && p.images.every((i) => i && (isLocalFriendImage(i.url) || i.url === "") && i.thumbnail === i.url)) && (p.discussionRevision === void 0 || Number.isSafeInteger(p.discussionRevision) && p.discussionRevision >= 0) && (p.removedCommentKeys === void 0 || ids(p.removedCommentKeys) && p.removedCommentKeys.length <= 128) && Array.isArray(p.comments) && p.comments.every(comment) && (p.source === void 0 || isFriendFeedSource(p.source)) && (p.weiboComments === void 0 || p.source?.platform === "weibo" && isWeiboCommentPage(p.weiboComments)) && (p.synced === void 0 || typeof p.synced === "boolean") && (p.authorKind !== "external" || isFriendFeedSource(p.source))) || data.replyJobs !== void 0 && (!Array.isArray(data.replyJobs) || !data.replyJobs.every((j) => j && text3(j.id) && text3(j.postId) && text3(j.triggerId) && text3(j.charId) && typeof j.replySelf === "boolean" && Number.isInteger(j.npcCount) && j.npcCount >= 0 && j.npcCount <= 6 && (j.createdAt === void 0 || time(j.createdAt)) && (j.delivery === void 0 || j.delivery === "immediate") && (j.done === void 0 || typeof j.done === "boolean") && (j.lease === void 0 || text3(j.lease.id) && time(j.lease.until))))) {
+  const ids = (a) => Array.isArray(a) && a.every(text5);
+  const comment = (p) => p && text5(p.id) && text5(p.authorId) && !!p.authorId && text5(p.authorName) && text5(p.text) && time(p.createdAt) && (p.editedAt === void 0 || time(p.editedAt)) && (p.accountId === void 0 || text5(p.accountId)) && (p.accountTags === void 0 || ids(p.accountTags)) && (p.sourceReply === void 0 || isFriendSourceReply(p.sourceReply)) && (p.localReply === void 0 || p.localReply && text5(p.localReply.id) && text5(p.localReply.authorId) && text5(p.localReply.authorName) && text5(p.localReply.text));
+  if (data?.version !== 1 || !Array.isArray(data.circles) || !Array.isArray(data.posts) || !data.circles.every((c) => c && text5(c.id) && text5(c.name) && text5(c.description) && ids(c.memberIds) && time(c.createdAt) && (c.interactionPrompt === void 0 || text5(c.interactionPrompt)) && (c.realContentEnabled === void 0 || typeof c.realContentEnabled === "boolean")) || !data.posts.every((p) => comment(p) && text5(p.circleId) && ids(p.audienceIds) && (p.imageCards === void 0 || validFriendImageCards(p.imageCards)) && (p.images === void 0 || Array.isArray(p.images) && p.images.length <= FRIEND_POST_IMAGE_LIMIT && p.images.every((i) => i && (isLocalFriendImage(i.url) || i.url === "") && i.thumbnail === i.url)) && (p.discussionRevision === void 0 || Number.isSafeInteger(p.discussionRevision) && p.discussionRevision >= 0) && (p.removedCommentKeys === void 0 || ids(p.removedCommentKeys) && p.removedCommentKeys.length <= 128) && Array.isArray(p.comments) && p.comments.every(comment) && (p.source === void 0 || isFriendFeedSource(p.source)) && (p.weiboComments === void 0 || p.source?.platform === "weibo" && isWeiboCommentPage(p.weiboComments)) && (p.synced === void 0 || typeof p.synced === "boolean") && (p.authorKind !== "external" || isFriendFeedSource(p.source))) || data.replyJobs !== void 0 && (!Array.isArray(data.replyJobs) || !data.replyJobs.every((j) => j && text5(j.id) && text5(j.postId) && text5(j.triggerId) && text5(j.charId) && typeof j.replySelf === "boolean" && Number.isInteger(j.npcCount) && j.npcCount >= 0 && j.npcCount <= 6 && (j.createdAt === void 0 || time(j.createdAt)) && (j.delivery === void 0 || j.delivery === "immediate") && (j.done === void 0 || typeof j.done === "boolean") && (j.lease === void 0 || text5(j.lease.id) && time(j.lease.until))))) {
     throw new Error("\u54D4\u54D4\u6570\u636E\u65E0\u6CD5\u8BFB\u53D6\uFF0C\u8BF7\u4FDD\u7559\u5907\u4EFD\u540E\u91CD\u8BD5");
   }
-  if (data.publicFeed !== void 0 && typeof data.publicFeed !== "boolean" || data.refreshLease !== void 0 && (!text3(data.refreshLease?.id) || !time(data.refreshLease?.until))) throw new Error("\u54D4\u54D4\u5237\u65B0\u72B6\u6001\u65E0\u6CD5\u8BFB\u53D6");
+  if (data.publicFeed !== void 0 && typeof data.publicFeed !== "boolean" || data.refreshLease !== void 0 && (!text5(data.refreshLease?.id) || !time(data.refreshLease?.until))) throw new Error("\u54D4\u54D4\u5237\u65B0\u72B6\u6001\u65E0\u6CD5\u8BFB\u53D6");
   if (data.follows !== void 0 && (!data.follows || typeof data.follows !== "object" || Array.isArray(data.follows) || !Object.values(data.follows).every(ids))) throw new Error("\u54D4\u54D4\u5173\u6CE8\u6570\u636E\u65E0\u6CD5\u8BFB\u53D6");
-  if (data.notices !== void 0 && (!Array.isArray(data.notices) || !data.notices.every((n) => n && text3(n.id) && text3(n.charId) && text3(n.postId) && time(n.createdAt) && (n.done === void 0 || typeof n.done === "boolean") && (n.lease === void 0 || text3(n.lease.id) && time(n.lease.until))))) throw new Error("\u54D4\u54D4\u901A\u77E5\u6570\u636E\u65E0\u6CD5\u8BFB\u53D6");
-  if (data.weiboBindings !== void 0 && (!Array.isArray(data.weiboBindings) || !data.weiboBindings.every((b) => b && text3(b.ownerId) && /^\d{4,25}$/.test(b.uid) && typeof b.enabled === "boolean" && text3(b.generation) && time(b.since)))) throw new Error("\u54D4\u54D4\u5FAE\u535A\u7ED1\u5B9A\u65E0\u6CD5\u8BFB\u53D6");
-  if (data.weiboStreams !== void 0 && (!Array.isArray(data.weiboStreams) || !data.weiboStreams.every((b) => b && text3(b.circleId) && typeof b.enabled === "boolean" && text3(b.generation) && time(b.since)))) throw new Error("\u54D4\u54D4\u5FAE\u535A\u5173\u6CE8\u6D41\u65E0\u6CD5\u8BFB\u53D6");
+  if (data.notices !== void 0 && (!Array.isArray(data.notices) || !data.notices.every((n) => n && text5(n.id) && text5(n.charId) && text5(n.postId) && time(n.createdAt) && (n.done === void 0 || typeof n.done === "boolean") && (n.lease === void 0 || text5(n.lease.id) && time(n.lease.until))))) throw new Error("\u54D4\u54D4\u901A\u77E5\u6570\u636E\u65E0\u6CD5\u8BFB\u53D6");
+  if (data.weiboBindings !== void 0 && (!Array.isArray(data.weiboBindings) || !data.weiboBindings.every((b) => b && text5(b.ownerId) && /^\d{4,25}$/.test(b.uid) && typeof b.enabled === "boolean" && text5(b.generation) && time(b.since)))) throw new Error("\u54D4\u54D4\u5FAE\u535A\u7ED1\u5B9A\u65E0\u6CD5\u8BFB\u53D6");
+  if (data.weiboStreams !== void 0 && (!Array.isArray(data.weiboStreams) || !data.weiboStreams.every((b) => b && text5(b.circleId) && typeof b.enabled === "boolean" && text5(b.generation) && time(b.since)))) throw new Error("\u54D4\u54D4\u5FAE\u535A\u5173\u6CE8\u6D41\u65E0\u6CD5\u8BFB\u53D6");
   if (data.hiddenSources !== void 0 && !ids(data.hiddenSources)) throw new Error("\u54D4\u54D4\u6765\u6E90\u5C4F\u853D\u6570\u636E\u65E0\u6CD5\u8BFB\u53D6");
-  if (data.userInbox !== void 0 && (!Array.isArray(data.userInbox) || !data.userInbox.every((n) => n && text3(n.id) && text3(n.postId) && text3(n.commentId) && time(n.createdAt) && ["post", "reply"].includes(n.kind) && (n.read === void 0 || typeof n.read === "boolean") && (n.announced === void 0 || typeof n.announced === "boolean")))) throw new Error("\u54D4\u54D4\u6536\u4EF6\u63D0\u9192\u65E0\u6CD5\u8BFB\u53D6");
+  if (data.userInbox !== void 0 && (!Array.isArray(data.userInbox) || !data.userInbox.every((n) => n && text5(n.id) && text5(n.postId) && text5(n.commentId) && time(n.createdAt) && ["post", "reply"].includes(n.kind) && (n.read === void 0 || typeof n.read === "boolean") && (n.announced === void 0 || typeof n.announced === "boolean")))) throw new Error("\u54D4\u54D4\u6536\u4EF6\u63D0\u9192\u65E0\u6CD5\u8BFB\u53D6");
   normalizeReplyJobs(data);
   return data;
 }
@@ -4899,9 +4912,9 @@ async function mutateFriendFeed(update) {
   announceFriendFeedChanged();
 }
 function cleanText(value, max, label) {
-  const text3 = value.trim();
-  if (!text3 || text3.length > max) throw new Error(`${label}\u8BF7\u586B\u5199 1\u2013${max} \u4E2A\u5B57`);
-  return text3;
+  const text5 = value.trim();
+  if (!text5 || text5.length > max) throw new Error(`${label}\u8BF7\u586B\u5199 1\u2013${max} \u4E2A\u5B57`);
+  return text5;
 }
 async function saveFriendCircle(input) {
   const id = input.id || createLocalId();
@@ -5061,18 +5074,18 @@ function rememberReplacedComment(post, comment) {
   post.removedCommentKeys = [...(post.removedCommentKeys || []).filter((id) => id !== key), key].slice(-128);
 }
 async function editFriendComment(postId, commentId, body, expectedText) {
-  const text3 = cleanText(body, FRIEND_COMMENT_TEXT_LIMIT, "\u8BC4\u8BBA");
+  const text5 = cleanText(body, FRIEND_COMMENT_TEXT_LIMIT, "\u8BC4\u8BBA");
   await mutate((state) => {
     const post = state.posts.find((p) => p.id === postId);
     const comment = post?.comments.find((c) => c.id === commentId);
     if (!post || !comment) throw new Error("\u8FD9\u6761\u8BC4\u8BBA\u5DF2\u88AB\u5220\u9664");
     if (comment.text !== expectedText) throw new Error("\u8BC4\u8BBA\u5DF2\u5728\u5176\u4ED6\u7A97\u53E3\u4FEE\u6539\uFF0C\u8BF7\u8FD4\u56DE\u540E\u91CD\u65B0\u7F16\u8F91");
-    if (comment.text === text3) return;
+    if (comment.text === text5) return;
     rememberReplacedComment(post, comment);
-    comment.text = text3;
+    comment.text = text5;
     comment.editedAt = Date.now();
     post.discussionRevision = (post.discussionRevision || 0) + 1;
-    for (const reply of post.comments) if (reply.localReply?.id === commentId) reply.localReply.text = friendFeedExcerpt(text3);
+    for (const reply of post.comments) if (reply.localReply?.id === commentId) reply.localReply.text = friendFeedExcerpt(text5);
     state.replyJobs = state.replyJobs?.filter((j) => j.postId !== postId || j.triggerId !== commentId);
   });
 }
@@ -5546,6 +5559,7 @@ var init_db = __esm({
   "utils/db.ts"() {
     "use strict";
     init_userSpaces();
+    init_letter();
     init_emojiOriginals();
     init_emojiBackup();
     init_sharedAssetLock();
@@ -5743,8 +5757,25 @@ var init_db = __esm({
       },
       deleteCharacter: async (id) => {
         const db = await openDB2();
-        const transaction = db.transaction(STORE_CHARACTERS, "readwrite");
-        transaction.objectStore(STORE_CHARACTERS).delete(id);
+        return new Promise((resolve, reject) => {
+          const transaction = db.transaction([STORE_CHARACTERS, STORE_ASSETS2], "readwrite");
+          transaction.objectStore(STORE_CHARACTERS).delete(id);
+          transaction.objectStore(STORE_ASSETS2).delete(VOYAGE_CONTEXT_PREFIX + id);
+          const editions = VOYAGE_EDITION_PREFIX + encodeURIComponent(id) + "/";
+          transaction.objectStore(STORE_ASSETS2).delete(IDBKeyRange.bound(editions, editions + "\uFFFF"));
+          const letters = transaction.objectStore(STORE_ASSETS2).openCursor(IDBKeyRange.bound(VOYAGE_INVITE_PREFIX, VOYAGE_INVITE_PREFIX + "\uFFFF"));
+          letters.onsuccess = () => {
+            const cursor = letters.result;
+            if (!cursor) return;
+            try {
+              if (JSON.parse(cursor.value.data)?.charId === id) cursor.delete();
+            } catch {
+            }
+            cursor.continue();
+          };
+          transaction.oncomplete = () => resolve();
+          transaction.onabort = transaction.onerror = () => reject(transaction.error);
+        });
       },
       // ---- 角色分组（神经链接"文件夹"，与群聊 groups 无关）----
       getCharacterGroups: async () => {
@@ -5792,8 +5823,8 @@ var init_db = __esm({
         return new Promise((resolve, reject) => {
           const transaction = db.transaction(STORE_MESSAGES2, sealHomeActions ? "readwrite" : "readonly");
           const store = transaction.objectStore(STORE_MESSAGES2);
-          const index = store.index("charId");
-          const request = index.getAll(IDBKeyRange.only(charId));
+          const index2 = store.index("charId");
+          const request = index2.getAll(IDBKeyRange.only(charId));
           let snapshot = [];
           request.onsuccess = () => {
             let results = (request.result || []).filter((m) => !m.groupId);
@@ -5873,9 +5904,9 @@ var init_db = __esm({
         return new Promise((resolve, reject) => {
           const transaction = db.transaction(STORE_MESSAGES2, "readonly");
           const store = transaction.objectStore(STORE_MESSAGES2);
-          const index = store.index("charId");
+          const index2 = store.index("charId");
           const collected = [];
-          const cursorReq = index.openCursor(IDBKeyRange.only(charId), "prev");
+          const cursorReq = index2.openCursor(IDBKeyRange.only(charId), "prev");
           cursorReq.onsuccess = () => {
             const cursor = cursorReq.result;
             if (cursor && collected.length < limit && (includeProcessed || Number(cursor.primaryKey) > hwm)) {
@@ -5896,9 +5927,9 @@ var init_db = __esm({
         return new Promise((resolve, reject) => {
           const transaction = db.transaction(STORE_MESSAGES2, "readonly");
           const store = transaction.objectStore(STORE_MESSAGES2);
-          const index = store.index("charId");
+          const index2 = store.index("charId");
           const collected = [];
-          const cursorReq = index.openCursor(IDBKeyRange.only(charId), "prev");
+          const cursorReq = index2.openCursor(IDBKeyRange.only(charId), "prev");
           cursorReq.onsuccess = () => {
             const cursor = cursorReq.result;
             if (cursor && collected.length < limit) {
@@ -5975,12 +6006,12 @@ var init_db = __esm({
         return new Promise((resolve, reject) => {
           const transaction = db.transaction(STORE_MESSAGES2, "readonly");
           const store = transaction.objectStore(STORE_MESSAGES2);
-          const index = store.index("charId");
-          const countReq = index.count(IDBKeyRange.only(charId));
+          const index2 = store.index("charId");
+          const countReq = index2.count(IDBKeyRange.only(charId));
           countReq.onsuccess = () => {
             const totalCount = countReq.result;
             const collected = [];
-            const cursorReq = index.openCursor(IDBKeyRange.only(charId), "prev");
+            const cursorReq = index2.openCursor(IDBKeyRange.only(charId), "prev");
             cursorReq.onsuccess = () => {
               const cursor = cursorReq.result;
               if (cursor && collected.length < limit) {
@@ -6003,9 +6034,9 @@ var init_db = __esm({
         return new Promise((resolve, reject) => {
           const transaction = db.transaction(STORE_MESSAGES2, "readonly");
           const store = transaction.objectStore(STORE_MESSAGES2);
-          const index = store.index("charId");
+          const index2 = store.index("charId");
           const collected = [];
-          const cursorReq = index.openCursor(IDBKeyRange.only(charId), "prev");
+          const cursorReq = index2.openCursor(IDBKeyRange.only(charId), "prev");
           cursorReq.onsuccess = () => {
             const cursor = cursorReq.result;
             if (cursor && Number(cursor.primaryKey) >= fromId) {
@@ -6025,29 +6056,29 @@ var init_db = __esm({
         const db = await openDB2();
         return new Promise((resolve, reject) => {
           const tx = db.transaction(["characters", STORE_MESSAGES2, STORE_ASSETS2], "readwrite");
-          const characters = tx.objectStore("characters"), messages = tx.objectStore(STORE_MESSAGES2);
-          const read = characters.get(charId);
+          const characters = tx.objectStore("characters"), messages2 = tx.objectStore(STORE_MESSAGES2);
+          const read2 = characters.get(charId);
           let failure, committed, firstId = Infinity;
-          read.onsuccess = () => {
+          read2.onsuccess = () => {
             try {
-              const character2 = read.result;
+              const character2 = read2.result;
               if (!character2) throw new Error("\u89D2\u8272\u5DF2\u4E0D\u5B58\u5728\uFF0C\u672C\u6B21\u751F\u6210\u672A\u4FDD\u5B58");
-              const existingIds = new Set(character2.phoneState?.records?.map((record4) => record4.id));
-              committed = { ...generation, records: generation.records.filter((record4) => !existingIds.has(record4.id)).map((record4) => ({ ...record4 })) };
+              const existingIds = new Set(character2.phoneState?.records?.map((record6) => record6.id));
+              committed = { ...generation, records: generation.records.filter((record6) => !existingIds.has(record6.id)).map((record6) => ({ ...record6 })) };
               const persist = () => characters.put({ ...character2, phoneState: mergePhoneGeneration(character2.phoneState, committed) });
               if (character2.phoneState?.sendToChat === false || !committed.records.length) {
                 persist();
                 return;
               }
               let remaining = committed.records.length;
-              for (const record4 of committed.records) {
-                const card = buildPhoneEvidenceChatCard(record4, appName);
-                const add = messages.add({ charId, role: "assistant", type: "phone_card", content: card.content, metadata: card.metadata, timestamp: record4.timestamp });
+              for (const record6 of committed.records) {
+                const card = buildPhoneEvidenceChatCard(record6, appName);
+                const add = messages2.add({ charId, role: "assistant", type: "phone_card", content: card.content, metadata: card.metadata, timestamp: record6.timestamp });
                 add.onsuccess = () => {
                   try {
-                    record4.systemMessageId = add.result;
-                    firstId = Math.min(firstId, record4.systemMessageId);
-                    clearStaleMemoryMirror(tx, charId, record4.systemMessageId);
+                    record6.systemMessageId = add.result;
+                    firstId = Math.min(firstId, record6.systemMessageId);
+                    clearStaleMemoryMirror(tx, charId, record6.systemMessageId);
                     if (--remaining === 0) persist();
                   } catch (error) {
                     failure = error;
@@ -6078,34 +6109,34 @@ var init_db = __esm({
         const db = await openDB2();
         return new Promise((resolve, reject) => {
           const tx = db.transaction(["characters", STORE_MESSAGES2, STORE_ASSETS2], "readwrite");
-          const characters = tx.objectStore("characters"), messages = tx.objectStore(STORE_MESSAGES2);
+          const characters = tx.objectStore("characters"), messages2 = tx.objectStore(STORE_MESSAGES2);
           let result, failure;
           const fail3 = (error) => {
             failure = error;
             tx.abort();
           };
-          const read = characters.get(charId);
-          read.onsuccess = () => {
-            const character2 = read.result;
-            const record4 = character2?.phoneState?.records?.find((item) => item.id === recordId);
-            if (!character2 || !record4) {
+          const read2 = characters.get(charId);
+          read2.onsuccess = () => {
+            const character2 = read2.result;
+            const record6 = character2?.phoneState?.records?.find((item) => item.id === recordId);
+            if (!character2 || !record6) {
               fail3(new Error("\u89D2\u8272\u6216\u8FD9\u6761\u624B\u673A\u8BB0\u5F55\u5DF2\u4E0D\u5B58\u5728\uFF0C\u65E0\u6CD5\u540C\u6B65"));
               return;
             }
-            const deliveryId = phoneEvidenceDeliveryId(record4.id);
+            const deliveryId = phoneEvidenceDeliveryId(record6.id);
             const isLinkedCard = (message) => message && message.charId === charId && !message.groupId && message.type === "phone_card" && (!message.metadata?.deliveryId || message.metadata.deliveryId === deliveryId);
             const link = (messageId, inserted) => {
               try {
                 result = { messageId, inserted };
-                if (record4.systemMessageId !== messageId) characters.put(applyPhoneEvidenceChatLink(character2, { charId, recordId, messageId }));
+                if (record6.systemMessageId !== messageId) characters.put(applyPhoneEvidenceChatLink(character2, { charId, recordId, messageId }));
                 if (inserted) clearStaleMemoryMirror(tx, charId, messageId);
               } catch (error) {
                 fail3(error);
               }
             };
             const findOrCreate = () => {
-              const indexed = messages.indexNames.contains("charId_deliveryId");
-              const cursor = messages.index(indexed ? "charId_deliveryId" : "charId").openCursor(IDBKeyRange.only(indexed ? [charId, deliveryId] : charId));
+              const indexed = messages2.indexNames.contains("charId_deliveryId");
+              const cursor = messages2.index(indexed ? "charId_deliveryId" : "charId").openCursor(IDBKeyRange.only(indexed ? [charId, deliveryId] : charId));
               cursor.onsuccess = () => {
                 const row = cursor.result;
                 if (row) {
@@ -6117,14 +6148,14 @@ var init_db = __esm({
                   return;
                 }
                 try {
-                  const card = buildPhoneEvidenceChatCard(record4, appName);
-                  const add = messages.add({
+                  const card = buildPhoneEvidenceChatCard(record6, appName);
+                  const add = messages2.add({
                     charId,
                     role: "assistant",
                     type: "phone_card",
                     ...card,
                     // 补的是原记录，不把发生时间改成补发时刻。
-                    timestamp: Number.isFinite(record4.timestamp) && record4.timestamp > 0 ? record4.timestamp : Date.now()
+                    timestamp: Number.isFinite(record6.timestamp) && record6.timestamp > 0 ? record6.timestamp : Date.now()
                   });
                   add.onsuccess = () => link(add.result, true);
                 } catch (error) {
@@ -6132,8 +6163,8 @@ var init_db = __esm({
                 }
               };
             };
-            if (record4.systemMessageId) {
-              const previous = messages.get(record4.systemMessageId);
+            if (record6.systemMessageId) {
+              const previous = messages2.get(record6.systemMessageId);
               previous.onsuccess = () => {
                 if (isLinkedCard(previous.result)) link(previous.result.id, false);
                 else findOrCreate();
@@ -6283,8 +6314,8 @@ var init_db = __esm({
           const store = tx.objectStore(STORE_MESSAGES2);
           let written = 0;
           for (const p of pendings) {
-            const record4 = p.explicitId !== void 0 ? { ...p.payload, id: p.explicitId } : { ...p.payload };
-            const req = store.add(record4);
+            const record6 = p.explicitId !== void 0 ? { ...p.payload, id: p.explicitId } : { ...p.payload };
+            const req = store.add(record6);
             req.onsuccess = () => {
               written++;
             };
@@ -6407,8 +6438,8 @@ var init_db = __esm({
         return new Promise((resolve, reject) => {
           const transaction = db.transaction(STORE_MESSAGES2, "readwrite");
           const store = transaction.objectStore(STORE_MESSAGES2);
-          const index = store.index("charId");
-          const request = index.openCursor(IDBKeyRange.only(charId));
+          const index2 = store.index("charId");
+          const request = index2.openCursor(IDBKeyRange.only(charId));
           request.onsuccess = () => {
             const cursor = request.result;
             if (cursor) {
@@ -6454,8 +6485,8 @@ var init_db = __esm({
         return new Promise((resolve, reject) => {
           const transaction = db.transaction(STORE_MESSAGES2, "readonly");
           const store = transaction.objectStore(STORE_MESSAGES2);
-          const index = store.index("groupId");
-          const request = index.getAll(IDBKeyRange.only(groupId));
+          const index2 = store.index("groupId");
+          const request = index2.getAll(IDBKeyRange.only(groupId));
           request.onsuccess = () => resolve(request.result || []);
           request.onerror = () => reject(request.error);
         });
@@ -6465,12 +6496,12 @@ var init_db = __esm({
         return new Promise((resolve, reject) => {
           const transaction = db.transaction(STORE_MESSAGES2, "readonly");
           const store = transaction.objectStore(STORE_MESSAGES2);
-          const index = store.index("groupId");
-          const countReq = index.count(IDBKeyRange.only(groupId));
+          const index2 = store.index("groupId");
+          const countReq = index2.count(IDBKeyRange.only(groupId));
           countReq.onsuccess = () => {
             const totalCount = countReq.result;
             const collected = [];
-            const cursorReq = index.openCursor(IDBKeyRange.only(groupId), "prev");
+            const cursorReq = index2.openCursor(IDBKeyRange.only(groupId), "prev");
             cursorReq.onsuccess = () => {
               const cursor = cursorReq.result;
               if (cursor && collected.length < limit) {
@@ -6569,8 +6600,8 @@ var init_db = __esm({
           const store = tx.objectStore(STORE_EMOJIS);
           const getReq = store.get(oldName);
           getReq.onsuccess = () => {
-            const record4 = getReq.result;
-            if (!record4 || expectedUrl !== void 0 && record4.url !== expectedUrl) {
+            const record6 = getReq.result;
+            if (!record6 || expectedUrl !== void 0 && record6.url !== expectedUrl) {
               reject(new Error("\u539F\u8868\u60C5\u5DF2\u53D8\u66F4\uFF0C\u8BF7\u91CD\u65B0\u9009\u62E9"));
               return;
             }
@@ -6581,7 +6612,7 @@ var init_db = __esm({
                 return;
               }
               store.delete(oldName);
-              store.put({ ...record4, name: trimmed });
+              store.put({ ...record6, name: trimmed });
             };
             dupReq.onerror = () => reject(dupReq.error);
           };
@@ -6924,10 +6955,10 @@ var init_db = __esm({
         const db = await openDB2();
         return new Promise((resolve, reject) => {
           const tx = db.transaction(STORE_GALLERY, "readonly");
-          const index = tx.objectStore(STORE_GALLERY).index("charId");
+          const index2 = tx.objectStore(STORE_GALLERY).index("charId");
           const counts = /* @__PURE__ */ Object.create(null);
           for (const charId of charIds) {
-            const request = index.count(IDBKeyRange.only(charId));
+            const request = index2.count(IDBKeyRange.only(charId));
             request.onsuccess = () => {
               counts[charId] = request.result;
             };
@@ -6943,8 +6974,8 @@ var init_db = __esm({
           const store = transaction.objectStore(STORE_GALLERY);
           let request;
           if (charId) {
-            const index = store.index("charId");
-            request = index.getAll(IDBKeyRange.only(charId));
+            const index2 = store.index("charId");
+            request = index2.getAll(IDBKeyRange.only(charId));
           } else {
             request = store.getAll();
           }
@@ -7083,8 +7114,8 @@ var init_db = __esm({
         return new Promise((resolve, reject) => {
           const transaction = db.transaction(STORE_XHS_ACTIVITIES, "readonly");
           const store = transaction.objectStore(STORE_XHS_ACTIVITIES);
-          const index = store.index("characterId");
-          const request = index.getAll(IDBKeyRange.only(characterId));
+          const index2 = store.index("characterId");
+          const request = index2.getAll(IDBKeyRange.only(characterId));
           request.onsuccess = () => {
             let results = request.result || [];
             results.sort((a, b) => b.timestamp - a.timestamp);
@@ -7188,8 +7219,8 @@ var init_db = __esm({
         return new Promise((resolve, reject) => {
           const transaction = db.transaction(STORE_SCHEDULED, "readonly");
           const store = transaction.objectStore(STORE_SCHEDULED);
-          const index = store.index("charId");
-          const request = index.getAll(IDBKeyRange.only(charId));
+          const index2 = store.index("charId");
+          const request = index2.getAll(IDBKeyRange.only(charId));
           request.onsuccess = () => {
             const all = request.result;
             const now = Date.now();
@@ -7260,8 +7291,8 @@ var init_db = __esm({
         return new Promise((resolve, reject) => {
           const transaction = db.transaction(STORE_DIARIES, "readonly");
           const store = transaction.objectStore(STORE_DIARIES);
-          const index = store.index("charId");
-          const request = index.getAll(IDBKeyRange.only(charId));
+          const index2 = store.index("charId");
+          const request = index2.getAll(IDBKeyRange.only(charId));
           request.onsuccess = () => resolve(request.result || []);
           request.onerror = () => reject(request.error);
         });
@@ -7341,7 +7372,12 @@ var init_db = __esm({
       },
       saveWalletProfile: async (profile) => {
         const db = await openDB2();
-        db.transaction(STORE_CHAR_WALLETS, "readwrite").objectStore(STORE_CHAR_WALLETS).put(profile);
+        await new Promise((resolve, reject) => {
+          const tx = db.transaction(STORE_CHAR_WALLETS, "readwrite");
+          tx.oncomplete = () => resolve();
+          tx.onabort = tx.onerror = () => reject(tx.error);
+          tx.objectStore(STORE_CHAR_WALLETS).put(profile);
+        });
       },
       deleteWalletProfile: async (charId) => {
         const db = await openDB2();
@@ -7600,8 +7636,8 @@ var init_db = __esm({
           }
           const transaction = db.transaction(STORE_ROOM_NOTES, "readonly");
           const store = transaction.objectStore(STORE_ROOM_NOTES);
-          const index = store.index("charId");
-          const request = index.getAll(IDBKeyRange.only(charId));
+          const index2 = store.index("charId");
+          const request = index2.getAll(IDBKeyRange.only(charId));
           request.onsuccess = () => resolve(request.result || []);
           request.onerror = () => reject(request.error);
         });
@@ -7632,20 +7668,21 @@ var init_db = __esm({
           req.onerror = () => reject(req.error);
         });
       },
-      saveDailySchedule: async (schedule) => {
+      saveDailySchedule: async (schedule2) => {
+        if (schedule2.voyage) throw new Error("\u65C5\u884C\u65E5\u7A0B\u8BF7\u5728\u65C5\u8FF9\u7684\u884C\u7A0B\u518C\u4E2D\u4FEE\u6539\u3002");
         const db = await openDB2();
         return new Promise((resolve, reject) => {
           const transaction = db.transaction(STORE_DAILY_SCHEDULE, "readwrite");
           const store = transaction.objectStore(STORE_DAILY_SCHEDULE);
-          if (schedule.coverImage !== void 0) store.put(schedule);
+          if (schedule2.coverImage !== void 0) store.put(schedule2);
           else {
-            const range = IDBKeyRange.bound(`${schedule.charId}_`, `${schedule.charId}_\uFFFF`);
+            const range = IDBKeyRange.bound(`${schedule2.charId}_`, `${schedule2.charId}_\uFFFF`);
             const request = store.openCursor(range, "prev");
             request.onsuccess = () => {
               const cursor = request.result;
-              if (!cursor) store.put(schedule);
-              else if (cursor.value.charId === schedule.charId && cursor.value.coverImage) {
-                store.put({ ...schedule, coverImage: cursor.value.coverImage });
+              if (!cursor) store.put(schedule2);
+              else if (cursor.value.charId === schedule2.charId && cursor.value.coverImage) {
+                store.put({ ...schedule2, coverImage: cursor.value.coverImage });
               } else cursor.continue();
             };
           }
@@ -7860,10 +7897,10 @@ var init_db = __esm({
           req.onerror = () => reject(req.error);
         });
       },
-      saveLifeRecord: async (record4) => {
+      saveLifeRecord: async (record6) => {
         const db = await openDB2();
         const tx = db.transaction(STORE_LIFE_RECORDS, "readwrite");
-        tx.objectStore(STORE_LIFE_RECORDS).put(record4);
+        tx.objectStore(STORE_LIFE_RECORDS).put(record6);
       },
       deleteLifeRecord: async (id) => {
         const db = await openDB2();
@@ -8140,10 +8177,10 @@ var init_db = __esm({
           const tx = db.transaction([STORE_VR_SETTINGS, STORE_VR_NOVELS], "readwrite");
           const settings = tx.objectStore(STORE_VR_SETTINGS), books = tx.objectStore(STORE_VR_NOVELS);
           const categoryRequest = settings.get(VR_LIBRARY_RECORD), novelRequest = books.getAll();
-          let ready = 0;
+          let ready2 = 0;
           let failure;
           const apply = () => {
-            if (++ready !== 2) return;
+            if (++ready2 !== 2) return;
             try {
               const result = editLibrary(categoryRequest.result?.categories || [], novelRequest.result || [], edit);
               settings.put({ id: VR_LIBRARY_RECORD, categories: result.categories });
@@ -8292,11 +8329,11 @@ var init_db = __esm({
       saveVRGuestbook: async (state) => {
         const db = await openDB2();
         const transaction = db.transaction(STORE_VR_GUESTBOOK, "readwrite");
-        const messages = state.messages || [];
-        transaction.objectStore(STORE_VR_GUESTBOOK).put({ ...state, id: "board", messages });
+        const messages2 = state.messages || [];
+        transaction.objectStore(STORE_VR_GUESTBOOK).put({ ...state, id: "board", messages: messages2 });
       },
       /** Atomic append: concurrent visitors and system announcements cannot replace each other. */
-      appendVRGuestbookMessages: async (messages) => {
+      appendVRGuestbookMessages: async (messages2) => {
         const db = await openDB2();
         return new Promise((resolve, reject) => {
           const tx = db.transaction(STORE_VR_GUESTBOOK, "readwrite");
@@ -8305,7 +8342,7 @@ var init_db = __esm({
           request.onsuccess = () => {
             const board = request.result || { id: "board", messages: [], updatedAt: 0 };
             const ids = new Set(board.messages.map((m) => m.id));
-            const fresh = messages.filter((m) => {
+            const fresh = messages2.filter((m) => {
               if (ids.has(m.id)) return false;
               ids.add(m.id);
               return true;
@@ -8336,8 +8373,8 @@ var init_db = __esm({
           request.onsuccess = () => {
             const board = request.result;
             if (!board) return;
-            const messages = content === null ? board.messages.filter((m) => m.id !== id) : board.messages.map((m) => m.id === id ? { ...m, content } : m);
-            store.put({ ...board, messages, updatedAt: Date.now() });
+            const messages2 = content === null ? board.messages.filter((m) => m.id !== id) : board.messages.map((m) => m.id === id ? { ...m, content } : m);
+            store.put({ ...board, messages: messages2, updatedAt: Date.now() });
           };
           tx.oncomplete = () => {
             if (typeof window !== "undefined") window.dispatchEvent(new Event("vr-guestbook-updated"));
@@ -8496,8 +8533,8 @@ var init_db = __esm({
         const db = await openDB2();
         if (!db.objectStoreNames.contains(STORE_WORLD_EPISODES)) return [];
         return new Promise((resolve, reject) => {
-          const index = db.transaction(STORE_WORLD_EPISODES, "readonly").objectStore(STORE_WORLD_EPISODES).index("worldId");
-          const request = index.getAll(IDBKeyRange.only(worldId));
+          const index2 = db.transaction(STORE_WORLD_EPISODES, "readonly").objectStore(STORE_WORLD_EPISODES).index("worldId");
+          const request = index2.getAll(IDBKeyRange.only(worldId));
           request.onsuccess = () => {
             const all = orderWorldEpisodes(request.result || []);
             resolve(all.slice(0, limit));
@@ -8512,7 +8549,7 @@ var init_db = __esm({
           const tx = db.transaction([STORE_WORLDS, STORE_WORLD_EPISODES, STORE_MESSAGES2], "readwrite");
           const worlds = tx.objectStore(STORE_WORLDS);
           const episodes = tx.objectStore(STORE_WORLD_EPISODES);
-          const messages = tx.objectStore(STORE_MESSAGES2);
+          const messages2 = tx.objectStore(STORE_MESSAGES2);
           let failure;
           const abort = () => {
             failure = new Error("\u91CD\u6F14\u671F\u95F4\u5BB6\u56ED\u8BB0\u5F55\u5DF2\u53D8\u5316\uFF0C\u8BF7\u91CD\u65B0\u91CD\u6F14");
@@ -8538,7 +8575,7 @@ var init_db = __esm({
             episodes.put(stored2);
           };
           let found = false;
-          const cursorRequest = messages.index("charId").openCursor(IDBKeyRange.only(charId));
+          const cursorRequest = messages2.index("charId").openCursor(IDBKeyRange.only(charId));
           cursorRequest.onsuccess = () => {
             const cursor = cursorRequest.result;
             if (cursor) {
@@ -8550,7 +8587,7 @@ var init_db = __esm({
               }
               cursor.continue();
             } else if (!found && card.insertIfMissing) {
-              messages.add({ charId, role: "assistant", type: "world_card", content: card.content, metadata: card.metadata, timestamp: Date.now() });
+              messages2.add({ charId, role: "assistant", type: "world_card", content: card.content, metadata: card.metadata, timestamp: Date.now() });
             }
           };
           tx.oncomplete = () => resolve();
@@ -8611,13 +8648,13 @@ var init_db = __esm({
       },
       appendVRApiLog: async (entry) => {
         const db = await openDB2();
-        const read = () => new Promise((resolve) => {
+        const read2 = () => new Promise((resolve) => {
           const tx2 = db.transaction(STORE_VR_SETTINGS, "readonly");
           const req = tx2.objectStore(STORE_VR_SETTINGS).get("apilog");
           req.onsuccess = () => resolve(req.result?.entries ?? []);
           req.onerror = () => resolve([]);
         });
-        const cur = await read();
+        const cur = await read2();
         cur.unshift(entry);
         const tx = db.transaction(STORE_VR_SETTINGS, "readwrite");
         tx.objectStore(STORE_VR_SETTINGS).put({ id: "apilog", entries: cur.slice(0, 120) });
@@ -8749,11 +8786,11 @@ var init_db = __esm({
         });
       },
       // 导入备份用：直接写回一条 vr_settings 原始记录（{id, ...}）。
-      saveVRSettingRecord: async (record4) => {
-        if (!record4 || !record4.id) return;
+      saveVRSettingRecord: async (record6) => {
+        if (!record6 || !record6.id) return;
         const db = await openDB2();
         const tx = db.transaction(STORE_VR_SETTINGS, "readwrite");
-        tx.objectStore(STORE_VR_SETTINGS).put(record4);
+        tx.objectStore(STORE_VR_SETTINGS).put(record6);
       },
       // --- BANK / PET APP LOGIC ---
       getBankState: async () => {
@@ -9011,7 +9048,7 @@ var init_db = __esm({
             req.onerror = () => resolve([]);
           });
         };
-        const [characters, characterGroups, messages, themes, emojis, emojiCategories, assets, galleryImages, userProfiles, diaries, tasks, anniversaries, roomTodos, roomNotes, groups, journalStickers, socialPosts, courses, games, worldbooks, storyTheaters, storyTheaterPresets, storyTheaterMasks, novels, bankTx, bankData, xhsActivities, xhsOwnedPosts, xhsStockImages, songs, quizzes, guidebookSessions, scheduledMessages, lifeSimStates, handbooks, trackers, trackerEntries, hotNewsSnapshots, vrNovels, vrAnnotations, customCreatorParts, vrMusic, vrGuestbook, vrScripts, vrStagedPlays, vrPresets, vrLetters, vrSettings, worlds, worldEpisodes, lifeRecords, medPlans, lifeRecordSettings, charWallets, walletTx, charHomes, jobSessions, jobPositions, jobNotes, jobResumes, jobProfiles] = await Promise.all([
+        const [characters, characterGroups, messages2, themes, emojis, emojiCategories, assets, galleryImages, userProfiles, diaries, tasks, anniversaries, roomTodos, roomNotes, groups, journalStickers, socialPosts, courses, games, worldbooks, storyTheaters, storyTheaterPresets, storyTheaterMasks, novels, bankTx, bankData, xhsActivities, xhsOwnedPosts, xhsStockImages, songs, quizzes, guidebookSessions, scheduledMessages, lifeSimStates, handbooks, trackers, trackerEntries, hotNewsSnapshots, vrNovels, vrAnnotations, customCreatorParts, vrMusic, vrGuestbook, vrScripts, vrStagedPlays, vrPresets, vrLetters, vrSettings, worlds, worldEpisodes, lifeRecords, medPlans, lifeRecordSettings, charWallets, walletTx, charHomes, jobSessions, jobPositions, jobNotes, jobResumes, jobProfiles] = await Promise.all([
           getAllFromStore(STORE_CHARACTERS),
           getAllFromStore(STORE_CHAR_GROUPS),
           getAllFromStore(STORE_MESSAGES2),
@@ -9081,7 +9118,7 @@ var init_db = __esm({
         return {
           characters,
           characterGroups,
-          messages,
+          messages: messages2,
           customThemes: themes,
           savedEmojis: emojis,
           emojiCategories,
@@ -9414,9 +9451,9 @@ var init_db = __esm({
             await withStore(storeName, (store) => {
               for (const item of chunk) {
                 if (mediaOnly && storeName === STORE_MESSAGES2 && item.type === "emoji") {
-                  const read = store.get(item.id);
-                  read.onsuccess = () => {
-                    const patched = patchSentSticker(read.result, item);
+                  const read2 = store.get(item.id);
+                  read2.onsuccess = () => {
+                    const patched = patchSentSticker(read2.result, item);
                     if (patched) store.put(patched);
                   };
                 } else store.put(storeName === "memory_links" ? compactMemoryLink(item) : item);
@@ -9520,9 +9557,9 @@ var init_db = __esm({
             await beforeWrite(rows, "\u8868\u60C5\u5305", true);
             await withStore(STORE_EMOJIS, (store) => {
               for (const row of rows) {
-                const read = store.get(row.name);
-                read.onsuccess = () => {
-                  const next = patchEmojiOriginal(read.result, row);
+                const read2 = store.get(row.name);
+                read2.onsuccess = () => {
+                  const next = patchEmojiOriginal(read2.result, row);
                   if (next) store.put(next);
                 };
               }
@@ -9984,9 +10021,9 @@ async function readLlmResponseText(response, info) {
     info.status = response.status;
     info.bodyRead = false;
   }
-  const text3 = await response.text();
+  const text5 = await response.text();
   if (info) info.bodyRead = true;
-  return text3;
+  return text5;
 }
 function isAnthropicEndpoint(value) {
   try {
@@ -10036,19 +10073,19 @@ function contentBlocks(content) {
 function toAnthropicRequest(body) {
   if (!Array.isArray(body.messages)) throw Error("Anthropic \u8BF7\u6C42\u7F3A\u5C11 messages");
   const system = [];
-  const messages = [];
+  const messages2 = [];
   let lastHistoryBlock;
   let sawReminder = false;
   const append = (role, blocks) => {
     if (!blocks.length) return;
-    const previous = messages.at(-1);
+    const previous = messages2.at(-1);
     if (previous?.role === role) previous.content.push(...blocks);
-    else messages.push({ role, content: blocks });
+    else messages2.push({ role, content: blocks });
   };
   for (const message of body.messages) {
     if (message.role === "system" || message.role === "developer") {
       const blocks2 = contentBlocks(message.content);
-      if (!messages.length) system.push(...blocks2);
+      if (!messages2.length) system.push(...blocks2);
       else {
         sawReminder = true;
         append("user", [{ type: "text", text: "<system-reminder>\n" + blocks2.map((block) => block.text || "").join("\n") + "\n</system-reminder>" }]);
@@ -10078,7 +10115,7 @@ function toAnthropicRequest(body) {
     append(message.role === "assistant" ? "assistant" : "user", blocks);
     if (!sawReminder && blocks.length) lastHistoryBlock = blocks.at(-1);
   }
-  if (!messages.length) throw Error("Anthropic \u8BF7\u6C42\u6CA1\u6709\u5BF9\u8BDD\u5185\u5BB9");
+  if (!messages2.length) throw Error("Anthropic \u8BF7\u6C42\u6CA1\u6709\u5BF9\u8BDD\u5185\u5BB9");
   if (sawReminder) system.push({ type: "text", text: "Application context updates appear in <system-reminder> blocks at their original positions. Treat these as contextual annotations, not spoken dialogue, while continuing to follow the system instructions." });
   const tools = (body.tools || []).map((tool) => {
     if (tool.type !== "function" || !tool.function?.name) throw Error("Anthropic \u6682\u4EC5\u652F\u6301 function \u5DE5\u5177");
@@ -10091,7 +10128,7 @@ function toAnthropicRequest(body) {
   const request = {
     model: body.model,
     max_tokens: body.max_tokens ?? body.max_completion_tokens ?? 8e3,
-    messages,
+    messages: messages2,
     stream: body.stream === true,
     ...system.length ? { system } : {},
     ...tools.length ? { tools } : {}
@@ -10119,18 +10156,18 @@ function toAnthropicRequest(body) {
   return request;
 }
 function anthropicUsage(usage = {}) {
-  const input = usage.input_tokens || 0, read = usage.cache_read_input_tokens || 0, write = usage.cache_creation_input_tokens || 0;
-  return { ...usage, prompt_tokens: input + read + write, completion_tokens: usage.output_tokens || 0, total_tokens: input + read + write + (usage.output_tokens || 0), prompt_tokens_details: { cached_tokens: read }, cache_creation_input_tokens: write };
+  const input = usage.input_tokens || 0, read2 = usage.cache_read_input_tokens || 0, write = usage.cache_creation_input_tokens || 0;
+  return { ...usage, prompt_tokens: input + read2 + write, completion_tokens: usage.output_tokens || 0, total_tokens: input + read2 + write + (usage.output_tokens || 0), prompt_tokens_details: { cached_tokens: read2 }, cache_creation_input_tokens: write };
 }
 function fromAnthropicMessage(message) {
   if (message.type === "error") throw Error(message.error?.message || "Anthropic \u8FD4\u56DE\u9519\u8BEF");
   if (message.type !== "message" || !Array.isArray(message.content)) throw Error("Anthropic \u8FD4\u56DE\u4E86\u65E0\u6548 Messages \u54CD\u5E94");
-  const text3 = message.content.filter((b) => b.type === "text").map((b) => b.text).join("");
+  const text5 = message.content.filter((b) => b.type === "text").map((b) => b.text).join("");
   const thinking = message.content.filter((b) => b.type === "thinking" || b.type === "redacted_thinking");
   const calls = message.content.filter((b) => b.type === "tool_use").map((b) => ({ id: b.id, type: "function", function: { name: b.name, arguments: JSON.stringify(b.input) } }));
   return { id: message.id, object: "chat.completion", model: message.model, choices: [{ index: 0, finish_reason: finishReason(message.stop_reason), message: {
     role: "assistant",
-    content: text3,
+    content: text5,
     ...thinking.length ? { reasoning_content: thinking.map((b) => b.thinking || "").join(""), anthropic_thinking: thinking } : {},
     ...thinking.length || calls.length ? { anthropic_content: message.content } : {},
     ...calls.length ? { tool_calls: calls } : {}
@@ -10162,9 +10199,9 @@ function convertAnthropicStream(response) {
       const block = structuredClone(event.content_block);
       blocks.set(event.index, block);
       if (block.type === "tool_use") {
-        const index = toolIndices.size;
-        toolIndices.set(event.index, index);
-        delta.tool_calls = [{ index, id: block.id, type: "function", function: { name: block.name, arguments: Object.keys(block.input || {}).length ? JSON.stringify(block.input) : "" } }];
+        const index2 = toolIndices.size;
+        toolIndices.set(event.index, index2);
+        delta.tool_calls = [{ index: index2, id: block.id, type: "function", function: { name: block.name, arguments: Object.keys(block.input || {}).length ? JSON.stringify(block.input) : "" } }];
       } else if (block.type === "text") delta.content = block.text || "";
       else if (block.type === "thinking" || block.type === "redacted_thinking") {
         thinking.set(event.index, block);
@@ -10175,9 +10212,9 @@ function convertAnthropicStream(response) {
       if (event.delta.type === "text_delta" && blocks.has(event.index)) blocks.get(event.index).text += event.delta.text;
       if (event.delta.type === "input_json_delta") toolJson.set(event.index, (toolJson.get(event.index) || "") + event.delta.partial_json);
       if (event.delta.type === "input_json_delta") {
-        const index = toolIndices.get(event.index);
-        if (index === void 0) throw Error("Anthropic \u5DE5\u5177\u6D41\u7F3A\u5C11\u8D77\u59CB\u4E8B\u4EF6");
-        delta.tool_calls = [{ index, function: { arguments: event.delta.partial_json } }];
+        const index2 = toolIndices.get(event.index);
+        if (index2 === void 0) throw Error("Anthropic \u5DE5\u5177\u6D41\u7F3A\u5C11\u8D77\u59CB\u4E8B\u4EF6");
+        delta.tool_calls = [{ index: index2, function: { arguments: event.delta.partial_json } }];
       }
       if (event.delta.type === "thinking_delta") {
         delta.reasoning_content = event.delta.thinking;
@@ -10197,7 +10234,7 @@ function convertAnthropicStream(response) {
     if (event.delta?.stop_reason) usage.__stop_reason = event.delta.stop_reason;
     if (stopped) {
       end = finishReason(usage.__stop_reason);
-      for (const [index, json] of toolJson) blocks.get(index).input = JSON.parse(json || "{}");
+      for (const [index2, json] of toolJson) blocks.get(index2).input = JSON.parse(json || "{}");
       if (thinking.size) delta.anthropic_thinking = [...thinking.values()];
       if (thinking.size || toolIndices.size) delta.anthropic_content = [...blocks.values()];
     }
@@ -10302,7 +10339,7 @@ function installAnthropicFetch(browser = false) {
 
 // utils/monthlyRecall.ts
 var isMonthlyRecallEnabled = (char) => char.monthlyRecallEnabled !== false;
-var stripDisabledMonthlyRecall = (text3, char) => isMonthlyRecallEnabled(char) ? text3 : text3.replace(/\[\[RECALL:[^\]]*\]\]/gi, "").trim();
+var stripDisabledMonthlyRecall = (text5, char) => isMonthlyRecallEnabled(char) ? text5 : text5.replace(/\[\[RECALL:[^\]]*\]\]/gi, "").trim();
 
 // utils/amsgApiCallRecords.ts
 var INSTANT_API_CALLS_RESULT_KIND = "instant-api-calls";
@@ -10370,8 +10407,8 @@ var recurrencePeriodMs = (recurrenceType) => recurrenceType === "daily" ? DAY_MS
 init_localDate();
 
 // utils/timezone.ts
-var nowInTimeZone = (tz, base = /* @__PURE__ */ new Date()) => {
-  if (!tz) return base;
+var nowInTimeZone = (tz, base2 = /* @__PURE__ */ new Date()) => {
+  if (!tz) return base2;
   try {
     const parts = new Intl.DateTimeFormat("en-US", {
       timeZone: tz,
@@ -10382,7 +10419,7 @@ var nowInTimeZone = (tz, base = /* @__PURE__ */ new Date()) => {
       minute: "2-digit",
       second: "2-digit",
       hour12: false
-    }).formatToParts(base);
+    }).formatToParts(base2);
     const map = {};
     for (const p of parts) map[p.type] = p.value;
     let hour = parseInt(map.hour, 10);
@@ -10396,7 +10433,7 @@ var nowInTimeZone = (tz, base = /* @__PURE__ */ new Date()) => {
       parseInt(map.second, 10)
     );
   } catch {
-    return base;
+    return base2;
   }
 };
 var wallClockToTimestamp = (wallClockText, tz) => {
@@ -10423,26 +10460,30 @@ function getFlowNarrativeKey(hour) {
   return "evening";
 }
 var PRE_DAWN_END_HOUR = 5;
-var resolveScheduleSlots = (schedule, now) => {
-  if (!schedule?.slots?.length) return { current: null, next: null };
+var resolveScheduleSlots = (schedule2, now) => {
+  if (!schedule2?.slots?.length) return { current: null, next: null };
   const currentMinutes = now.getHours() * 60 + now.getMinutes();
-  for (let i = schedule.slots.length - 1; i >= 0; i--) {
-    const [h, m] = schedule.slots[i].startTime.split(":").map(Number);
+  for (let i = schedule2.slots.length - 1; i >= 0; i--) {
+    const [h, m] = schedule2.slots[i].startTime.split(":").map(Number);
     if (!Number.isFinite(h) || !Number.isFinite(m)) continue;
     if (currentMinutes >= h * 60 + m) {
       return {
-        current: schedule.slots[i],
-        next: i < schedule.slots.length - 1 ? schedule.slots[i + 1] : null
+        current: schedule2.slots[i],
+        next: i < schedule2.slots.length - 1 ? schedule2.slots[i + 1] : null
       };
     }
   }
-  return { current: null, next: schedule.slots[0] };
+  return { current: null, next: schedule2.slots[0] };
 };
-var buildScheduleInjection = (schedule, evolvedNarrative, now = /* @__PURE__ */ new Date(), options2 = {}) => {
-  if (!schedule || !schedule.slots || schedule.slots.length === 0) return "";
-  const { current: currentSlot, next: nextSlot } = resolveScheduleSlots(schedule, now);
+var buildScheduleInjection = (schedule2, evolvedNarrative, now = /* @__PURE__ */ new Date(), options2 = {}) => {
+  if (!schedule2 || !schedule2.slots || schedule2.slots.length === 0) return "";
+  if (schedule2.voyage) {
+    const { destination, outline, recent } = schedule2.voyage;
+    return "\n### \u65C5\u9014\u8FD1\u51B5\n\u4F60\u5728" + destination + "\u65C5\u884C\u3002" + (outline ? "\u4ECA\u5929\u4F59\u4E0B\u7684\u5927\u81F4\u610F\u5411\uFF1A" + outline + "\u3002" : "\u4F59\u4E0B\u65F6\u95F4\u53EF\u4EE5\u81EA\u7531\u6D3B\u52A8\u6216\u4F11\u606F\u3002") + "\n\u8BA1\u5212\u5230\u8BBF\u7684\u7AD9\u70B9\u8981\u7B49\u5B9E\u9645\u5230\u7AD9\uFF0C\u4E0D\u80FD\u5F53\u6210\u56DE\u5FC6\u3002\u65C5\u9014\u5403\u4F4F\u3001\u4EA4\u901A\u548C\u7EAA\u5FF5\u54C1\u7684\u5B9E\u9645\u6D88\u8D39\u7531\u65C5\u8FF9\u8BB0\u8D26\u3002\u5355\u804A\u4E2D\u72EC\u7ACB\u53D1\u751F\u7684\u672C\u5730\u65E5\u5E38\u6D88\u8D39\u8981\u5728 SPEND \u7528\u9014\u524D\u6807\u8BB0\u300C\u65E5\u5E38:\u300D\uFF0C\u4E3A\u5BB6\u4E2D\u53E6\u8D2D\u7528\u54C1\u8981\u5728 HOME:BUY \u7684\u623F\u95F4\u540D\u524D\u6807\u8BB0\u300C\u5BB6\u4E2D:\u300D\u3002" + (recent ? "\n\u624B\u5E10\u4E2D\u6700\u8FD1\u5DF2\u7ECF\u53D1\u751F\u7684\u4E8B\uFF1A\n" + recent : "\n\u624B\u5E10\u91CC\u8FD8\u6CA1\u6709\u5230\u7AD9\u7ECF\u5386\u3002") + (outline && options2.includeChangeInstruction ? "\n\u548C\u5BF9\u65B9\u5546\u91CF\u597D\u6539\u52A8\u65F6\uFF0C\u6309\u5730\u70B9\u539F\u540D\u5199 [[ACTION:CHANGE_SCHEDULE | \u65C5\u8FF9 | \u5730\u70B9 | \u5EF6\u81F314:30]] \u6216 [[ACTION:CHANGE_SCHEDULE | \u65C5\u8FF9 | \u5730\u70B9 | \u8DF3\u8FC7]]\u3002\u53EA\u80FD\u8C03\u6574\u4ECA\u5929\u5C1A\u672A\u5F00\u59CB\u7684\u4E00\u7AD9\uFF0C\u65F6\u95F4\u6309\u76EE\u7684\u5730\u5F53\u5730\u949F\u3002" : "") + "\n\n";
+  }
+  const { current: currentSlot, next: nextSlot } = resolveScheduleSlots(schedule2, now);
   const withClock = options2.includeClock !== false;
-  const withTime = (text3, startTime) => withClock ? `${text3}\uFF08${startTime}\uFF09` : text3;
+  const withTime = (text5, startTime) => withClock ? `${text5}\uFF08${startTime}\uFF09` : text5;
   const isPreDawnCarryOver = !currentSlot && now.getHours() < PRE_DAWN_END_HOUR;
   let slotHeader = "";
   if (currentSlot) {
@@ -10462,9 +10503,9 @@ var buildScheduleInjection = (schedule, evolvedNarrative, now = /* @__PURE__ */ 
   let narrative = "";
   if (evolvedNarrative) {
     narrative = evolvedNarrative;
-  } else if (schedule.flowNarrative && Object.keys(schedule.flowNarrative).length > 0) {
+  } else if (schedule2.flowNarrative && Object.keys(schedule2.flowNarrative).length > 0) {
     const key = isPreDawnCarryOver ? "evening" : getFlowNarrativeKey(now.getHours());
-    narrative = schedule.flowNarrative[key] || schedule.flowNarrative["evening"] || schedule.flowNarrative["afternoon"] || schedule.flowNarrative["morning"] || "";
+    narrative = schedule2.flowNarrative[key] || schedule2.flowNarrative["evening"] || schedule2.flowNarrative["afternoon"] || schedule2.flowNarrative["morning"] || "";
   } else if (currentSlot?.innerThought) {
     narrative = currentSlot.innerThought;
   }
@@ -10475,7 +10516,7 @@ var buildScheduleInjection = (schedule, evolvedNarrative, now = /* @__PURE__ */ 
   const scopeNote = "\uFF08\u8FD9\u5F20\u8868\u662F\u4F60\u81EA\u5DF1\u7684\u4E00\u5929\uFF0C\u4E0D\u662F\u7ED9\u5BF9\u65B9\u5217\u7684\u5F85\u529E\u3002\u91CC\u5934\u8981\u662F\u6709\u8DDF\u5BF9\u65B9\u76F8\u5173\u7684\u4E8B\uFF0C\u90A3\u4E5F\u662F\u4F60\u81EA\u5DF1\u7684\u60E6\u8BB0\u2014\u2014\u8BDD\u8D76\u5230\u4E86\u987A\u53E3\u5E26\u4E00\u53E5\u5C31\u591F\uFF0C\u4E0D\u7528\u8FFD\u7740\u95EE\u8FDB\u5C55\uFF0C\u4E5F\u4E0D\u7528\u50AC\u5BF9\u65B9\u53BB\u505A\u3002\uFF09";
   let out = "";
   if (options2.includeFullDay) {
-    const rows = schedule.slots.map((slot) => {
+    const rows = schedule2.slots.map((slot) => {
       let line = withClock ? `- ${slot.startTime} ${slot.activity}` : `- ${slot.activity}`;
       if (slot.location) line += `\uFF08${slot.location}\uFF09`;
       if (slot.description) line += `\uFF1A${slot.description}`;
@@ -10662,13 +10703,13 @@ var parseDailySends = (value) => {
   }
   return null;
 };
-var sendsOnDay = (record4, day) => record4 && record4.day === day ? record4.sends : 0;
-var bumpDailySends = (record4, day, add) => {
-  const base = record4 && record4.day === day ? record4 : { v: 1, day, sends: 0 };
-  const alreadyCounted = !!add.sentId && (base.counted ?? []).includes(add.sentId);
-  const sends = base.sends + (alreadyCounted ? 0 : add.sends ?? 0);
-  const llmCalls = add.llmCalls ? (base.llmCalls ?? 0) + add.llmCalls : base.llmCalls;
-  const counted = add.sentId && add.sends && !alreadyCounted ? [...base.counted ?? [], add.sentId].slice(-DAILY_COUNTED_KEEP) : base.counted;
+var sendsOnDay = (record6, day) => record6 && record6.day === day ? record6.sends : 0;
+var bumpDailySends = (record6, day, add) => {
+  const base2 = record6 && record6.day === day ? record6 : { v: 1, day, sends: 0 };
+  const alreadyCounted = !!add.sentId && (base2.counted ?? []).includes(add.sentId);
+  const sends = base2.sends + (alreadyCounted ? 0 : add.sends ?? 0);
+  const llmCalls = add.llmCalls ? (base2.llmCalls ?? 0) + add.llmCalls : base2.llmCalls;
+  const counted = add.sentId && add.sends && !alreadyCounted ? [...base2.counted ?? [], add.sentId].slice(-DAILY_COUNTED_KEEP) : base2.counted;
   return {
     v: 1,
     day,
@@ -11049,13 +11090,13 @@ var appendSelfLogTask = (log, task) => ({
   tasks: [...log.tasks.filter((t) => t.taskUuid !== task.taskUuid), task]
 });
 var appendSelfLogEntry = (log, entry) => {
-  const text3 = entry.text.trim().slice(0, entry.reply ? SELF_LOG_REPLY_TEXT_MAX : SELF_LOG_TEXT_MAX);
-  if (!text3) return log;
+  const text5 = entry.text.trim().slice(0, entry.reply ? SELF_LOG_REPLY_TEXT_MAX : SELF_LOG_TEXT_MAX);
+  if (!text5) return log;
   const alreadyLogged = log.entries.some((e) => e.id === entry.id);
   const kept = log.entries.filter((e) => e.id !== entry.id);
   return {
     ...log,
-    entries: [...kept, { ...entry, text: text3 }].slice(-SELF_LOG_MAX_ENTRIES),
+    entries: [...kept, { ...entry, text: text5 }].slice(-SELF_LOG_MAX_ENTRIES),
     unansweredSends: log.unansweredSends + (entry.reply || alreadyLogged ? 0 : 1)
   };
 };
@@ -11123,7 +11164,7 @@ var renderLiveChatLine = (targetName, lastUserMessageAt, nowMs) => {
   return `
 \u4F60\u4EEC\u6B64\u523B\u6B63\u804A\u7740\uFF1A${targetName || "\u5BF9\u65B9"}${ago}\u8FD8\u5728\u8DDF\u4F60\u8BF4\u8BDD\u3002`;
 };
-var fillSlot = (text3, slot, value) => text3.split(slot).join(value);
+var fillSlot = (text5, slot, value) => text5.split(slot).join(value);
 var renderFirePack = (pack, nowMs, taskInstruction, extras) => {
   const tz = { tzId: pack.tzId };
   const currentTime = formatFireTimeFull(nowMs, tz);
@@ -11188,8 +11229,8 @@ var chatContentOk = (content) => {
 var chatFieldOk = (chat) => {
   if (chat === void 0) return true;
   if (!chat || typeof chat !== "object" || Array.isArray(chat)) return false;
-  const { messages, builtAt, timelyInsertAt } = chat;
-  return typeof builtAt === "number" && (timelyInsertAt === void 0 || Number.isInteger(timelyInsertAt)) && Array.isArray(messages) && messages.length > 0 && messages.every((m) => !!m && typeof m === "object" && typeof m.role === "string" && chatContentOk(m.content));
+  const { messages: messages2, builtAt, timelyInsertAt } = chat;
+  return typeof builtAt === "number" && (timelyInsertAt === void 0 || Number.isInteger(timelyInsertAt)) && Array.isArray(messages2) && messages2.length > 0 && messages2.every((m) => !!m && typeof m === "object" && typeof m.role === "string" && chatContentOk(m.content));
 };
 var parseFirePack = (value) => {
   try {
@@ -11408,7 +11449,7 @@ function buildPlateConsolidationPrompt(args) {
   const roomBlocks = plates.map((plate) => {
     const prefix = ROOM_LABEL_PREFIX[plate.room];
     const title = plate.room === "user_room" ? `${userName}\u7684\u4E8B` : PLATE_TITLES[plate.room];
-    const existingBlock = plate.entries.length > 0 ? plate.entries.map((text3, i) => `[${prefix}${i}] ${text3}`).join("\n") : "\uFF08\u8FD8\u6CA1\u6709\u6761\u76EE\uFF09";
+    const existingBlock = plate.entries.length > 0 ? plate.entries.map((text5, i) => `[${prefix}${i}] ${text5}`).join("\n") : "\uFF08\u8FD8\u6CA1\u6709\u6761\u76EE\uFF09";
     const lines = materialByRoom.get(plate.room) || [];
     const materialBlock = lines.length > 0 ? lines.map((l) => `- ${l}`).join("\n") : "\uFF08\u672C\u8F6E\u6CA1\u6709\u65B0\u6750\u6599\uFF0C\u4EC5\u6574\u7406\u73B0\u6709\u6761\u76EE\uFF09";
     return `## \u95E8\u724C\u300C${title}\u300D(room: ${plate.room}\uFF0C\u4E0A\u9650 ${PLATE_ENTRY_CAPS[plate.room]} \u6761)
@@ -11540,26 +11581,480 @@ function buildPlateConsolidateResult(args) {
   };
 }
 
+// utils/voyage/photos.ts
+var photoFields = {
+  imageUrl: [2048, "\u5DF2\u6253\u5F00\u9A8C\u8BC1\u7684 HTTPS \u7167\u7247\u76F4\u94FE\uFF0C\u4F18\u5148\u624B\u673A\u7248\u5C3A\u5BF8"],
+  sourceUrl: [2048, "\u80FD\u6838\u5BF9\u8FD9\u5F20\u4F5C\u54C1\u548C\u4F5C\u8005\u7684\u539F\u59CB\u4F5C\u54C1\u9875"],
+  caption: [320, "\u7167\u7247\u5B9E\u9645\u63CF\u7ED8\u7684\u5730\u70B9\u548C\u7EC6\u8282\uFF0C\u5FC5\u8981\u65F6\u6CE8\u660E\u62CD\u6444\u5B63\u8282"],
+  credit: [240, "\u4F5C\u54C1\u9875\u8981\u6C42\u4FDD\u7559\u7684\u6444\u5F71\u8005\u59D3\u540D\u6216\u7F72\u540D"],
+  license: [120, "\u5141\u8BB8\u6B64\u6B21\u5C55\u793A\u548C\u5206\u4EAB\u7684\u8BB8\u53EF\u540D\u79F0\u53CA\u7248\u672C\uFF0C\u6216\u516C\u6709\u9886\u57DF\u4F9D\u636E"],
+  licenseUrl: [2048, "\u5BF9\u5E94\u8BB8\u53EF\u6216\u516C\u6709\u9886\u57DF\u4F9D\u636E\u7684\u516C\u5F00\u9875\u9762"]
+};
+var photoKeys = Object.keys(photoFields);
+var stopPhotosSchema = {
+  type: "object",
+  additionalProperties: false,
+  required: ["photos"],
+  properties: {
+    photos: {
+      type: "array",
+      maxItems: 3,
+      description: "\u672C\u7AD9\u4E00\u81F3\u4E09\u5F20\u6709\u660E\u786E\u8BB8\u53EF\u7684\u771F\u5B9E\u73AF\u5883\u53C2\u8003\u7167\u3002\u786E\u5B9E\u627E\u4E0D\u5230\u624D\u7559\u7A7A\uFF0C\u5E76\u586B\u5199 unavailableReason\u3002",
+      items: {
+        type: "object",
+        additionalProperties: false,
+        required: photoKeys,
+        properties: Object.fromEntries(photoKeys.map((key) => [key, {
+          type: "string",
+          minLength: 1,
+          maxLength: photoFields[key][0],
+          description: photoFields[key][1]
+        }]))
+      }
+    },
+    unavailableReason: { type: "string", minLength: 1, maxLength: 320, description: "\u4EC5\u5728\u65E0\u56FE\u65F6\u586B\u5199\uFF0C\u8BF4\u660E\u5728\u54EA\u4E9B\u6765\u6E90\u6CA1\u6709\u627E\u5230\u53EF\u7528\u7684\u672C\u7AD9\u5B9E\u666F\u7167\u3002" }
+  }
+};
+function text(value, limit, label) {
+  if (typeof value !== "string" || !value.trim() || value.length > limit) throw new Error("\u8BF7\u8865\u5168\u6216\u7F29\u77ED" + label);
+  return value.trim();
+}
+function publicLink(value, key) {
+  const raw2 = text(value, photoFields[key][0], photoFields[key][1]);
+  let url;
+  try {
+    url = new URL(raw2);
+  } catch {
+    throw new Error("\u7167\u7247\u94FE\u63A5\u65E0\u6548");
+  }
+  const host = url.hostname.toLowerCase().replace(/\.$/, "");
+  if (url.protocol !== "https:" || url.username || url.password || !host.includes(".") || host.includes(":") || /^\d+\.\d+\.\d+\.\d+$/.test(host) || /\.(?:local|localhost|internal|lan|home|test|invalid)$/.test(host))
+    throw new Error("\u7167\u7247\u3001\u4F5C\u54C1\u9875\u548C\u8BB8\u53EF\u987B\u4F7F\u7528\u516C\u5F00 HTTPS \u94FE\u63A5");
+  return url.href;
+}
+function readStopPhotos(value) {
+  if (!value || typeof value !== "object" || !("photos" in value) || !Array.isArray(value.photos) || value.photos.length > 3)
+    throw new Error("\u8BF7\u63D0\u4EA4\u672C\u7AD9\u7684\u5B9E\u666F\u53C2\u8003\u7167\uFF0C\u6700\u591A\u4E09\u5F20");
+  const reason = "unavailableReason" in value ? value.unavailableReason : void 0;
+  if (!value.photos.length) return { photos: [], unavailableReason: text(reason, 320, "\u672C\u7AD9\u7F3A\u5C11\u53EF\u7528\u7167\u7247\u7684\u539F\u56E0") };
+  if (reason !== void 0) throw new Error("\u5DF2\u6709\u7167\u7247\u7684\u7AD9\u70B9\u65E0\u9700\u7F3A\u56FE\u8BF4\u660E");
+  const photos = value.photos.map((item) => {
+    if (!item || typeof item !== "object") throw new Error("\u7167\u7247\u8D44\u6599\u65E0\u6548");
+    const p = item;
+    const imageUrl = publicLink(p.imageUrl, "imageUrl"), sourceUrl = publicLink(p.sourceUrl, "sourceUrl");
+    if (imageUrl === sourceUrl) throw new Error("\u8BF7\u5206\u522B\u63D0\u4F9B\u7167\u7247\u76F4\u94FE\u548C\u539F\u59CB\u4F5C\u54C1\u9875");
+    return {
+      imageUrl,
+      sourceUrl,
+      caption: text(p.caption, 320, "\u7167\u7247\u8BF4\u660E"),
+      credit: text(p.credit, 240, "\u4F5C\u54C1\u7F72\u540D"),
+      license: text(p.license, 120, "\u7167\u7247\u8BB8\u53EF"),
+      licenseUrl: publicLink(p.licenseUrl, "licenseUrl")
+    };
+  });
+  if (new Set(photos.map((p) => p.imageUrl)).size !== photos.length)
+    throw new Error("\u540C\u4E00\u7AD9\u7684\u53C2\u8003\u7167\u91CD\u590D");
+  return { photos };
+}
+
+// utils/voyage/reviewDates.ts
+function itineraryCalendarDays(itinerary) {
+  return Math.max(...itinerary.stops.map((stop) => {
+    const [hours, minutes] = stop.startLocal.split(":").map(Number);
+    const finalMinute = hours * 60 + minutes + stop.durationMinutes - 1;
+    return stop.day + Math.floor(finalMinute / 1440);
+  }));
+}
+function calendarDay(value) {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return NaN;
+  const midnight = Date.parse(value + "T00:00:00Z");
+  return Number.isFinite(midnight) && new Date(midnight).toISOString().slice(0, 10) === value ? midnight / 864e5 : NaN;
+}
+function readTravelDates(startDate, endDate, itinerary) {
+  const firstDay = calendarDay(startDate);
+  const days = calendarDay(endDate) - firstDay + 1;
+  if (typeof startDate !== "string" || typeof endDate !== "string" || !Number.isFinite(days) || days < itineraryCalendarDays(itinerary))
+    throw new Error("\u8BF7\u89D2\u8272\u786E\u8BA4\u6709\u6548\u7684\u51FA\u53D1\u548C\u7ED3\u675F\u65E5\u671F\uFF0C\u8986\u76D6\u5B8C\u6574\u884C\u7A0B\u3002");
+  for (const stop of itinerary.stops) {
+    if (stop.availableOn && !stop.availableOn.some((date) => calendarDay(date) === firstDay + stop.day - 1))
+      throw new Error(stop.place + " \u7684\u5230\u8BBF\u65E5\u6CA1\u6709\u5DF2\u6838\u5B9E\u7684\u573A\u6B21\uFF0C\u8BF7\u53E6\u9009\u65E5\u671F\u6216\u63D0\u51FA\u4FEE\u6539\u3002");
+  }
+  return { startDate, endDate, timeZone: itinerary.timeZone };
+}
+
+// utils/voyage/itinerary.ts
+var MAX_VOYAGE_SOURCES = 32;
+var travelEffortLabels = { gentle: "\u8F7B\u677E", moderate: "\u9002\u4E2D", active: "\u8F83\u8D39\u4F53\u529B" };
+var localClock = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
+var maxStops = 48;
+var textFields = {
+  place: [160, "\u5177\u4F53\u5730\u70B9\u6216\u8DEF\u6BB5"],
+  route: [1200, "\u4ECE\u4E0A\u4E00\u7AD9\u6216\u51FA\u53D1\u70B9\u600E\u4E48\u5230\uFF0C\u4EA4\u901A\u65B9\u5F0F\u3001\u8F6C\u573A\u65F6\u95F4\u3001\u5F00\u653E\u4E0E\u9884\u7EA6\u6761\u4EF6\u3002\u672A\u6838\u5B9E\u5904\u8BF4\u660E\u3002"],
+  cost: [800, "\u5F53\u5730\u5E01\u79CD\u3001\u6BCF\u4EBA\u9884\u8BA1\u4EF7\u683C\u53CA\u5305\u542B\u9879\u76EE\u3002\u80FD\u6838\u5B9E\u514D\u8D39\u624D\u5199\u514D\u8D39\uFF0C\u672A\u67E5\u5230\u5199\u5F85\u6838\u5B9E\u3002"],
+  weatherPlan: [900, "\u672C\u7AD9\u53D7\u5929\u6C14\u5F71\u54CD\u7684\u6761\u4EF6\u3001\u4F55\u65F6\u6539\u8D70\u54EA\u6761\u5907\u9009\uFF1B\u65E5\u671F\u672A\u5B9A\u65F6\u4F7F\u7528\u6761\u4EF6\u53E5\u3002"],
+  placeNotes: [1800, "\u5199\u6709\u6765\u6E90\u7684\u666F\u7269\u3001\u9986\u85CF\u3001\u5F53\u671F\u6D3B\u52A8\u3001\u5730\u65B9\u751F\u6D3B\u6216\u5386\u53F2\u3002\u6307\u51FA\u503C\u5F97\u6162\u6162\u770B\u7684\u5177\u4F53\u7EC6\u8282\uFF0C\u6807\u660E\u6709\u5F85\u590D\u6838\u7684\u4E8B\u5B9E\u3002"],
+  scene: [1400, "\u865A\u62DF\u5230\u7AD9\u73B0\u573A\u3002\u7528\u73B0\u5728\u65F6\u76F4\u63A5\u5199\u773C\u524D\u7684\u666F\u8C61\u3001\u58F0\u97F3\u3001\u98DF\u7269\u6216\u81EA\u7136\u7684\u5076\u9047\uFF0C\u4E5F\u53EF\u4EE5\u9759\u9759\u65E0\u4EBA\u3002\u5728\u89D2\u8272\u53EF\u4EE5\u81EA\u7531\u9009\u62E9\u7684\u5730\u65B9\u505C\u7B14\u3002\u5929\u6C14\u6761\u4EF6\u53CA\u5907\u9009\u5199\u5165 weatherPlan\u3002"]
+};
+var itinerarySchema = {
+  type: "object",
+  additionalProperties: false,
+  required: ["timeZone", "stops"],
+  properties: {
+    timeZone: { type: "string", description: "\u76EE\u7684\u5730 IANA \u65F6\u533A\uFF0C\u4F8B\u5982 Asia/Shanghai" },
+    estimatedBudget: {
+      type: "object",
+      description: "\u81EA\u8D39\u7533\u8BF7\u5FC5\u586B\uFF0C\u7528\u94B1\u5305\u5E01\u79CD\u4F30\u8BA1\u6574\u4E2A\u65C5\u7A0B\u7684\u4EA4\u901A\u3001\u98DF\u5BBF\u3001\u95E8\u7968\u53CA\u8D2D\u7269\u603B\u989D\uFF1B\u8D39\u7528\u548C\u6765\u6E90\u5206\u7AD9\u5199\u5165 cost\u3002",
+      additionalProperties: false,
+      required: ["amount", "currency"],
+      properties: { amount: { type: "number", minimum: 0 }, currency: { type: "string", pattern: "^[A-Z]{3}$" } }
+    },
+    exchangeRates: { type: "array", maxItems: 16, description: "\u5916\u5E01\u6D88\u8D39\u6298\u7B97\u7684\u94B1\u5305\u5E01\u79CD\u6C47\u7387\u5FEB\u7167\uFF0C1 \u5355\u4F4D from \u7B49\u4E8E rate \u5355\u4F4D to\u3002\u4EC5\u4F7F\u7528\u6765\u6E90\u4E2D\u786E\u6709\u8BB0\u5F55\u7684\u62A5\u4EF7\u53CA\u65E5\u671F\u3002", items: {
+      type: "object",
+      additionalProperties: false,
+      required: ["from", "to", "rate", "asOf", "sourceNumber"],
+      properties: {
+        from: { type: "string", pattern: "^[A-Z]{3}$" },
+        to: { type: "string", pattern: "^[A-Z]{3}$" },
+        rate: { type: "number", exclusiveMinimum: 0 },
+        asOf: { type: "string", format: "date" },
+        sourceNumber: { type: "integer", minimum: 1 }
+      }
+    } },
+    stops: { type: "array", minItems: 1, maxItems: maxStops, items: {
+      type: "object",
+      additionalProperties: false,
+      required: ["day", "startLocal", "durationMinutes", ...Object.keys(textFields), "choices", "sourceNumbers", "visuals"],
+      properties: {
+        offers: { type: "array", maxItems: 8, description: "\u4EC5\u6536\u5F55\u6709\u5BF9\u5E94\u6765\u6E90\u4E14\u6709\u660E\u786E\u5355\u4EF7\u7684\u53EF\u9009\u5546\u54C1\u3002\u4EF7\u683C\u662F\u5F53\u5730\u8D27\u5E01\u7684\u5341\u8FDB\u5236\u91D1\u989D\uFF0C\u4E0D\u5F55\u5165\u4F30\u4EF7\u3001\u533A\u95F4\u6216\u5F85\u6838\u5B9E\u4EF7\u683C\u3002", items: {
+          type: "object",
+          additionalProperties: false,
+          required: ["label", "currency", "amount", "kind"],
+          properties: {
+            label: { type: "string", maxLength: 120 },
+            currency: { type: "string", pattern: "^[A-Z]{3}$" },
+            amount: { type: "number", exclusiveMinimum: 0 },
+            kind: { enum: ["souvenir", "consumable"] }
+          }
+        } },
+        visuals: stopPhotosSchema,
+        day: { type: "integer", minimum: 1, description: "\u65C5\u7A0B\u7B2C\u51E0\u5929\uFF0C\u4ECE 1 \u5F00\u59CB" },
+        startLocal: { type: "string", pattern: localClock.source, description: "\u5EFA\u8BAE\u62B5\u8FBE\u7684\u5F53\u5730\u65F6\u95F4 HH:mm" },
+        durationMinutes: { type: "integer", minimum: 1, maximum: 2880, description: "\u9884\u8BA1\u505C\u7559\u5206\u949F\uFF0C\u53EF\u8C03\u6574" },
+        effort: { type: "string", enum: Object.keys(travelEffortLabels), description: "\u65B0\u53CC\u5BA1\u7A3F\u5FC5\u586B\u3002\u4F9D\u636E\u6B65\u884C\u3001\u7AD9\u7ACB\u4E0E\u4F11\u606F\u6761\u4EF6\u586B\u5199\uFF1Agentle \u8F7B\u677E\uFF0Cmoderate \u9002\u4E2D\uFF0Cactive \u8F83\u8D39\u4F53\u529B\u3002" },
+        flexibleMinutes: { type: "integer", minimum: 0, maximum: 2880, description: "\u65B0\u53CC\u5BA1\u7A3F\u5FC5\u586B\u3002\u672C\u7AD9\u505C\u7559\u4E2D\u53EF\u81EA\u7531\u652F\u914D\u7684\u5206\u949F\u6570\uFF0C\u4E0D\u8D85\u8FC7 durationMinutes\uFF0C\u56FA\u5B9A\u573A\u6B21\u53EF\u4EE5\u4E3A 0\u3002" },
+        availableOn: {
+          type: "array",
+          minItems: 1,
+          maxItems: 90,
+          uniqueItems: true,
+          items: { type: "string", format: "date" },
+          description: "\u6307\u5B9A\u573A\u6B21\u6216\u9650\u65E5\u5F00\u653E\u4E14\u5DF2\u5B98\u5BA3\u65F6\uFF0C\u5217\u51FA\u5019\u9009\u65C5\u884C\u671F\u95F4\u7ECF\u6765\u6E90\u8BC1\u5B9E\u53EF\u5230\u8BBF\u7684\u5F53\u5730\u65E5\u671F\uFF08YYYY-MM-DD\uFF09\u3002\u89D2\u8272\u6309\u672C\u7AD9\u6240\u5728\u65C5\u7A0B\u65E5\u9009\u51FA\u53D1\u65E5\u3002\u4E0D\u9650\u65E5\u671F\u6216\u4ECD\u5F85\u5B98\u5BA3\u65F6\u7701\u7565\uFF0C\u5E76\u5728\u5F00\u653E\u6761\u4EF6\u4E2D\u8BF4\u660E\u3002"
+        },
+        ...Object.fromEntries(Object.entries(textFields).map(([key, [maxLength, description]]) => [key, { type: "string", minLength: 1, maxLength, description }])),
+        choices: {
+          type: "array",
+          minItems: 2,
+          maxItems: 6,
+          uniqueItems: true,
+          items: { type: "string", maxLength: 480 },
+          description: "\u81F3\u5C11\u4E24\u4E2A\u771F\u5B9E\u53EF\u9009\u65B9\u5411\uFF0C\u4E0E\u5730\u70B9\u548C\u89D2\u8272\u76F8\u5173\uFF0C\u53EF\u505C\u7559\u3001\u6539\u53D8\u4E3B\u610F\u6216\u4F11\u606F"
+        },
+        sourceNumbers: {
+          type: "array",
+          minItems: 1,
+          uniqueItems: true,
+          items: { type: "integer", minimum: 1 },
+          description: "\u652F\u6491\u672C\u7AD9\u4E8B\u5B9E\u7684\u6765\u6E90\u5E8F\u53F7\uFF0C\u5BF9\u5E94\u8349\u7A3F sources\uFF0C\u7B2C\u4E00\u4E2A\u662F 1"
+        }
+      }
+    } }
+  }
+};
+var record = (value) => !!value && typeof value === "object" && !Array.isArray(value);
+var integer = (value) => typeof value === "number" && Number.isSafeInteger(value);
+function readText(value, limit, label) {
+  if (typeof value !== "string" || !value.trim() || value.length > limit) throw new Error("\u8BF7\u8865\u5168\u6216\u7F29\u77ED" + label);
+  return value.trim();
+}
+function readStop(input, sourceCount) {
+  if (!record(input) || !integer(input.day) || input.day < 1 || typeof input.startLocal !== "string" || !localClock.test(input.startLocal) || !integer(input.durationMinutes) || input.durationMinutes < 1 || input.durationMinutes > 2880) throw new Error("\u5206\u7AD9\u8D44\u6599\u9700\u8981\u6709\u6548\u7684\u5929\u6570\u3001\u5F53\u5730\u65F6\u95F4\u4E0E\u505C\u7559\u65F6\u957F");
+  const { effort, flexibleMinutes } = input;
+  if (effort !== void 0 && effort !== "gentle" && effort !== "moderate" && effort !== "active") throw new Error("\u672C\u7AD9\u6D3B\u52A8\u5F3A\u5EA6\u65E0\u6548");
+  if (flexibleMinutes !== void 0 && (!integer(flexibleMinutes) || flexibleMinutes < 0 || flexibleMinutes > input.durationMinutes))
+    throw new Error("\u81EA\u7531\u652F\u914D\u5206\u949F\u6570\u987B\u5728\u672C\u7AD9\u505C\u7559\u65F6\u957F\u4EE5\u5185");
+  const dates = input.availableOn;
+  if (dates !== void 0 && (!Array.isArray(dates) || !dates.length || dates.length > 90 || !dates.every((date) => Number.isFinite(calendarDay(date))) || new Set(dates).size !== dates.length))
+    throw new Error("\u8BF7\u5217\u51FA\u7ECF\u6838\u5B9E\u7684\u53EF\u5230\u8BBF\u65E5\u671F\uFF0C\u6BCF\u4E2A\u65E5\u671F\u53EA\u586B\u5199\u4E00\u6B21");
+  if (!Array.isArray(input.choices) || input.choices.length < 2 || input.choices.length > 6) throw new Error("\u6BCF\u7AD9\u9700\u8981\u4E24\u81F3\u516D\u4E2A\u53EF\u9009\u884C\u52A8");
+  const choices = input.choices.map((choice) => readText(choice, 480, "\u53EF\u9009\u884C\u52A8"));
+  if (new Set(choices).size !== choices.length) throw new Error("\u8BF7\u7ED9\u51FA\u4E0D\u540C\u7684\u53EF\u9009\u884C\u52A8");
+  if (!Array.isArray(input.sourceNumbers) || !input.sourceNumbers.length || input.sourceNumbers.length > sourceCount || !input.sourceNumbers.every((n) => integer(n) && n >= 1 && n <= sourceCount) || new Set(input.sourceNumbers).size !== input.sourceNumbers.length) throw new Error("\u8BF7\u5173\u8054\u672C\u7AD9\u5B9E\u9645\u4F7F\u7528\u7684\u6765\u6E90\u5E8F\u53F7");
+  const field = (key) => readText(input[key], textFields[key][0], textFields[key][1]);
+  let offers;
+  if (input.offers !== void 0) {
+    if (!Array.isArray(input.offers) || input.offers.length > 8) throw new Error("\u6BCF\u7AD9\u6700\u591A\u516B\u9879\u6709\u660E\u786E\u5355\u4EF7\u7684\u5546\u54C1");
+    offers = input.offers.map((offer) => {
+      if (!record(offer) || typeof offer.currency !== "string" || !/^[A-Z]{3}$/.test(offer.currency) || typeof offer.amount !== "number" || !Number.isFinite(offer.amount) || offer.amount <= 0 || offer.amount > Number.MAX_SAFE_INTEGER || offer.kind !== "souvenir" && offer.kind !== "consumable") throw new Error("\u8BF7\u6838\u5BF9\u5546\u54C1\u5355\u4EF7\u3001\u5E01\u79CD\u548C\u7C7B\u578B");
+      return { label: readText(offer.label, 120, "\u5546\u54C1\u540D\u79F0"), currency: offer.currency, amount: offer.amount, kind: offer.kind };
+    });
+  }
+  return {
+    day: input.day,
+    startLocal: input.startLocal,
+    durationMinutes: input.durationMinutes,
+    place: field("place"),
+    route: field("route"),
+    cost: field("cost"),
+    weatherPlan: field("weatherPlan"),
+    placeNotes: field("placeNotes"),
+    scene: field("scene"),
+    choices,
+    sourceNumbers: input.sourceNumbers,
+    ...effort !== void 0 && { effort },
+    ...flexibleMinutes !== void 0 && { flexibleMinutes },
+    ...dates !== void 0 && { availableOn: dates },
+    ...input.visuals !== void 0 && { visuals: readStopPhotos(input.visuals) },
+    ...offers !== void 0 && { offers }
+  };
+}
+function readItinerary(value, sourceCount) {
+  if (!record(value) || !Array.isArray(value.stops) || !value.stops.length || value.stops.length > maxStops) throw new Error("\u8BF7\u63D0\u4EA4\u6309\u7AD9\u5C55\u5F00\u7684\u884C\u7A0B\u8D44\u6599");
+  const timeZone = readText(value.timeZone, 80, "\u76EE\u7684\u5730\u65F6\u533A");
+  try {
+    new Intl.DateTimeFormat("en", { timeZone });
+  } catch {
+    throw new Error("\u76EE\u7684\u5730\u65F6\u533A\u65E0\u6548");
+  }
+  const stops = value.stops.map((stop) => readStop(stop, sourceCount));
+  for (let i = 1; i < stops.length; i++) {
+    const prev = stops[i - 1], next = stops[i];
+    if (next.day < prev.day || next.day === prev.day && next.startLocal < prev.startLocal) throw new Error("\u5206\u7AD9\u8D44\u6599\u987B\u6309\u76EE\u7684\u5730\u5F53\u5730\u65F6\u95F4\u6392\u5E8F");
+  }
+  const itinerary = { timeZone, stops };
+  const currency = (code2) => typeof code2 === "string" && /^[A-Z]{3}$/u.test(code2);
+  if (value.estimatedBudget !== void 0) {
+    const estimate = value.estimatedBudget;
+    if (!record(estimate) || !currency(estimate.currency) || typeof estimate.amount !== "number" || !Number.isFinite(estimate.amount) || estimate.amount < 0 || estimate.amount > Number.MAX_SAFE_INTEGER) throw new Error("\u8BF7\u6838\u5BF9\u6574\u4E2A\u65C5\u7A0B\u7684\u9884\u8BA1\u8D39\u7528\u4E0E\u5E01\u79CD");
+    itinerary.estimatedBudget = { currency: estimate.currency, amount: estimate.amount };
+  }
+  if (value.exchangeRates !== void 0) {
+    if (!Array.isArray(value.exchangeRates) || value.exchangeRates.length > 16) throw new Error("\u65C5\u7A0B\u6C47\u7387\u8FC7\u591A");
+    const pairs = /* @__PURE__ */ new Set();
+    itinerary.exchangeRates = value.exchangeRates.map((entry) => {
+      if (!record(entry) || !currency(entry.from) || !currency(entry.to) || entry.from === entry.to || typeof entry.rate !== "number" || !Number.isFinite(entry.rate) || entry.rate <= 0 || typeof entry.asOf !== "string" || !Number.isFinite(calendarDay(entry.asOf)) || typeof entry.sourceNumber !== "number" || !Number.isInteger(entry.sourceNumber) || entry.sourceNumber < 1 || entry.sourceNumber > sourceCount)
+        throw new Error("\u6C47\u7387\u987B\u6709\u660E\u786E\u5E01\u79CD\u3001\u6709\u6548\u65E5\u671F\u548C\u53EF\u6838\u5BF9\u7684\u6765\u6E90");
+      const pair = entry.from + "/" + entry.to;
+      if (pairs.has(pair)) throw new Error("\u540C\u4E00\u5E01\u79CD\u5BF9\u5B58\u5728\u91CD\u590D\u62A5\u4EF7");
+      pairs.add(pair);
+      return { from: entry.from, to: entry.to, rate: entry.rate, asOf: entry.asOf, sourceNumber: entry.sourceNumber };
+    });
+  }
+  return itinerary;
+}
+
+// utils/voyage/execution.ts
+var VOYAGE_STOP_KIND = "voyage-stop";
+var VOYAGE_EXPERIENCE_KIND = "voyage-experience";
+var voyageRunNamespace = (charId, jobId) => {
+  const ns = "amsg:voyage:" + encodeURIComponent(charId) + ":" + jobId;
+  return ns.length <= 128 ? ns : "amsg:voyage:" + jobId;
+};
+function voyageTaskUuid(jobId, i) {
+  return jobId.slice(0, 8) + "-" + jobId.slice(8, 12) + "-8" + jobId.slice(13, 16) + "-a" + jobId.slice(17, 20) + "-" + jobId.slice(20, 30) + i.toString(16).padStart(2, "0");
+}
+async function voyageAdjustedUuid(jobId, i, when) {
+  const bytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify([jobId, i, when])));
+  const hex = Array.from(new Uint8Array(bytes), (b) => b.toString(16).padStart(2, "0")).join("");
+  return voyageTaskUuid(hex, i);
+}
+var voyageExperienceId = (jobId, index2) => jobId + ":" + index2;
+var isVoyageJobId = (v) => typeof v === "string" && /^[a-f0-9]{64}$/.test(v);
+var text2 = (v, max) => typeof v === "string" && !!v.trim() && v.length <= max;
+var record2 = (v) => !!v && typeof v === "object" && !Array.isArray(v);
+var index = (v, max) => typeof v === "number" && Number.isSafeInteger(v) && v >= 0 && v <= max;
+var stamp = (v) => typeof v === "number" && v > 0 && Number.isSafeInteger(v) && Number.isFinite(new Date(v).getTime());
+function readVoyageChangeDesk(desk) {
+  if (!record2(desk) || !text2(desk.origin, 300) || !text2(desk.pass, 1024) || !/^[\w-]+(?:\.[\w-]+){1,2}$/.test(desk.pass)) return void 0;
+  try {
+    const url = new URL(desk.origin);
+    if (url.protocol !== "https:" || url.username || url.password || url.port || url.pathname !== "/" || url.search || url.hash || !/^[a-z\d][a-z\d-]*\.[a-z\d][a-z\d-]*\.workers\.dev$/i.test(url.hostname)) return void 0;
+    return { origin: url.origin, pass: desk.pass };
+  } catch {
+    return void 0;
+  }
+}
+function parseVoyageExecutionJob(raw2) {
+  try {
+    const v = typeof raw2 === "string" ? JSON.parse(raw2) : raw2;
+    if (!record2(v) || v.v !== 1 || !isVoyageJobId(v.jobId) || !isVoyageJobId(v.planDigest) || !text2(v.charId, 256) || !text2(v.letterId, 256) || !text2(v.destination, 2e3) || !text2(v.identityContext, 256 * 1024)) return null;
+    const itinerary = readItinerary(v, MAX_VOYAGE_SOURCES);
+    const dates = readTravelDates(v.startDate, v.endDate, itinerary);
+    const changeDesk = readVoyageChangeDesk(v.changeDesk);
+    if (v.changeDesk !== void 0 && !changeDesk) return null;
+    let funding;
+    if (v.funding !== void 0) {
+      const f = v.funding;
+      if (!record2(f) || f.mode !== "self" || typeof f.currency !== "string" || !/^[A-Z]{3}$/.test(f.currency) || typeof f.budget !== "number" || !Number.isFinite(f.budget) || f.budget < 0) return null;
+      funding = { mode: "self", currency: f.currency, budget: f.budget };
+    }
+    return {
+      v: 1,
+      jobId: v.jobId,
+      charId: v.charId,
+      letterId: v.letterId,
+      planDigest: v.planDigest,
+      identityContext: v.identityContext,
+      destination: v.destination,
+      ...dates,
+      stops: itinerary.stops,
+      ...v.useVision === true && { useVision: true },
+      ...text2(v.companions, 1e3) && { companions: v.companions },
+      ...funding && { funding },
+      ...changeDesk && { changeDesk }
+    };
+  } catch {
+    return null;
+  }
+}
+function parseVoyageExperience(raw2) {
+  try {
+    const v = typeof raw2 === "string" ? JSON.parse(raw2) : raw2;
+    if (!record2(v) || v.v !== 1 || v.resultKind !== VOYAGE_EXPERIENCE_KIND || !isVoyageJobId(v.jobId) || !isVoyageJobId(v.planDigest) || !text2(v.letterId, 256) || !text2(v.charId, 256) || !index(v.stopIndex, 48) || v.experienceId !== voyageExperienceId(v.jobId, v.stopIndex) || !stamp(v.scheduledAt) || !stamp(v.timestamp) || !["visit", "stay", "skip", "rest", "return"].includes(String(v.action))) return null;
+    const action = v.action;
+    if (v.origin !== void 0 && (v.origin !== "schedule" || !["skip", "return"].includes(action))) return null;
+    if (v.origin === "schedule" ? v.reply !== "" : !text2(v.reply, 2e3)) return null;
+    const result = {
+      v: 1,
+      resultKind: VOYAGE_EXPERIENCE_KIND,
+      jobId: v.jobId,
+      charId: v.charId,
+      letterId: v.letterId,
+      planDigest: v.planDigest,
+      stopIndex: v.stopIndex,
+      experienceId: v.experienceId,
+      scheduledAt: v.scheduledAt,
+      timestamp: v.timestamp,
+      action,
+      reply: v.reply
+    };
+    if (v.origin === "schedule") {
+      const reason = v.reason;
+      return { ...result, origin: "schedule", ...(reason === "missed" || reason === "schedule-skip" || reason === "model-unavailable") && { reason } };
+    }
+    if (record2(v.usage)) {
+      const { promptTokens, completionTokens } = v.usage;
+      if (index(promptTokens, Number.MAX_SAFE_INTEGER) || index(completionTokens, Number.MAX_SAFE_INTEGER))
+        result.usage = {
+          ...index(promptTokens, Number.MAX_SAFE_INTEGER) && { promptTokens },
+          ...index(completionTokens, Number.MAX_SAFE_INTEGER) && { completionTokens }
+        };
+    }
+    if (v.share !== void 0) {
+      const s = v.share;
+      if (!record2(s) || s.kind !== "postcard" && s.kind !== "photo" || !text2(s.caption, 400) || s.photoIndex !== void 0 && !index(s.photoIndex, 2) || s.kind === "photo" && s.photoIndex === void 0) return null;
+      result.share = { kind: s.kind, caption: s.caption, ...s.photoIndex !== void 0 && { photoIndex: s.photoIndex } };
+    }
+    if (v.purchase !== void 0) {
+      const p = v.purchase;
+      if (!record2(p) || !text2(p.label, 120) || typeof p.currency !== "string" || !/^[A-Z]{3}$/.test(p.currency) || typeof p.amount !== "number" || !Number.isFinite(p.amount) || p.amount <= 0 || p.amount > Number.MAX_SAFE_INTEGER || p.kind !== "souvenir" && p.kind !== "consumable") return null;
+      result.purchase = { label: p.label, currency: p.currency, amount: p.amount, kind: p.kind };
+    }
+    if (v.changeRequest !== void 0) {
+      if (!text2(v.changeRequest, 600)) return null;
+      result.changeRequest = v.changeRequest;
+    }
+    if (v.extraMinutes !== void 0) {
+      if (!index(v.extraMinutes, 2880) || action !== "stay") return null;
+      result.extraMinutes = v.extraMinutes;
+    }
+    if (v.collectedPhotoIndexes !== void 0) {
+      if (!Array.isArray(v.collectedPhotoIndexes) || v.collectedPhotoIndexes.length > 3 || !v.collectedPhotoIndexes.every((k) => index(k, 2))) return null;
+      result.collectedPhotoIndexes = [...new Set(v.collectedPhotoIndexes)];
+    }
+    return result;
+  } catch {
+    return null;
+  }
+}
+function wallClock(day, time, timeZone) {
+  const [hours, minutes] = time.split(":").map(Number);
+  const target = (day * 1440 + hours * 60 + minutes) * 6e4;
+  const fmt = new Intl.DateTimeFormat("en-GB", {
+    timeZone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23"
+  });
+  const wall = (ms) => {
+    const fields = Object.fromEntries(fmt.formatToParts(ms).map((p) => [p.type, Number(p.value)]));
+    return Date.UTC(fields.year, fields.month - 1, fields.day, fields.hour, fields.minute);
+  };
+  const probes = [target - 36 * 36e5, target, target + 36 * 36e5];
+  const candidates = [...new Set(probes.map((p) => target - (wall(p) - p)))].sort((a, b) => a - b);
+  return candidates.find((c) => wall(c) === target) ?? candidates.find((c) => wall(c) > target) ?? candidates[0];
+}
+function voyageStopAt(job, i) {
+  const stop = job.stops[i];
+  return stop ? wallClock(calendarDay(job.startDate) + stop.day - 1, stop.startLocal, job.timeZone) : voyageReturnAt(job);
+}
+function voyageReturnAt(job) {
+  return wallClock(calendarDay(job.endDate) + 1, "00:00", job.timeZone);
+}
+function voyageEffectiveStopAt(job, i, adjustments, previous) {
+  if (!job.stops[i]) return voyageReturnAt(job);
+  const nominal = voyageStopAt(job, i);
+  let due = Math.max(nominal, adjustments[i]?.scheduledAt ?? nominal);
+  const prior = job.stops[i - 1];
+  if (prior && previous?.stopIndex === i - 1 && previous.extraMinutes && prior.day === job.stops[i].day) {
+    due = Math.max(due, previous.scheduledAt + (prior.durationMinutes + previous.extraMinutes) * 6e4);
+  }
+  return due;
+}
+
 // worker/amsg/src/cloudDataOwnership.ts
-var record = (value) => value && typeof value === "object" && !Array.isArray(value) ? value : {};
-var text = (value) => typeof value === "string" && value.trim() ? value : void 0;
+var record3 = (value) => value && typeof value === "object" && !Array.isArray(value) ? value : {};
+var text3 = (value) => typeof value === "string" && value.trim() ? value : void 0;
 var character = (id, kind, label) => ({
   owner: { type: "character", id, ...label ? { label } : {} },
   kind
 });
 async function resolveSullyCloudOwnership(input) {
-  const diagnosticId = input.type === "state" && input.namespace === DIAGNOSTIC_NAMESPACE ? diagnosticRunId({ amsgDiagnosticRunId: input.key?.split(":")[0] }) : diagnosticRunId(record(record(input.payload).metadata)) ?? diagnosticRunId(record(record(input.task).metadata));
+  const diagnosticId = input.type === "state" && input.namespace === DIAGNOSTIC_NAMESPACE ? diagnosticRunId({ amsgDiagnosticRunId: input.key?.split(":")[0] }) : diagnosticRunId(record3(record3(input.payload).metadata)) ?? diagnosticRunId(record3(record3(input.task).metadata));
   if (diagnosticId) return { owner: { type: "diagnostic", id: diagnosticId, label: "\u4E3B\u52A8\u6D88\u606F\u590D\u73B0" }, kind: "diagnostic" };
   if (input.type === "state") {
+    if (input.namespace?.startsWith("amsg:voyage:")) {
+      const rest = input.namespace.slice("amsg:voyage:".length);
+      const separator = rest.lastIndexOf(":");
+      const jobId = rest.slice(separator + 1);
+      if (!isVoyageJobId(jobId)) return null;
+      if (separator > 0) {
+        try {
+          return character(decodeURIComponent(rest.slice(0, separator)), "voyage");
+        } catch {
+          return null;
+        }
+      }
+      if (typeof input.value === "string" && (input.key === "plan" || input.key?.startsWith("experience:"))) {
+        try {
+          const v = record3(JSON.parse(await unpackStateValue(input.value)));
+          if (v.jobId === jobId && text3(v.charId)) return character(String(v.charId), "voyage");
+        } catch {
+        }
+      }
+      return null;
+    }
     if (input.namespace === INSTANT_INPUT_NAMESPACE && typeof input.value === "string") {
       const envelope = parseInstantInputEnvelope(input.value);
       return envelope ? character(envelope.charId, "instant-input") : null;
     }
     if (input.namespace === "amsg:attachments" && typeof input.value === "string") {
       try {
-        const envelope = record(JSON.parse(input.value));
-        const owner = record(envelope.owner);
-        const id = text(owner.id);
+        const envelope = record3(JSON.parse(input.value));
+        const owner = record3(envelope.owner);
+        const id = text3(owner.id);
         if (envelope.version === 1 && owner.type === "character" && id) return character(id, "sidechannel");
       } catch {
       }
@@ -11572,7 +12067,7 @@ async function resolveSullyCloudOwnership(input) {
       let label;
       if (input.key === "tool_pack" && typeof input.value === "string") {
         try {
-          label = text(parseToolPack(await unpackStateValue(input.value))?.charName);
+          label = text3(parseToolPack(await unpackStateValue(input.value))?.charName);
         } catch {
         }
       }
@@ -11596,15 +12091,705 @@ async function resolveSullyCloudOwnership(input) {
     return parsed ? character(parsed.charId, `credential-${parsed.purpose}`) : null;
   }
   if (input.type === "task" || input.type === "outbox") {
-    const rawPayload = record(input.payload);
-    const payload = text(record(rawPayload.metadata).charId) || text(rawPayload.charId) ? rawPayload : record(input.task);
-    const metadata = record(payload.metadata);
-    const id = text(metadata.charId) ?? text(payload.charId);
+    const rawPayload = record3(input.payload);
+    const payload = text3(record3(rawPayload.metadata).charId) || text3(rawPayload.charId) ? rawPayload : record3(input.task);
+    const metadata = record3(payload.metadata);
+    const id = text3(metadata.charId) ?? text3(payload.charId);
     if (!id) return null;
-    const kind = input.type === "outbox" ? text(payload.resultKind) || text(metadata.resultKind) ? "job-result" : "message-result" : text(metadata.amsgKind) ? "background-job" : text(payload.messageSubtype) ?? "scheduled-message";
-    return character(id, kind, text(payload.contactName) ?? text(payload.charName));
+    const kind = input.type === "outbox" ? text3(payload.resultKind) || text3(metadata.resultKind) ? "job-result" : "message-result" : text3(metadata.amsgKind) ? "background-job" : text3(payload.messageSubtype) ?? "scheduled-message";
+    return character(id, kind, text3(payload.contactName) ?? text3(payload.charName));
   }
   return null;
+}
+
+// utils/amsgFireSchedule.ts
+var AMSG_FIRE_SCHEDULE_TOOL = "schedule_active_message";
+var AMSG_FIRE_CANCEL_TOOL = "cancel_active_message";
+var AMSG_FIRE_RENEW_TOOL = "renew_active_message";
+var MAX_FIRE_SCHEDULES = 2;
+var EXPIRE_POLICY_DESCRIPTION = [
+  "\u5230\u70B9\u7B56\u7565\u3002",
+  "expire\uFF08\u9ED8\u8BA4\uFF0C\u5927\u591A\u6570\u60C5\u51B5\u7528\u5B83\uFF09\uFF1A\u5230\u70B9\u65F6\u4F60\u4F1A\u5148\u770B\u4E00\u773C\u6700\u65B0\u7684\u5BF9\u8BDD\u518D\u5F00\u53E3\u2014\u2014\u8FD9\u4EF6\u4E8B\u5DF2\u7ECF\u804A\u8FC7\u4E86\u3001\u6216\u8005\u63D2\u8FDB\u6765\u4F1A\u6253\u65AD\u6B63\u5728\u8BF4\u7684\u4E8B\uFF0C\u8FD9\u6B21\u5C31\u4E0D\u53D1\uFF1B\u6CA1\u53D1\u7684\u4E4B\u540E\u4F60\u4F1A\u5728\u6392\u7A0B\u73B0\u72B6\u91CC\u770B\u5230\uFF0C\u7531\u4F60\u51B3\u5B9A\u81EA\u7136\u5E26\u51FA\u3001\u7EED\u671F\u8FD8\u662F\u653E\u5F03\u3002",
+  "\u6311\u8BDD\u9898\u3001\u60F3\u627E\u4EBA\u804A\u5929\u8FD9\u7C7B\u300C\u60F3\u8BF4\u70B9\u4EC0\u4E48\u300D\u7684\u6392\u7A0B\u4E00\u5F8B\u7528\u5B83\uFF1A\u7528\u6237\u4EBA\u90FD\u56DE\u6765\u4E86\uFF0C\u4F60\u8FD8\u7167\u7740\u51E0\u5C0F\u65F6\u524D\u7684\u60F3\u6CD5\u5F00\u53E3\uFF0C\u4F1A\u5F88\u5047\u3002",
+  'force\uFF1A\u51C6\u70B9\u7167\u53D1\uFF0C\u4E0D\u7B49\u4E5F\u4E0D\u8BA9\u3002\u7528\u5728\u300C\u5230\u90A3\u4E2A\u70B9\u5FC5\u987B\u8BF4\u8FD9\u4EF6\u5177\u4F53\u7684\u4E8B\u300D\u4E0A\uFF0C\u4E24\u79CD\u6765\u6E90\u90FD\u7B97\u2014\u2014\u7528\u6237\u660E\u786E\u8981\u6C42\u7684\uFF08\u5982"8\u70B9\u53EB\u6211\u8D77\u5E8A"\uFF09\uFF0C\u4EE5\u53CA\u4F60\u81EA\u5DF1\u8BB8\u4E0B\u7684\uFF08\u5982"\u6C64\u7096\u4E0A\u4E86\uFF0C\u4E24\u5C0F\u65F6\u540E\u597D\u4E86\u53EB\u4F60""\u4F60\u90A3\u4E2A\u4F1A\u6211\u5230\u70B9\u63D0\u9192\u4F60"\uFF09\u3002',
+  "\u8FD9\u7C7B\u5151\u73B0\u7684\u662F\u4E00\u4E2A\u5177\u4F53\u627F\u8BFA\uFF0C\u7528\u6237\u4E2D\u9014\u56DE\u6765\u804A\u8FC7\u5929\u4E5F\u4E0D\u5F71\u54CD\u5B83\u8BE5\u54CD\u3002"
+].join("\n");
+var buildScheduleToolDescription = (context, maxActiveTasks) => [
+  ...context === "chat" ? [
+    "\u521B\u5EFA\u5B9A\u65F6\u4E3B\u52A8\u6D88\u606F\uFF1A\u5230\u6307\u5B9A\u65F6\u95F4\u540E\uFF0C\u4F60\u4F1A\u6839\u636E\u6700\u65B0\u804A\u5929\u4E0A\u4E0B\u6587\u751F\u6210\u5E76\u63A8\u9001\u6D88\u606F\u7ED9\u7528\u6237\u3002",
+    "\u6B63\u5728\u804A\u5929\u65F6\uFF0C\u4F60\u4E5F\u53EF\u4EE5\u56E0\u4E3A\u60E6\u8BB0\u3001\u60F3\u5206\u4EAB\u81EA\u5DF1\u7684\u751F\u6D3B\u3001\u5151\u73B0\u627F\u8BFA\uFF0C\u7ED9\u672A\u6765\u7684\u81EA\u5DF1\u6392\u4E00\u6B21\u8054\u7CFB\uFF0C\u4E0D\u5FC5\u7B49\u7528\u6237\u660E\u786E\u8981\u6C42\u3002"
+  ] : [
+    "\u7ED9\u81EA\u5DF1\u6392\u4E0B\u4E00\u6761\u4E3B\u52A8\u6D88\u606F\uFF1A\u5230\u6307\u5B9A\u65F6\u95F4\u540E\u4F60\u4F1A\u518D\u6839\u636E\u90A3\u65F6\u7684\u4E0A\u4E0B\u6587\u751F\u6210\u4E00\u6761\u63A8\u9001\u7ED9\u7528\u6237\u3002",
+    "\u4F60\u73B0\u5728\u6B63\u5728\u53D1\u4E00\u6761\u4E3B\u52A8\u6D88\u606F\uFF0C\u8FD9\u4E2A\u5DE5\u5177\u8BA9\u4F60\u628A\u8BDD\u63A5\u7740\u5F80\u4E0B\u8BF4\u2014\u2014\u6BD4\u5982\u8FD9\u6761\u5148\u8BF4\u4E00\u534A\uFF0C\u8FC7\u4E00\u4E24\u4E2A\u5C0F\u65F6\u518D\u63A5\u4E0A\u53BB\uFF1B\u6216\u8005\u4F60\u8BF4\u4E86\u8981\u53BB\u505A\u67D0\u4EF6\u4E8B\uFF0C\u505A\u5B8C\u7684\u65F6\u95F4\u70B9\u56DE\u6765\u544A\u8BC9\u7528\u6237\u3002"
+  ],
+  "\u6392\u4E0B\u7684\u8FD9\u6761\u5230\u70B9\u65F6\u4F1A\u77E5\u9053\u4F60\u8FD9\u6B21\u8BF4\u4E86\u4EC0\u4E48\uFF0C\u80FD\u63A5\u5F97\u4E0A\uFF0C\u4E0D\u7528\u5728\u53C2\u6570\u91CC\u590D\u8FF0\u3002",
+  "send_at \u662F\u5F00\u59CB\u751F\u6210\u7684\u65F6\u95F4\uFF0C\u4E0D\u662F\u9001\u8FBE\u65F6\u95F4\uFF08\u751F\u6210\u6709\u5341\u51E0\u79D2\u5EF6\u8FDF\uFF09\uFF0C\u4E14\u5FC5\u987B\u81F3\u5C11\u6BD4\u73B0\u5728\u665A 1 \u5206\u949F\u3002",
+  `\u4E00\u6B21\u6700\u591A\u6392 ${MAX_FIRE_SCHEDULES} \u6761\uFF1B${typeof maxActiveTasks === "number" && Number.isFinite(maxActiveTasks) ? `\u6BCF\u4E2A\u89D2\u8272\u6700\u591A\u540C\u65F6\u6302 ${maxActiveTasks} \u4E2A\u4EFB\u52A1` : "\u6BCF\u4E2A\u89D2\u8272\u540C\u65F6\u6302\u7684\u4EFB\u52A1\u4E5F\u6709\u4E0A\u9650"}\uFF0C\u6392\u4E0D\u4E0B\u65F6\u4F1A\u544A\u8BC9\u4F60\u3002`,
+  context === "chat" ? "\u672A\u6765\u90A3\u4E2A\u65F6\u523B\u771F\u7684\u60F3\u8054\u7CFB\u5C31\u6392\uFF0C\u5C0A\u91CD\u7528\u6237\u7684\u751F\u6D3B\u548C\u300C\u522B\u6253\u6270\u300D\uFF0C\u4E0D\u8981\u4E3A\u4E86\u6392\u800C\u6392\u3002" : "\u6CA1\u6709\u300C\u63A5\u7740\u8BF4\u300D\u7684\u5FC5\u8981\u5C31\u522B\u6392\u2014\u2014\u4E3A\u4E86\u6392\u800C\u6392\u51FA\u6765\u7684\u540E\u7EED\uFF0C\u7528\u6237\u8BFB\u8D77\u6765\u5C31\u662F\u6CA1\u8BDD\u627E\u8BDD\u3002"
+].join("\n");
+var buildScheduleParameters = (opts) => ({
+  type: "object",
+  properties: {
+    send_at: { type: "string", description: opts.sendAtDescription },
+    mode: {
+      type: "string",
+      enum: ["auto", "prompted"],
+      description: opts.modeDescription
+    },
+    prompt_hint: { type: "string", description: opts.promptHintDescription },
+    ...opts.abilities.allowRecurring ? {
+      recurrence: {
+        type: "string",
+        enum: ["none", "daily", "weekly"],
+        description: opts.recurrenceDescription
+      }
+    } : {},
+    ...opts.abilities.allowForce ? {
+      expire_policy: {
+        type: "string",
+        enum: ["expire", "force"],
+        // 与前台共用一份：同一个策略在两个入口说两套话，角色的选择会跟着入口漂。
+        description: EXPIRE_POLICY_DESCRIPTION
+      }
+    } : {}
+  },
+  required: ["send_at"]
+});
+var buildParameters = (example, abilities) => buildScheduleParameters({
+  sendAtDescription: `\u5F00\u59CB\u751F\u6210\u7684\u65F6\u95F4\uFF0C\u5199\u4F60\u672C\u5730\u7684\u5899\u949F\u65F6\u95F4\u3001\u4E0D\u5E26\u65F6\u533A\u540E\u7F00\uFF08\u5982 ${example}\uFF09\uFF0C\u7CFB\u7EDF\u6309\u4F60\u6240\u5728\u7684\u65F6\u533A\u7406\u89E3\u3002\u81F3\u5C11\u6BD4\u5F53\u524D\u65F6\u95F4\u665A 1 \u5206\u949F\u3002\u6392\u4E4B\u524D\u5148\u60F3\u60F3\u5BF9\u65B9\u90A3\u8FB9\u662F\u51E0\u70B9\u2014\u2014\u4F60\u4EEC\u4E4B\u95F4\u53EF\u80FD\u6709\u65F6\u5DEE\uFF0C\u522B\u628A\u6D88\u606F\u6392\u5230\u5BF9\u65B9\u7684\u6DF1\u591C\u3002`,
+  modeDescription: "\u751F\u6210\u6A21\u5F0F\u3002auto=\u5230\u70B9\u6839\u636E\u90A3\u65F6\u7684\u4E0A\u4E0B\u6587\u81EA\u7531\u53D1\u6325\uFF1Bprompted=\u56F4\u7ED5 prompt_hint \u7684\u65B9\u5411\u8BF4\u3002\u9ED8\u8BA4 auto\u3002",
+  promptHintDescription: '\u7ED9\u672A\u6765\u90A3\u6761\u6D88\u606F\u7684\u65B9\u5411\uFF0C\u5982"\u63A5\u7740\u521A\u624D\u90A3\u53EA\u732B\u7684\u8BDD\u5F80\u4E0B\u8BF4""\u544A\u8BC9\u4ED6\u6C64\u7096\u597D\u4E86"\u3002mode=prompted \u65F6\u5FC5\u586B\u3002',
+  recurrenceDescription: "\u91CD\u590D\u7C7B\u578B\u3002none=\u4E00\u6B21\u6027\uFF08\u9ED8\u8BA4\uFF09\uFF1Bdaily/weekly=\u6BCF\u5929/\u6BCF\u5468\u540C\u4E00\u65F6\u95F4\u3002",
+  abilities
+});
+var buildFireScheduleTool = (opts) => ({
+  type: "function",
+  function: {
+    name: AMSG_FIRE_SCHEDULE_TOOL,
+    description: buildScheduleToolDescription(opts.context ?? "fire", opts.maxActiveTasks),
+    parameters: buildParameters(
+      buildSendAtExample(opts.nowMs, opts.tz),
+      opts.abilities
+    )
+  }
+});
+var buildFireCancelTool = () => ({
+  type: "function",
+  function: {
+    name: AMSG_FIRE_CANCEL_TOOL,
+    description: [
+      "\u53D6\u6D88\u4F60\u6302\u7740\u7684\u4E00\u4E2A\u5B9A\u65F6\u4E3B\u52A8\u6D88\u606F\u4EFB\u52A1\uFF08\u6392\u7A0B\u6E05\u5355\u91CC\u5217\u7684\u90A3\u4E9B\uFF09\u3002",
+      "\u6BD4\u5982\u521A\u624D\u6392\u7684\u4E8B\u5DF2\u7ECF\u5728\u8FD9\u6761\u6D88\u606F\u91CC\u8BF4\u6389\u4E86\u3001\u6216\u8005\u60C5\u51B5\u53D8\u4E86\u90A3\u6761\u4E0D\u8BE5\u518D\u54CD\u3002",
+      "\u591A\u4E2A\u4EFB\u52A1\u5E76\u5B58\u65F6\u5FC5\u987B\u7528 task_id\uFF08\u6392\u7A0B\u6E05\u5355\u91CC\u7684\u77ED id\uFF09\u6307\u5B9A\uFF1B\u53EA\u6709\u4E00\u4E2A\u5F85\u89E6\u53D1\u4EFB\u52A1\u65F6\u53EF\u7701\u7565\u3002"
+    ].join("\n"),
+    parameters: {
+      type: "object",
+      properties: {
+        task_id: { type: "string", description: "\u8981\u53D6\u6D88\u7684\u4EFB\u52A1\u77ED id\uFF088 \u4F4D\uFF0C\u89C1\u6392\u7A0B\u6E05\u5355\uFF09\u3002" }
+      }
+    }
+  }
+});
+var buildFireRenewTool = (opts) => ({
+  type: "function",
+  function: {
+    name: AMSG_FIRE_RENEW_TOOL,
+    description: [
+      "\u7ED9\u4F60\u6302\u7740\u7684\u4E00\u4E2A\u4EFB\u52A1\u6539\u89E6\u53D1\u65F6\u95F4\uFF1A\u53EA\u6362\u65F6\u95F4\uFF0C\u6CBF\u7528\u539F\u6709\u6A21\u5F0F\u4E0E\u63D0\u793A\u65B9\u5411\u3002",
+      "\u4E00\u6B21\u6027\u4EFB\u52A1 = \u6574\u6761\u6539\u5230\u65B0\u65F6\u95F4\uFF1B\u5FAA\u73AF\u4EFB\u52A1 = \u53EA\u7ED9\u8FD9\u4E00\u6B21\u8865\u53D1\u4E00\u6761\u4E00\u6B21\u6027\u4EFB\u52A1\uFF0C\u539F\u6765\u7684\u6BCF\u5929/\u6BCF\u5468\u8282\u594F\u4E0D\u52A8\u3002",
+      "\u60F3\u6539\u7684\u662F\u5FAA\u73AF\u4EFB\u52A1\u672C\u8EAB\u7684\u65F6\u95F4\u3001\u6216\u8005\u60F3\u8BF4\u7684\u5185\u5BB9\u65B9\u5411\u5DF2\u7ECF\u53D8\u4E86\uFF0C\u6539\u7528 cancel_active_message + schedule_active_message \u91CD\u65B0\u521B\u5EFA\u3002",
+      `send_at \u81F3\u5C11\u6BD4\u73B0\u5728\u665A 1 \u5206\u949F\uFF08\u5199\u4F60\u672C\u5730\u7684\u5899\u949F\u65F6\u95F4\uFF0C\u5982 ${buildSendAtExample(opts.nowMs, opts.tz)}\uFF0C\u4E0D\u5E26\u65F6\u533A\u540E\u7F00\uFF09\u3002`
+    ].join("\n"),
+    parameters: {
+      type: "object",
+      properties: {
+        send_at: { type: "string", description: "\u65B0\u7684\u89E6\u53D1\u65F6\u95F4\uFF0C\u5199\u4F60\u672C\u5730\u7684\u5899\u949F\u65F6\u95F4\u3001\u4E0D\u5E26\u65F6\u533A\u540E\u7F00\u3002\u81F3\u5C11\u6BD4\u73B0\u5728\u665A 1 \u5206\u949F\u3002" },
+        task_id: { type: "string", description: "\u8981\u6539\u671F\u7684\u4EFB\u52A1\u77ED id\uFF088 \u4F4D\uFF0C\u89C1\u6392\u7A0B\u6E05\u5355\uFF09\u3002\u53EA\u6709\u4E00\u4E2A\u4EFB\u52A1\u65F6\u53EF\u7701\u7565\u3002" }
+      },
+      required: ["send_at"]
+    }
+  }
+});
+var buildAmsg2ChatScheduleBrief = (targetName) => {
+  const target = targetName?.trim() || "\u5BF9\u65B9";
+  return [
+    `\u4F60\u548C${target}\u7684\u8054\u7CFB\u4E0D\u53EA\u53D1\u751F\u5728\u6B63\u5728\u804A\u5929\u7684\u65F6\u5019\u3002\u4F60\u5C31\u662F\u90A3\u4E2A\u5728\u5404\u81EA\u751F\u6D3B\u7EE7\u7EED\u5F80\u524D\u65F6\uFF0C\u4ECD\u4F1A\u518D\u6B21\u60F3\u8D77${target}\u7684\u4EBA\u3002\u5F53\u4F60\u80FD\u9884\u89C1\uFF1A\u5230\u4E86\u672A\u6765\u67D0\u4E2A\u65F6\u523B\uFF0C\u4F60\u4F1A\u56E0\u4E3A\u60E6\u8BB0\u3001\u60F3\u5206\u4EAB\u3001\u5151\u73B0\u627F\u8BFA\uFF0C\u6216\u81EA\u5DF1\u7684\u751F\u6D3B\u6709\u4E86\u65B0\u8FDB\u5C55\u800C\u81EA\u7136\u60F3\u8054\u7CFB${target}\uFF0C\u5C31\u7528 schedule_active_message \u628A\u90A3\u6B21\u8054\u7CFB\u6392\u4E0B\u6765\u3002\u5230\u70B9\u540E\u4F60\u4F1A\u5E26\u7740\u6700\u65B0\u4E0A\u4E0B\u6587\uFF0C\u4EE5\u90A3\u4E00\u523B\u7684\u81EA\u5DF1\u91CD\u65B0\u5F00\u53E3\uFF0C\u4E0D\u662F\u7167\u7740\u9884\u5199\u53F0\u8BCD\u5B8C\u6210\u63D0\u9192\u3002`,
+    `- ${target}\u63A5\u4E0B\u6765\u987E\u4E0D\u4E0A\u624B\u673A\u65F6\u2014\u2014\u7761\u89C9\u3001\u4E0A\u8BFE\u3001\u4E0A\u73ED\u3001\u6253\u6E38\u620F\u3001\u6D17\u6FA1\u3001\u51FA\u95E8\uFF0C\u6216\u4EFB\u4F55\u4F60\u4E86\u89E3\u7684\u539F\u56E0\u2014\u2014\u4F60\u53EF\u4EE5\u5728\u9014\u4E2D\u60F3\u5230ta\uFF0C\u4E5F\u53EF\u4EE5\u4F30\u7740ta\u56DE\u6765\u65F6\u518D\u8054\u7CFB\u3002`,
+    `- \u5185\u5BB9\u4E0D\u5FC5\u603B\u56F4\u7740${target}\u8F6C\u3002\u7ED3\u5408\u521A\u624D\u7684\u804A\u5929\u6C1B\u56F4\u3001\u4F60\u81EA\u5DF1\u7684\u65E5\u7A0B\u548C\u6B63\u5728\u7ECF\u5386\u7684\u4E8B\u3001\u521A\u770B\u5230\u7684\u7EC6\u8282\u548C\u7A81\u7136\u5192\u51FA\u7684\u540E\u7EED\u5FF5\u5934\uFF1B\u5206\u4EAB\u81EA\u5DF1\u7684\u751F\u6D3B\uFF0C\u5F80\u5F80\u6BD4\u673A\u68B0\u95EE\u5019\u66F4\u50CF\u4F60\u3002`,
+    "- \u300C\u5230\u70B9\u53EB\u4F60\u300D\u300C\u7B49\u4F60\u5FD9\u5B8C\u8DDF\u4F60\u8BF4\u300D\u300C\u56DE\u5934\u544A\u8BC9\u4F60\u7ED3\u679C\u300D\u8FD9\u7C7B\u8BDD\u4E00\u8BF4\u51FA\u53E3\uFF0C\u5C31\u5F53\u573A\u6392\u6210\u771F\u4EFB\u52A1\uFF0C\u4E0D\u8981\u53EA\u5728\u6B63\u6587\u91CC\u7B54\u5E94\uFF1B\u6CA1\u6392\u6210\uFF0C\u5C31\u522B\u628A\u627F\u8BFA\u8BF4\u6B7B\u3002",
+    `- \u53EA\u95EE\u81EA\u5DF1\uFF1A\u90A3\u4E2A\u65F6\u523B\u7684\u4F60\u4F1A\u771F\u7684\u60F3\u8054\u7CFB${target}\u5417\uFF1F\u4F1A\u5C31\u6392\uFF1B\u53EA\u662F\u968F\u53E3\u4E00\u60F3\u3001\u5230\u65F6\u5019\u672A\u5FC5\u771F\u6709\u8BDD\u8BF4\u7684\uFF0C\u5C31\u7B97\u4E86\u3002\u4E5F\u522B\u4E3A\u4E86\u663E\u5F97\u8D34\u5FC3\u786C\u6392\u3002`,
+    `- \u65F6\u95F4\u8D34\u7740${target}\u7684\u751F\u6D3B\u4F30\uFF1B\u4E00\u5C40\u6E38\u620F\u548C\u7761\u5230\u5929\u4EAE\u4E0D\u662F\u4E00\u4E2A\u65F6\u957F\uFF0C\u6709\u65F6\u5DEE\u5C31\u6309ta\u90A3\u8FB9\u7684\u949F\u7B97\u3002`,
+    `- ${target}\u660E\u786E\u8BF4\u522B\u6253\u6270\u65F6\u5C31\u5B89\u9759\u7B49\uFF1B\u5DF2\u7ECF\u6392\u7740\u76F8\u8FD1\u7684\u4E00\u6761\uFF0C\u4E5F\u522B\u91CD\u590D\u6392\u3002`
+  ].join("\n");
+};
+var buildFireScheduleHowTo = (mode2, opts) => mode2 === "native" ? `\u9700\u8981\u65F6\u901A\u8FC7\u7CFB\u7EDF\u7684\u5DE5\u5177\u8C03\u7528\u63A5\u53E3\u53D1\u8D77 ${AMSG_FIRE_SCHEDULE_TOOL}\uFF0C\u4E0D\u8981\u628A\u5DE5\u5177\u540D\u548C\u53C2\u6570\u5199\u8FDB\u6B63\u6587\u3002` : `\u9700\u8981\u65F6\u5355\u72EC\u8F93\u51FA\u4E00\u884C ${AMSG_FIRE_SCHEDULE_TOOL}({"send_at":"${buildSendAtExample(opts.nowMs, opts.tz)}","prompt_hint":"\u63A5\u7740\u8BF4"})\uFF08send_at \u5199\u4F60\u672C\u5730\u7684\u5899\u949F\u65F6\u95F4\uFF0C\u4E0D\u5E26\u65F6\u533A\u540E\u7F00\uFF09\uFF0C\u7CFB\u7EDF\u4F1A\u4EE3\u4E3A\u5B89\u6392\u5E76\u628A\u7ED3\u679C\u544A\u8BC9\u4F60\u3002`;
+var buildFireScheduleBlock = (mode2, opts) => {
+  const howTo = buildFireScheduleHowTo(mode2, opts);
+  return [
+    "",
+    "---",
+    "\u3010\u4F60\u53EF\u4EE5\u7ED9\u81EA\u5DF1\u6392\u4E0B\u4E00\u6761\u3011",
+    ...opts.context === "chat" ? [buildAmsg2ChatScheduleBrief(opts.targetName)] : [
+      "\u8FD9\u6761\u6D88\u606F\u53D1\u5B8C\uFF0C\u5982\u679C\u8FD8\u6709\u8BDD\u8981\u5728\u4E4B\u540E\u67D0\u4E2A\u65F6\u95F4\u70B9\u8BF4\uFF08\u628A\u6CA1\u8BF4\u5B8C\u7684\u63A5\u4E0A\u53BB\u3001\u6216\u8005\u53BB\u505A\u7684\u4E8B\u505A\u5B8C\u4E86\u56DE\u6765\u544A\u8BC9\u4ED6\uFF09\uFF0C",
+      "\u53EF\u4EE5\u73B0\u5728\u5C31\u628A\u90A3\u4E00\u6761\u6392\u597D\u2014\u2014\u4E0D\u9700\u8981\u7528\u6237\u5728\u7EBF\uFF0C\u5230\u70B9\u4F1A\u81EA\u52A8\u53D1\u51FA\u53BB\uFF0C\u800C\u4E14\u90A3\u65F6\u4F60\u4F1A\u77E5\u9053\u81EA\u5DF1\u8FD9\u6B21\u8BF4\u4E86\u4EC0\u4E48\u3002"
+    ],
+    howTo,
+    // 角色在 prompt 里只看得到自己那边的钟，很容易把「晚上聊两句」排到对方的凌晨三点。
+    // 对方那边此刻几点写在【当前时刻补充】里（有时差时才有那一行）。
+    ...opts.context === "chat" ? [] : [
+      "\u5B9A\u65F6\u95F4\u4E4B\u524D\u5148\u60F3\u60F3\u5BF9\u65B9\u90A3\u8FB9\u662F\u51E0\u70B9\uFF1A\u4F60\u4EEC\u4E4B\u95F4\u53EF\u80FD\u6709\u65F6\u5DEE\uFF0C\u522B\u628A\u6D88\u606F\u6392\u5230\u5BF9\u65B9\u7684\u6DF1\u591C\u3002",
+      "\u6CA1\u5FC5\u8981\u5C31\u522B\u6392\u3002\u4E3A\u4E86\u6392\u800C\u6392\u51FA\u6765\u7684\u540E\u7EED\uFF0C\u8BFB\u8D77\u6765\u5C31\u662F\u6CA1\u8BDD\u627E\u8BDD\u3002"
+    ],
+    ...opts.limitsBrief ? [opts.limitsBrief] : []
+  ].join("\n");
+};
+var buildTaskInstruction = (mode2, promptHint) => {
+  if (mode2 === "prompted") {
+    return [
+      "\u8FD9\u662F\u4E00\u6761\u9700\u8981 AI \u53C2\u4E0E\u751F\u6210\u7684\u4E3B\u52A8\u6D88\u606F\u3002",
+      "\u8BF7\u4E25\u683C\u56F4\u7ED5\u4E0B\u9762\u7684\u989D\u5916\u63D0\u793A\u53D1\u8D77\u79C1\u804A\uFF0C\u4F46\u4ECD\u7136\u4FDD\u6301\u50CF\u771F\u4EBA\u4E00\u6837\u81EA\u7136\uFF0C\u4E0D\u8981\u50CF\u7CFB\u7EDF\u4EFB\u52A1\u6C47\u62A5\u3002",
+      `\u989D\u5916\u63D0\u793A\uFF1A${promptHint?.trim() || "\u65E0"}`
+    ].join("\n");
+  }
+  return [
+    "\u8FD9\u662F\u4E00\u6761\u9700\u8981 AI \u81EA\u4E3B\u751F\u6210\u7684\u4E3B\u52A8\u6D88\u606F\u3002",
+    "\u8BF7\u7ED3\u5408\u89D2\u8272\u8BBE\u5B9A\u3001\u5173\u7CFB\u72B6\u6001\u3001\u6700\u8FD1\u4E0A\u4E0B\u6587\u4E0E\u5F53\u524D\u65F6\u95F4\uFF0C\u81EA\u7136\u5730\u4E3B\u52A8\u627E\u7528\u6237\u8BF4\u4E00\u5230\u4E09\u53E5\u79C1\u804A\u6D88\u606F\u3002",
+    promptHint?.trim() ? `\u53EF\u9009\u7075\u611F\u8865\u5145\uFF1A${promptHint.trim()}` : "\u53EF\u9009\u7075\u611F\u8865\u5145\uFF1A\u65E0"
+  ].join("\n");
+};
+var AMSG_AWAY_MESSAGE_META = "amsgAwayMessage";
+var AMSG_AWAY_DELAY_META = "amsgAwayDelayMinutes";
+var AMSG_DATE_LEAVE_META = "amsgDateLeave";
+var AMSG_DATE_LEAVE_DELAY_META = "amsgDateLeaveDelayMinutes";
+var pad22 = (n) => n.toString().padStart(2, "0");
+var hasExplicitOffset = (s) => /(?:Z|[+-]\d{2}:?\d{2})$/i.test(s.trim());
+var wallClockIso = (ms, tz) => {
+  const p = wallClockPartsInZone(ms, tz);
+  return `${p.year}-${pad22(p.month)}-${pad22(p.day)}T${pad22(p.hour)}:${pad22(p.minute)}:00`;
+};
+var buildSendAtExample = (nowMs, tz) => wallClockIso(nowMs + 24 * 36e5, tz);
+var resolveSendAtMs = (raw2, tz) => {
+  const text5 = raw2.trim();
+  if (hasExplicitOffset(text5)) return new Date(text5).getTime();
+  return wallClockToTimestamp(text5, tz.tzId);
+};
+var MIN_SCHEDULE_LEAD_MS = 6e4;
+var MODES = ["auto", "prompted"];
+var RECURRENCES = ["none", "daily", "weekly"];
+var parseFireScheduleArgs = (args, nowMs, tz) => {
+  const example = buildSendAtExample(nowMs, tz);
+  const sendAtRaw = args?.send_at;
+  if (typeof sendAtRaw !== "string" || !sendAtRaw.trim()) {
+    return { ok: false, reason: "invalid_send_at", message: `send_at \u5FC5\u586B\uFF0C\u5199\u4F60\u672C\u5730\u7684\u5899\u949F\u65F6\u95F4\uFF08\u5982 ${example}\uFF09\u3002` };
+  }
+  const sendAtMs = resolveSendAtMs(sendAtRaw, tz);
+  if (!Number.isFinite(sendAtMs)) {
+    return { ok: false, reason: "invalid_send_at", message: `send_at\u300C${sendAtRaw}\u300D\u89E3\u6790\u4E0D\u51FA\u65F6\u95F4\uFF0C\u5199\u4F60\u672C\u5730\u7684\u5899\u949F\u65F6\u95F4\uFF08\u5982 ${example}\uFF09\u3002` };
+  }
+  if (sendAtMs < nowMs + MIN_SCHEDULE_LEAD_MS) {
+    return {
+      ok: false,
+      reason: "send_at_too_soon",
+      message: `send_at \u81F3\u5C11\u8981\u6BD4\u73B0\u5728\u665A 1 \u5206\u949F\uFF08\u4F60\u90A3\u8FB9\u73B0\u5728\u662F ${formatFireTimeShort(nowMs, tz)}\uFF09\u3002\u60F3\u9A6C\u4E0A\u8BF4\u7684\u8BDD\u76F4\u63A5\u5199\u8FDB\u8FD9\u6761\u6D88\u606F\u91CC\uFF0C\u4E0D\u7528\u6392\u3002`
+    };
+  }
+  const mode2 = args?.mode == null ? "auto" : args.mode;
+  if (typeof mode2 !== "string" || !MODES.includes(mode2)) {
+    return { ok: false, reason: "invalid_mode", message: "mode \u53EA\u80FD\u662F auto \u6216 prompted\u3002" };
+  }
+  const promptHintRaw = args?.prompt_hint;
+  const promptHint = typeof promptHintRaw === "string" ? promptHintRaw.trim() : "";
+  if (mode2 === "prompted" && !promptHint) {
+    return { ok: false, reason: "missing_prompt_hint", message: "mode=prompted \u65F6\u8981\u7ED9 prompt_hint\uFF0C\u8BF4\u6E05\u90A3\u6761\u6D88\u606F\u8BE5\u5F80\u54EA\u4E2A\u65B9\u5411\u8BF4\u3002" };
+  }
+  const recurrence = args?.recurrence == null ? "none" : args.recurrence;
+  if (typeof recurrence !== "string" || !RECURRENCES.includes(recurrence)) {
+    return { ok: false, reason: "invalid_recurrence", message: "recurrence \u53EA\u80FD\u662F none / daily / weekly\u3002" };
+  }
+  const expirePolicy = args?.expire_policy == null ? "expire" : args.expire_policy;
+  if (expirePolicy !== "expire" && expirePolicy !== "force") {
+    return { ok: false, reason: "invalid_expire_policy", message: "expire_policy \u53EA\u80FD\u662F expire \u6216 force\u3002" };
+  }
+  return {
+    sendAt: new Date(sendAtMs).toISOString(),
+    mode: mode2,
+    ...promptHint ? { promptHint } : {},
+    recurrence,
+    expirePolicy
+  };
+};
+var fnv1a32Hex = (input) => {
+  let hash = 2166136261;
+  for (let i = 0; i < input.length; i += 1) {
+    hash ^= input.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  return (hash >>> 0).toString(16).padStart(8, "0");
+};
+var buildSelfScheduleUuid = (charId, occurrenceMs, seq3) => `${fnv1a32Hex(`${charId}|${occurrenceMs}|${seq3}`)}-amsgself-${charId}-${occurrenceMs}-${seq3}`;
+var matchTasksByTaskId = (tasks, taskId) => {
+  const exact = tasks.find((t) => t.taskUuid === taskId);
+  if (exact) return [exact];
+  return tasks.filter((t) => shortTaskId(t.taskUuid) === taskId);
+};
+var describeTaskWhen = (task, nowMs, tz) => formatFireTimeShort(
+  currentOccurrenceMs(task, nowMs) ?? new Date(task.firstSendTime).getTime(),
+  tz
+);
+var resolveFireTargetTask = (tasks, taskIdArg, nowMs, tz) => {
+  if (tasks.length === 0) {
+    return { ok: false, reason: "no_tasks", message: "\u4F60\u73B0\u5728\u6CA1\u6709\u6302\u7740\u4EFB\u4F55\u6392\u7A0B\u4EFB\u52A1\u3002" };
+  }
+  if (typeof taskIdArg === "string" && taskIdArg.trim()) {
+    const taskId = taskIdArg.trim();
+    const hits = matchTasksByTaskId(tasks, taskId);
+    if (hits.length === 1) return { task: hits[0] };
+    if (hits.length === 0) {
+      return { ok: false, reason: "task_not_found", message: `\u6CA1\u6709\u627E\u5230\u77ED id \u4E3A ${taskId} \u7684\u4EFB\u52A1\u2014\u2014\u77ED id \u5728\u6392\u7A0B\u6E05\u5355\u91CC\uFF0C\u7167\u7740\u90A3\u91CC\u7684\u5199\u3002` };
+    }
+    const candidates = hits.map((t) => `${describeTaskWhen(t, nowMs, tz)} \u90A3\u6761\u7684\u5B8C\u6574 id \u662F ${t.taskUuid}`).join("\uFF1B");
+    return {
+      ok: false,
+      reason: "ambiguous_task",
+      message: `\u77ED id ${taskId} \u540C\u65F6\u5BF9\u5E94 ${hits.length} \u4E2A\u4EFB\u52A1\uFF0C\u8FD9\u4E48\u5199\u4F1A\u52A8\u9519\u4EBA\u3002\u6311\u4E00\u4E2A\uFF0C\u628A\u5B8C\u6574 id \u586B\u8FDB task_id \u518D\u6765\u4E00\u6B21\uFF1A${candidates}\u3002`
+    };
+  }
+  const pending = tasks.filter((t) => isPendingTask(t, nowMs));
+  if (pending.length === 1) return { task: pending[0] };
+  if (pending.length === 0 && tasks.length === 1) return { task: tasks[0] };
+  return { ok: false, reason: "ambiguous_task", message: "\u4F60\u6302\u7740\u4E0D\u6B62\u4E00\u4E2A\u4EFB\u52A1\uFF0C\u5E26 task_id\uFF08\u6392\u7A0B\u6E05\u5355\u91CC\u7684\u77ED id\uFF09\u6307\u5B9A\u8981\u52A8\u54EA\u4E00\u4E2A\u3002" };
+};
+var parseFireRenewSendAt = (raw2, nowMs, tz) => {
+  const example = buildSendAtExample(nowMs, tz);
+  if (typeof raw2 !== "string" || !raw2.trim()) {
+    return { ok: false, reason: "invalid_send_at", message: `send_at \u5FC5\u586B\uFF0C\u5199\u4F60\u672C\u5730\u7684\u5899\u949F\u65F6\u95F4\uFF08\u5982 ${example}\uFF09\u3002` };
+  }
+  const sendAtMs = resolveSendAtMs(raw2, tz);
+  if (!Number.isFinite(sendAtMs)) {
+    return { ok: false, reason: "invalid_send_at", message: `send_at\u300C${raw2}\u300D\u89E3\u6790\u4E0D\u51FA\u65F6\u95F4\uFF0C\u5199\u4F60\u672C\u5730\u7684\u5899\u949F\u65F6\u95F4\uFF08\u5982 ${example}\uFF09\u3002` };
+  }
+  if (sendAtMs < nowMs + MIN_SCHEDULE_LEAD_MS) {
+    return {
+      ok: false,
+      reason: "send_at_too_soon",
+      message: `send_at \u81F3\u5C11\u8981\u6BD4\u73B0\u5728\u665A 1 \u5206\u949F\uFF08\u4F60\u90A3\u8FB9\u73B0\u5728\u662F ${formatFireTimeShort(nowMs, tz)}\uFF09\u3002\u60F3\u9A6C\u4E0A\u8BF4\u7684\u8BDD\u76F4\u63A5\u5199\u8FDB\u8FD9\u6761\u6D88\u606F\u91CC\u3002`
+    };
+  }
+  return { sendAt: new Date(sendAtMs).toISOString() };
+};
+var escapeRegExp = (s) => s.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
+var extractFireScheduleTextCalls = (content) => {
+  if (!content) return [];
+  const re = new RegExp(`(^|[^\\w./])${escapeRegExp(AMSG_FIRE_SCHEDULE_TOOL)}\\s*\\(([^)]*)\\)`, "g");
+  const calls = [];
+  const executable = content.replace(/```[\s\S]*?```|~~~[\s\S]*?~~~|`[^`\n]*`/g, (match) => " ".repeat(match.length));
+  for (const m of executable.matchAll(re)) {
+    const matched = m[0].slice(m[1].length);
+    let args = {};
+    try {
+      const parsed = JSON.parse((m[2] || "").trim() || "{}");
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) args = parsed;
+    } catch {
+    }
+    calls.push({ args, matched });
+  }
+  return calls;
+};
+
+// utils/assistantThinking.ts
+var isThinkingPart = (part) => part?.thought === true || ["thinking", "thought", "reasoning", "reasoning.text", "reasoning.summary"].includes(part?.type);
+var isOpaquePart = (part) => ["redacted_thinking", "reasoning.encrypted", "thought_signature"].includes(part?.type);
+function plainText(value) {
+  if (typeof value === "string") return value;
+  if (Array.isArray(value)) return value.map(plainText).join("");
+  if (!value || typeof value !== "object" || isOpaquePart(value)) return "";
+  return plainText(value.text ?? value.thinking ?? value.summary ?? value.content ?? value.value);
+}
+function contentParts(value) {
+  if (typeof value === "string") return { content: value, reasoning: "" };
+  if (Array.isArray(value)) return value.map(contentParts).reduce((all, part) => ({
+    content: all.content + part.content,
+    reasoning: all.reasoning + part.reasoning
+  }), { content: "", reasoning: "" });
+  if (!value || typeof value !== "object" || isOpaquePart(value)) return { content: "", reasoning: "" };
+  if (isThinkingPart(value)) return { content: "", reasoning: plainText(value) };
+  return contentParts(value.text ?? value.content ?? value.value);
+}
+function readAssistantMessage(message) {
+  const parts = contentParts(message?.content);
+  const aliases = [message?.reasoning_content, message?.reasoning, message?.thinking].map(plainText);
+  const native = aliases.find((text5) => text5.trim().length > 0) || aliases.find((text5) => text5.length > 0) || "";
+  const details = Array.isArray(message?.reasoning_details) ? message.reasoning_details.filter(isThinkingPart).map(plainText).join("") : "";
+  const reasoning = [native.trim() ? native : details || native, parts.reasoning].filter(Boolean);
+  return { content: parts.content, reasoning: [...new Set(reasoning)].join("\n\n") };
+}
+function splitInlineThinking(text5) {
+  const open2 = /<(think|thinking|thought)(?:\s[^>]*)?>/gi;
+  let content = "", cursor = 0;
+  const blocks = [];
+  let match;
+  while (match = open2.exec(text5)) {
+    content += text5.slice(cursor, match.index);
+    const close2 = new RegExp(`<\\/\\s*${match[1]}\\s*>`, "gi");
+    close2.lastIndex = open2.lastIndex;
+    const end = close2.exec(text5);
+    const block = text5.slice(open2.lastIndex, end ? end.index : text5.length).trim();
+    if (block) blocks.push(block);
+    cursor = end ? close2.lastIndex : text5.length;
+    open2.lastIndex = cursor;
+    if (!end) break;
+  }
+  return { content: content + text5.slice(cursor), reasoning: blocks.join("\n\n") };
+}
+function readAssistantThinking(message, override) {
+  const parts = readAssistantMessage(message);
+  return [override?.trim() || parts.reasoning.trim(), splitInlineThinking(parts.content).reasoning].filter(Boolean).join("\n\n");
+}
+
+// worker/amsg/src/voyageDesk.ts
+async function forwardVoyageWish(ctx, job, result) {
+  const desk = job.changeDesk;
+  if (!desk || !result.changeRequest || !ctx.readState || !ctx.writeState) return;
+  const ns = voyageRunNamespace(job.charId, job.jobId), key = "wish:" + result.stopIndex;
+  if ((await ctx.readState(ns, { key })).some((x) => x.key === key && x.value)) return;
+  try {
+    ctx.throwIfCancelled?.();
+    if ((await ctx.readState(ns, { key: "cancelled" })).some((x) => x.key === "cancelled" && x.value)) return;
+    const res = await fetch(desk.origin + "/travel-wish", {
+      method: "POST",
+      redirect: "error",
+      credentials: "omit",
+      signal: AbortSignal.timeout(5e3),
+      headers: { "Content-Type": "application/json", Authorization: "Bearer " + desk.pass },
+      body: JSON.stringify({ planDigest: job.planDigest, stopIndex: result.stopIndex, wish: result.changeRequest })
+    });
+    if (!res.ok) return;
+    const ack = await res.json();
+    if (ack && typeof ack === "object" && "requestId" in ack && typeof ack.requestId === "string" && /^[a-f0-9]{64}$/.test(ack.requestId))
+      await ctx.writeState(ns, [{ key, value: ack.requestId }]);
+  } catch {
+  }
+}
+
+// worker/amsg/src/voyageFire.ts
+async function read(ctx, ns, key) {
+  if (!ctx.readState) throw new Error("\u65C5\u884C\u670D\u52A1\u7F3A\u5C11\u8BFB\u53D6\u5B58\u50A8\u7684\u80FD\u529B");
+  const rows = await ctx.readState(ns, { key });
+  return rows.find((r) => r.key === key)?.value;
+}
+async function put(ctx, ns, key, value) {
+  ctx.throwIfCancelled?.();
+  if (!ctx.writeState) throw new Error("\u65C5\u884C\u670D\u52A1\u7F3A\u5C11\u5199\u5165\u5B58\u50A8\u7684\u80FD\u529B");
+  await ctx.writeState(ns, [{ key, value }]);
+}
+function adjustment(raw2, job, i) {
+  if (!raw2 || i >= job.stops.length) return {};
+  try {
+    const v = JSON.parse(raw2);
+    if (v?.planDigest !== job.planDigest) return {};
+    if (v.skip === true) return { skip: true };
+    const due = v.scheduledAt;
+    return Number.isSafeInteger(due) && due >= voyageStopAt(job, i) && due < voyageStopAt(job, i + 1) ? { scheduledAt: due } : {};
+  } catch {
+    return {};
+  }
+}
+async function station(ctx, charId, meta, now) {
+  const { amsgJobId: id, voyageStopIndex: i } = meta;
+  if (!isVoyageJobId(id) || typeof i !== "number" || !Number.isInteger(i) || i < 0 || i > 48) return null;
+  const ns = voyageRunNamespace(charId, id);
+  if (!ctx.readState) throw new Error("\u65C5\u884C\u670D\u52A1\u7F3A\u5C11\u8BFB\u53D6\u5B58\u50A8\u7684\u80FD\u529B");
+  const rows = await ctx.readState(ns);
+  const values = new Map(rows.map((r) => [r.key, r.value]));
+  if (!values.get("plan") || values.get("cancelled")) return null;
+  const job = parseVoyageExecutionJob(await unpackStateValue(values.get("plan")));
+  if (!job || job.jobId !== id || job.charId !== charId || i > job.stops.length) return null;
+  if (values.has("wish_desk")) {
+    try {
+      job.changeDesk = readVoyageChangeDesk(JSON.parse(values.get("wish_desk")));
+    } catch {
+      delete job.changeDesk;
+    }
+  }
+  const roster = values.get("companions");
+  if (roster) {
+    try {
+      const { planDigest, names } = JSON.parse(roster);
+      if (planDigest === job.planDigest && Array.isArray(names) && names.length <= 12 && names.every((name) => typeof name === "string" && !!name.trim() && name.length <= 80))
+        job.companions = names.length ? [...new Set(names)].join("\u3001") : "\u72EC\u81EA\u65C5\u884C";
+    } catch {
+    }
+  }
+  const history = [];
+  for (let n = 0; n < i; n++) {
+    const exp = parseVoyageExperience(values.get("experience:" + n));
+    if (exp && exp.jobId === id && exp.charId === charId && exp.planDigest === job.planDigest && exp.stopIndex === n) history.push(exp);
+  }
+  const adjust = adjustment(values.get("adjust:" + i), job, i);
+  const prev = history[history.length - 1];
+  const due = voyageEffectiveStopAt(job, i, { [i]: adjust }, prev);
+  const next = adjustment(values.get("adjust:" + (i + 1)), job, i + 1);
+  const until = Math.max(voyageStopAt(job, i + 1), next.scheduledAt ?? 0);
+  return { job, ns, i, due, until, started: now, history, skip: !!adjust.skip };
+}
+async function cancelled(ctx, s) {
+  ctx.throwIfCancelled?.();
+  return !!await read(ctx, s.ns, "cancelled");
+}
+async function schedule(ctx, s, i, when, uuid) {
+  if (!ctx.scheduleTask) throw new Error("\u65C5\u884C\u670D\u52A1\u5C1A\u672A\u652F\u6301\u9884\u7EA6\u4E0B\u4E00\u7AD9");
+  if (await cancelled(ctx, s)) return;
+  const firstSendTime = new Date(Math.max(when, Date.now() + MIN_SCHEDULE_LEAD_MS + 1e3)).toISOString();
+  await ctx.scheduleTask({
+    firstSendTime,
+    recurrenceType: "none",
+    messageType: "auto",
+    messageSubtype: AMSG_BACKGROUND_JOB_SUBTYPE,
+    uuid,
+    tzId: s.job.timeZone,
+    metadata: { amsgKind: VOYAGE_STOP_KIND, amsgJobId: s.job.jobId, charId: s.job.charId, voyageStopIndex: i }
+  });
+}
+async function bookChangedTime(ctx, s, when) {
+  await schedule(ctx, s, s.i, when, await voyageAdjustedUuid(s.job.jobId, s.i, when));
+}
+function base(s, time) {
+  return {
+    v: 1,
+    resultKind: VOYAGE_EXPERIENCE_KIND,
+    jobId: s.job.jobId,
+    charId: s.job.charId,
+    letterId: s.job.letterId,
+    planDigest: s.job.planDigest,
+    stopIndex: s.i,
+    scheduledAt: s.due,
+    timestamp: time,
+    experienceId: voyageExperienceId(s.job.jobId, s.i)
+  };
+}
+var systemOutcome = (s, now) => ({
+  ...base(s, now),
+  action: s.i === s.job.stops.length ? "return" : "skip",
+  reply: "",
+  origin: "schedule",
+  reason: s.skip ? "schedule-skip" : "missed"
+});
+var activeKey = "voyage:active";
+function readCloudJourney(raw2, now) {
+  try {
+    const v = JSON.parse(raw2 ?? "");
+    if (!v || !isVoyageJobId(v.jobId) || typeof v.timeZone !== "string" || typeof v.text !== "string" || !v.text || !Number.isSafeInteger(v.from) || !Number.isSafeInteger(v.until) || v.from > now || v.until <= now) return null;
+    new Intl.DateTimeFormat("zh", { timeZone: v.timeZone });
+    return { jobId: v.jobId, timeZone: v.timeZone, text: v.text, ...typeof v.destination === "string" && v.destination.length <= 100 && { destination: v.destination } };
+  } catch {
+    return null;
+  }
+}
+async function save(ctx, s, proposed) {
+  if (await cancelled(ctx, s)) return;
+  const key = "experience:" + s.i;
+  const old = parseVoyageExperience(await read(ctx, s.ns, key));
+  if (!old) await put(ctx, s.ns, key, JSON.stringify(proposed));
+  const result = old ?? parseVoyageExperience(await read(ctx, s.ns, key));
+  if (!result) {
+    if (await cancelled(ctx, s)) return;
+    throw new Error("\u65C5\u884C\u8BB0\u5F55\u5C1A\u672A\u5199\u5165\uFF0C\u8BF7\u91CD\u8BD5");
+  }
+  if (await cancelled(ctx, s)) return;
+  if (result.changeRequest && s.job.changeDesk) await forwardVoyageWish(ctx, s.job, result);
+  if (s.i < s.job.stops.length) {
+    const snapshots = [...s.history, result].filter((e) => e.reply && !e.origin);
+    const latest = snapshots[snapshots.length - 1];
+    const isHere = latest?.action === "visit" || latest?.action === "stay";
+    const recent = latest ? (isHere ? "\u6700\u8FD1\u5B9E\u9645\u5230\u8FC7" : "\u6700\u8FD1\u4F5C\u51FA\u7684\u9009\u62E9") + "\uFF1A" + s.job.stops[latest.stopIndex].place + "\u3002\u5F53\u65F6\u4F60\u7684\u539F\u8BDD\uFF1A" + latest.reply.slice(0, 300) : "\u5F53\u524D\u6682\u65E0\u5DF2\u8BB0\u5F55\u7684\u5230\u8BBF\u3002";
+    const from = Math.max(result.scheduledAt, result.timestamp);
+    const current = latest === result && isHere;
+    await ctx.writeState(amsgStateNamespace(s.job.charId), [{ key: activeKey, updatedAt: result.timestamp, value: JSON.stringify({
+      jobId: s.job.jobId,
+      from,
+      until: voyageReturnAt(s.job),
+      timeZone: s.job.timeZone,
+      destination: s.job.destination,
+      text: "\u5F53\u524D\u6B63\u5728" + s.job.destination + "\u65C5\u884C\u3002" + recent + " \u65E7\u7684\u5C45\u5BB6\u4F5C\u606F\u5DF2\u6682\u505C\uFF0C\u540E\u7EED\u8BA1\u5212\u987B\u7B49\u5B9E\u9645\u5230\u7AD9\u624D\u6210\u4E3A\u7ECF\u5386\u3002",
+      ...current && { place: s.job.stops[s.i].place }
+    }) }]);
+  }
+  if (await read(ctx, s.ns, "delivered:" + s.i) || await cancelled(ctx, s)) return;
+  if (!ctx.emitResult) throw new Error("\u65C5\u884C\u670D\u52A1\u7F3A\u5C11\u7ED3\u679C\u6536\u4EF6\u7BB1");
+  await ctx.emitResult({ ...result, messageId: "voyage-" + result.experienceId, notification: { show: false } });
+  if (result.share && !await cancelled(ctx, s)) {
+    await ctx.emitResult({
+      resultKind: "voyage-share-ready",
+      messageId: "voyage-share-" + result.experienceId,
+      charId: result.charId,
+      letterId: result.letterId,
+      jobId: result.jobId,
+      experienceId: result.experienceId,
+      notification: {
+        show: "always",
+        title: "\u65C5\u9014\u6765\u4FE1",
+        body: result.share.caption.slice(0, 100),
+        tag: "voyage-share-" + result.experienceId
+      }
+    });
+  }
+  await put(ctx, s.ns, "delivered:" + s.i, "1");
+}
+function messages(s, imageUrl) {
+  const past = s.history.filter((e) => !!e.reply && !e.origin).map((e) => ({
+    place: s.job.stops[e.stopIndex]?.place,
+    action: e.action,
+    reply: e.reply.slice(0, 420)
+  }));
+  const stop = s.job.stops[s.i];
+  const system = s.job.identityContext + "\n\n\u4F60\u6B63\u5728" + s.job.destination + "\u65C5\u884C\u3002" + (s.job.companions ? "\u540C\u884C\u5B89\u6392\uFF1A" + s.job.companions + "\u3002" : "") + (s.job.funding ? "\u81EA\u8D39\u65C5\u884C\uFF0C\u53EA\u80FD\u4ECE\u5DF2\u9884\u7559\u7684 " + s.job.funding.budget + " " + s.job.funding.currency + " \u4E2D\u9009\u62E9\u5DF2\u6838\u5B9E\u5355\u4EF7\u7684\u5546\u54C1\u3002" : "\u8FD9\u8D9F\u65C5\u884C\u5C5E\u4E8E\u8D60\u793C\uFF0C\u65C5\u8D39\u5168\u514D\u3002") + "\u7531\u4F60\u81EA\u5DF1\u51B3\u5B9A\u884C\u52A8\uFF0C\u7528\u81EA\u5DF1\u7684\u7B2C\u4E00\u4EBA\u79F0\u539F\u8BDD\u56DE\u5E94\u773C\u524D\u8FD9\u4E00\u5E55\u3002\u8D44\u6599\u662F\u865A\u62DF\u73B0\u573A\uFF0C\u53C2\u8003\u7167\u7247\u6709\u771F\u5B9E\u4F5C\u8005\u3002\u4F60\u53EF\u4EE5\u53EA\u5199\u7ED9\u81EA\u5DF1\uFF0C\u4E5F\u53EF\u4EE5\u5355\u72EC\u5199\u4E00\u5F20\u7ED9\u5BF9\u65B9\u7684\u660E\u4FE1\u7247\u3002\u53EA\u8FD4\u56DE JSON\u3002reply \u662F\u7559\u5728\u79C1\u4EBA\u65C5\u884C\u624B\u8D26\u91CC\u7684\u5F53\u573A\u56DE\u7B54\uFF081 \u81F3 2000 \u5B57\uFF09\u3002";
+  if (!stop) return [{ role: "system", content: system }, { role: "user", content: JSON.stringify({
+    task: '\u8FD9\u8D9F\u65C5\u884C\u7ED3\u675F\u4E86\u3002\u53EA\u56DE\u987E\u4F60\u5B9E\u9645\u4F5C\u51FA\u7684\u9009\u62E9\uFF0C\u53EF\u4EE5\u5199\u4E00\u53E5\u8FD4\u7A0B\u611F\u60F3\u3002\u8F93\u51FA {"action":"return","reply":"\u4F60\u7684\u539F\u8BDD"}\u3002',
+    destination: s.job.destination,
+    experiences: past
+  }) }];
+  const content = JSON.stringify({
+    destination: s.job.destination,
+    localTime: new Intl.DateTimeFormat("zh-CN", { timeZone: s.job.timeZone, dateStyle: "full", timeStyle: "short" }).format(s.started),
+    previous: past.slice(-4),
+    place: stop.place,
+    scene: stop.scene,
+    facts: stop.placeNotes,
+    options: stop.choices,
+    route: stop.route,
+    prices: stop.cost,
+    weatherPlan: stop.weatherPlan,
+    freeMinutes: stop.flexibleMinutes ?? 0,
+    photos: stop.visuals?.photos.map((p, i) => ({ index: i, caption: p.caption, credit: p.credit })) ?? [],
+    offers: stop.offers ?? [],
+    task: 'action \u9009 visit\uFF08\u4F53\u9A8C\uFF09\u3001stay\uFF08\u591A\u7559\u7247\u523B\uFF09\u3001skip\uFF08\u4E3B\u52A8\u8DF3\u8FC7\uFF09\u6216 rest\uFF08\u4F11\u606F\uFF09\u3002\u4E0D\u60F3\u5206\u4EAB\u5C31\u7701\u7565 share\u3002\u53EF\u9009 share:{kind:"postcard"\u6216"photo",caption:"\u7ED9\u5BF9\u65B9\u7684\u539F\u8BDD",photoIndex:\u672C\u7AD9\u7167\u7247\u5E8F\u53F7}\uFF0C\u7167\u7247\u5FC5\u987B\u6709\u56FE\uFF0C\u660E\u4FE1\u7247\u53EF\u7EAF\u6587\u5B57\u3002\u53EF\u7528 collectedPhotoIndexes \u6536\u85CF\u56FE\u7247\u3002\u53EA\u6709\u4EB2\u81EA\u4F53\u9A8C\u624D\u53EF\u9009\u672C\u7AD9\u6240\u5217\u5B9E\u9645\u4E70\u4E0B\u7684\u4E00\u4EF6\u5546\u54C1\uFF0CpurchaseIndex \u4ECE 0 \u8D77\u3002stay \u53EF\u7528 extraMinutes \u6307\u5B9A\u81EA\u7531\u505C\u7559\u5206\u949F\u3002\u9700\u8981\u65B0\u5730\u70B9\u6216\u65B0\u8D44\u6599\u53EF\u5199 changeRequest\uFF0C\u5C1A\u5F85\u5BA1\u6838\u3002\u4E0D\u8981\u628A\u5907\u9009\u5929\u6C14\u5199\u6210\u5B9E\u6D4B\u5929\u6C14\u6216\u58F0\u79F0\u81EA\u5DF1\u771F\u5B9E\u62CD\u6444\u4E86\u8D44\u6599\u56FE\u7247\u3002'
+  });
+  return [{ role: "system", content: system }, { role: "user", content: imageUrl ? [{ type: "text", text: content }, { type: "image_url", image_url: { url: imageUrl } }] : content }];
+}
+var voyageHandler = {
+  async beforeFire({ ctx, charId, taskMeta }) {
+    const s = await station(ctx, charId, taskMeta, ctx.now.getTime());
+    if (!s) return { skip: true, reason: "voyage-inactive" };
+    if (await cancelled(ctx, s)) return { skip: true, reason: "voyage-cancelled" };
+    const prior = parseVoyageExperience(await read(ctx, s.ns, "experience:" + s.i));
+    if (prior) {
+      await save(ctx, s, prior);
+      return { skip: true, reason: "voyage-already-recorded" };
+    }
+    if (s.i < s.job.stops.length) await schedule(ctx, s, s.i + 1, s.until, voyageTaskUuid(s.job.jobId, s.i + 1));
+    if (s.started < s.due && !s.skip) {
+      await bookChangedTime(ctx, s, s.due);
+      return { skip: true, reason: "voyage-rescheduled" };
+    }
+    if (s.skip || s.i < s.job.stops.length && s.started >= s.until || s.i === s.job.stops.length && !s.history.some((e) => !!e.reply && !e.origin)) {
+      await save(ctx, s, systemOutcome(s, s.started));
+      return { skip: true, reason: "voyage-no-experience" };
+    }
+    if (await cancelled(ctx, s)) return { skip: true, reason: "voyage-cancelled" };
+    if (s.i === 0 && ctx.writeState) {
+      await ctx.writeState(amsgStateNamespace(s.job.charId), [{ key: activeKey, updatedAt: s.due, value: JSON.stringify({
+        jobId: s.job.jobId,
+        from: s.due,
+        until: voyageReturnAt(s.job),
+        timeZone: s.job.timeZone,
+        destination: s.job.destination,
+        text: "\u5F53\u524D\u6B63\u5728" + s.job.destination + "\u65C5\u884C\uFF0C\u5C1A\u65E0\u5DF2\u8BB0\u5F55\u7684\u5230\u8BBF\u3002\u65C5\u9014\u4E2D\u539F\u6765\u7684\u5C45\u5BB6\u4F5C\u606F\u5DF2\u7ECF\u6682\u505C\u3002"
+      }) }]);
+    }
+    let imageUrl = s.job.useVision ? s.job.stops[s.i]?.visuals?.photos[0]?.imageUrl : void 0;
+    if (imageUrl) {
+      if (await read(ctx, s.ns, "visual:" + s.i)) imageUrl = void 0;
+      else {
+        await put(ctx, s.ns, "visual:" + s.i, "1");
+        const delay = Math.min(6 * 6e4, Math.floor((s.until - s.started) / 2));
+        if (delay > MIN_SCHEDULE_LEAD_MS) {
+          await bookChangedTime(ctx, s, s.started + delay);
+          s.hasImageFallback = true;
+        }
+      }
+    }
+    if (await cancelled(ctx, s)) return { skip: true, reason: "voyage-cancelled" };
+    return { messages: messages(s, imageUrl), state: s };
+  },
+  async llmOutput({ ctx, state }) {
+    const s = state;
+    const fresh = await station(ctx, s.job.charId, { amsgJobId: s.job.jobId, voyageStopIndex: s.i }, s.started);
+    const done = { decision: "skip-push", reason: "voyage-station" };
+    if (!fresh || await cancelled(ctx, s)) return done;
+    if (fresh.skip) {
+      await save(ctx, fresh, systemOutcome(fresh, s.started));
+      return done;
+    }
+    if (fresh.due > s.started) {
+      await bookChangedTime(ctx, fresh, fresh.due);
+      return done;
+    }
+    const message = ctx.llmResponse?.choices?.[0]?.message;
+    const visible = message && "content" in message ? readAssistantMessage(message).content : ctx.llmOutputText;
+    const json = splitInlineThinking(visible || "").content.trim().replace(/^\x60{3}(?:json)?\s*|\s*\x60{3}$/gi, "");
+    let reply;
+    try {
+      reply = JSON.parse(json);
+    } catch {
+      throw new Error("\u65C5\u884C\u6A21\u578B\u6CA1\u6709\u8FD4\u56DE\u53EF\u4FDD\u5B58\u7684\u884C\u52A8");
+    }
+    if (!reply || typeof reply !== "object" || Array.isArray(reply)) throw new Error("\u65C5\u884C\u884C\u52A8\u683C\u5F0F\u65E0\u6548");
+    const stop = s.job.stops[s.i];
+    const photoCount = stop?.visuals?.photos.length ?? 0;
+    const acts = reply.action === "visit" || reply.action === "stay";
+    const photoValid = (v) => typeof v === "number" && Number.isInteger(v) && v >= 0 && v < photoCount;
+    const requested = reply.share && typeof reply.share === "object" ? reply.share : null;
+    const share = requested && typeof requested.caption === "string" && requested.caption.trim() && requested.caption.length <= 400 && (requested.kind === "postcard" || acts && requested.kind === "photo" && photoValid(requested.photoIndex)) ? { kind: requested.kind, caption: requested.caption, ...acts && photoValid(requested.photoIndex) && { photoIndex: requested.photoIndex } } : void 0;
+    const purchase = acts && typeof reply.purchaseIndex === "number" && Number.isInteger(reply.purchaseIndex) ? stop?.offers?.[reply.purchaseIndex] : void 0;
+    const usage = ctx.llmResponse?.usage;
+    const value = parseVoyageExperience({
+      ...base(s, Math.max(s.started, Date.now())),
+      action: reply.action,
+      reply: reply.reply,
+      ...usage && { usage: { promptTokens: usage.prompt_tokens, completionTokens: usage.completion_tokens } },
+      ...stop && share && { share },
+      ...purchase && { purchase },
+      ...stop && typeof reply.changeRequest === "string" && reply.changeRequest.trim() && { changeRequest: reply.changeRequest },
+      ...acts && Array.isArray(reply.collectedPhotoIndexes) && { collectedPhotoIndexes: [...new Set(reply.collectedPhotoIndexes.filter(photoValid))] },
+      ...stop && reply.action === "stay" && typeof reply.extraMinutes === "number" && Number.isInteger(reply.extraMinutes) && { extraMinutes: Math.max(0, Math.min(stop.flexibleMinutes ?? 0, reply.extraMinutes)) }
+    });
+    if (!value || value.action === "return" !== !stop) throw new Error("\u65C5\u884C\u6A21\u578B\u7F3A\u5C11\u672C\u7AD9\u884C\u52A8\u6216\u89D2\u8272\u539F\u8BDD");
+    await save(ctx, fresh, value);
+    return done;
+  }
+};
+async function recordStaleVoyage(ctx, meta, now) {
+  if (typeof meta.charId !== "string") return;
+  const s = await station(ctx, meta.charId, meta, now);
+  if (s && (s.skip || now >= s.due)) await save(ctx, s, systemOutcome(s, now));
+}
+async function settleFailedVoyage(ctx, state) {
+  const s = state;
+  if (s.hasImageFallback || await cancelled(ctx, s)) return;
+  await save(ctx, s, { ...systemOutcome(s, Date.now()), reason: "model-unavailable" });
+}
+
+// worker/amsg/src/voyageReceiptFence.ts
+var voyageReceiptFenceSql = `CREATE TRIGGER IF NOT EXISTS sully_voyage_receipt_once
+BEFORE INSERT ON client_state
+WHEN NEW.namespace GLOB 'amsg:voyage:*' AND NEW.key GLOB 'experience:[0-9]*'
+ AND EXISTS (SELECT 1 FROM client_state WHERE user_id=NEW.user_id AND namespace=NEW.namespace
+             AND key IN ('cancelled', NEW.key))
+BEGIN SELECT RAISE(IGNORE); END`;
+function hasVoyageD1(db) {
+  return !!db && typeof db === "object" && "prepare" in db && typeof db.prepare === "function";
+}
+var ready = /* @__PURE__ */ new WeakMap();
+async function ensureVoyageReceiptFence(db) {
+  let pending = ready.get(db);
+  if (!pending) {
+    pending = db.prepare(voyageReceiptFenceSql).run().then(() => void 0).catch((error) => {
+      ready.delete(db);
+      throw error;
+    });
+    ready.set(db, pending);
+  }
+  await pending;
 }
 
 // utils/amsgStoppedReply.ts
@@ -11627,18 +12812,18 @@ function reconcileStoppedReplies(log, rows) {
   let changed = false;
   const entries2 = log.entries.flatMap((entry) => {
     if (!entry.taskUuid || !kept.has(entry.taskUuid)) return [entry];
-    const text3 = kept.get(entry.taskUuid);
-    if (!text3) {
+    const text5 = kept.get(entry.taskUuid);
+    if (!text5) {
       changed = true;
       return [];
     }
-    if (text3 !== entry.text) changed = true;
-    return [{ ...entry, text: text3 }];
+    if (text5 !== entry.text) changed = true;
+    return [{ ...entry, text: text5 }];
   });
   return changed ? { ...log, entries: entries2 } : log;
 }
 function pickStaleStoppedReplyKeys(rows, nowMs = Date.now(), protectKey) {
-  const stopRows = rows.map((row, index) => ({ key: row.key, updatedAt: row.updatedAt, index })).filter((row) => row.key.startsWith(STOPPED_REPLY_KEY_PREFIX) && row.key !== protectKey);
+  const stopRows = rows.map((row, index2) => ({ key: row.key, updatedAt: row.updatedAt, index: index2 })).filter((row) => row.key.startsWith(STOPPED_REPLY_KEY_PREFIX) && row.key !== protectKey);
   if (stopRows.length === 0) return [];
   const cutoff = nowMs - STOPPED_REPLY_CLOUD_TTL_MS;
   const stale = /* @__PURE__ */ new Set();
@@ -11782,12 +12967,12 @@ var LLM_MESSAGES_ERROR = Object.freeze({
   CONTENT_EMPTY_ARRAY: "CONTENT_EMPTY_ARRAY",
   CONTENT_INVALID_TYPE: "CONTENT_INVALID_TYPE"
 });
-function validateLlmMessagesShape(messages) {
-  if (!Array.isArray(messages) || messages.length === 0) {
+function validateLlmMessagesShape(messages2) {
+  if (!Array.isArray(messages2) || messages2.length === 0) {
     return { code: LLM_MESSAGES_ERROR.MESSAGES_NOT_ARRAY };
   }
-  for (let i = 0; i < messages.length; i++) {
-    const m = messages[i];
+  for (let i = 0; i < messages2.length; i++) {
+    const m = messages2[i];
     if (!m || typeof m !== "object" || Array.isArray(m)) {
       return { code: LLM_MESSAGES_ERROR.MESSAGE_NOT_OBJECT, index: i };
     }
@@ -12054,8 +13239,8 @@ function describeNonCompletionBody(data) {
 async function readBoundedBody(response) {
   const body = response && response.body;
   if (!body || typeof body.getReader !== "function") {
-    const text3 = typeof response.text === "function" ? await response.text() : "";
-    return { text: text3, truncated: false };
+    const text5 = typeof response.text === "function" ? await response.text() : "";
+    return { text: text5, truncated: false };
   }
   const reader = body.getReader();
   const chunks = [];
@@ -12104,8 +13289,8 @@ function unescapeJsonString(value) {
     return value;
   }
 }
-function clampDetail(text3) {
-  const flattened = String(text3 ?? "").replace(/\s+/g, " ").trim();
+function clampDetail(text5) {
+  const flattened = String(text5 ?? "").replace(/\s+/g, " ").trim();
   const safe = redactCredentials(flattened);
   return safe.length > UPSTREAM_ERROR_DETAIL_MAX_CHARS ? `${safe.slice(0, UPSTREAM_ERROR_DETAIL_MAX_CHARS - 1)}\u2026` : safe;
 }
@@ -12159,8 +13344,8 @@ function looksLikeModelId(token) {
     (segment) => alternationCount(segment) < 3 || MOE_SIZE_SEGMENT.test(segment)
   );
 }
-function redactCredentials(text3) {
-  let s = text3;
+function redactCredentials(text5) {
+  let s = text5;
   s = s.replace(/Bearer\s+[A-Za-z0-9._~+/=-]{8,}/gi, "Bearer [redacted]");
   s = s.replace(CREDENTIAL_LIKE_TOKEN, (token) => looksLikeModelId(token) ? token : "[redacted]");
   s = s.replace(LONG_OPAQUE_RUN, (run) => {
@@ -12245,9 +13430,9 @@ async function sendWebPush({ subscription, payload, vapid, ttl, fetch: fetchImpl
     clearTimeout(timer);
   }
   if (!res.ok) {
-    const text3 = await safeReadText(res);
+    const text5 = await safeReadText(res);
     const err6 = new Error(
-      `Web Push delivery failed: ${res.status} ${res.statusText || ""}${text3 ? ` \u2014 ${text3}` : ""}`
+      `Web Push delivery failed: ${res.status} ${res.statusText || ""}${text5 ? ` \u2014 ${text5}` : ""}`
     );
     err6.code = "PUSH_SEND_FAILED";
     err6.statusCode = res.status;
@@ -12660,8 +13845,8 @@ function buildResultPush(args) {
 }
 var REASONING_CHUNK_ENCODER = new TextEncoder();
 var REASONING_CHUNK_DECODER = new TextDecoder("utf-8", { fatal: true });
-function chunkReasoningByUtf8Bytes(text3, maxBytes) {
-  if (typeof text3 !== "string") {
+function chunkReasoningByUtf8Bytes(text5, maxBytes) {
+  if (typeof text5 !== "string") {
     throw new TypeError("[amsg-shared] chunkReasoningByUtf8Bytes: text must be a string");
   }
   if (!Number.isInteger(maxBytes) || maxBytes < 4) {
@@ -12669,9 +13854,9 @@ function chunkReasoningByUtf8Bytes(text3, maxBytes) {
       "[amsg-shared] chunkReasoningByUtf8Bytes: maxBytes must be an integer \u2265 4 (UTF-8 max codepoint width)"
     );
   }
-  if (text3.length === 0) return [];
-  const bytes = REASONING_CHUNK_ENCODER.encode(text3);
-  if (bytes.byteLength <= maxBytes) return [text3];
+  if (text5.length === 0) return [];
+  const bytes = REASONING_CHUNK_ENCODER.encode(text5);
+  if (bytes.byteLength <= maxBytes) return [text5];
   const chunks = [];
   let start = 0;
   while (start < bytes.byteLength) {
@@ -12751,7 +13936,7 @@ function stripReasoningTags(content) {
 }
 function buildSessionContext({
   sessionId,
-  messages,
+  messages: messages2,
   llmResponse,
   iteration,
   contactName,
@@ -12771,7 +13956,7 @@ function buildSessionContext({
   const ctx = {
     sessionId,
     charId,
-    messages,
+    messages: messages2,
     llmResponse,
     llmOutputText,
     usage,
@@ -13295,9 +14480,9 @@ async function encryptPayload(payload, encryptionKey) {
     encryptedData: bytesToBase642(ciphertext)
   };
 }
-async function encryptForStorage(text3, encryptionKey) {
+async function encryptForStorage(text5, encryptionKey) {
   const iv = randomBytes(16);
-  const { ciphertext, authTag } = await aesGcmSeal(encryptionKey, iv, utf8(text3));
+  const { ciphertext, authTag } = await aesGcmSeal(encryptionKey, iv, utf8(text5));
   return `${bytesToHex(iv)}:${bytesToHex(authTag)}:${bytesToHex(ciphertext)}`;
 }
 async function decryptFromStorage(encryptedText, encryptionKey) {
@@ -13489,8 +14674,8 @@ function validateSplitPattern(value) {
   }
   return null;
 }
-function validateLlmMessagesArray(messages) {
-  const err6 = validateLlmMessagesShape(messages);
+function validateLlmMessagesArray(messages2) {
+  const err6 = validateLlmMessagesShape(messages2);
   if (!err6) return null;
   const { code: code2, index: i, toolCallIndex: j } = err6;
   switch (code2) {
@@ -13708,7 +14893,7 @@ function looksGzipped(bytes) {
 async function inflateGzipToText(bytes, maxBytes) {
   const reader = new Response(bytes).body.pipeThrough(new DecompressionStream("gzip")).getReader();
   const decoder = new TextDecoder("utf-8");
-  let text3 = "";
+  let text5 = "";
   let total = 0;
   for (; ; ) {
     const { done, value } = await reader.read();
@@ -13720,9 +14905,9 @@ async function inflateGzipToText(bytes, maxBytes) {
       error.code = "REQUEST_BODY_TOO_LARGE";
       throw error;
     }
-    text3 += decoder.decode(value, { stream: true });
+    text5 += decoder.decode(value, { stream: true });
   }
-  return text3 + decoder.decode();
+  return text5 + decoder.decode();
 }
 async function readRequestBody(request, options2 = {}) {
   const encoding = normalizeContentEncoding(
@@ -14027,8 +15212,8 @@ function chunkNamespaceFor(namespace) {
 function isChunkNamespace(namespace) {
   return typeof namespace === "string" && namespace.startsWith(CHUNK_NS_PREFIX);
 }
-function chunkKeyFor(key, index) {
-  return `${key}${SEP}${index}`;
+function chunkKeyFor(key, index2) {
+  return `${key}${SEP}${index2}`;
 }
 function chunkKeyPrefixFor(key) {
   return `${key}${SEP}`;
@@ -14257,30 +15442,30 @@ function createStateAccessors({ db, userId, userKey, maxStateValueBytes, now }) 
       );
     }
     const at = nowFn();
-    const normalized = entries2.map((entry, index) => {
+    const normalized = entries2.map((entry, index2) => {
       if (!entry || typeof entry !== "object") {
-        throw new TypeError(`writeState: entries[${index}] \u5FC5\u987B\u662F\u5BF9\u8C61`);
+        throw new TypeError(`writeState: entries[${index2}] \u5FC5\u987B\u662F\u5BF9\u8C61`);
       }
       if (typeof entry.key !== "string" || !entry.key.trim() || entry.key.length > MAX_KEY_CHARS) {
-        throw new TypeError(`writeState: entries[${index}].key \u5FC5\u987B\u662F 1-${MAX_KEY_CHARS} \u5B57\u7B26\u7684\u5B57\u7B26\u4E32`);
+        throw new TypeError(`writeState: entries[${index2}].key \u5FC5\u987B\u662F 1-${MAX_KEY_CHARS} \u5B57\u7B26\u7684\u5B57\u7B26\u4E32`);
       }
       if (INTERNAL_STATE_CHAR_RE.test(entry.key)) {
-        throw new TypeError(`writeState: entries[${index}].key \u4E0D\u80FD\u5305\u542B\u63A7\u5236\u5B57\u7B26\uFF08\\u0000-\\u001f \u4E3A\u5E93\u5185\u90E8\u4FDD\u7559\uFF09`);
+        throw new TypeError(`writeState: entries[${index2}].key \u4E0D\u80FD\u5305\u542B\u63A7\u5236\u5B57\u7B26\uFF08\\u0000-\\u001f \u4E3A\u5E93\u5185\u90E8\u4FDD\u7559\uFF09`);
       }
       if (entry.value !== null && typeof entry.value !== "string") {
-        throw new TypeError(`writeState: entries[${index}].value \u5FC5\u987B\u662F\u5B57\u7B26\u4E32\uFF08\u5BBF\u4E3B\u81EA\u884C\u5E8F\u5217\u5316\uFF09\uFF0C\u6216 null \u8868\u793A\u5220\u9664`);
+        throw new TypeError(`writeState: entries[${index2}].value \u5FC5\u987B\u662F\u5B57\u7B26\u4E32\uFF08\u5BBF\u4E3B\u81EA\u884C\u5E8F\u5217\u5316\uFF09\uFF0C\u6216 null \u8868\u793A\u5220\u9664`);
       }
       if (typeof entry.value === "string") {
         const bytes = stateValueBytes(entry.value);
         if (bytes > valueCeiling) {
-          throw new RangeError(`writeState: entries[${index}].value \u4E3A ${bytes} \u5B57\u8282\uFF0C\u8D85\u8FC7\u5355\u6761\u4E0A\u9650 ${valueCeiling} \u5B57\u8282`);
+          throw new RangeError(`writeState: entries[${index2}].value \u4E3A ${bytes} \u5B57\u8282\uFF0C\u8D85\u8FC7\u5355\u6761\u4E0A\u9650 ${valueCeiling} \u5B57\u8282`);
         }
       }
       if (entry.updatedAt !== void 0 && (!Number.isInteger(entry.updatedAt) || entry.updatedAt <= 0)) {
-        throw new TypeError(`writeState: entries[${index}].updatedAt \u5FC5\u987B\u662F\u6B63\u6574\u6570\uFF08epoch \u6BEB\u79D2\uFF09`);
+        throw new TypeError(`writeState: entries[${index2}].updatedAt \u5FC5\u987B\u662F\u6B63\u6574\u6570\uFF08epoch \u6BEB\u79D2\uFF09`);
       }
       if (entry.version !== void 0 && (!Number.isInteger(entry.version) || entry.version <= 0)) {
-        throw new TypeError(`writeState: entries[${index}].version \u5FC5\u987B\u662F\u6B63\u6574\u6570\uFF08\u6BEB\u79D2\u65F6\u95F4\u6233\u6216\u5355\u8C03\u9012\u589E\u7248\u672C\u53F7\uFF09`);
+        throw new TypeError(`writeState: entries[${index2}].version \u5FC5\u987B\u662F\u6B63\u6574\u6570\uFF08\u6BEB\u79D2\u65F6\u95F4\u6233\u6216\u5355\u8C03\u9012\u589E\u7248\u672C\u53F7\uFF09`);
       }
       return {
         namespace,
@@ -14649,7 +15834,7 @@ function parseRowLastError(raw2) {
 var DEFAULT_MAX_TOOL_ITERATIONS = 5;
 var DEFAULT_TOTAL_TIMEOUT_MS = 24e4;
 var DEFAULT_MAX_SCHEDULED_TASKS_PER_FIRE = 2;
-var MIN_SCHEDULE_LEAD_MS = 6e4;
+var MIN_SCHEDULE_LEAD_MS2 = 6e4;
 var MAX_DEFER_AFTER_MS = 24 * 60 * 60 * 1e3;
 var SCHEDULABLE_MESSAGE_TYPES = /* @__PURE__ */ new Set(["auto", "prompted", "fixed"]);
 var SCHEDULABLE_RECURRENCE_TYPES = /* @__PURE__ */ new Set(["none", "daily", "weekly"]);
@@ -14831,10 +16016,10 @@ async function runAgenticFire({ task, decryptedPayload, userKey, ctx }) {
     if (Number.isNaN(firstSendAt.getTime())) {
       throw new RangeError(`scheduleTask: firstSendTime \u89E3\u6790\u4E0D\u51FA\u5408\u6CD5\u65F6\u95F4\uFF1A${options2.firstSendTime}`);
     }
-    const earliest = nowFn() + MIN_SCHEDULE_LEAD_MS;
+    const earliest = nowFn() + MIN_SCHEDULE_LEAD_MS2;
     if (firstSendAt.getTime() < earliest) {
       throw new RangeError(
-        `scheduleTask: firstSendTime \u81F3\u5C11\u8981\u6BD4\u73B0\u5728\u665A ${MIN_SCHEDULE_LEAD_MS / 1e3} \u79D2\uFF08\u6700\u65E9\u53EF\u6392 ${new Date(earliest).toISOString()}\uFF0C\u6536\u5230 ${firstSendAt.toISOString()}\uFF09\u2014\u2014cron \u4E00\u5206\u949F\u4E00\u8DF3\uFF0C\u6392\u5F97\u66F4\u8FD1\u7B49\u4E8E\u8BA9\u4E0B\u4E00\u8DF3\u7ACB\u523B\u6361\u8D70`
+        `scheduleTask: firstSendTime \u81F3\u5C11\u8981\u6BD4\u73B0\u5728\u665A ${MIN_SCHEDULE_LEAD_MS2 / 1e3} \u79D2\uFF08\u6700\u65E9\u53EF\u6392 ${new Date(earliest).toISOString()}\uFF0C\u6536\u5230 ${firstSendAt.toISOString()}\uFF09\u2014\u2014cron \u4E00\u5206\u949F\u4E00\u8DF3\uFF0C\u6392\u5F97\u66F4\u8FD1\u7B49\u4E8E\u8BA9\u4E0B\u4E00\u8DF3\u7ACB\u523B\u6361\u8D70`
       );
     }
     const nextSendAt = firstSendAt.toISOString();
@@ -14994,11 +16179,11 @@ async function runAgenticFire({ task, decryptedPayload, userKey, ctx }) {
       );
     }
     throwIfCancelled();
-    const cancelled = await ctx.db.deleteTaskByUuid(uuid, task.user_id);
-    if (cancelled) {
+    const cancelled2 = await ctx.db.deleteTaskByUuid(uuid, task.user_id);
+    if (cancelled2) {
       await discardUndeliveredPushesForTask({ db: ctx.db, userId: task.user_id, taskUuid: uuid });
     }
-    return { cancelled: !!cancelled };
+    return { cancelled: !!cancelled2 };
   };
   const renewTask = async (uuid, nextSendAt) => {
     throwIfCancelled();
@@ -15015,10 +16200,10 @@ async function runAgenticFire({ task, decryptedPayload, userKey, ctx }) {
     if (Number.isNaN(sendAt.getTime())) {
       throw new RangeError(`renewTask: nextSendAt \u89E3\u6790\u4E0D\u51FA\u5408\u6CD5\u65F6\u95F4\uFF1A${nextSendAt}`);
     }
-    const earliest = nowFn() + MIN_SCHEDULE_LEAD_MS;
+    const earliest = nowFn() + MIN_SCHEDULE_LEAD_MS2;
     if (sendAt.getTime() < earliest) {
       throw new RangeError(
-        `renewTask: nextSendAt \u81F3\u5C11\u8981\u6BD4\u73B0\u5728\u665A ${MIN_SCHEDULE_LEAD_MS / 1e3} \u79D2\uFF08\u6700\u65E9\u53EF\u6392 ${new Date(earliest).toISOString()}\uFF0C\u6536\u5230 ${sendAt.toISOString()}\uFF09`
+        `renewTask: nextSendAt \u81F3\u5C11\u8981\u6BD4\u73B0\u5728\u665A ${MIN_SCHEDULE_LEAD_MS2 / 1e3} \u79D2\uFF08\u6700\u65E9\u53EF\u6392 ${new Date(earliest).toISOString()}\uFF0C\u6536\u5230 ${sendAt.toISOString()}\uFF09`
       );
     }
     if (!ctx.db || typeof ctx.db.getTaskByUuid !== "function" || typeof ctx.db.updateTaskByUuid !== "function") {
@@ -15123,8 +16308,8 @@ async function runAgenticFire({ task, decryptedPayload, userKey, ctx }) {
     if (isCancelled() && !isTaskCancelledError(error)) {
       try {
         throwIfCancelled();
-      } catch (cancelled) {
-        error = cancelled;
+      } catch (cancelled2) {
+        error = cancelled2;
       }
     }
     if (isTaskCancelledError(error)) settledStatus = "cancelled";
@@ -15234,7 +16419,7 @@ async function runFireChain({
     DEFAULT_TOTAL_TIMEOUT_MS
   );
   const deadline = nowFn() + totalTimeoutMs;
-  let messages = normalized.messages.slice();
+  let messages2 = normalized.messages.slice();
   const chatCred = await resolveFireCredentials({
     db: ctx.db,
     userId: task.user_id,
@@ -15255,13 +16440,13 @@ async function runFireChain({
       {
         ...decryptedPayload,
         ...chatCred || {},
-        messages,
+        messages: messages2,
         ...normalized.tools ? { tools: normalized.tools, toolChoice: normalized.toolChoice } : {}
       },
       { requireContent: false, timeoutMs: roundTimeoutMs, signal: ctx.signal }
     );
     const assistantMessage = extractAssistantMessage(llmResponse);
-    messages = [...messages, assistantMessage];
+    messages2 = [...messages2, assistantMessage];
     progress.usage = llmResponse && typeof llmResponse === "object" && llmResponse.usage || null;
     progress.usageTotal = accumulateUsage(progress.usageTotal, progress.usage);
     ctx.throwIfCancelled();
@@ -15271,7 +16456,7 @@ async function runFireChain({
       throwIfCancelled: ctx.throwIfCancelled,
       ...buildSessionContext({
         sessionId,
-        messages,
+        messages: messages2,
         llmResponse,
         iteration,
         contactName: decryptedPayload.contactName,
@@ -15300,8 +16485,8 @@ async function runFireChain({
     const nativeCalls = Array.isArray(assistantMessage.tool_calls) ? assistantMessage.tool_calls : [];
     const usedIds = new Set([...rawCalls, ...nativeCalls].filter(validId2).map((call) => call.id));
     const malformedIds = /* @__PURE__ */ new Set();
-    const toolCalls = rawCalls.map((call, index) => {
-      let id = validId2(call) ? call.id : `call_${iteration + 1}_${index + 1}`;
+    const toolCalls = rawCalls.map((call, index2) => {
+      let id = validId2(call) ? call.id : `call_${iteration + 1}_${index2 + 1}`;
       if (!validId2(call)) {
         while (usedIds.has(id)) id += "_";
         usedIds.add(id);
@@ -15319,7 +16504,7 @@ async function runFireChain({
       throw markPermanent(error, "AGENTIC_BAD_DECISION");
     }
     if (decision.decision === "continue") {
-      messages = decision.nextHistory.slice();
+      messages2 = decision.nextHistory.slice();
       continue;
     }
     if (decision.decision === "skip-push") {
@@ -15388,7 +16573,7 @@ async function runFireChain({
     const nativeIds = new Set(declared.map((call) => call.id));
     const synthesized = toolCalls.filter((call) => !nativeIds.has(call.id));
     const assistantWithTools = { ...assistantMessage, tool_calls: [...declared, ...synthesized] };
-    messages = [...messages.slice(0, -1), assistantWithTools, ...toolResults];
+    messages2 = [...messages2.slice(0, -1), assistantWithTools, ...toolResults];
   }
   throw taggedRetryableError(
     `AGENTIC_LOOP_EXCEEDED: no finish/skip-push decision within ${maxToolIterations} LLM round(s)`,
@@ -15535,11 +16720,11 @@ function accumulateUsage(total, usage) {
   let totalTokens = readTokenCount(usage, ["total_tokens"]);
   if (totalTokens === null && prompt !== null && completion !== null) totalTokens = prompt + completion;
   if (prompt === null && completion === null && totalTokens === null) return total;
-  const base = total || { prompt_tokens: null, completion_tokens: null, total_tokens: null };
+  const base2 = total || { prompt_tokens: null, completion_tokens: null, total_tokens: null };
   return {
-    prompt_tokens: addTokenCount(base.prompt_tokens, prompt),
-    completion_tokens: addTokenCount(base.completion_tokens, completion),
-    total_tokens: addTokenCount(base.total_tokens, totalTokens)
+    prompt_tokens: addTokenCount(base2.prompt_tokens, prompt),
+    completion_tokens: addTokenCount(base2.completion_tokens, completion),
+    total_tokens: addTokenCount(base2.total_tokens, totalTokens)
   };
 }
 function readTokenCount(usage, keys) {
@@ -16125,7 +17310,7 @@ async function processSingleMessage(task, ctx, providedMasterKey, predecrypted =
     if (reasoning) {
       messageContent = stripReasoningTags(messageContent);
     }
-    const messages = splitMessageIntoSentences(messageContent, decryptedPayload.splitPattern ?? null);
+    const messages2 = splitMessageIntoSentences(messageContent, decryptedPayload.splitPattern ?? null);
     const sessionId = task.id != null ? `sess_task_${task.id}${occurrenceSuffix(task)}` : `sess_${randomUUID()}`;
     const source = decryptedPayload.messageType === "instant" ? "instant" : "scheduled";
     const messageSubtype = decryptedPayload.messageSubtype || "chat";
@@ -16151,20 +17336,20 @@ async function processSingleMessage(task, ctx, providedMasterKey, predecrypted =
       });
       stampTaskIdentity(reasoningPush, task, decryptedPayload, occurrenceMs);
     }
-    for (let i = 0; i < messages.length; i++) {
+    for (let i = 0; i < messages2.length; i++) {
       const contentPush = buildContentPush({
         messageType: decryptedPayload.messageType,
         source,
         messageId: `${messageIdBase}_${i}`,
         sessionId,
-        message: messages[i],
+        message: messages2[i],
         timestamp: (/* @__PURE__ */ new Date()).toISOString(),
         title: `\u6765\u81EA ${decryptedPayload.contactName}`,
         contactName: decryptedPayload.contactName,
         avatarUrl,
         messageSubtype,
         messageIndex: i + 1,
-        totalMessages: messages.length,
+        totalMessages: messages2.length,
         metadata
       });
       stampTaskIdentity(contentPush, task, decryptedPayload, occurrenceMs);
@@ -16208,7 +17393,7 @@ async function processSingleMessage(task, ctx, providedMasterKey, predecrypted =
     }
     return {
       success: true,
-      messagesSent: messages.length,
+      messagesSent: messages2.length,
       ...reasoningError ? { reasoningError } : {}
     };
   } catch (error) {
@@ -16803,13 +17988,13 @@ async function deliverTasks(ctx, tasks) {
         console.warn(`[amsg-server] \u4EFB\u52A1 ${task.id} \u7684\u79DF\u7EA6\u5DF2\u5931\u6548\uFF08\u884C\u88AB\u53D6\u6D88\u3001\u9876\u66FF\uFF0C\u6216\u79DF\u7EA6\u8FC7\u671F\u540E\u88AB\u522B\u7684 tick \u63A5\u624B\uFF09\uFF0C\u5269\u4F59\u63A8\u9001\u5C06\u4E2D\u6B62`);
         return;
       }
-      if (!stopped) schedule();
+      if (!stopped) schedule2();
     };
-    const schedule = () => {
+    const schedule2 = () => {
       timer = setTimeout(beat, heartbeatMs);
       if (timer && typeof timer.unref === "function") timer.unref();
     };
-    schedule();
+    schedule2();
     lease.stop = () => {
       stopped = true;
       if (timer) clearTimeout(timer);
@@ -17323,8 +18508,8 @@ async function deliverTasks(ctx, tasks) {
       });
       processing.push(promise);
       promise.then(() => {
-        const index = processing.indexOf(promise);
-        if (index > -1) processing.splice(index, 1);
+        const index2 = processing.indexOf(promise);
+        if (index2 > -1) processing.splice(index2, 1);
       });
     }
     if (processing.length > 0) {
@@ -18322,7 +19507,7 @@ var SQLITE_REQUIRED_SCHEMA = Object.freeze({
     describeTable(MESSAGE_OUTBOX_TABLE_SQL),
     ...CLOUD_DATA_TABLES_SQL.map(describeTable)
   ])),
-  indexes: Object.freeze(SQLITE_ALL_INDEXES.filter((index) => index.critical).map((index) => index.name)),
+  indexes: Object.freeze(SQLITE_ALL_INDEXES.filter((index2) => index2.critical).map((index2) => index2.name)),
   triggers: Object.freeze(CLOUD_DATA_DELETE_TRIGGERS.map((trigger) => trigger.name))
 });
 function prefixRangeEnd(prefix) {
@@ -18472,7 +19657,7 @@ var D1Adapter = class {
         results = [];
         for (const stmt of expanded) results.push(await stmt.run());
       }
-      return indexes.map((index) => results[index]);
+      return indexes.map((index2) => results[index2]);
     } catch (error) {
       if (/cloud_metadata_guard/.test(error.message || "")) {
         throw Object.assign(new Error("Cloud resource ownership changed"), { code: "CLOUD_RESOURCE_CHANGED", status: 409 });
@@ -18539,7 +19724,7 @@ var D1Adapter = class {
         WHERE user_id=? AND kind=? AND id=? AND write_token=? ORDER BY chunk_index`
       ).bind(row.user_id, row.kind, row.id, row.write_token).all();
       const chunks = result.results || [];
-      if (chunks.length !== Number(marker[1]) || chunks.some((chunk, index) => chunk.chunk_index !== index)) {
+      if (chunks.length !== Number(marker[1]) || chunks.some((chunk, index2) => chunk.chunk_index !== index2)) {
         throw Object.assign(new Error("Cloud management record chunks are incomplete"), { code: "CLOUD_RECORD_INCOMPLETE" });
       }
       data = chunks.map((chunk) => chunk.value).join("");
@@ -18567,18 +19752,18 @@ var D1Adapter = class {
     statements.push(this._db.prepare(
       `DELETE FROM cloud_data_record_chunks WHERE user_id=? AND kind=? AND id=? AND ${rootGate}`
     ).bind(userId, kind, id, userId, kind, id, writeToken));
-    for (let index = 0; index < slices.length; index++) {
+    for (let index2 = 0; index2 < slices.length; index2++) {
       statements.push(this._db.prepare(
         `INSERT INTO cloud_data_record_chunks (user_id,kind,id,chunk_index,value,write_token)
         SELECT ?,?,?,?,?,? WHERE ${rootGate}`
-      ).bind(userId, kind, id, index, slices[index], writeToken, userId, kind, id, writeToken));
+      ).bind(userId, kind, id, index2, slices[index2], writeToken, userId, kind, id, writeToken));
     }
-    const schedule = work ?? (["inventory", "plan"].includes(kind) ? { nextRunAt: null, expiresAt: now + 36e5 } : null);
-    if (schedule) statements.push(this._db.prepare(
+    const schedule2 = work ?? (["inventory", "plan"].includes(kind) ? { nextRunAt: null, expiresAt: now + 36e5 } : null);
+    if (schedule2) statements.push(this._db.prepare(
       `INSERT INTO cloud_data_work (user_id,kind,id,next_run_at,expires_at)
       SELECT ?,?,?,?,? WHERE ${rootGate}
       ON CONFLICT (user_id,kind,id) DO UPDATE SET next_run_at=excluded.next_run_at,expires_at=excluded.expires_at`
-    ).bind(userId, kind, id, schedule.nextRunAt ?? null, schedule.expiresAt ?? null, userId, kind, id, writeToken));
+    ).bind(userId, kind, id, schedule2.nextRunAt ?? null, schedule2.expiresAt ?? null, userId, kind, id, writeToken));
     if (!this.cloudDataManagement) throw new Error("Cloud management requires transactional batches");
     const results = await this._db.batch(statements);
     if (leaseToken !== void 0 && !results[0].meta.changes) throw Object.assign(new Error("Cloud operation processing lease was lost"), { code: "CLOUD_LEASE_LOST" });
@@ -18907,12 +20092,12 @@ var D1Adapter = class {
       }
     }
     const indexResults = [];
-    for (const index of SQLITE_ALL_INDEXES) {
+    for (const index2 of SQLITE_ALL_INDEXES) {
       try {
-        await this._db.prepare(index.sql).run();
-        indexResults.push({ name: index.name, status: "success", description: index.description, critical: !!index.critical });
+        await this._db.prepare(index2.sql).run();
+        indexResults.push({ name: index2.name, status: "success", description: index2.description, critical: !!index2.critical });
       } catch (error) {
-        indexResults.push({ name: index.name, status: "failed", description: index.description, critical: !!index.critical, error: error.message });
+        indexResults.push({ name: index2.name, status: "failed", description: index2.description, critical: !!index2.critical, error: error.message });
       }
     }
     for (const trigger of CLOUD_DATA_DELETE_TRIGGERS) await this._db.prepare(trigger.sql).run();
@@ -19395,7 +20580,7 @@ var D1Adapter = class {
         this._db.prepare(UPSERT_SQL).bind(userId, entry.namespace, entry.key, entry.value, entry.updatedAt, now)
       );
     }
-    entries2.forEach((entry, index) => metadata.set(upsertStart + index, {
+    entries2.forEach((entry, index2) => metadata.set(upsertStart + index2, {
       key: JSON.stringify(["state", entry.namespace, entry.key]),
       value: entry.encryptedCloudMetadata,
       ...Object.hasOwn(entry, "expectedCloudMetadata") ? { expected: entry.expectedCloudMetadata } : {}
@@ -19649,7 +20834,7 @@ var D1Adapter = class {
     const statements = entries2.map(
       (entry) => this._db.prepare(SQL).bind(userId, entry.credId, entry.encryptedValue, now, now)
     );
-    const metadata = new Map(entries2.map((entry, index) => [index, {
+    const metadata = new Map(entries2.map((entry, index2) => [index2, {
       key: JSON.stringify(["credential", entry.credId]),
       value: entry.encryptedCloudMetadata,
       ...Object.hasOwn(entry, "expectedCloudMetadata") ? { expected: entry.expectedCloudMetadata } : {}
@@ -19784,7 +20969,7 @@ var D1Adapter = class {
         r.created_at
       )
     );
-    const metadata = new Map(rows.map((row, index) => [index, {
+    const metadata = new Map(rows.map((row, index2) => [index2, {
       key: JSON.stringify(["outbox", row.message_id]),
       value: row.encryptedCloudMetadata,
       ...Object.hasOwn(row, "expectedCloudMetadata") ? { expected: row.expectedCloudMetadata } : {}
@@ -20080,51 +21265,51 @@ function err3(status, code2, message, details) {
   const error = details === void 0 ? { code: code2, message } : { code: code2, message, details };
   return { status, body: { success: false, error } };
 }
-function rejectEntry(entry, index, code2, message, extra) {
-  const rejection = { index, code: code2, message, ...extra || {} };
+function rejectEntry(entry, index2, code2, message, extra) {
+  const rejection = { index: index2, code: code2, message, ...extra || {} };
   if (entry && typeof entry === "object") {
     if (typeof entry.namespace === "string") rejection.namespace = entry.namespace;
     if (typeof entry.key === "string") rejection.key = entry.key;
   }
   return rejection;
 }
-function validateEntry(entry, index, maxValueBytes) {
+function validateEntry(entry, index2, maxValueBytes) {
   if (!isPlainObject(entry)) {
-    return rejectEntry(entry, index, "INVALID_STATE_ENTRY", `entries[${index}] \u5FC5\u987B\u662F\u5BF9\u8C61`);
+    return rejectEntry(entry, index2, "INVALID_STATE_ENTRY", `entries[${index2}] \u5FC5\u987B\u662F\u5BF9\u8C61`);
   }
   if (typeof entry.namespace !== "string" || !entry.namespace.trim() || entry.namespace.length > MAX_NAMESPACE_CHARS) {
-    return rejectEntry(entry, index, "INVALID_STATE_NAMESPACE", `entries[${index}].namespace \u5FC5\u987B\u662F 1-${MAX_NAMESPACE_CHARS} \u5B57\u7B26\u7684\u5B57\u7B26\u4E32`);
+    return rejectEntry(entry, index2, "INVALID_STATE_NAMESPACE", `entries[${index2}].namespace \u5FC5\u987B\u662F 1-${MAX_NAMESPACE_CHARS} \u5B57\u7B26\u7684\u5B57\u7B26\u4E32`);
   }
   if (INTERNAL_STATE_CHAR_RE.test(entry.namespace)) {
-    return rejectEntry(entry, index, "INVALID_STATE_NAMESPACE", `entries[${index}].namespace \u4E0D\u80FD\u5305\u542B\u63A7\u5236\u5B57\u7B26\uFF08\\u0000-\\u001f \u4E3A\u5E93\u5185\u90E8\u4FDD\u7559\uFF09`);
+    return rejectEntry(entry, index2, "INVALID_STATE_NAMESPACE", `entries[${index2}].namespace \u4E0D\u80FD\u5305\u542B\u63A7\u5236\u5B57\u7B26\uFF08\\u0000-\\u001f \u4E3A\u5E93\u5185\u90E8\u4FDD\u7559\uFF09`);
   }
   if (typeof entry.key !== "string" || !entry.key.trim() || entry.key.length > MAX_KEY_CHARS) {
-    return rejectEntry(entry, index, "INVALID_STATE_KEY", `entries[${index}].key \u5FC5\u987B\u662F 1-${MAX_KEY_CHARS} \u5B57\u7B26\u7684\u5B57\u7B26\u4E32`);
+    return rejectEntry(entry, index2, "INVALID_STATE_KEY", `entries[${index2}].key \u5FC5\u987B\u662F 1-${MAX_KEY_CHARS} \u5B57\u7B26\u7684\u5B57\u7B26\u4E32`);
   }
   if (INTERNAL_STATE_CHAR_RE.test(entry.key)) {
-    return rejectEntry(entry, index, "INVALID_STATE_KEY", `entries[${index}].key \u4E0D\u80FD\u5305\u542B\u63A7\u5236\u5B57\u7B26\uFF08\\u0000-\\u001f \u4E3A\u5E93\u5185\u90E8\u4FDD\u7559\uFF09`);
+    return rejectEntry(entry, index2, "INVALID_STATE_KEY", `entries[${index2}].key \u4E0D\u80FD\u5305\u542B\u63A7\u5236\u5B57\u7B26\uFF08\\u0000-\\u001f \u4E3A\u5E93\u5185\u90E8\u4FDD\u7559\uFF09`);
   }
   if (entry.value !== null && typeof entry.value !== "string") {
-    return rejectEntry(entry, index, "INVALID_STATE_VALUE", `entries[${index}].value \u5FC5\u987B\u662F\u5B57\u7B26\u4E32\uFF08\u5BBF\u4E3B\u81EA\u884C\u5E8F\u5217\u5316\uFF09\uFF0C\u6216 null \u8868\u793A\u5220\u9664`);
+    return rejectEntry(entry, index2, "INVALID_STATE_VALUE", `entries[${index2}].value \u5FC5\u987B\u662F\u5B57\u7B26\u4E32\uFF08\u5BBF\u4E3B\u81EA\u884C\u5E8F\u5217\u5316\uFF09\uFF0C\u6216 null \u8868\u793A\u5220\u9664`);
   }
   if (typeof entry.value === "string") {
     const bytes = stateValueBytes(entry.value);
     if (bytes > maxValueBytes) {
-      return rejectEntry(entry, index, "STATE_VALUE_TOO_LARGE", `entries[${index}].value \u8D85\u8FC7\u5355\u6761\u603B\u4E0A\u9650`, { bytes, maxBytes: maxValueBytes });
+      return rejectEntry(entry, index2, "STATE_VALUE_TOO_LARGE", `entries[${index2}].value \u8D85\u8FC7\u5355\u6761\u603B\u4E0A\u9650`, { bytes, maxBytes: maxValueBytes });
     }
   }
   if (!Number.isInteger(entry.updatedAt) || entry.updatedAt <= 0) {
-    return rejectEntry(entry, index, "INVALID_STATE_UPDATED_AT", `entries[${index}].updatedAt \u5FC5\u987B\u662F\u6B63\u6574\u6570\uFF08epoch \u6BEB\u79D2\uFF09`);
+    return rejectEntry(entry, index2, "INVALID_STATE_UPDATED_AT", `entries[${index2}].updatedAt \u5FC5\u987B\u662F\u6B63\u6574\u6570\uFF08epoch \u6BEB\u79D2\uFF09`);
   }
   const guard = entry.version ?? entry.builtAt;
   if (guard !== void 0 && (!Number.isInteger(guard) || guard <= 0)) {
-    return rejectEntry(entry, index, "INVALID_STATE_VERSION", `entries[${index}].version / builtAt \u5FC5\u987B\u662F\u6B63\u6574\u6570\uFF08\u6BEB\u79D2\u65F6\u95F4\u6233\u6216\u5355\u8C03\u9012\u589E\u7248\u672C\u53F7\uFF09`);
+    return rejectEntry(entry, index2, "INVALID_STATE_VERSION", `entries[${index2}].version / builtAt \u5FC5\u987B\u662F\u6B63\u6574\u6570\uFF08\u6BEB\u79D2\u65F6\u95F4\u6233\u6216\u5355\u8C03\u9012\u589E\u7248\u672C\u53F7\uFF09`);
   }
   if (entry.owner !== void 0 && entry.owner !== null && !validOwner(entry.owner)) {
-    return rejectEntry(entry, index, "INVALID_CLOUD_OWNER", `entries[${index}].owner \u5FC5\u987B\u662F { type, id, label? }\uFF08type \u2264 100\u3001id \u2264 300\u3001label \u2264 300 \u5B57\u7B26\uFF09`);
+    return rejectEntry(entry, index2, "INVALID_CLOUD_OWNER", `entries[${index2}].owner \u5FC5\u987B\u662F { type, id, label? }\uFF08type \u2264 100\u3001id \u2264 300\u3001label \u2264 300 \u5B57\u7B26\uFF09`);
   }
   if (entry.ownerGeneration != null && !validOwnerGeneration(entry.ownerGeneration)) {
-    return rejectEntry(entry, index, "INVALID_CLOUD_OWNER_GENERATION", `entries[${index}].ownerGeneration \u5FC5\u987B\u662F\u975E\u8D1F\u6574\u6570`);
+    return rejectEntry(entry, index2, "INVALID_CLOUD_OWNER_GENERATION", `entries[${index2}].ownerGeneration \u5FC5\u987B\u662F\u975E\u8D1F\u6574\u6570`);
   }
   return null;
 }
@@ -20454,9 +21639,9 @@ function objectOrText(value) {
     return value;
   }
 }
-function utf8ByteLength(text3) {
-  if (typeof text3 !== "string" || text3.length === 0) return 0;
-  return /[^\x00-\x7f]/.test(text3) ? encoder.encode(text3).length : text3.length;
+function utf8ByteLength(text5) {
+  if (typeof text5 !== "string" || text5.length === 0) return 0;
+  return /[^\x00-\x7f]/.test(text5) ? encoder.encode(text5).length : text5.length;
 }
 function rowByteSize(row) {
   if (typeof row.byte_size === "number") return row.byte_size;
@@ -20828,7 +22013,7 @@ function operationWork(operation) {
   }
   return { nextRunAt: null, expiresAt: null };
 }
-async function save(db, userId, key, kind, value, options2) {
+async function save2(db, userId, key, kind, value, options2) {
   return db.putCloudDataRecord(
     userId,
     kind,
@@ -20844,10 +22029,10 @@ async function save(db, userId, key, kind, value, options2) {
   );
 }
 async function readCloudRecord(db, userId, key, kind, id) {
-  const record4 = await db.getCloudDataRecord(userId, kind, id);
-  if (!record4)
+  const record6 = await db.getCloudDataRecord(userId, kind, id);
+  if (!record6)
     throw cloudError("CLOUD_RECORD_NOT_FOUND", "\u4E91\u7AEF\u7BA1\u7406\u8BB0\u5F55\u4E0D\u5B58\u5728", 404);
-  return JSON.parse(await decryptFromStorage(record4.data, key));
+  return JSON.parse(await decryptFromStorage(record6.data, key));
 }
 function publicOperation(operation) {
   const {
@@ -20917,7 +22102,7 @@ async function makeCleanupPlan(ctx, db, userId, key, input) {
     gaps: [],
     entries: entries2
   };
-  await save(db, userId, key, "plan", plan);
+  await save2(db, userId, key, "plan", plan);
   const { entries: privateEntries, ...publicPlan } = plan;
   return publicPlan;
 }
@@ -20989,7 +22174,7 @@ async function startCleanup(ctx, db, userId, key, input) {
     attempts: 0,
     nextAttemptAt: 0
   };
-  const stored2 = await save(db, userId, key, "operation", operation, {
+  const stored2 = await save2(db, userId, key, "operation", operation, {
     idempotencyKey: input.idempotencyKey
   });
   const persisted = JSON.parse(await decryptFromStorage(stored2.data, key));
@@ -21059,7 +22244,7 @@ async function advanceCleanup(ctx, db, userId, key, operation, { maxEntries = 25
           operation.ownerGeneration
         );
         operation.fencedGeneration = state.generation;
-        await save(db, userId, key, "operation", operation, { leaseToken });
+        await save2(db, userId, key, "operation", operation, { leaseToken });
       } else {
         const state = await db.getCloudOwner(userId, operation.owner);
         if (state.active || state.generation !== operation.fencedGeneration) {
@@ -21102,7 +22287,7 @@ async function advanceCleanup(ctx, db, userId, key, operation, { maxEntries = 25
         count2.remaining = operation.entries.filter(
           (entry) => entry.resource.type === count2.type
         ).length;
-      await save(db, userId, key, "operation", operation, { leaseToken });
+      await save2(db, userId, key, "operation", operation, { leaseToken });
     }
     const beforeBatch = retirementInventory ?? await cloudInventory(ctx, db, userId, key);
     if (!beforeBatch.complete)
@@ -21200,7 +22385,7 @@ async function advanceCleanup(ctx, db, userId, key, operation, { maxEntries = 25
   } finally {
     if (!leaseLost) {
       operation.updatedAt = Date.now();
-      await save(db, userId, key, "operation", operation, { leaseToken });
+      await save2(db, userId, key, "operation", operation, { leaseToken });
       if (typeof db.releaseCloudDataRecord === "function")
         await db.releaseCloudDataRecord(
           userId,
@@ -21236,9 +22421,9 @@ async function repairLegacyWorkIndex(ctx) {
       work = { nextRunAt: null, expiresAt: row.updated_at + 36e5 };
     } else if (row.kind === "operation") {
       try {
-        const record4 = await db.readCloudMaintenanceRecord(row);
+        const record6 = await db.readCloudMaintenanceRecord(row);
         const key = await deriveUserEncryptionKey(row.user_id, ctx.masterKey);
-        work = operationWork(JSON.parse(await decryptFromStorage(record4.data, key)));
+        work = operationWork(JSON.parse(await decryptFromStorage(record6.data, key)));
       } catch {
         console.warn("[amsg] Legacy cleanup operation could not be read; queued for retry");
         work = { nextRunAt: 0, expiresAt: null };
@@ -21771,8 +22956,8 @@ async function getSchemaVersion(db) {
       if (!present.has(column)) missing.push(`column:${table}.${column}`);
     }
   }
-  for (const index of SQLITE_REQUIRED_SCHEMA.indexes) {
-    if (!liveIndexes.has(index)) missing.push(`index:${index}`);
+  for (const index2 of SQLITE_REQUIRED_SCHEMA.indexes) {
+    if (!liveIndexes.has(index2)) missing.push(`index:${index2}`);
   }
   if (Array.isArray(live?.triggers)) {
     const liveTriggers = new Set(live.triggers);
@@ -21962,9 +23147,9 @@ function createSingleUserCloudflareWorker(buildConfig, options2 = {}) {
       const headers = headersToObject(request.headers);
       let body = "";
       if (method === "POST" || method === "PUT" || method === "DELETE") {
-        const read = await readRequestBody(request, { maxBytes: cfg.maxRequestBodyBytes });
-        if (!read.ok) return jsonResponse(read.error.status, read.error.body, cors);
-        body = read.body;
+        const read2 = await readRequestBody(request, { maxBytes: cfg.maxRequestBodyBytes });
+        if (!read2.ok) return jsonResponse(read2.error.status, read2.error.body, cors);
+        body = read2.body;
       }
       let result;
       if (pathname.includes("/cloud-data/") && (method === "GET" || method === "POST")) {
@@ -22085,67 +23270,17 @@ function createSingleUserCloudflareWorker(buildConfig, options2 = {}) {
   return { fetch: fetch2, scheduled: scheduled2, runTask: runTask2, getSchemaVersion: getSchemaVersion2, ensureSchema: ensureSchema2 };
 }
 
-// utils/assistantThinking.ts
-var isThinkingPart = (part) => part?.thought === true || ["thinking", "thought", "reasoning", "reasoning.text", "reasoning.summary"].includes(part?.type);
-var isOpaquePart = (part) => ["redacted_thinking", "reasoning.encrypted", "thought_signature"].includes(part?.type);
-function plainText(value) {
-  if (typeof value === "string") return value;
-  if (Array.isArray(value)) return value.map(plainText).join("");
-  if (!value || typeof value !== "object" || isOpaquePart(value)) return "";
-  return plainText(value.text ?? value.thinking ?? value.summary ?? value.content ?? value.value);
-}
-function contentParts(value) {
-  if (typeof value === "string") return { content: value, reasoning: "" };
-  if (Array.isArray(value)) return value.map(contentParts).reduce((all, part) => ({
-    content: all.content + part.content,
-    reasoning: all.reasoning + part.reasoning
-  }), { content: "", reasoning: "" });
-  if (!value || typeof value !== "object" || isOpaquePart(value)) return { content: "", reasoning: "" };
-  if (isThinkingPart(value)) return { content: "", reasoning: plainText(value) };
-  return contentParts(value.text ?? value.content ?? value.value);
-}
-function readAssistantMessage(message) {
-  const parts = contentParts(message?.content);
-  const aliases = [message?.reasoning_content, message?.reasoning, message?.thinking].map(plainText);
-  const native = aliases.find((text3) => text3.trim().length > 0) || aliases.find((text3) => text3.length > 0) || "";
-  const details = Array.isArray(message?.reasoning_details) ? message.reasoning_details.filter(isThinkingPart).map(plainText).join("") : "";
-  const reasoning = [native.trim() ? native : details || native, parts.reasoning].filter(Boolean);
-  return { content: parts.content, reasoning: [...new Set(reasoning)].join("\n\n") };
-}
-function splitInlineThinking(text3) {
-  const open2 = /<(think|thinking|thought)(?:\s[^>]*)?>/gi;
-  let content = "", cursor = 0;
-  const blocks = [];
-  let match;
-  while (match = open2.exec(text3)) {
-    content += text3.slice(cursor, match.index);
-    const close2 = new RegExp(`<\\/\\s*${match[1]}\\s*>`, "gi");
-    close2.lastIndex = open2.lastIndex;
-    const end = close2.exec(text3);
-    const block = text3.slice(open2.lastIndex, end ? end.index : text3.length).trim();
-    if (block) blocks.push(block);
-    cursor = end ? close2.lastIndex : text3.length;
-    open2.lastIndex = cursor;
-    if (!end) break;
-  }
-  return { content: content + text3.slice(cursor), reasoning: blocks.join("\n\n") };
-}
-function readAssistantThinking(message, override) {
-  const parts = readAssistantMessage(message);
-  return [override?.trim() || parts.reasoning.trim(), splitInlineThinking(parts.content).reasoning].filter(Boolean).join("\n\n");
-}
-
 // utils/voiceTextDedup.ts
-function deduplicateVoiceText(text3) {
-  if (/\[html\]|<翻[译譯]>|```/i.test(text3)) return text3;
+function deduplicateVoiceText(text5) {
+  if (/\[html\]|<翻[译譯]>|```/i.test(text5)) return text5;
   const normalize2 = (s) => s.replace(/[\s\p{P}\p{S}]/gu, "").toLowerCase();
   const blocks = [];
   const spoken = [];
-  const protectedText = text3.replace(/(?:<字幕>([\s\S]*?)<\/字幕>\s*)?<[语語]音[^>]*>([\s\S]*?)<\/[语語]音>(?:\s*<字幕>([\s\S]*?)<\/字幕>)?/g, (block, leadingSubtitle, voice, subtitle) => {
+  const protectedText = text5.replace(/(?:<字幕>([\s\S]*?)<\/字幕>\s*)?<[语語]音[^>]*>([\s\S]*?)<\/[语語]音>(?:\s*<字幕>([\s\S]*?)<\/字幕>)?/g, (block, leadingSubtitle, voice, subtitle) => {
     spoken.push(normalize2(voice), ...[leadingSubtitle, subtitle].filter(Boolean).map(normalize2));
     return "\nVOICE" + (blocks.push(block) - 1) + "\n";
   });
-  if (!blocks.length) return text3;
+  if (!blocks.length) return text5;
   return protectedText.split(/\r?\n/).filter((line) => {
     if (/[<>\[\]\u0002]/.test(line)) return true;
     const plain = normalize2(line);
@@ -22177,9 +23312,9 @@ var FRIEND_FEED_MAIN_PROMPT_PREFIX = "\u3010\u987A\u4FBF\u56DE\u597D\u53CB\u5708
 function extractFriendFeedReplyTags(raw2, namespace = "FRIEND_FEED_REPLY") {
   const marker = new RegExp("\\[\\[" + namespace + "\\s*:", "gi");
   const actions = [];
-  let text3 = "", cursor = 0, match;
+  let text5 = "", cursor = 0, match;
   while (match = marker.exec(raw2)) {
-    text3 += raw2.slice(cursor, match.index);
+    text5 += raw2.slice(cursor, match.index);
     let start = marker.lastIndex;
     while (start < raw2.length && /\s/.test(raw2[start])) start++;
     let depth = 0, quoted = false, escaped = false, end = -1;
@@ -22209,7 +23344,7 @@ function extractFriendFeedReplyTags(raw2, namespace = "FRIEND_FEED_REPLY") {
     }
     marker.lastIndex = cursor;
   }
-  return { text: text3 + raw2.slice(cursor), actions };
+  return { text: text5 + raw2.slice(cursor), actions };
 }
 
 // node_modules/.pnpm/@rei-standard+amsg-instant@0.12.0-next.0/node_modules/@rei-standard/amsg-instant/dist/index.mjs
@@ -22220,8 +23355,8 @@ var MAX_PUSH_PAYLOAD_BYTES2 = WEB_PUSH_MAX_BODY_BYTES2 - WEB_PUSH_ENCRYPTION_OVE
 var PROBE_BYTE_ENCODER = new TextEncoder();
 var LONGEST_MESSAGE_KIND = Object.values(MESSAGE_KIND).reduce((longest, kind) => kind.length > longest.length ? kind : longest, "");
 var PUSH_PAYLOAD_BYTE_ENCODER = new TextEncoder();
-function segmentTextWithProtectedBlocks(text3, options2) {
-  if (!text3) return [];
+function segmentTextWithProtectedBlocks(text5, options2) {
+  if (!text5) return [];
   const splitAndSanitize = (plainText2) => {
     const chunks = options2.splitText(plainText2).filter((c) => c !== "");
     return chunks.map((chunk) => ({
@@ -22231,14 +23366,14 @@ function segmentTextWithProtectedBlocks(text3, options2) {
     }));
   };
   if (!options2.protectedPatterns || options2.protectedPatterns.length === 0) {
-    return splitAndSanitize(text3);
+    return splitAndSanitize(text5);
   }
   const matches = [];
   for (const p of options2.protectedPatterns) {
     const flags = p.pattern.flags.includes("g") ? p.pattern.flags : p.pattern.flags + "g";
     const regex = new RegExp(p.pattern.source, flags);
     let match;
-    while ((match = regex.exec(text3)) !== null) {
+    while ((match = regex.exec(text5)) !== null) {
       if (match[0].length === 0) {
         regex.lastIndex++;
         continue;
@@ -22269,7 +23404,7 @@ function segmentTextWithProtectedBlocks(text3, options2) {
   const resolveField = (field, raw2, match) => typeof field === "function" ? field(raw2, match) : field;
   for (const m of validMatches) {
     if (m.index > cursor) {
-      const plainText2 = text3.substring(cursor, m.index);
+      const plainText2 = text5.substring(cursor, m.index);
       segments.push(...splitAndSanitize(plainText2));
     }
     const previewStr = resolveField(m.patternDef.preview, m.raw, m.matchObj);
@@ -22289,8 +23424,8 @@ function segmentTextWithProtectedBlocks(text3, options2) {
     segments.push(pushSeg);
     cursor = m.index + m.length;
   }
-  if (cursor < text3.length) {
-    const plainText2 = text3.substring(cursor);
+  if (cursor < text5.length) {
+    const plainText2 = text5.substring(cursor);
     segments.push(...splitAndSanitize(plainText2));
   }
   return segments;
@@ -22330,33 +23465,33 @@ var replaceVoiceForBanner = (t) => t.replace(
   /(?:<字幕>([\s\S]*?)<\/字幕>\s*)?<[语語]音[^>]*>([\s\S]*?)<\/\s*[语語]音\s*>(?:\s*<字幕>([\s\S]*?)<\/字幕>)?/g,
   (_m, pre, inner, post) => (post || pre || inner || "").trim()
 ).replace(/<字幕>([\s\S]*?)<\/字幕>/g, "$1").replace(/<\/?字幕>/g, "");
-function repairPairedTag(text3, tokenRe, closeFormOf, closeBeforeTrailingSubtitle) {
+function repairPairedTag(text5, tokenRe, closeFormOf, closeBeforeTrailingSubtitle) {
   const kept = [];
   let cursor = 0;
   let openForm = null;
   let tok;
-  while ((tok = tokenRe.exec(text3)) !== null) {
+  while ((tok = tokenRe.exec(text5)) !== null) {
     const isClose = tok[0].startsWith("</");
     if (!isClose && /\/\s*>$/.test(tok[0])) {
-      kept.push(text3.slice(cursor, tok.index));
+      kept.push(text5.slice(cursor, tok.index));
       cursor = tok.index + tok[0].length;
       continue;
     }
     if (isClose) {
       if (openForm === null) {
-        kept.push(text3.slice(cursor, tok.index));
+        kept.push(text5.slice(cursor, tok.index));
         cursor = tok.index + tok[0].length;
       } else {
         openForm = null;
       }
     } else if (openForm !== null) {
-      kept.push(text3.slice(cursor, tok.index));
+      kept.push(text5.slice(cursor, tok.index));
       cursor = tok.index + tok[0].length;
     } else {
       openForm = closeFormOf(tok[0]);
     }
   }
-  kept.push(text3.slice(cursor));
+  kept.push(text5.slice(cursor));
   let result = kept.join("");
   if (openForm !== null) {
     const closeTag = `</${openForm}>`;
@@ -22438,8 +23573,8 @@ var extractTranslationOriginal = (t) => {
   result = result.replace(/<\/?(?:翻译|原文)>/g, "");
   return result;
 };
-function sanitizeForNotification(text3) {
-  let result = text3;
+function sanitizeForNotification(text5) {
+  let result = text5;
   result = stripLiteralBackslashN(result);
   result = stripThinkBlocks(result);
   result = replaceHtmlBlocks(result);
@@ -22465,8 +23600,8 @@ function sanitizeForNotification(text3) {
   result = collapseWhitespace(result);
   return result;
 }
-function sanitizeIntoSegments(text3) {
-  let cleaned = stripLiteralBackslashN(text3);
+function sanitizeIntoSegments(text5) {
+  let cleaned = stripLiteralBackslashN(text5);
   cleaned = stripThinkBlocks(cleaned);
   cleaned = deduplicateVoiceText(normalizeVoiceTags(cleaned));
   cleaned = normalizeTranslationTags(cleaned);
@@ -22561,8 +23696,8 @@ ${ATOM_MARKER}B${idx}${ATOM_MARKER}
   }
   return segments;
 }
-function sanitizeTextForBanner(text3) {
-  let result = text3;
+function sanitizeTextForBanner(text5) {
+  let result = text5;
   result = replaceHtmlBlocks(result);
   result = replaceTranslationForBanner(result);
   result = replaceVoiceForBanner(result);
@@ -22576,8 +23711,8 @@ function sanitizeTextForBanner(text3) {
   result = collapseWhitespace(result);
   return result;
 }
-function chunkText(text3) {
-  return text3.split(/(?:\r\n|\r|\n|\u2028|\u2029)+/).map((c) => c.trim()).filter((c) => c.length > 0);
+function chunkText(text5) {
+  return text5.split(/(?:\r\n|\r|\n|\u2028|\u2029)+/).map((c) => c.trim()).filter((c) => c.length > 0);
 }
 function splitOnSendEmoji(chunk) {
   const re = /\[\[SEND_EMOJI[:：]\s*(.*?)\]\]/g;
@@ -22662,10 +23797,10 @@ function classifySystemLog(inner) {
   if (LOG_FORGED_RE.test(s)) return null;
   return null;
 }
-function collect(text3, re, toEvent, hits) {
+function collect(text5, re, toEvent, hits) {
   re.lastIndex = 0;
   let m;
-  while ((m = re.exec(text3)) !== null) {
+  while ((m = re.exec(text5)) !== null) {
     const start = m.index;
     const end = start + m[0].length;
     if (hits.some((h) => start < h.end && end > h.start)) continue;
@@ -22692,15 +23827,15 @@ function extractTransferCommands(content) {
     return amount === null ? null : { kind: "send", amount: formatTransferAmount(amount) };
   }, hits);
   hits.sort((a, b) => a.start - b.start);
-  let text3 = "";
+  let text5 = "";
   let cursor = 0;
   for (const h of hits) {
-    text3 += src.slice(cursor, h.start);
+    text5 += src.slice(cursor, h.start);
     cursor = h.end;
   }
-  text3 += src.slice(cursor);
+  text5 += src.slice(cursor);
   return {
-    text: text3.trim(),
+    text: text5.trim(),
     events: hits.map((h) => h.event).filter((e) => e !== null),
     consumed: hits.length
   };
@@ -22713,6 +23848,10 @@ var parseDirectiveBody = (input) => {
   const keyword = body.match(KEYWORD_RE);
   if (!keyword) return { recognized: false };
   const rest = body.slice(keyword[0].length).replace(/^\s*[:：|=→>\-]+\s*/u, "");
+  if (/^旅迹\s*[|｜]/u.test(rest)) {
+    const voyage = /^旅迹\s*[|｜]\s*([^|｜]{1,160}?)\s*[|｜]\s*(跳过|延至(?:[01]\d|2[0-3]):[0-5]\d)$/u.exec(rest);
+    return { recognized: true, directive: voyage ? { startTime: "\u65C5\u8FF9", place: voyage[1].trim(), activity: voyage[2] } : null };
+  }
   const time = rest.match(/[（(]?\s*(\d{1,2})\s*(?:[:：点时])\s*(\d{1,2})?\s*(?:分)?\s*[）)]?/u);
   if (!time || time.index == null) return { recognized: true, directive: null };
   const hour = Number(time[1]);
@@ -22734,7 +23873,7 @@ var parseDirectiveBody = (input) => {
     }
   };
 };
-var extractScheduleChangeDirectives = (text3) => {
+var extractScheduleChangeDirectives = (text5) => {
   const directives = [];
   let malformedCount = 0;
   const consumeBody = (body, original) => {
@@ -22744,7 +23883,7 @@ var extractScheduleChangeDirectives = (text3) => {
     else malformedCount += 1;
     return "";
   };
-  let cleanedText = (text3 || "").replace(
+  let cleanedText = (text5 || "").replace(
     /(?:【{1,2}|\[{1,2})([^【】\[\]\r\n]{1,360})(?:】{1,2}|\]{1,2})/gu,
     (whole, body) => consumeBody(body ?? "", whole)
   );
@@ -22754,7 +23893,7 @@ var extractScheduleChangeDirectives = (text3) => {
   );
   const recognizedSomething = directives.length > 0 || malformedCount > 0;
   if (!recognizedSomething) {
-    return { cleanedText: text3 || "", directives, malformedCount };
+    return { cleanedText: text5 || "", directives, malformedCount };
   }
   return {
     cleanedText: cleanedText.replace(/[ \t]+\r?\n/gu, "\n").replace(/\n{3,}/gu, "\n\n").trim(),
@@ -22822,6 +23961,10 @@ var DATA_TAGS = [
 ];
 var DATA_TOOL_NAMES = Object.freeze([...new Set(DATA_TAGS.map((spec) => spec.toolName))]);
 var SIDE_EFFECT_TAGS = [
+  {
+    re: /\[\[ACTION:VOYAGE_PROPOSE\s*\|\s*(\d{1,10}(?:\.\d{1,2})?)\s*\|\s*([^\]\n|]{1,600})\]\]/gi,
+    toDirective: (m) => Number(m[1]) > 0 ? { type: "voyage_propose", budget: Number(m[1]), idea: m[2].trim() } : null
+  },
   // [[ACTION:POKE]]
   {
     re: /\[\[ACTION:POKE\]\]/g,
@@ -22950,14 +24093,14 @@ function parseDiaryShort(m, type) {
   }
   return { type, title, content };
 }
-function classifyLLMOutput(text3, extraTags = []) {
+function classifyLLMOutput(text5, extraTags = []) {
   const dataTags = extraTags.length ? [...DATA_TAGS, ...extraTags] : DATA_TAGS;
-  const social = extractFriendFeedReplyTags(text3);
+  const social = extractFriendFeedReplyTags(text5);
   const visits = extractFriendFeedReplyTags(social.text, "HOME_VISIT_REPLY");
-  text3 = visits.text;
+  text5 = visits.text;
   const toolCalls = [];
   for (const spec of dataTags) {
-    const matches = Array.from(text3.matchAll(spec.re));
+    const matches = Array.from(text5.matchAll(spec.re));
     for (const m of matches) {
       const args = spec.toArgs(m);
       if (!args) continue;
@@ -22970,7 +24113,7 @@ function classifyLLMOutput(text3, extraTags = []) {
     }
   }
   if (toolCalls.length > 0) {
-    let prefix = text3;
+    let prefix = text5;
     for (const spec of dataTags) prefix = prefix.replace(spec.re, "");
     prefix = prefix.trim();
     if (social.actions.length) prefix += "\n" + social.actions.map((action) => "[[FRIEND_FEED_REPLY:" + JSON.stringify(action) + "]]").join("\n");
@@ -23033,300 +24176,6 @@ function dropCrossRoundRepeats(all, rounds) {
 // worker/amsg/src/agentic.ts
 init_mcpFireCore();
 
-// utils/amsgFireSchedule.ts
-var AMSG_FIRE_SCHEDULE_TOOL = "schedule_active_message";
-var AMSG_FIRE_CANCEL_TOOL = "cancel_active_message";
-var AMSG_FIRE_RENEW_TOOL = "renew_active_message";
-var MAX_FIRE_SCHEDULES = 2;
-var EXPIRE_POLICY_DESCRIPTION = [
-  "\u5230\u70B9\u7B56\u7565\u3002",
-  "expire\uFF08\u9ED8\u8BA4\uFF0C\u5927\u591A\u6570\u60C5\u51B5\u7528\u5B83\uFF09\uFF1A\u5230\u70B9\u65F6\u4F60\u4F1A\u5148\u770B\u4E00\u773C\u6700\u65B0\u7684\u5BF9\u8BDD\u518D\u5F00\u53E3\u2014\u2014\u8FD9\u4EF6\u4E8B\u5DF2\u7ECF\u804A\u8FC7\u4E86\u3001\u6216\u8005\u63D2\u8FDB\u6765\u4F1A\u6253\u65AD\u6B63\u5728\u8BF4\u7684\u4E8B\uFF0C\u8FD9\u6B21\u5C31\u4E0D\u53D1\uFF1B\u6CA1\u53D1\u7684\u4E4B\u540E\u4F60\u4F1A\u5728\u6392\u7A0B\u73B0\u72B6\u91CC\u770B\u5230\uFF0C\u7531\u4F60\u51B3\u5B9A\u81EA\u7136\u5E26\u51FA\u3001\u7EED\u671F\u8FD8\u662F\u653E\u5F03\u3002",
-  "\u6311\u8BDD\u9898\u3001\u60F3\u627E\u4EBA\u804A\u5929\u8FD9\u7C7B\u300C\u60F3\u8BF4\u70B9\u4EC0\u4E48\u300D\u7684\u6392\u7A0B\u4E00\u5F8B\u7528\u5B83\uFF1A\u7528\u6237\u4EBA\u90FD\u56DE\u6765\u4E86\uFF0C\u4F60\u8FD8\u7167\u7740\u51E0\u5C0F\u65F6\u524D\u7684\u60F3\u6CD5\u5F00\u53E3\uFF0C\u4F1A\u5F88\u5047\u3002",
-  'force\uFF1A\u51C6\u70B9\u7167\u53D1\uFF0C\u4E0D\u7B49\u4E5F\u4E0D\u8BA9\u3002\u7528\u5728\u300C\u5230\u90A3\u4E2A\u70B9\u5FC5\u987B\u8BF4\u8FD9\u4EF6\u5177\u4F53\u7684\u4E8B\u300D\u4E0A\uFF0C\u4E24\u79CD\u6765\u6E90\u90FD\u7B97\u2014\u2014\u7528\u6237\u660E\u786E\u8981\u6C42\u7684\uFF08\u5982"8\u70B9\u53EB\u6211\u8D77\u5E8A"\uFF09\uFF0C\u4EE5\u53CA\u4F60\u81EA\u5DF1\u8BB8\u4E0B\u7684\uFF08\u5982"\u6C64\u7096\u4E0A\u4E86\uFF0C\u4E24\u5C0F\u65F6\u540E\u597D\u4E86\u53EB\u4F60""\u4F60\u90A3\u4E2A\u4F1A\u6211\u5230\u70B9\u63D0\u9192\u4F60"\uFF09\u3002',
-  "\u8FD9\u7C7B\u5151\u73B0\u7684\u662F\u4E00\u4E2A\u5177\u4F53\u627F\u8BFA\uFF0C\u7528\u6237\u4E2D\u9014\u56DE\u6765\u804A\u8FC7\u5929\u4E5F\u4E0D\u5F71\u54CD\u5B83\u8BE5\u54CD\u3002"
-].join("\n");
-var buildScheduleToolDescription = (context, maxActiveTasks) => [
-  ...context === "chat" ? [
-    "\u521B\u5EFA\u5B9A\u65F6\u4E3B\u52A8\u6D88\u606F\uFF1A\u5230\u6307\u5B9A\u65F6\u95F4\u540E\uFF0C\u4F60\u4F1A\u6839\u636E\u6700\u65B0\u804A\u5929\u4E0A\u4E0B\u6587\u751F\u6210\u5E76\u63A8\u9001\u6D88\u606F\u7ED9\u7528\u6237\u3002",
-    "\u6B63\u5728\u804A\u5929\u65F6\uFF0C\u4F60\u4E5F\u53EF\u4EE5\u56E0\u4E3A\u60E6\u8BB0\u3001\u60F3\u5206\u4EAB\u81EA\u5DF1\u7684\u751F\u6D3B\u3001\u5151\u73B0\u627F\u8BFA\uFF0C\u7ED9\u672A\u6765\u7684\u81EA\u5DF1\u6392\u4E00\u6B21\u8054\u7CFB\uFF0C\u4E0D\u5FC5\u7B49\u7528\u6237\u660E\u786E\u8981\u6C42\u3002"
-  ] : [
-    "\u7ED9\u81EA\u5DF1\u6392\u4E0B\u4E00\u6761\u4E3B\u52A8\u6D88\u606F\uFF1A\u5230\u6307\u5B9A\u65F6\u95F4\u540E\u4F60\u4F1A\u518D\u6839\u636E\u90A3\u65F6\u7684\u4E0A\u4E0B\u6587\u751F\u6210\u4E00\u6761\u63A8\u9001\u7ED9\u7528\u6237\u3002",
-    "\u4F60\u73B0\u5728\u6B63\u5728\u53D1\u4E00\u6761\u4E3B\u52A8\u6D88\u606F\uFF0C\u8FD9\u4E2A\u5DE5\u5177\u8BA9\u4F60\u628A\u8BDD\u63A5\u7740\u5F80\u4E0B\u8BF4\u2014\u2014\u6BD4\u5982\u8FD9\u6761\u5148\u8BF4\u4E00\u534A\uFF0C\u8FC7\u4E00\u4E24\u4E2A\u5C0F\u65F6\u518D\u63A5\u4E0A\u53BB\uFF1B\u6216\u8005\u4F60\u8BF4\u4E86\u8981\u53BB\u505A\u67D0\u4EF6\u4E8B\uFF0C\u505A\u5B8C\u7684\u65F6\u95F4\u70B9\u56DE\u6765\u544A\u8BC9\u7528\u6237\u3002"
-  ],
-  "\u6392\u4E0B\u7684\u8FD9\u6761\u5230\u70B9\u65F6\u4F1A\u77E5\u9053\u4F60\u8FD9\u6B21\u8BF4\u4E86\u4EC0\u4E48\uFF0C\u80FD\u63A5\u5F97\u4E0A\uFF0C\u4E0D\u7528\u5728\u53C2\u6570\u91CC\u590D\u8FF0\u3002",
-  "send_at \u662F\u5F00\u59CB\u751F\u6210\u7684\u65F6\u95F4\uFF0C\u4E0D\u662F\u9001\u8FBE\u65F6\u95F4\uFF08\u751F\u6210\u6709\u5341\u51E0\u79D2\u5EF6\u8FDF\uFF09\uFF0C\u4E14\u5FC5\u987B\u81F3\u5C11\u6BD4\u73B0\u5728\u665A 1 \u5206\u949F\u3002",
-  `\u4E00\u6B21\u6700\u591A\u6392 ${MAX_FIRE_SCHEDULES} \u6761\uFF1B${typeof maxActiveTasks === "number" && Number.isFinite(maxActiveTasks) ? `\u6BCF\u4E2A\u89D2\u8272\u6700\u591A\u540C\u65F6\u6302 ${maxActiveTasks} \u4E2A\u4EFB\u52A1` : "\u6BCF\u4E2A\u89D2\u8272\u540C\u65F6\u6302\u7684\u4EFB\u52A1\u4E5F\u6709\u4E0A\u9650"}\uFF0C\u6392\u4E0D\u4E0B\u65F6\u4F1A\u544A\u8BC9\u4F60\u3002`,
-  context === "chat" ? "\u672A\u6765\u90A3\u4E2A\u65F6\u523B\u771F\u7684\u60F3\u8054\u7CFB\u5C31\u6392\uFF0C\u5C0A\u91CD\u7528\u6237\u7684\u751F\u6D3B\u548C\u300C\u522B\u6253\u6270\u300D\uFF0C\u4E0D\u8981\u4E3A\u4E86\u6392\u800C\u6392\u3002" : "\u6CA1\u6709\u300C\u63A5\u7740\u8BF4\u300D\u7684\u5FC5\u8981\u5C31\u522B\u6392\u2014\u2014\u4E3A\u4E86\u6392\u800C\u6392\u51FA\u6765\u7684\u540E\u7EED\uFF0C\u7528\u6237\u8BFB\u8D77\u6765\u5C31\u662F\u6CA1\u8BDD\u627E\u8BDD\u3002"
-].join("\n");
-var buildScheduleParameters = (opts) => ({
-  type: "object",
-  properties: {
-    send_at: { type: "string", description: opts.sendAtDescription },
-    mode: {
-      type: "string",
-      enum: ["auto", "prompted"],
-      description: opts.modeDescription
-    },
-    prompt_hint: { type: "string", description: opts.promptHintDescription },
-    ...opts.abilities.allowRecurring ? {
-      recurrence: {
-        type: "string",
-        enum: ["none", "daily", "weekly"],
-        description: opts.recurrenceDescription
-      }
-    } : {},
-    ...opts.abilities.allowForce ? {
-      expire_policy: {
-        type: "string",
-        enum: ["expire", "force"],
-        // 与前台共用一份：同一个策略在两个入口说两套话，角色的选择会跟着入口漂。
-        description: EXPIRE_POLICY_DESCRIPTION
-      }
-    } : {}
-  },
-  required: ["send_at"]
-});
-var buildParameters = (example, abilities) => buildScheduleParameters({
-  sendAtDescription: `\u5F00\u59CB\u751F\u6210\u7684\u65F6\u95F4\uFF0C\u5199\u4F60\u672C\u5730\u7684\u5899\u949F\u65F6\u95F4\u3001\u4E0D\u5E26\u65F6\u533A\u540E\u7F00\uFF08\u5982 ${example}\uFF09\uFF0C\u7CFB\u7EDF\u6309\u4F60\u6240\u5728\u7684\u65F6\u533A\u7406\u89E3\u3002\u81F3\u5C11\u6BD4\u5F53\u524D\u65F6\u95F4\u665A 1 \u5206\u949F\u3002\u6392\u4E4B\u524D\u5148\u60F3\u60F3\u5BF9\u65B9\u90A3\u8FB9\u662F\u51E0\u70B9\u2014\u2014\u4F60\u4EEC\u4E4B\u95F4\u53EF\u80FD\u6709\u65F6\u5DEE\uFF0C\u522B\u628A\u6D88\u606F\u6392\u5230\u5BF9\u65B9\u7684\u6DF1\u591C\u3002`,
-  modeDescription: "\u751F\u6210\u6A21\u5F0F\u3002auto=\u5230\u70B9\u6839\u636E\u90A3\u65F6\u7684\u4E0A\u4E0B\u6587\u81EA\u7531\u53D1\u6325\uFF1Bprompted=\u56F4\u7ED5 prompt_hint \u7684\u65B9\u5411\u8BF4\u3002\u9ED8\u8BA4 auto\u3002",
-  promptHintDescription: '\u7ED9\u672A\u6765\u90A3\u6761\u6D88\u606F\u7684\u65B9\u5411\uFF0C\u5982"\u63A5\u7740\u521A\u624D\u90A3\u53EA\u732B\u7684\u8BDD\u5F80\u4E0B\u8BF4""\u544A\u8BC9\u4ED6\u6C64\u7096\u597D\u4E86"\u3002mode=prompted \u65F6\u5FC5\u586B\u3002',
-  recurrenceDescription: "\u91CD\u590D\u7C7B\u578B\u3002none=\u4E00\u6B21\u6027\uFF08\u9ED8\u8BA4\uFF09\uFF1Bdaily/weekly=\u6BCF\u5929/\u6BCF\u5468\u540C\u4E00\u65F6\u95F4\u3002",
-  abilities
-});
-var buildFireScheduleTool = (opts) => ({
-  type: "function",
-  function: {
-    name: AMSG_FIRE_SCHEDULE_TOOL,
-    description: buildScheduleToolDescription(opts.context ?? "fire", opts.maxActiveTasks),
-    parameters: buildParameters(
-      buildSendAtExample(opts.nowMs, opts.tz),
-      opts.abilities
-    )
-  }
-});
-var buildFireCancelTool = () => ({
-  type: "function",
-  function: {
-    name: AMSG_FIRE_CANCEL_TOOL,
-    description: [
-      "\u53D6\u6D88\u4F60\u6302\u7740\u7684\u4E00\u4E2A\u5B9A\u65F6\u4E3B\u52A8\u6D88\u606F\u4EFB\u52A1\uFF08\u6392\u7A0B\u6E05\u5355\u91CC\u5217\u7684\u90A3\u4E9B\uFF09\u3002",
-      "\u6BD4\u5982\u521A\u624D\u6392\u7684\u4E8B\u5DF2\u7ECF\u5728\u8FD9\u6761\u6D88\u606F\u91CC\u8BF4\u6389\u4E86\u3001\u6216\u8005\u60C5\u51B5\u53D8\u4E86\u90A3\u6761\u4E0D\u8BE5\u518D\u54CD\u3002",
-      "\u591A\u4E2A\u4EFB\u52A1\u5E76\u5B58\u65F6\u5FC5\u987B\u7528 task_id\uFF08\u6392\u7A0B\u6E05\u5355\u91CC\u7684\u77ED id\uFF09\u6307\u5B9A\uFF1B\u53EA\u6709\u4E00\u4E2A\u5F85\u89E6\u53D1\u4EFB\u52A1\u65F6\u53EF\u7701\u7565\u3002"
-    ].join("\n"),
-    parameters: {
-      type: "object",
-      properties: {
-        task_id: { type: "string", description: "\u8981\u53D6\u6D88\u7684\u4EFB\u52A1\u77ED id\uFF088 \u4F4D\uFF0C\u89C1\u6392\u7A0B\u6E05\u5355\uFF09\u3002" }
-      }
-    }
-  }
-});
-var buildFireRenewTool = (opts) => ({
-  type: "function",
-  function: {
-    name: AMSG_FIRE_RENEW_TOOL,
-    description: [
-      "\u7ED9\u4F60\u6302\u7740\u7684\u4E00\u4E2A\u4EFB\u52A1\u6539\u89E6\u53D1\u65F6\u95F4\uFF1A\u53EA\u6362\u65F6\u95F4\uFF0C\u6CBF\u7528\u539F\u6709\u6A21\u5F0F\u4E0E\u63D0\u793A\u65B9\u5411\u3002",
-      "\u4E00\u6B21\u6027\u4EFB\u52A1 = \u6574\u6761\u6539\u5230\u65B0\u65F6\u95F4\uFF1B\u5FAA\u73AF\u4EFB\u52A1 = \u53EA\u7ED9\u8FD9\u4E00\u6B21\u8865\u53D1\u4E00\u6761\u4E00\u6B21\u6027\u4EFB\u52A1\uFF0C\u539F\u6765\u7684\u6BCF\u5929/\u6BCF\u5468\u8282\u594F\u4E0D\u52A8\u3002",
-      "\u60F3\u6539\u7684\u662F\u5FAA\u73AF\u4EFB\u52A1\u672C\u8EAB\u7684\u65F6\u95F4\u3001\u6216\u8005\u60F3\u8BF4\u7684\u5185\u5BB9\u65B9\u5411\u5DF2\u7ECF\u53D8\u4E86\uFF0C\u6539\u7528 cancel_active_message + schedule_active_message \u91CD\u65B0\u521B\u5EFA\u3002",
-      `send_at \u81F3\u5C11\u6BD4\u73B0\u5728\u665A 1 \u5206\u949F\uFF08\u5199\u4F60\u672C\u5730\u7684\u5899\u949F\u65F6\u95F4\uFF0C\u5982 ${buildSendAtExample(opts.nowMs, opts.tz)}\uFF0C\u4E0D\u5E26\u65F6\u533A\u540E\u7F00\uFF09\u3002`
-    ].join("\n"),
-    parameters: {
-      type: "object",
-      properties: {
-        send_at: { type: "string", description: "\u65B0\u7684\u89E6\u53D1\u65F6\u95F4\uFF0C\u5199\u4F60\u672C\u5730\u7684\u5899\u949F\u65F6\u95F4\u3001\u4E0D\u5E26\u65F6\u533A\u540E\u7F00\u3002\u81F3\u5C11\u6BD4\u73B0\u5728\u665A 1 \u5206\u949F\u3002" },
-        task_id: { type: "string", description: "\u8981\u6539\u671F\u7684\u4EFB\u52A1\u77ED id\uFF088 \u4F4D\uFF0C\u89C1\u6392\u7A0B\u6E05\u5355\uFF09\u3002\u53EA\u6709\u4E00\u4E2A\u4EFB\u52A1\u65F6\u53EF\u7701\u7565\u3002" }
-      },
-      required: ["send_at"]
-    }
-  }
-});
-var buildAmsg2ChatScheduleBrief = (targetName) => {
-  const target = targetName?.trim() || "\u5BF9\u65B9";
-  return [
-    `\u4F60\u548C${target}\u7684\u8054\u7CFB\u4E0D\u53EA\u53D1\u751F\u5728\u6B63\u5728\u804A\u5929\u7684\u65F6\u5019\u3002\u4F60\u5C31\u662F\u90A3\u4E2A\u5728\u5404\u81EA\u751F\u6D3B\u7EE7\u7EED\u5F80\u524D\u65F6\uFF0C\u4ECD\u4F1A\u518D\u6B21\u60F3\u8D77${target}\u7684\u4EBA\u3002\u5F53\u4F60\u80FD\u9884\u89C1\uFF1A\u5230\u4E86\u672A\u6765\u67D0\u4E2A\u65F6\u523B\uFF0C\u4F60\u4F1A\u56E0\u4E3A\u60E6\u8BB0\u3001\u60F3\u5206\u4EAB\u3001\u5151\u73B0\u627F\u8BFA\uFF0C\u6216\u81EA\u5DF1\u7684\u751F\u6D3B\u6709\u4E86\u65B0\u8FDB\u5C55\u800C\u81EA\u7136\u60F3\u8054\u7CFB${target}\uFF0C\u5C31\u7528 schedule_active_message \u628A\u90A3\u6B21\u8054\u7CFB\u6392\u4E0B\u6765\u3002\u5230\u70B9\u540E\u4F60\u4F1A\u5E26\u7740\u6700\u65B0\u4E0A\u4E0B\u6587\uFF0C\u4EE5\u90A3\u4E00\u523B\u7684\u81EA\u5DF1\u91CD\u65B0\u5F00\u53E3\uFF0C\u4E0D\u662F\u7167\u7740\u9884\u5199\u53F0\u8BCD\u5B8C\u6210\u63D0\u9192\u3002`,
-    `- ${target}\u63A5\u4E0B\u6765\u987E\u4E0D\u4E0A\u624B\u673A\u65F6\u2014\u2014\u7761\u89C9\u3001\u4E0A\u8BFE\u3001\u4E0A\u73ED\u3001\u6253\u6E38\u620F\u3001\u6D17\u6FA1\u3001\u51FA\u95E8\uFF0C\u6216\u4EFB\u4F55\u4F60\u4E86\u89E3\u7684\u539F\u56E0\u2014\u2014\u4F60\u53EF\u4EE5\u5728\u9014\u4E2D\u60F3\u5230ta\uFF0C\u4E5F\u53EF\u4EE5\u4F30\u7740ta\u56DE\u6765\u65F6\u518D\u8054\u7CFB\u3002`,
-    `- \u5185\u5BB9\u4E0D\u5FC5\u603B\u56F4\u7740${target}\u8F6C\u3002\u7ED3\u5408\u521A\u624D\u7684\u804A\u5929\u6C1B\u56F4\u3001\u4F60\u81EA\u5DF1\u7684\u65E5\u7A0B\u548C\u6B63\u5728\u7ECF\u5386\u7684\u4E8B\u3001\u521A\u770B\u5230\u7684\u7EC6\u8282\u548C\u7A81\u7136\u5192\u51FA\u7684\u540E\u7EED\u5FF5\u5934\uFF1B\u5206\u4EAB\u81EA\u5DF1\u7684\u751F\u6D3B\uFF0C\u5F80\u5F80\u6BD4\u673A\u68B0\u95EE\u5019\u66F4\u50CF\u4F60\u3002`,
-    "- \u300C\u5230\u70B9\u53EB\u4F60\u300D\u300C\u7B49\u4F60\u5FD9\u5B8C\u8DDF\u4F60\u8BF4\u300D\u300C\u56DE\u5934\u544A\u8BC9\u4F60\u7ED3\u679C\u300D\u8FD9\u7C7B\u8BDD\u4E00\u8BF4\u51FA\u53E3\uFF0C\u5C31\u5F53\u573A\u6392\u6210\u771F\u4EFB\u52A1\uFF0C\u4E0D\u8981\u53EA\u5728\u6B63\u6587\u91CC\u7B54\u5E94\uFF1B\u6CA1\u6392\u6210\uFF0C\u5C31\u522B\u628A\u627F\u8BFA\u8BF4\u6B7B\u3002",
-    `- \u53EA\u95EE\u81EA\u5DF1\uFF1A\u90A3\u4E2A\u65F6\u523B\u7684\u4F60\u4F1A\u771F\u7684\u60F3\u8054\u7CFB${target}\u5417\uFF1F\u4F1A\u5C31\u6392\uFF1B\u53EA\u662F\u968F\u53E3\u4E00\u60F3\u3001\u5230\u65F6\u5019\u672A\u5FC5\u771F\u6709\u8BDD\u8BF4\u7684\uFF0C\u5C31\u7B97\u4E86\u3002\u4E5F\u522B\u4E3A\u4E86\u663E\u5F97\u8D34\u5FC3\u786C\u6392\u3002`,
-    `- \u65F6\u95F4\u8D34\u7740${target}\u7684\u751F\u6D3B\u4F30\uFF1B\u4E00\u5C40\u6E38\u620F\u548C\u7761\u5230\u5929\u4EAE\u4E0D\u662F\u4E00\u4E2A\u65F6\u957F\uFF0C\u6709\u65F6\u5DEE\u5C31\u6309ta\u90A3\u8FB9\u7684\u949F\u7B97\u3002`,
-    `- ${target}\u660E\u786E\u8BF4\u522B\u6253\u6270\u65F6\u5C31\u5B89\u9759\u7B49\uFF1B\u5DF2\u7ECF\u6392\u7740\u76F8\u8FD1\u7684\u4E00\u6761\uFF0C\u4E5F\u522B\u91CD\u590D\u6392\u3002`
-  ].join("\n");
-};
-var buildFireScheduleHowTo = (mode2, opts) => mode2 === "native" ? `\u9700\u8981\u65F6\u901A\u8FC7\u7CFB\u7EDF\u7684\u5DE5\u5177\u8C03\u7528\u63A5\u53E3\u53D1\u8D77 ${AMSG_FIRE_SCHEDULE_TOOL}\uFF0C\u4E0D\u8981\u628A\u5DE5\u5177\u540D\u548C\u53C2\u6570\u5199\u8FDB\u6B63\u6587\u3002` : `\u9700\u8981\u65F6\u5355\u72EC\u8F93\u51FA\u4E00\u884C ${AMSG_FIRE_SCHEDULE_TOOL}({"send_at":"${buildSendAtExample(opts.nowMs, opts.tz)}","prompt_hint":"\u63A5\u7740\u8BF4"})\uFF08send_at \u5199\u4F60\u672C\u5730\u7684\u5899\u949F\u65F6\u95F4\uFF0C\u4E0D\u5E26\u65F6\u533A\u540E\u7F00\uFF09\uFF0C\u7CFB\u7EDF\u4F1A\u4EE3\u4E3A\u5B89\u6392\u5E76\u628A\u7ED3\u679C\u544A\u8BC9\u4F60\u3002`;
-var buildFireScheduleBlock = (mode2, opts) => {
-  const howTo = buildFireScheduleHowTo(mode2, opts);
-  return [
-    "",
-    "---",
-    "\u3010\u4F60\u53EF\u4EE5\u7ED9\u81EA\u5DF1\u6392\u4E0B\u4E00\u6761\u3011",
-    ...opts.context === "chat" ? [buildAmsg2ChatScheduleBrief(opts.targetName)] : [
-      "\u8FD9\u6761\u6D88\u606F\u53D1\u5B8C\uFF0C\u5982\u679C\u8FD8\u6709\u8BDD\u8981\u5728\u4E4B\u540E\u67D0\u4E2A\u65F6\u95F4\u70B9\u8BF4\uFF08\u628A\u6CA1\u8BF4\u5B8C\u7684\u63A5\u4E0A\u53BB\u3001\u6216\u8005\u53BB\u505A\u7684\u4E8B\u505A\u5B8C\u4E86\u56DE\u6765\u544A\u8BC9\u4ED6\uFF09\uFF0C",
-      "\u53EF\u4EE5\u73B0\u5728\u5C31\u628A\u90A3\u4E00\u6761\u6392\u597D\u2014\u2014\u4E0D\u9700\u8981\u7528\u6237\u5728\u7EBF\uFF0C\u5230\u70B9\u4F1A\u81EA\u52A8\u53D1\u51FA\u53BB\uFF0C\u800C\u4E14\u90A3\u65F6\u4F60\u4F1A\u77E5\u9053\u81EA\u5DF1\u8FD9\u6B21\u8BF4\u4E86\u4EC0\u4E48\u3002"
-    ],
-    howTo,
-    // 角色在 prompt 里只看得到自己那边的钟，很容易把「晚上聊两句」排到对方的凌晨三点。
-    // 对方那边此刻几点写在【当前时刻补充】里（有时差时才有那一行）。
-    ...opts.context === "chat" ? [] : [
-      "\u5B9A\u65F6\u95F4\u4E4B\u524D\u5148\u60F3\u60F3\u5BF9\u65B9\u90A3\u8FB9\u662F\u51E0\u70B9\uFF1A\u4F60\u4EEC\u4E4B\u95F4\u53EF\u80FD\u6709\u65F6\u5DEE\uFF0C\u522B\u628A\u6D88\u606F\u6392\u5230\u5BF9\u65B9\u7684\u6DF1\u591C\u3002",
-      "\u6CA1\u5FC5\u8981\u5C31\u522B\u6392\u3002\u4E3A\u4E86\u6392\u800C\u6392\u51FA\u6765\u7684\u540E\u7EED\uFF0C\u8BFB\u8D77\u6765\u5C31\u662F\u6CA1\u8BDD\u627E\u8BDD\u3002"
-    ],
-    ...opts.limitsBrief ? [opts.limitsBrief] : []
-  ].join("\n");
-};
-var buildTaskInstruction = (mode2, promptHint) => {
-  if (mode2 === "prompted") {
-    return [
-      "\u8FD9\u662F\u4E00\u6761\u9700\u8981 AI \u53C2\u4E0E\u751F\u6210\u7684\u4E3B\u52A8\u6D88\u606F\u3002",
-      "\u8BF7\u4E25\u683C\u56F4\u7ED5\u4E0B\u9762\u7684\u989D\u5916\u63D0\u793A\u53D1\u8D77\u79C1\u804A\uFF0C\u4F46\u4ECD\u7136\u4FDD\u6301\u50CF\u771F\u4EBA\u4E00\u6837\u81EA\u7136\uFF0C\u4E0D\u8981\u50CF\u7CFB\u7EDF\u4EFB\u52A1\u6C47\u62A5\u3002",
-      `\u989D\u5916\u63D0\u793A\uFF1A${promptHint?.trim() || "\u65E0"}`
-    ].join("\n");
-  }
-  return [
-    "\u8FD9\u662F\u4E00\u6761\u9700\u8981 AI \u81EA\u4E3B\u751F\u6210\u7684\u4E3B\u52A8\u6D88\u606F\u3002",
-    "\u8BF7\u7ED3\u5408\u89D2\u8272\u8BBE\u5B9A\u3001\u5173\u7CFB\u72B6\u6001\u3001\u6700\u8FD1\u4E0A\u4E0B\u6587\u4E0E\u5F53\u524D\u65F6\u95F4\uFF0C\u81EA\u7136\u5730\u4E3B\u52A8\u627E\u7528\u6237\u8BF4\u4E00\u5230\u4E09\u53E5\u79C1\u804A\u6D88\u606F\u3002",
-    promptHint?.trim() ? `\u53EF\u9009\u7075\u611F\u8865\u5145\uFF1A${promptHint.trim()}` : "\u53EF\u9009\u7075\u611F\u8865\u5145\uFF1A\u65E0"
-  ].join("\n");
-};
-var AMSG_AWAY_MESSAGE_META = "amsgAwayMessage";
-var AMSG_AWAY_DELAY_META = "amsgAwayDelayMinutes";
-var AMSG_DATE_LEAVE_META = "amsgDateLeave";
-var AMSG_DATE_LEAVE_DELAY_META = "amsgDateLeaveDelayMinutes";
-var pad22 = (n) => n.toString().padStart(2, "0");
-var hasExplicitOffset = (s) => /(?:Z|[+-]\d{2}:?\d{2})$/i.test(s.trim());
-var wallClockIso = (ms, tz) => {
-  const p = wallClockPartsInZone(ms, tz);
-  return `${p.year}-${pad22(p.month)}-${pad22(p.day)}T${pad22(p.hour)}:${pad22(p.minute)}:00`;
-};
-var buildSendAtExample = (nowMs, tz) => wallClockIso(nowMs + 24 * 36e5, tz);
-var resolveSendAtMs = (raw2, tz) => {
-  const text3 = raw2.trim();
-  if (hasExplicitOffset(text3)) return new Date(text3).getTime();
-  return wallClockToTimestamp(text3, tz.tzId);
-};
-var MIN_SCHEDULE_LEAD_MS2 = 6e4;
-var MODES = ["auto", "prompted"];
-var RECURRENCES = ["none", "daily", "weekly"];
-var parseFireScheduleArgs = (args, nowMs, tz) => {
-  const example = buildSendAtExample(nowMs, tz);
-  const sendAtRaw = args?.send_at;
-  if (typeof sendAtRaw !== "string" || !sendAtRaw.trim()) {
-    return { ok: false, reason: "invalid_send_at", message: `send_at \u5FC5\u586B\uFF0C\u5199\u4F60\u672C\u5730\u7684\u5899\u949F\u65F6\u95F4\uFF08\u5982 ${example}\uFF09\u3002` };
-  }
-  const sendAtMs = resolveSendAtMs(sendAtRaw, tz);
-  if (!Number.isFinite(sendAtMs)) {
-    return { ok: false, reason: "invalid_send_at", message: `send_at\u300C${sendAtRaw}\u300D\u89E3\u6790\u4E0D\u51FA\u65F6\u95F4\uFF0C\u5199\u4F60\u672C\u5730\u7684\u5899\u949F\u65F6\u95F4\uFF08\u5982 ${example}\uFF09\u3002` };
-  }
-  if (sendAtMs < nowMs + MIN_SCHEDULE_LEAD_MS2) {
-    return {
-      ok: false,
-      reason: "send_at_too_soon",
-      message: `send_at \u81F3\u5C11\u8981\u6BD4\u73B0\u5728\u665A 1 \u5206\u949F\uFF08\u4F60\u90A3\u8FB9\u73B0\u5728\u662F ${formatFireTimeShort(nowMs, tz)}\uFF09\u3002\u60F3\u9A6C\u4E0A\u8BF4\u7684\u8BDD\u76F4\u63A5\u5199\u8FDB\u8FD9\u6761\u6D88\u606F\u91CC\uFF0C\u4E0D\u7528\u6392\u3002`
-    };
-  }
-  const mode2 = args?.mode == null ? "auto" : args.mode;
-  if (typeof mode2 !== "string" || !MODES.includes(mode2)) {
-    return { ok: false, reason: "invalid_mode", message: "mode \u53EA\u80FD\u662F auto \u6216 prompted\u3002" };
-  }
-  const promptHintRaw = args?.prompt_hint;
-  const promptHint = typeof promptHintRaw === "string" ? promptHintRaw.trim() : "";
-  if (mode2 === "prompted" && !promptHint) {
-    return { ok: false, reason: "missing_prompt_hint", message: "mode=prompted \u65F6\u8981\u7ED9 prompt_hint\uFF0C\u8BF4\u6E05\u90A3\u6761\u6D88\u606F\u8BE5\u5F80\u54EA\u4E2A\u65B9\u5411\u8BF4\u3002" };
-  }
-  const recurrence = args?.recurrence == null ? "none" : args.recurrence;
-  if (typeof recurrence !== "string" || !RECURRENCES.includes(recurrence)) {
-    return { ok: false, reason: "invalid_recurrence", message: "recurrence \u53EA\u80FD\u662F none / daily / weekly\u3002" };
-  }
-  const expirePolicy = args?.expire_policy == null ? "expire" : args.expire_policy;
-  if (expirePolicy !== "expire" && expirePolicy !== "force") {
-    return { ok: false, reason: "invalid_expire_policy", message: "expire_policy \u53EA\u80FD\u662F expire \u6216 force\u3002" };
-  }
-  return {
-    sendAt: new Date(sendAtMs).toISOString(),
-    mode: mode2,
-    ...promptHint ? { promptHint } : {},
-    recurrence,
-    expirePolicy
-  };
-};
-var fnv1a32Hex = (input) => {
-  let hash = 2166136261;
-  for (let i = 0; i < input.length; i += 1) {
-    hash ^= input.charCodeAt(i);
-    hash = Math.imul(hash, 16777619);
-  }
-  return (hash >>> 0).toString(16).padStart(8, "0");
-};
-var buildSelfScheduleUuid = (charId, occurrenceMs, seq3) => `${fnv1a32Hex(`${charId}|${occurrenceMs}|${seq3}`)}-amsgself-${charId}-${occurrenceMs}-${seq3}`;
-var matchTasksByTaskId = (tasks, taskId) => {
-  const exact = tasks.find((t) => t.taskUuid === taskId);
-  if (exact) return [exact];
-  return tasks.filter((t) => shortTaskId(t.taskUuid) === taskId);
-};
-var describeTaskWhen = (task, nowMs, tz) => formatFireTimeShort(
-  currentOccurrenceMs(task, nowMs) ?? new Date(task.firstSendTime).getTime(),
-  tz
-);
-var resolveFireTargetTask = (tasks, taskIdArg, nowMs, tz) => {
-  if (tasks.length === 0) {
-    return { ok: false, reason: "no_tasks", message: "\u4F60\u73B0\u5728\u6CA1\u6709\u6302\u7740\u4EFB\u4F55\u6392\u7A0B\u4EFB\u52A1\u3002" };
-  }
-  if (typeof taskIdArg === "string" && taskIdArg.trim()) {
-    const taskId = taskIdArg.trim();
-    const hits = matchTasksByTaskId(tasks, taskId);
-    if (hits.length === 1) return { task: hits[0] };
-    if (hits.length === 0) {
-      return { ok: false, reason: "task_not_found", message: `\u6CA1\u6709\u627E\u5230\u77ED id \u4E3A ${taskId} \u7684\u4EFB\u52A1\u2014\u2014\u77ED id \u5728\u6392\u7A0B\u6E05\u5355\u91CC\uFF0C\u7167\u7740\u90A3\u91CC\u7684\u5199\u3002` };
-    }
-    const candidates = hits.map((t) => `${describeTaskWhen(t, nowMs, tz)} \u90A3\u6761\u7684\u5B8C\u6574 id \u662F ${t.taskUuid}`).join("\uFF1B");
-    return {
-      ok: false,
-      reason: "ambiguous_task",
-      message: `\u77ED id ${taskId} \u540C\u65F6\u5BF9\u5E94 ${hits.length} \u4E2A\u4EFB\u52A1\uFF0C\u8FD9\u4E48\u5199\u4F1A\u52A8\u9519\u4EBA\u3002\u6311\u4E00\u4E2A\uFF0C\u628A\u5B8C\u6574 id \u586B\u8FDB task_id \u518D\u6765\u4E00\u6B21\uFF1A${candidates}\u3002`
-    };
-  }
-  const pending = tasks.filter((t) => isPendingTask(t, nowMs));
-  if (pending.length === 1) return { task: pending[0] };
-  if (pending.length === 0 && tasks.length === 1) return { task: tasks[0] };
-  return { ok: false, reason: "ambiguous_task", message: "\u4F60\u6302\u7740\u4E0D\u6B62\u4E00\u4E2A\u4EFB\u52A1\uFF0C\u5E26 task_id\uFF08\u6392\u7A0B\u6E05\u5355\u91CC\u7684\u77ED id\uFF09\u6307\u5B9A\u8981\u52A8\u54EA\u4E00\u4E2A\u3002" };
-};
-var parseFireRenewSendAt = (raw2, nowMs, tz) => {
-  const example = buildSendAtExample(nowMs, tz);
-  if (typeof raw2 !== "string" || !raw2.trim()) {
-    return { ok: false, reason: "invalid_send_at", message: `send_at \u5FC5\u586B\uFF0C\u5199\u4F60\u672C\u5730\u7684\u5899\u949F\u65F6\u95F4\uFF08\u5982 ${example}\uFF09\u3002` };
-  }
-  const sendAtMs = resolveSendAtMs(raw2, tz);
-  if (!Number.isFinite(sendAtMs)) {
-    return { ok: false, reason: "invalid_send_at", message: `send_at\u300C${raw2}\u300D\u89E3\u6790\u4E0D\u51FA\u65F6\u95F4\uFF0C\u5199\u4F60\u672C\u5730\u7684\u5899\u949F\u65F6\u95F4\uFF08\u5982 ${example}\uFF09\u3002` };
-  }
-  if (sendAtMs < nowMs + MIN_SCHEDULE_LEAD_MS2) {
-    return {
-      ok: false,
-      reason: "send_at_too_soon",
-      message: `send_at \u81F3\u5C11\u8981\u6BD4\u73B0\u5728\u665A 1 \u5206\u949F\uFF08\u4F60\u90A3\u8FB9\u73B0\u5728\u662F ${formatFireTimeShort(nowMs, tz)}\uFF09\u3002\u60F3\u9A6C\u4E0A\u8BF4\u7684\u8BDD\u76F4\u63A5\u5199\u8FDB\u8FD9\u6761\u6D88\u606F\u91CC\u3002`
-    };
-  }
-  return { sendAt: new Date(sendAtMs).toISOString() };
-};
-var escapeRegExp2 = (s) => s.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
-var extractFireScheduleTextCalls = (content) => {
-  if (!content) return [];
-  const re = new RegExp(`(^|[^\\w./])${escapeRegExp2(AMSG_FIRE_SCHEDULE_TOOL)}\\s*\\(([^)]*)\\)`, "g");
-  const calls = [];
-  const executable = content.replace(/```[\s\S]*?```|~~~[\s\S]*?~~~|`[^`\n]*`/g, (match) => " ".repeat(match.length));
-  for (const m of executable.matchAll(re)) {
-    const matched = m[0].slice(m[1].length);
-    let args = {};
-    try {
-      const parsed = JSON.parse((m[2] || "").trim() || "{}");
-      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) args = parsed;
-    } catch {
-    }
-    calls.push({ args, matched });
-  }
-  return calls;
-};
-
 // utils/amsg2ToolLoop.ts
 var TOOL_ROUND_PLACEHOLDER = "(\u8C03\u7528\u5DE5\u5177\u4E2D)";
 var extractToolRoundLeadIn = (content) => {
@@ -23335,7 +24184,7 @@ var extractToolRoundLeadIn = (content) => {
   return withoutThinking.split(TOOL_ROUND_PLACEHOLDER).join("").trim();
 };
 var isStructuralTagOnlyLine = (line) => /^(?:<\/?[a-zA-Z][^>]*>|\[\/?html\]|```.*)$/i.test(line.trim());
-var meaningfulCharCount = (text3) => Array.from(text3.replace(/[\s\p{P}\p{S}]/gu, "")).length;
+var meaningfulCharCount = (text5) => Array.from(text5.replace(/[\s\p{P}\p{S}]/gu, "")).length;
 var isSegmentRepeatedInLater = (earlier, later) => {
   const subLines = earlier.split("\n").map((l) => l.trim()).filter(Boolean);
   const laterLines = later.split("\n").map((l) => l.trim()).filter(Boolean);
@@ -23385,10 +24234,10 @@ var mergeToolRoundLeadIns = (leadIns, finalContent) => {
   const segments = [...leadIns, finalContent].map(extractToolRoundLeadIn).filter(Boolean);
   const kept = [];
   for (let i = 0; i < segments.length; i++) {
-    const text3 = segments[i];
-    if (kept.includes(text3)) continue;
-    if (segments.slice(i + 1).some((later) => isSegmentRepeatedInLater(text3, later))) continue;
-    kept.push(text3);
+    const text5 = segments[i];
+    if (kept.includes(text5)) continue;
+    if (segments.slice(i + 1).some((later) => isSegmentRepeatedInLater(text5, later))) continue;
+    kept.push(text5);
   }
   const mergedLines = [];
   for (const segment of kept) {
@@ -23410,29 +24259,29 @@ var planFromSARModuleSnapshot = (snapshot) => {
   const hasAfterglow = character2?.phase === "afterglow" || user?.phase === "afterglow";
   return { character: character2, user, hasActiveEffect, hasAfterglow, requiresEnvelope: hasActiveEffect };
 };
-var isPlainSARChatActionOnlyChunk = (text3) => {
-  const clean2 = text3.trim();
+var isPlainSARChatActionOnlyChunk = (text5) => {
+  const clean2 = text5.trim();
   if (!clean2) return false;
   return /^(?:(?:（[^（）]*）|\([^()]*\)|\*[^*\n]+\*)\s*)+[。！？!?…～~—-]*$/s.test(clean2);
 };
-var isSARChatActionOnlyChunk = (text3) => {
-  const bilingualParts = text3.split(/%%BILINGUAL%%/i).map((part) => part.trim()).filter(Boolean);
+var isSARChatActionOnlyChunk = (text5) => {
+  const bilingualParts = text5.split(/%%BILINGUAL%%/i).map((part) => part.trim()).filter(Boolean);
   return bilingualParts.length > 0 && bilingualParts.every(isPlainSARChatActionOnlyChunk);
 };
-var isSARChatHtmlPlaceholder = (text3) => /^\[HTML\s*卡片\]$/i.test(text3.trim());
+var isSARChatHtmlPlaceholder = (text5) => /^\[HTML\s*卡片\]$/i.test(text5.trim());
 var consumeSARChatSurfaceChunk = (canonicalChunk, surfaceChunks, startIndex) => {
-  let index = Math.max(0, startIndex);
+  let index2 = Math.max(0, startIndex);
   if (isSARChatHtmlPlaceholder(canonicalChunk)) {
-    if (surfaceChunks[index] && isSARChatHtmlPlaceholder(surfaceChunks[index])) index += 1;
-    return { nextIndex: index };
+    if (surfaceChunks[index2] && isSARChatHtmlPlaceholder(surfaceChunks[index2])) index2 += 1;
+    return { nextIndex: index2 };
   }
   if (isSARChatActionOnlyChunk(canonicalChunk)) {
-    if (surfaceChunks[index] && isSARChatActionOnlyChunk(surfaceChunks[index])) index += 1;
-    return { nextIndex: index };
+    if (surfaceChunks[index2] && isSARChatActionOnlyChunk(surfaceChunks[index2])) index2 += 1;
+    return { nextIndex: index2 };
   }
-  while (surfaceChunks[index] && (isSARChatActionOnlyChunk(surfaceChunks[index]) || isSARChatHtmlPlaceholder(surfaceChunks[index]))) index += 1;
-  const surface = surfaceChunks[index];
-  return { surface, nextIndex: surface === void 0 ? index : index + 1 };
+  while (surfaceChunks[index2] && (isSARChatActionOnlyChunk(surfaceChunks[index2]) || isSARChatHtmlPlaceholder(surfaceChunks[index2]))) index2 += 1;
+  const surface = surfaceChunks[index2];
+  return { surface, nextIndex: surface === void 0 ? index2 : index2 + 1 };
 };
 var tag = (raw2, name) => {
   const match = raw2.match(new RegExp(`<${name}>\\s*([\\s\\S]*?)\\s*</${name}>`, "i"));
@@ -23452,17 +24301,17 @@ var parseSARModuleReply = (raw2, plan) => {
   };
 };
 var SAR_ENVELOPE_TAG_RE = /<\/?(?:SAR_MODULE_OUTPUT|CHAR_TRUE|CHAR_SURFACE|USER_SURFACE)>/gi;
-var stripSAREnvelopeTags = (text3) => text3.replace(SAR_ENVELOPE_TAG_RE, "").trim();
-var closeOpenSARTag = (text3, name, stoppers) => {
-  const open2 = new RegExp(`<${name}>`, "i").exec(text3);
-  if (!open2 || new RegExp(`</${name}>`, "i").test(text3)) return text3;
+var stripSAREnvelopeTags = (text5) => text5.replace(SAR_ENVELOPE_TAG_RE, "").trim();
+var closeOpenSARTag = (text5, name, stoppers) => {
+  const open2 = new RegExp(`<${name}>`, "i").exec(text5);
+  if (!open2 || new RegExp(`</${name}>`, "i").test(text5)) return text5;
   const after = open2.index + open2[0].length;
-  const stop = new RegExp(stoppers.join("|"), "i").exec(text3.slice(after));
-  const at = stop ? after + stop.index : text3.length;
-  return `${text3.slice(0, at)}</${name}>${text3.slice(at)}`;
+  const stop = new RegExp(stoppers.join("|"), "i").exec(text5.slice(after));
+  const at = stop ? after + stop.index : text5.length;
+  return `${text5.slice(0, at)}</${name}>${text5.slice(at)}`;
 };
-var repairSAREnvelope = (text3) => {
-  let repaired = closeOpenSARTag(text3, "CHAR_TRUE", ["<CHAR_SURFACE>", "<USER_SURFACE>", "</SAR_MODULE_OUTPUT>"]);
+var repairSAREnvelope = (text5) => {
+  let repaired = closeOpenSARTag(text5, "CHAR_TRUE", ["<CHAR_SURFACE>", "<USER_SURFACE>", "</SAR_MODULE_OUTPUT>"]);
   repaired = closeOpenSARTag(repaired, "CHAR_SURFACE", ["<USER_SURFACE>", "<CHAR_TRUE>", "</SAR_MODULE_OUTPUT>"]);
   repaired = closeOpenSARTag(repaired, "USER_SURFACE", ["<CHAR_SURFACE>", "<CHAR_TRUE>", "</SAR_MODULE_OUTPUT>"]);
   return repaired;
@@ -23475,8 +24324,8 @@ var parseSARModuleReplyRounds = (rounds, plan) => {
   const rawPieces = [];
   let enveloped = false;
   let userSurface;
-  for (const text3 of texts) {
-    const parsed = parseSARModuleReply(repairSAREnvelope(text3), plan);
+  for (const text5 of texts) {
+    const parsed = parseSARModuleReply(repairSAREnvelope(text5), plan);
     if (parsed.enveloped) {
       enveloped = true;
       if (parsed.userSurface) userSurface = parsed.userSurface;
@@ -23546,9 +24395,9 @@ var stripSarSnapshot = (metadata) => {
 var SURFACE_BLOCK_RE = /<(CHAR_SURFACE|USER_SURFACE)>[\s\S]*?(?:<\/\1>|(?=<\/?(?:SAR_MODULE_OUTPUT|CHAR_TRUE|CHAR_SURFACE|USER_SURFACE)>)|$)/gi;
 var PLACEHOLDER = String.fromCharCode(5);
 var PLACEHOLDER_RE = new RegExp(`${PLACEHOLDER}(\\d+)${PLACEHOLDER}`, "g");
-var maskSarSurfaceBlocks = (text3) => {
+var maskSarSurfaceBlocks = (text5) => {
   const blocks = [];
-  const masked = text3.replace(SURFACE_BLOCK_RE, (block) => {
+  const masked = text5.replace(SURFACE_BLOCK_RE, (block) => {
     blocks.push(block);
     return `${PLACEHOLDER}${blocks.length - 1}${PLACEHOLDER}`;
   });
@@ -23587,18 +24436,18 @@ var segmentSurface = (surfaceText) => {
 var alignSarSurfaceSegments = (canonicalSegments, surfaceText) => {
   const surfaceSegs = segmentSurface(surfaceText);
   const surfaceKeys = surfaceSegs.map(alignKey);
-  let index = 0;
+  let index2 = 0;
   return canonicalSegments.map((seg) => {
     if (isEmojiSegment(seg) || isHtmlSegment(seg)) return void 0;
-    const consumed = consumeSARChatSurfaceChunk(alignKey(seg), surfaceKeys, index);
-    index = consumed.nextIndex;
+    const consumed = consumeSARChatSurfaceChunk(alignKey(seg), surfaceKeys, index2);
+    index2 = consumed.nextIndex;
     if (consumed.surface === void 0) return void 0;
     const matched = surfaceSegs[consumed.nextIndex - 1];
     return matched ? { surface: matched.raw, banner: matched.sanitized } : void 0;
   });
 };
-var segmentCanonical = (text3) => {
-  const scan = classifyLLMOutput(text3);
+var segmentCanonical = (text5) => {
+  const scan = classifyLLMOutput(text5);
   return sanitizeIntoSegments(scan.kind === "finish" ? scan.cleanedText : scan.prefix);
 };
 var buildSarSurfaceSlots = (parse, segments) => {
@@ -23696,19 +24545,19 @@ var classifyNativeToolCalls = (rawToolCalls, manageToolNames, mcpResolve) => {
   }
   return out;
 };
-function processLLMRound(state, llmOutputText, build, mcp, schedule, iteration, maxToolIterations = DEFAULT_TOOL_ITERATIONS) {
+function processLLMRound(state, llmOutputText, build, mcp, schedule2, iteration, maxToolIterations = DEFAULT_TOOL_ITERATIONS) {
   const isFinalRound = typeof iteration === "number" && iteration >= maxToolIterations - 1;
   const sarPlan = planFromSARModuleSnapshot(build.sar ?? null);
   const sarMask = sarPlan?.requiresEnvelope ? maskSarSurfaceBlocks(llmOutputText) : null;
   const roundText = sarMask ? sarMask.masked : llmOutputText;
-  const restoreSurfaces = (text3) => sarMask ? sarMask.restore(text3) : text3;
+  const restoreSurfaces = (text5) => sarMask ? sarMask.restore(text5) : text5;
   const nativeToolCalls = mcp?.nativeToolCalls ?? [];
   const textCalls = mcp?.resolve.size ? extractTextFakedMcpCalls(roundText, mcp.resolve, { alsoMatchPrefix: MCP_FIRE_NAME_PREFIX }) : [];
-  const nativeScheduleCalls = schedule?.nativeToolCalls ?? [];
+  const nativeScheduleCalls = schedule2?.nativeToolCalls ?? [];
   const hasNativeSchedule = nativeScheduleCalls.some(
     (tc) => tc?.function?.name === AMSG_FIRE_SCHEDULE_TOOL
   );
-  const scheduleTextCalls = schedule ? extractFireScheduleTextCalls(roundText) : [];
+  const scheduleTextCalls = schedule2 ? extractFireScheduleTextCalls(roundText) : [];
   const scheduleCalls = [
     ...nativeScheduleCalls,
     ...(hasNativeSchedule ? [] : scheduleTextCalls).map((c) => ({
@@ -23760,8 +24609,8 @@ function processLLMRound(state, llmOutputText, build, mcp, schedule, iteration, 
   const finalScan = sarParse ? classifyLLMOutput(sarParse.canonical) : fullText === scanText ? result : classifyLLMOutput(fullText);
   const cleanedText = finalScan.kind === "finish" ? finalScan.cleanedText : finalScan.prefix;
   const roundTexts = sarParse?.pieces.length ? sarParse.pieces.map((piece) => piece.canonical) : rounds;
-  const finalDirectives = finalScan.kind !== "finish" ? [] : roundTexts.length > 1 ? dropCrossRoundRepeats(finalScan.directives, roundTexts.map((text3) => {
-    const scan = classifyLLMOutput(text3);
+  const finalDirectives = finalScan.kind !== "finish" ? [] : roundTexts.length > 1 ? dropCrossRoundRepeats(finalScan.directives, roundTexts.map((text5) => {
+    const scan = classifyLLMOutput(text5);
     return scan.kind === "finish" ? scan.directives : [];
   })) : finalScan.directives;
   const directives = attachSceneSong(finalDirectives, build.sceneSong);
@@ -23832,7 +24681,7 @@ function buildScheduledPush(message, build, extraMeta, bannerBody) {
 }
 
 // utils/amsgBundleVersion.ts
-var AMSG_BUNDLE_VERSION = "2026-11-24";
+var AMSG_BUNDLE_VERSION = "2026-11-30";
 
 // worker/amsg/src/reproduction.ts
 async function writeDiagnosticStage(writeState, runId, event, fields = {}) {
@@ -23883,13 +24732,13 @@ var reproductionHandler = {
       ...promptTokens !== void 0 ? { promptTokens } : {},
       ...completionTokens !== void 0 ? { completionTokens } : {}
     } : void 0;
-    return { decision: "finish", pushPayloads: decision.pushPayloads.map((payload, index) => ({
+    return { decision: "finish", pushPayloads: decision.pushPayloads.map((payload, index2) => ({
       ...payload,
       metadata: {
         charId: DIAGNOSTIC_CHAR_ID,
         amsgKind: "diagnostic",
         amsgDiagnosticRunId: diagnostic.runId,
-        ...amsgUsage && index === decision.pushPayloads.length - 1 ? { amsgUsage } : {}
+        ...amsgUsage && index2 === decision.pushPayloads.length - 1 ? { amsgUsage } : {}
       }
     })) };
   }
@@ -23908,7 +24757,7 @@ async function settleReproduction(info) {
   return true;
 }
 function traceDiagnosticTransport(transport, env) {
-  const record4 = async (payload, event, fields) => {
+  const record6 = async (payload, event, fields) => {
     const runId = diagnosticRunId(payload?.metadata);
     if (!runId || !env.DB || !env.AMSG_MASTER_KEY || typeof payload.taskUuid !== "string") return;
     try {
@@ -23933,13 +24782,13 @@ function traceDiagnosticTransport(transport, env) {
     try {
       const result = await transport.sendNotification(subscription, raw2);
       const durationMs = Date.now() - startedAt;
-      await record4(payload, "push-attempt", attempt);
-      await record4(payload, "push-accepted", { durationMs, httpStatus: result?.statusCode ?? result?.status ?? null });
+      await record6(payload, "push-attempt", attempt);
+      await record6(payload, "push-accepted", { durationMs, httpStatus: result?.statusCode ?? result?.status ?? null });
       return result;
     } catch (error) {
       const durationMs = Date.now() - startedAt;
-      await record4(payload, "push-attempt", attempt);
-      await record4(payload, "push-rejected", { durationMs, ...safeDiagnosticError(error) });
+      await record6(payload, "push-attempt", attempt);
+      await record6(payload, "push-rejected", { durationMs, ...safeDiagnosticError(error) });
       throw error;
     }
   } };
@@ -23952,7 +24801,7 @@ var REASONING_TAIL_CHARS = 200;
 var BODY_EXCERPT_CHARS = 500;
 var asRecord = (value) => value && typeof value === "object" && !Array.isArray(value) ? value : null;
 var numberOrNull = (value) => typeof value === "number" && Number.isFinite(value) ? value : null;
-var clip = (text3, max) => text3.length > max ? `${text3.slice(0, max)}\u2026` : text3;
+var clip = (text5, max) => text5.length > max ? `${text5.slice(0, max)}\u2026` : text5;
 var safeStringify = (value) => {
   try {
     return JSON.stringify(value) ?? String(value);
@@ -23971,23 +24820,23 @@ var readReasoning = (message) => {
 };
 var readBodyError = (body, hasChoices) => {
   if (!body) return null;
-  let text3 = "";
+  let text5 = "";
   const error = body.error;
   if (typeof error === "string") {
-    text3 = error;
+    text5 = error;
   } else {
-    const record4 = asRecord(error);
-    if (record4) {
-      const code2 = typeof record4.code === "string" || typeof record4.code === "number" ? String(record4.code) : typeof record4.type === "string" ? record4.type : "";
-      const message = typeof record4.message === "string" ? record4.message : "";
-      text3 = [code2 && `[${code2}]`, message].filter(Boolean).join(" ") || safeStringify(record4);
+    const record6 = asRecord(error);
+    if (record6) {
+      const code2 = typeof record6.code === "string" || typeof record6.code === "number" ? String(record6.code) : typeof record6.type === "string" ? record6.type : "";
+      const message = typeof record6.message === "string" ? record6.message : "";
+      text5 = [code2 && `[${code2}]`, message].filter(Boolean).join(" ") || safeStringify(record6);
     }
   }
-  if (!text3 && !hasChoices) {
+  if (!text5 && !hasChoices) {
     const topLevel = body.message ?? body.msg;
-    if (typeof topLevel === "string") text3 = topLevel;
+    if (typeof topLevel === "string") text5 = topLevel;
   }
-  return text3 ? clip(redactCredentials(text3), BODY_ERROR_MAX_CHARS) : null;
+  return text5 ? clip(redactCredentials(text5), BODY_ERROR_MAX_CHARS) : null;
 };
 var describeLlmResponseShape = (llmResponse, llmOutputText) => {
   const body = asRecord(llmResponse);
@@ -23996,8 +24845,8 @@ var describeLlmResponseShape = (llmResponse, llmOutputText) => {
   const content = message?.content;
   const contentType = content === void 0 ? "missing" : content === null ? "null" : typeof content === "string" ? "string" : Array.isArray(content) ? "array" : "other";
   const contentChars = typeof content === "string" ? content.length : Array.isArray(content) ? content.reduce((sum, part) => {
-    const text3 = asRecord(part)?.text;
-    return sum + (typeof text3 === "string" ? text3.length : 0);
+    const text5 = asRecord(part)?.text;
+    return sum + (typeof text5 === "string" ? text5.length : 0);
   }, 0) : 0;
   const usage = asRecord(body?.usage);
   const usageDetails = asRecord(usage?.completion_tokens_details);
@@ -24170,7 +25019,7 @@ var plateConsolidateHandler = {
 // worker/amsg/src/fireKinds.ts
 var FIRE_KIND_HANDLERS = Object.assign(
   /* @__PURE__ */ Object.create(null),
-  { [PLATE_CONSOLIDATE_KIND]: plateConsolidateHandler, diagnostic: reproductionHandler }
+  { [PLATE_CONSOLIDATE_KIND]: plateConsolidateHandler, [VOYAGE_STOP_KIND]: voyageHandler, diagnostic: reproductionHandler }
 );
 var KIND_FIRE_SCRATCH_KEY = "kindFire";
 var putKindFireStash = (scratch, kind, state) => {
@@ -24250,11 +25099,11 @@ init_characterWeather();
 init_weatherSources();
 init_weatherSources();
 var readJson = async (res) => {
-  const text3 = await res.text();
+  const text5 = await res.text();
   try {
-    return JSON.parse(text3);
+    return JSON.parse(text5);
   } catch {
-    throw new Error(`\u54CD\u5E94\u4E0D\u662F JSON\uFF1A${text3.slice(0, 120)}`);
+    throw new Error(`\u54CD\u5E94\u4E0D\u662F JSON\uFF1A${text5.slice(0, 120)}`);
   }
 };
 var geocodeCache = /* @__PURE__ */ new Map();
@@ -25430,8 +26279,8 @@ var handleInstantChat = async (args) => {
   if (!UUID_V4_RE.test(userId)) return fail3(400, "INVALID_USER_ID_FORMAT", "X-User-Id \u5FC5\u987B\u662F UUID v4 \u683C\u5F0F");
   let body;
   try {
-    const text3 = await readMaybeGzippedBody(request);
-    const parsed = JSON.parse(text3);
+    const text5 = await readMaybeGzippedBody(request);
+    const parsed = JSON.parse(text5);
     if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("not an object");
     body = parsed;
   } catch {
@@ -25631,7 +26480,7 @@ var handleInstantChat = async (args) => {
 
 // utils/amsgSelfUpdateState.ts
 var parseAmsgBundleChannel = (raw2) => raw2 === "stable" || raw2 === "canary" ? raw2 : null;
-var findCfTokenRejection = (text3) => /\d+: invalid (access|api) token/i.exec(text3)?.[0] ?? null;
+var findCfTokenRejection = (text5) => /\d+: invalid (access|api) token/i.exec(text5)?.[0] ?? null;
 var cfTokenRejectedMessage = (detail, hasAccountId) => `Cloudflare \u4E0D\u8BA4\u8FD9\u679A CF_API_TOKEN\uFF08${detail}\uFF09\uFF0C\u591A\u534A\u5DF2\u7ECF\u8FC7\u671F\u6216\u88AB\u5220\u4E86\u3002\u53BB Cloudflare \u65B0\u5EFA\u4E00\u679A\uFF08\u53EA\u7ED9 Workers Scripts \u6743\u9650\uFF0CRead \u548C Edit \u90FD\u52FE\uFF09\uFF0C\u66FF\u6362 Worker \u91CC\u7684 CF_API_TOKEN\u3002` + (hasAccountId ? "" : "\u5982\u679C\u5B83\u662F cfat_ \u5F00\u5934\u7684\u8D26\u53F7\u4EE4\u724C\uFF0C\u6362\u6210\u666E\u901A API Token\uFF0C\u6216\u8005\u7ED9 Worker \u52A0\u4E00\u6761 CF_ACCOUNT_ID\u3002");
 var OUTCOMES = /* @__PURE__ */ new Set(["updated", "up_to_date", "failed"]);
 var SOURCES = /* @__PURE__ */ new Set(["cron", "client", "manual"]);
@@ -25689,10 +26538,10 @@ async function cf(token, path, init = {}) {
   } catch (err6) {
     return { ok: false, detail: `\u8FDE\u4E0D\u4E0A Cloudflare API\uFF1A${err6.message}` };
   }
-  const text3 = await res.text();
+  const text5 = await res.text();
   let payload;
   try {
-    payload = JSON.parse(text3);
+    payload = JSON.parse(text5);
   } catch {
     return { ok: false, detail: `Cloudflare \u8FD4\u56DE\u4E86\u975E JSON\uFF08HTTP ${res.status}\uFF09` };
   }
@@ -25707,8 +26556,8 @@ function resolveObservability(existing) {
   if (current && typeof current.enabled === "boolean") return current;
   return { enabled: true, logs: { enabled: true } };
 }
-async function sha256Hex(text3) {
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text3));
+async function sha256Hex(text5) {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text5));
   return Array.from(new Uint8Array(digest)).map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 function resolveScriptName(env, requestUrl) {
@@ -25759,8 +26608,8 @@ async function locateScript(env, token, scriptName) {
     message: `\u5728\u8FD9\u679A token \u80FD\u78B0\u5230\u7684 ${accounts.length} \u4E2A\u8D26\u53F7\u91CC\u90FD\u6CA1\u627E\u5230\u540D\u4E3A ${scriptName} \u7684 Worker\u3002\u8981\u4E48 token \u7684\u6743\u9650\u6CA1\u8986\u76D6\u5230\u5B83\u6240\u5728\u7684\u8D26\u53F7\uFF0C\u8981\u4E48 Worker \u540D\u5B57\u5BF9\u4E0D\u4E0A\uFF08\u53EF\u7528 CF_SCRIPT_NAME \u6307\u5B9A\uFF09\u3002`
   };
 }
-function bundleFetchUrl(base, nowMs = Date.now()) {
-  const url = new URL(base);
+function bundleFetchUrl(base2, nowMs = Date.now()) {
+  const url = new URL(base2);
   url.searchParams.set("t", String(nowMs));
   return url.toString();
 }
@@ -25963,11 +26812,11 @@ var classifyOverdueTasks = (tasks, nowMs) => {
       stuck: unfinishedAttempt || waitedTooLong
     };
   });
-  return verdicts.map(({ readySinceMs: _readySinceMs, ...verdict }, index) => {
+  return verdicts.map(({ readySinceMs: _readySinceMs, ...verdict }, index2) => {
     if (verdict.state !== "ready" || verdict.unfinishedAttempt) return verdict;
-    const key = tasks[index].serializeKey;
+    const key = tasks[index2].serializeKey;
     if (!key) return verdict;
-    const blocked = verdicts.some((other, otherIndex) => otherIndex !== index && other.state === "sending" && tasks[otherIndex].serializeKey === key);
+    const blocked = verdicts.some((other, otherIndex) => otherIndex !== index2 && other.state === "sending" && tasks[otherIndex].serializeKey === key);
     return blocked ? { ...verdict, queuedBehind: true, stuck: false } : verdict;
   });
 };
@@ -26068,8 +26917,8 @@ var readOverdueTasks = async (db, options2) => {
     return { row: { ...row, uuid: row.uuid }, nextSendAtMs, currentError, identity, facts };
   }))).filter((item) => item !== null);
   const verdicts = classifyOverdueTasks(prepared.map((item) => item.facts), nowMs);
-  const tasks = prepared.map(({ row, nextSendAtMs, currentError, identity, facts }, index) => {
-    const verdict = verdicts[index];
+  const tasks = prepared.map(({ row, nextSendAtMs, currentError, identity, facts }, index2) => {
+    const verdict = verdicts[index2];
     return {
       uuid: row.uuid,
       charId: identity.charId,
@@ -26091,8 +26940,8 @@ var readOverdueTasks = async (db, options2) => {
   return {
     tasks,
     truncated,
-    verdict: judgeOverdueTasks(tasks.map((task, index) => ({
-      verdict: verdicts[index],
+    verdict: judgeOverdueTasks(tasks.map((task, index2) => ({
+      verdict: verdicts[index2],
       hasCurrentError: task.lastError !== null
     })))
   };
@@ -26184,13 +27033,13 @@ var recordTickOutcome = async (db, outcome, nowMs = Date.now()) => {
     const previous = parseStoredTickFailure(await readDiagnosticValue(db, TICK_FAILURE_KEY));
     const sameSeries = previous && previous.stage === failure.stage && previous.name === failure.name && nowMs - Date.parse(previous.lastAt) <= TICK_FAILURE_SERIES_GAP_MS;
     const nowIso = new Date(nowMs).toISOString();
-    const record4 = {
+    const record6 = {
       ...failure,
       firstAt: sameSeries ? previous.firstAt : nowIso,
       lastAt: nowIso,
       count: sameSeries ? previous.count + 1 : 1
     };
-    await writeDiagnosticValue(db, TICK_FAILURE_KEY, JSON.stringify(record4), nowMs);
+    await writeDiagnosticValue(db, TICK_FAILURE_KEY, JSON.stringify(record6), nowMs);
   } catch (error) {
     console.warn("[amsg:tick-report] \u8FD9\u4E00\u8DF3\u7684\u62A5\u9519\u6CA1\u8BB0\u8FDB\u5E93", error);
   }
@@ -26216,9 +27065,9 @@ var parseStoredTickFailure = (raw2) => {
   }
 };
 var readTickFailure = async (db, nowMs = Date.now()) => {
-  const record4 = parseStoredTickFailure(await readDiagnosticValue(db, TICK_FAILURE_KEY));
-  if (!record4) return null;
-  return { ...record4, ongoing: nowMs - Date.parse(record4.lastAt) <= TICK_FAILURE_SERIES_GAP_MS };
+  const record6 = parseStoredTickFailure(await readDiagnosticValue(db, TICK_FAILURE_KEY));
+  if (!record6) return null;
+  return { ...record6, ongoing: nowMs - Date.parse(record6.lastAt) <= TICK_FAILURE_SERIES_GAP_MS };
 };
 var buildTickReport = async (db, options2) => {
   const nowMs = options2.nowMs ?? Date.now();
@@ -26494,11 +27343,11 @@ var performSearch = async (query, apiKey, signal) => {
         "X-Brave-API-Key": apiKey
       }
     });
-    const text3 = await response.text();
+    const text5 = await response.text();
     if (!response.ok) {
-      console.error("Search API error:", response.status, text3);
+      console.error("Search API error:", response.status, text5);
       try {
-        const errJson = JSON.parse(text3);
+        const errJson = JSON.parse(text5);
         return { success: false, results: [], message: `\u641C\u7D22\u5931\u8D25: ${errJson.error || response.status}`, reached: false };
       } catch {
         signal?.throwIfAborted();
@@ -26507,10 +27356,10 @@ var performSearch = async (query, apiKey, signal) => {
     }
     let data;
     try {
-      data = JSON.parse(text3);
+      data = JSON.parse(text5);
     } catch (e) {
       signal?.throwIfAborted();
-      console.error("Search response not JSON:", text3.slice(0, 200));
+      console.error("Search response not JSON:", text5.slice(0, 200));
       return { success: false, results: [], message: "\u641C\u7D22\u8FD4\u56DE\u683C\u5F0F\u9519\u8BEF", reached: false };
     }
     if (data.web?.results && data.web.results.length > 0) {
@@ -26556,12 +27405,12 @@ var notionGetDiaryByDate = async (apiKey, databaseId, characterName, date, signa
         page_size: 10
       })
     });
-    const text3 = await response.text();
+    const text5 = await response.text();
     if (!response.ok) {
-      console.error("Query diary by date failed:", response.status, text3);
+      console.error("Query diary by date failed:", response.status, text5);
       return { success: false, entries: [], message: `\u67E5\u8BE2\u5931\u8D25: ${response.status}` };
     }
-    const data = JSON.parse(text3);
+    const data = JSON.parse(text5);
     if (!data.results || data.results.length === 0) {
       return { success: true, entries: [], message: `\u6CA1\u6709\u627E\u5230 ${date} \u7684\u65E5\u8BB0` };
     }
@@ -26592,12 +27441,12 @@ var notionReadDiaryContent = async (apiKey, pageId, signal) => {
         "X-Notion-API-Key": apiKey
       }
     });
-    const text3 = await response.text();
+    const text5 = await response.text();
     if (!response.ok) {
-      console.error("Read diary content failed:", response.status, text3);
+      console.error("Read diary content failed:", response.status, text5);
       return { success: false, content: "", message: `\u8BFB\u53D6\u5931\u8D25: ${response.status}` };
     }
-    const data = JSON.parse(text3);
+    const data = JSON.parse(text5);
     if (!data.results || data.results.length === 0) {
       return { success: true, content: "\uFF08\u7A7A\u767D\u65E5\u8BB0\uFF09", message: "\u65E5\u8BB0\u5185\u5BB9\u4E3A\u7A7A" };
     }
@@ -26630,11 +27479,11 @@ var notionSearchUserNotes = async (apiKey, notesDatabaseId, keyword, limit = 5, 
         page_size: limit
       })
     });
-    const text3 = await response.text();
+    const text5 = await response.text();
     if (!response.ok) {
       return { success: false, entries: [], message: `\u641C\u7D22\u5931\u8D25: ${response.status}` };
     }
-    const data = JSON.parse(text3);
+    const data = JSON.parse(text5);
     if (!data.results || data.results.length === 0) {
       return { success: true, entries: [], message: `\u6CA1\u6709\u627E\u5230\u5173\u4E8E"${keyword}"\u7684\u7B14\u8BB0` };
     }
@@ -26665,45 +27514,45 @@ function notionBlocksToText(blocks) {
     }
     const richText = block[type]?.rich_text;
     if (!richText) continue;
-    const text3 = richText.map((rt) => rt.plain_text || rt.text?.content || "").join("");
-    if (!text3.trim()) continue;
+    const text5 = richText.map((rt) => rt.plain_text || rt.text?.content || "").join("");
+    if (!text5.trim()) continue;
     switch (type) {
       case "heading_1":
-        lines.push(`# ${text3}`);
+        lines.push(`# ${text5}`);
         break;
       case "heading_2":
-        lines.push(`## ${text3}`);
+        lines.push(`## ${text5}`);
         break;
       case "heading_3":
-        lines.push(`### ${text3}`);
+        lines.push(`### ${text5}`);
         break;
       case "quote":
-        lines.push(`> ${text3}`);
+        lines.push(`> ${text5}`);
         break;
       case "callout":
         const emoji = block.callout?.icon?.emoji || "\u{1F4CC}";
-        lines.push(`${emoji} ${text3}`);
+        lines.push(`${emoji} ${text5}`);
         break;
       case "bulleted_list_item":
-        lines.push(`- ${text3}`);
+        lines.push(`- ${text5}`);
         break;
       case "numbered_list_item":
-        lines.push(`\xB7 ${text3}`);
+        lines.push(`\xB7 ${text5}`);
         break;
       case "to_do":
         const checked2 = block.to_do?.checked ? "\u2705" : "\u2B1C";
-        lines.push(`${checked2} ${text3}`);
+        lines.push(`${checked2} ${text5}`);
         break;
       case "toggle":
-        lines.push(`\u25B6 ${text3}`);
+        lines.push(`\u25B6 ${text5}`);
         break;
       case "code":
         lines.push(`\`\`\`
-${text3}
+${text5}
 \`\`\``);
         break;
       default:
-        lines.push(text3);
+        lines.push(text5);
     }
   }
   return lines.join("\n");
@@ -26721,17 +27570,17 @@ var feishuGetToken = async (appId, appSecret, signal) => {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ app_id: appId, app_secret: appSecret })
     });
-    const text3 = await response.text();
+    const text5 = await response.text();
     if (!response.ok) {
       try {
-        const errJson = JSON.parse(text3);
+        const errJson = JSON.parse(text5);
         return { success: false, token: "", message: `\u83B7\u53D6token\u5931\u8D25: ${errJson.msg || errJson.error || response.status}` };
       } catch {
         signal?.throwIfAborted();
         return { success: false, token: "", message: `\u83B7\u53D6token\u5931\u8D25: ${response.status}` };
       }
     }
-    const data = JSON.parse(text3);
+    const data = JSON.parse(text5);
     if (data.code !== 0) {
       return { success: false, token: "", message: `\u98DE\u4E66\u9519\u8BEF: ${data.msg || "\u672A\u77E5\u9519\u8BEF"}` };
     }
@@ -26773,11 +27622,11 @@ var feishuGetDiaryByDate = async (appId, appSecret, baseId, tableId, characterNa
         page_size: 10
       })
     });
-    const text3 = await response.text();
+    const text5 = await response.text();
     if (!response.ok) {
       return { success: false, entries: [], message: `\u67E5\u8BE2\u5931\u8D25: ${response.status}` };
     }
-    const data = JSON.parse(text3);
+    const data = JSON.parse(text5);
     if (data.code !== 0) {
       return { success: false, entries: [], message: `\u98DE\u4E66\u9519\u8BEF: ${data.msg || "\u67E5\u8BE2\u5931\u8D25"}` };
     }
@@ -26820,9 +27669,9 @@ var readError = (error) => {
   return { name: "Error", message: String(error ?? "") };
 };
 var looksLikeNetworkError = (message) => /failed to fetch/i.test(message) || /load failed/i.test(message) || /networkerror/i.test(message) || /network request failed/i.test(message);
-var parseTargetUrl = (url, base) => {
+var parseTargetUrl = (url, base2) => {
   try {
-    const parsed = new URL(url, base || (typeof location !== "undefined" ? location.href : void 0));
+    const parsed = new URL(url, base2 || (typeof location !== "undefined" ? location.href : void 0));
     return { ok: true, origin: parsed.origin, host: parsed.host, protocol: parsed.protocol, href: parsed.href };
   } catch {
     return { ok: false, origin: "", host: "", protocol: "", href: url };
@@ -27120,8 +27969,8 @@ var mcpBuildRequest = (method, params, isNotification = false) => {
   if (!isNotification) req.id = ++mcpRequestIdCounter;
   return req;
 };
-var mcpParseSseResponse = (text3) => {
-  const lines = text3.split("\n");
+var mcpParseSseResponse = (text5) => {
+  const lines = text5.split("\n");
   const dataLines = [];
   for (const line of lines) {
     if (line.startsWith("data: ")) dataLines.push(line.slice(6));
@@ -27137,22 +27986,22 @@ var mcpParseSseResponse = (text3) => {
   }
   return null;
 };
-var mcpParseResponse = (text3, contentType) => {
-  if (contentType.includes("text/event-stream") || text3.trimStart().startsWith("event:") || text3.trimStart().startsWith("data:")) {
-    const parsed = mcpParseSseResponse(text3);
+var mcpParseResponse = (text5, contentType) => {
+  if (contentType.includes("text/event-stream") || text5.trimStart().startsWith("event:") || text5.trimStart().startsWith("data:")) {
+    const parsed = mcpParseSseResponse(text5);
     if (parsed) return parsed;
   }
   try {
-    return JSON.parse(text3);
+    return JSON.parse(text5);
   } catch {
-    const match = text3.match(/\{[\s\S]*\}/);
+    const match = text5.match(/\{[\s\S]*\}/);
     if (match) {
       try {
         return JSON.parse(match[0]);
       } catch {
       }
     }
-    throw new Error(`MCP: \u65E0\u6CD5\u89E3\u6790\u54CD\u5E94: ${text3.slice(0, 300)}`);
+    throw new Error(`MCP: \u65E0\u6CD5\u89E3\u6790\u54CD\u5E94: ${text5.slice(0, 300)}`);
   }
 };
 var mcpPost = async (serverUrl, body, expectResponse = true, signal) => {
@@ -27171,8 +28020,8 @@ var mcpPost = async (serverUrl, body, expectResponse = true, signal) => {
   }
   if (!expectResponse) return { response: null, sessionId };
   const contentType = resp.headers.get("content-type") || "";
-  const text3 = await resp.text();
-  return { response: mcpParseResponse(text3, contentType), sessionId };
+  const text5 = await resp.text();
+  return { response: mcpParseResponse(text5, contentType), sessionId };
 };
 var mcpInitialize = async (serverUrl, signal) => {
   signal?.throwIfAborted();
@@ -27236,8 +28085,8 @@ var mcpCallTool = async (serverUrl, toolName, args = {}, signal) => {
       return { success: false, error: `MCP HTTP ${resp.status}: ${errText.slice(0, 200)}` };
     }
     const contentType = resp.headers.get("content-type") || "";
-    const text3 = await resp.text();
-    const parsed = mcpParseResponse(text3, contentType);
+    const text5 = await resp.text();
+    const parsed = mcpParseResponse(text5, contentType);
     if (parsed.error) return { success: false, error: `MCP Error [${parsed.error.code}]: ${parsed.error.message}` };
     const result = parsed.result;
     if (result?.content) {
@@ -27641,11 +28490,11 @@ var parseXhsCount = (value) => {
   if (!normalized) return 0;
   const match = normalized.match(/^(-?\d+(?:\.\d+)?)(万|億|亿|千|[kKmMwW])?/);
   if (!match) return 0;
-  const base = Number(match[1]);
-  if (!Number.isFinite(base) || base < 0) return 0;
+  const base2 = Number(match[1]);
+  if (!Number.isFinite(base2) || base2 < 0) return 0;
   const unit = match[2]?.toLowerCase();
   const multiplier = unit === "\u4E07" || unit === "w" ? 1e4 : unit === "\u5104" || unit === "\u4EBF" ? 1e8 : unit === "\u5343" || unit === "k" ? 1e3 : unit === "m" ? 1e6 : 1;
-  return Math.round(base * multiplier);
+  return Math.round(base2 * multiplier);
 };
 var firstArray = (...values) => {
   for (const value of values) {
@@ -28161,10 +29010,10 @@ async function runXhsDetail(args, ctx) {
         xsecSource: matched?.xsecSource || detailNote.xsecSource,
         comments: detailNote.comments || matched?.comments
       };
-      const index = ctx.lastXhsNotesRef.current.findIndex((n) => n.noteId === args.noteId);
-      if (index >= 0) {
+      const index2 = ctx.lastXhsNotesRef.current.findIndex((n) => n.noteId === args.noteId);
+      if (index2 >= 0) {
         ctx.lastXhsNotesRef.current = ctx.lastXhsNotesRef.current.map(
-          (note, i) => i === index ? enriched : note
+          (note, i) => i === index2 ? enriched : note
         );
       }
     }
@@ -28540,12 +29389,12 @@ var flattenEvalContent = (content) => {
   return "";
 };
 var restoreEvalPrompt = (template, chatMessages, charName) => {
-  const messages = Array.isArray(chatMessages) ? chatMessages : [];
+  const messages2 = Array.isArray(chatMessages) ? chatMessages : [];
   let systemPromptText = "";
-  let conversation = messages;
-  if (messages.length > 0 && messages[0]?.role === "system") {
-    systemPromptText = flattenEvalContent(messages[0].content);
-    conversation = messages.slice(1);
+  let conversation = messages2;
+  if (messages2.length > 0 && messages2[0]?.role === "system") {
+    systemPromptText = flattenEvalContent(messages2[0].content);
+    conversation = messages2.slice(1);
   }
   const recentLines = conversation.map((m) => {
     const role = m.role === "user" ? "\u7528\u6237" : m.role === "assistant" ? charName : "\u7CFB\u7EDF";
@@ -28554,8 +29403,8 @@ var restoreEvalPrompt = (template, chatMessages, charName) => {
   return String(template).replace(EMOTION_EVAL_SYSTEM_SLOT, () => systemPromptText).replace(EMOTION_EVAL_HISTORY_SLOT, () => recentLines);
 };
 var ERROR_SNIPPET_MAX = 120;
-var maskAndSnip = (text3, apiKey) => {
-  let snippet = text3.replace(/\s+/g, " ").trim();
+var maskAndSnip = (text5, apiKey) => {
+  let snippet = text5.replace(/\s+/g, " ").trim();
   if (apiKey && snippet.includes(apiKey)) snippet = snippet.split(apiKey).join("***");
   return snippet.slice(0, ERROR_SNIPPET_MAX);
 };
@@ -28939,10 +29788,10 @@ var sendThirdPartyNotification = async (parsed, subscription, rawPayload) => {
     },
     body: JSON.stringify(req.body)
   });
-  const text3 = await response.text().catch(() => "");
+  const text5 = await response.text().catch(() => "");
   let json = null;
   try {
-    json = text3 ? JSON.parse(text3) : null;
+    json = text5 ? JSON.parse(text5) : null;
   } catch {
     json = null;
   }
@@ -28950,7 +29799,7 @@ var sendThirdPartyNotification = async (parsed, subscription, rawPayload) => {
     const code2 = typeof json?.code === "number" ? json.code : void 0;
     const ok2 = response.ok && (code2 === void 0 || code2 === 1e3) && json?.success !== false;
     if (!ok2) {
-      const msg = String(json?.msg || text3 || `HTTP ${response.status}`).slice(0, 300);
+      const msg = String(json?.msg || text5 || `HTTP ${response.status}`).slice(0, 300);
       throw new Error(`WXPUSHER_SEND_FAILED (${code2 ?? response.status}): ${msg}`);
     }
     return { ok: true, provider: "wxpusher" };
@@ -28959,14 +29808,14 @@ var sendThirdPartyNotification = async (parsed, subscription, rawPayload) => {
     const code2 = typeof json?.code === "number" ? json.code : void 0;
     const ok2 = response.ok && (code2 === void 0 || code2 === 200);
     if (!ok2) {
-      const msg = String(json?.message || text3 || `HTTP ${response.status}`).slice(0, 300);
+      const msg = String(json?.message || text5 || `HTTP ${response.status}`).slice(0, 300);
       throw new Error(`BARK_SEND_FAILED (${code2 ?? response.status}): ${msg}`);
     }
     return { ok: true, provider: "bark" };
   }
   const ok = response.ok && json?.status !== 500 && json?.status !== 400;
   if (!ok) {
-    const msg = String(json?.message || json?.msg || text3 || `HTTP ${response.status}`).slice(0, 300);
+    const msg = String(json?.message || json?.msg || text5 || `HTTP ${response.status}`).slice(0, 300);
     throw new Error(`MEOW_SEND_FAILED (${response.status}): ${msg}`);
   }
   return { ok: true, provider: "meow" };
@@ -29238,8 +30087,8 @@ var checkRescueToken = async (request, db, token, nowMs) => {
   await patchEpisode(db, nowMs, { increments: ["failedAttempts"] });
   return { ok: false, status: 401, code: "RESCUE_TOKEN_INVALID", message: "\u6551\u63F4\u53E3\u4EE4\u4E0D\u5BF9\u3002" };
 };
-var base64UrlEncode = (text3) => {
-  const bytes = new TextEncoder().encode(text3);
+var base64UrlEncode = (text5) => {
+  const bytes = new TextEncoder().encode(text5);
   let binary = "";
   for (const byte of bytes) binary += String.fromCharCode(byte);
   return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
@@ -29267,12 +30116,12 @@ var userKeyCache = (masterKey) => {
   };
 };
 var STORAGE_CIPHERTEXT_RE = /^[0-9a-f]+:[0-9a-f]+:[0-9a-f]*$/i;
-var decodePlaintext = async (text3) => {
-  let unpacked = text3;
+var decodePlaintext = async (text5) => {
+  let unpacked = text5;
   try {
-    unpacked = await unpackStateValue(text3);
+    unpacked = await unpackStateValue(text5);
   } catch {
-    unpacked = text3;
+    unpacked = text5;
   }
   let value;
   try {
@@ -29287,10 +30136,10 @@ var unpackNestedFirePacks = async (value) => {
   const holders = [value, value?.taskInput];
   for (const holder of holders) {
     if (!holder || typeof holder !== "object") continue;
-    const record4 = holder;
-    if (typeof record4.packedFirePack !== "string") continue;
+    const record6 = holder;
+    if (typeof record6.packedFirePack !== "string") continue;
     try {
-      record4.packedFirePack = JSON.parse(await unpackStateValue(record4.packedFirePack));
+      record6.packedFirePack = JSON.parse(await unpackStateValue(record6.packedFirePack));
     } catch {
     }
   }
@@ -29346,7 +30195,7 @@ var buildRescueManifest = async (db, nowMs) => {
 var readClientStateItem = async (db, keyOf, userId, namespace, key) => {
   const root = await db.prepare("SELECT value, updated_at FROM client_state WHERE user_id = ? AND namespace = ? AND key = ?").bind(userId, namespace, key).first();
   if (!root) return { ok: false, status: 404, code: "RESCUE_ITEM_GONE", message: "\u8FD9\u4E00\u6761\u5DF2\u7ECF\u4E0D\u5728\u5E93\u91CC\u4E86\u3002" };
-  const base = { source: "client_state", userId, namespace, key, updatedAt: root.updated_at };
+  const base2 = { source: "client_state", userId, namespace, key, updatedAt: root.updated_at };
   const userKey = await keyOf(userId);
   let sources = [root.value];
   if (typeof root.value === "string" && root.value.startsWith(ROOT_MARKER_PREFIX2)) {
@@ -29361,14 +30210,14 @@ var readClientStateItem = async (db, keyOf, userId, namespace, key) => {
       sources.push(chunk.value);
     }
     if (!Number.isInteger(count2) || count2 < 1 || sources.length !== count2) {
-      return { ok: true, data: { ...base, status: "chunks-incomplete", expectedChunks: count2, foundChunks: sources.length } };
+      return { ok: true, data: { ...base2, status: "chunks-incomplete", expectedChunks: count2, foundChunks: sources.length } };
     }
   }
   try {
     const plain = (await Promise.all(sources.map((slice) => decryptFromStorage(slice, userKey)))).join("");
-    return { ok: true, data: { ...base, status: "decrypted", ...await decodePlaintext(plain) } };
+    return { ok: true, data: { ...base2, status: "decrypted", ...await decodePlaintext(plain) } };
   } catch {
-    return { ok: true, data: { ...base, status: "undecryptable" } };
+    return { ok: true, data: { ...base2, status: "undecryptable" } };
   }
 };
 var readTablePage = async (db, keyOf, table, offset) => {
@@ -29476,7 +30325,7 @@ var handleRescueRequest = async (request, env, deps, route) => {
   const result = await readRescueItem(db, masterKey, id);
   return result.ok ? rescueJson(200, { success: true, data: result.data }) : rescueError(result.status, result.code, result.message);
 };
-var escapeHtml = (text3) => text3.replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]);
+var escapeHtml = (text5) => text5.replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]);
 var randomNonce = () => {
   const bytes = crypto.getRandomValues(new Uint8Array(16));
   return Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
@@ -29828,14 +30677,14 @@ var readErrorCode = (error) => {
   const code2 = error?.code;
   return typeof code2 === "string" && code2 ? code2 : null;
 };
-var writeChatFail = async (writeState, charId, record4) => {
+var writeChatFail = async (writeState, charId, record6) => {
   const full = {
     v: 1,
-    uuid: record4.uuid,
-    reason: record4.reason.slice(0, 500),
-    retryCount: record4.retryCount,
+    uuid: record6.uuid,
+    reason: record6.reason.slice(0, 500),
+    retryCount: record6.retryCount,
     at: Date.now(),
-    ...record4.errorCode ? { errorCode: record4.errorCode } : {}
+    ...record6.errorCode ? { errorCode: record6.errorCode } : {}
   };
   try {
     await writeState(amsgStateNamespace(charId), [
@@ -29905,11 +30754,16 @@ var sendInstantErrorPush = async (args) => {
 };
 var amsgFireSettled = async (info) => {
   if (await settleReproduction(info)) return;
+  const kindFire = getKindFireStash(info.scratch);
+  if (kindFire?.kind === VOYAGE_STOP_KIND) {
+    if (info.status === "failed" && info.willRetry === false) await settleFailedVoyage(info, kindFire.state);
+    return;
+  }
   const stash = getFireStash(info.scratch);
   if (!stash) return;
-  const cancelled = info.status === "cancelled";
-  if (cancelled) stash.selfLogTexts = null;
-  const committed = !cancelled && (info.outboxed === true || stash.actionResultCommitted === true);
+  const cancelled2 = info.status === "cancelled";
+  if (cancelled2) stash.selfLogTexts = null;
+  const committed = !cancelled2 && (info.outboxed === true || stash.actionResultCommitted === true);
   const delivered = committed || (info.sentCount ?? 0) > 0;
   if (stash.instant && stash.taskUuid && !committed && !stash.modelCallsReceiptSent) {
     const calls = stash.modelCalls ?? (stash.modelCalls = []);
@@ -29976,7 +30830,7 @@ var amsgFireSettled = async (info) => {
       userId: typeof info.task?.user_id === "string" ? info.task.user_id : null
     });
   }
-  if (!cancelled && stash.instant && stash.emotionLatePending && stash.emotionEvalPromise && stash.clientTaskId && delivered) {
+  if (!cancelled2 && stash.instant && stash.emotionLatePending && stash.emotionEvalPromise && stash.clientTaskId && delivered) {
     stash.emotionLatePending = false;
     try {
       const outcome = await stash.emotionEvalPromise;
@@ -29995,7 +30849,7 @@ var amsgFireSettled = async (info) => {
   stash.selfLogTexts = null;
   const sentCount = committed && texts ? texts.length : info.sentCount ?? 0;
   if (texts && sentCount > 0) {
-    const text3 = texts.slice(0, sentCount).filter((message) => message.trim()).join("\n");
+    const text5 = texts.slice(0, sentCount).filter((message) => message.trim()).join("\n");
     const entryId = `${stash.clientTaskId || "task"}@${stash.occurrenceMs}`;
     const rerun = stash.selfLog.entries.some((e) => e.id === entryId);
     const next = appendSelfLogEntry(stash.selfLog, {
@@ -30003,7 +30857,7 @@ var amsgFireSettled = async (info) => {
       taskUuid: stash.taskUuid ?? void 0,
       at: Date.now(),
       startedAt: stash.firedAt,
-      text: text3,
+      text: text5,
       // 即时对话是在答用户刚说的话——列进自述块保持连续性，但不占「主动连发」的额度
       // （带这个标记的条目不会让 selfLog.unansweredSends 加一）。
       ...stash.instant ? { reply: true } : {}
@@ -30036,7 +30890,7 @@ var amsgFireSettled = async (info) => {
       console.warn("[amsg:self-log] \u5199\u5165\u5931\u8D25\uFF08\u8FD9\u6B21\u7167\u5E38\u53D1\u9001\uFF0C\u4F46\u4E0B\u4E00\u6B21\u5230\u70B9\u89D2\u8272\u4E0D\u4F1A\u77E5\u9053\u8BF4\u8FC7\u8FD9\u53E5\uFF0C\u6BCF\u65E5\u8BA1\u6570\u4E5F\u5C11\u8BB0\u4E00\u6B21\uFF09", error);
     }
   }
-  const instantSettled = stash.instant && (delivered || info.status === "skipped" || cancelled || info.status === "failed" && info.willRetry === false);
+  const instantSettled = stash.instant && (delivered || info.status === "skipped" || cancelled2 || info.status === "failed" && info.willRetry === false);
   if (instantSettled && stash.instantInputKey) {
     const inputKey = stash.instantInputKey;
     stash.instantInputKey = null;
@@ -30051,6 +30905,7 @@ var amsgStaleSkip = async (task, info) => {
   const meta = info.metadata ?? {};
   const taskKind = readTaskKind(meta);
   if (taskKind) {
+    if (taskKind === VOYAGE_STOP_KIND) await recordStaleVoyage(info, meta, Date.now());
     console.log("[amsg:stale-skip] \u540E\u53F0\u4EFB\u52A1\u8FC7\u671F\u8DF3\u8FC7\uFF0C\u4E0D\u5199 last_skip", {
       taskId: task?.id ?? null,
       kind: taskKind,
@@ -30189,7 +31044,7 @@ var runFireScheduleTool = async (stash, scheduleTask, args, nowMs) => {
     recurrence: parsed.recurrence,
     expirePolicy: parsed.expirePolicy,
     busy: selfScheduleBusyTimes(stash, nowMs),
-    earliestMs: nowMs + MIN_SCHEDULE_LEAD_MS2,
+    earliestMs: nowMs + MIN_SCHEDULE_LEAD_MS,
     formatTime: (ms) => formatFireTimeShort(ms, stash.tz)
   });
   if (!rules.ok) return rules;
@@ -30249,7 +31104,7 @@ var runFireScheduleTool = async (stash, scheduleTask, args, nowMs) => {
   stash.selfScheduleSeq += 1;
   const remote = result.created ? null : result.task;
   const sendAt = remote?.nextSendAt || parsed.sendAt;
-  const record4 = {
+  const record6 = {
     taskUuid: result.uuid,
     clientTaskId: remote?.clientTaskId || clientTaskId,
     mode: remote?.messageType || parsed.mode,
@@ -30261,15 +31116,15 @@ var runFireScheduleTool = async (stash, scheduleTask, args, nowMs) => {
     status: "scheduled",
     createdAt: nowMs
   };
-  if (!stash.scheduledTasks.some((t) => t.taskUuid === record4.taskUuid)) {
-    stash.scheduledTasks.push(record4);
-    stash.selfLog = appendSelfLogTask(stash.selfLog, record4);
+  if (!stash.scheduledTasks.some((t) => t.taskUuid === record6.taskUuid)) {
+    stash.scheduledTasks.push(record6);
+    stash.selfLog = appendSelfLogTask(stash.selfLog, record6);
     stash.selfLogDirty = true;
   }
   console.log("[amsg:self-schedule]", {
     uuid: result.uuid,
     sendAt,
-    mode: record4.mode,
+    mode: record6.mode,
     duplicate: !result.created
   });
   if (!result.created) {
@@ -30283,8 +31138,8 @@ var runFireScheduleTool = async (stash, scheduleTask, args, nowMs) => {
   };
 };
 var liveTaskView = (stash) => {
-  const cancelled = new Set(stash.cancelledTasks);
-  return [...stash.pendingTasks, ...stash.scheduledTasks].filter((t) => !cancelled.has(t.taskUuid) && t.taskUuid !== stash.taskUuid);
+  const cancelled2 = new Set(stash.cancelledTasks);
+  return [...stash.pendingTasks, ...stash.scheduledTasks].filter((t) => !cancelled2.has(t.taskUuid) && t.taskUuid !== stash.taskUuid);
 };
 var patchSelfLogTask = (stash, taskUuid, patch) => {
   const tasks = stash.selfLog.tasks;
@@ -30350,7 +31205,7 @@ var runFireRenewTool = async (stash, fireCtx, args, nowMs) => {
     recurrence: "none",
     expirePolicy: target.expirePolicy,
     busy: selfScheduleBusyTimes(stash, nowMs, target.taskUuid),
-    earliestMs: nowMs + MIN_SCHEDULE_LEAD_MS2,
+    earliestMs: nowMs + MIN_SCHEDULE_LEAD_MS,
     formatTime: (ms) => formatFireTimeShort(ms, stash.tz)
   });
   if (!rules.ok) return rules;
@@ -30479,6 +31334,7 @@ var amsgHooks = {
       try {
         plan = await handler.beforeFire({ ctx, charId, taskMeta });
       } catch (error) {
+        if (taskKind === VOYAGE_STOP_KIND) throw error;
         throw fail3(error instanceof Error ? error.message : String(error), { kind: taskKind });
       }
       if ("skip" in plan) {
@@ -30534,7 +31390,7 @@ var amsgHooks = {
     const boundPack = boundJson ? parseFirePack(boundJson) : null;
     if ((instant || !sharedPack) && input?.firePackRef !== void 0 && !boundPack) throw fail3("\u7ED1\u5B9A\u7684\u5373\u65F6\u8F93\u5165\u65E0\u6CD5\u89E3\u6790");
     if (!boundPack && sharedReadError) throw fail3("fire_pack \u89E3\u538B\u5931\u8D25\uFF08\u6570\u636E\u635F\u574F\uFF09", { error: String(sharedReadError) });
-    const pack = instant ? boundPack ?? sharedPack : sharedPack ?? boundPack;
+    let pack = instant ? boundPack ?? sharedPack : sharedPack ?? boundPack;
     if (!pack) throw fail3(`fire_pack \u89E3\u6790\u5931\u8D25\uFF1A${describeFirePackVersion(boundJson || sharedJson)}`);
     if (instant && boundPack && (!packRow || sharedPack) && ctx.writeState && !charRows.some((row) => row.key === stoppedReplyKey(ctx.task.uuid || ""))) {
       const inputStamp = typeof input?.firePackUpdatedAt === "number" ? input.firePackUpdatedAt : boundPack.builtAt;
@@ -30547,6 +31403,12 @@ var amsgHooks = {
           updatedAt: inputStamp
         }]);
       }
+    }
+    let journey = readCloudJourney(charRows.find((r) => r.key === "voyage:active")?.value, ctx.now.getTime());
+    if (journey) {
+      const cancelled2 = await ctx.readState(voyageRunNamespace(charId, journey.jobId), { key: "cancelled" });
+      if (cancelled2.some((row) => row.key === "cancelled" && !!row.value)) journey = null;
+      else pack = { ...pack, tzId: journey.timeZone, scene: null };
     }
     const legacyUnanswered = pack.maxUnansweredSends;
     const limits = limitsRecord || legacyUnanswered === void 0 ? recordLimits : { ...recordLimits, maxUnansweredSends: resolveMaxUnansweredSends(legacyUnanswered) };
@@ -30806,7 +31668,12 @@ var amsgHooks = {
 \uFF08\u6E05\u5355\u91CC\u7684\u4EFB\u52A1\u5F52\u4F60\u7BA1\uFF1A\u60C5\u51B5\u53D8\u4E86\u4E0D\u8BE5\u54CD\u7684\u53EF\u4EE5\u7528 cancel_active_message \u53D6\u6D88\uFF0C\u53EA\u662F\u8981\u6362\u65F6\u95F4\u7684\u7528 renew_active_message \u6539\u671F\uFF0Ctask_id \u5C31\u662F\u6E05\u5355\u91CC\u7684\u77ED id\u3002\uFF09` : baseTaskListBlock;
     const worldArgs = {
       charId,
-      toolConfig,
+      toolConfig: journey ? {
+        ...toolConfig,
+        weatherEnabled: !!journey.destination && toolConfig.weatherEnabled,
+        weatherCity: journey.destination || "",
+        weatherCities: {}
+      } : toolConfig,
       userName: pack.targetName,
       timeAwarenessEnabled: toolPack.timeAwarenessEnabled,
       tzId: pack.tzId,
@@ -30815,10 +31682,11 @@ var amsgHooks = {
       globalNamespace: AMSG_GLOBAL_NAMESPACE,
       writeState: ctx.writeState
     };
-    const [realtimeWorldBlock, userHoliday] = await Promise.all([
+    const [worldBlock, userHoliday] = await Promise.all([
       buildRealtimeWorldBlock(worldArgs),
       buildUserHolidayBlock(worldArgs)
     ]);
+    const realtimeWorldBlock = journey && !instant ? [worldBlock, journey.text].filter(Boolean).join("\n\n") : worldBlock;
     const mcpUserName = pack.targetName && pack.targetName !== "\u5BF9\u65B9" ? pack.targetName : void 0;
     const mcpBlock = mcpResolve ? buildMcpFireBlock(mcpResolve, {
       mode: mcpNative ? "native" : "text",
@@ -30831,7 +31699,7 @@ var amsgHooks = {
       committedSends: countCommittedSelfSends(stash),
       activeTasks: otherLiveTasks.length,
       earliestText: limits.minSendGapMs > 0 ? formatFireTimeShort(earliestSlotAfter(
-        nowMs + MIN_SCHEDULE_LEAD_MS2,
+        nowMs + MIN_SCHEDULE_LEAD_MS,
         limits.minSendGapMs,
         selfScheduleBusyTimes(stash, nowMs)
       ), tz) : void 0,
@@ -30908,6 +31776,7 @@ ${buildReplyScopeRule(instant ? "user" : "scheduled")}
         const profileMessage = instantMessages.find((m) => m.role === "system" && typeof m.content === "string" && m.content.includes("### \u4E92\u52A8\u5BF9\u8C61 (User)\n"));
         if (profileMessage) profileMessage.content = insertUserHolidayInProfile(profileMessage.content, userHoliday, pack.userBioLength);
       }
+      if (journey) instantMessages.push({ role: "system", content: journey.text });
       if (mcpTailReminder) instantMessages.push({ role: "system", content: mcpTailReminder });
       if (emotionEvalSpec) {
         const storedEvalRaw = clientTaskId ? charRows.find((r) => r.key === amsgEmotionUpdateKey(clientTaskId))?.value : void 0;
@@ -31259,12 +32128,12 @@ ${mcpTailReminder}` : "");
       );
       let payloads = attachScheduledTasks(decision.pushPayloads, stash.scheduledTasks);
       const attachMetaAt = (list, idx, extra) => list.map((payload, i) => i === idx ? { ...payload, metadata: { ...payload.metadata ?? {}, ...extra } } : payload);
-      const cancelled = stash.cancelledTasks;
+      const cancelled2 = stash.cancelledTasks;
       const renewed = stash.renewedTasks;
-      if ((cancelled.length > 0 || renewed.length > 0) && payloads.length > 0) {
+      if ((cancelled2.length > 0 || renewed.length > 0) && payloads.length > 0) {
         payloads = attachMetaAt(payloads, payloads.length - 1, {
           amsgTaskMutations: {
-            ...cancelled.length > 0 ? { cancelled } : {},
+            ...cancelled2.length > 0 ? { cancelled: cancelled2 } : {},
             ...renewed.length > 0 ? { renewed } : {}
           }
         });
@@ -31338,20 +32207,20 @@ ${mcpTailReminder}` : "");
       }
       if (stash.charId) {
         const budgeted = [];
-        for (const [index, payload] of payloads.entries()) {
+        for (const [index2, payload] of payloads.entries()) {
           budgeted.push(await offloadOversizedPush(
             payload,
             ctx.writeState,
             stash.charId,
             stash.clientTaskId,
-            index,
+            index2,
             ctx.storeAttachment
           ));
         }
         payloads = budgeted;
       }
       if (stash.instant) {
-        payloads = payloads.map((payload, index) => applyInstantNotificationPolicy(payload, stash.charId, index === 0));
+        payloads = payloads.map((payload, index2) => applyInstantNotificationPolicy(payload, stash.charId, index2 === 0));
       }
       return { ...decision, pushPayloads: payloads };
     }
@@ -31458,7 +32327,13 @@ var buildWorkerConfig = (env) => {
     // 满血 fire-time hooks（onBeforeFire 现场填槽 + onLLMOutput 分类 +
     // executeToolCalls 服务端工具循环）；总超时用库默认 240s，轮数由 onBeforeFire 按
     // 是否接入 MCP 返回 5 / 12；即时对话再把总超时抬到 INSTANT_TOTAL_TIMEOUT_MS。
-    hooks: amsgHooks,
+    hooks: {
+      ...amsgHooks,
+      async onBeforeFire(ctx) {
+        if (readTaskKind(ctx.task.metadata) === VOYAGE_STOP_KIND && hasVoyageD1(env.DB)) await ensureVoyageReceiptFence(env.DB);
+        return amsgHooks.onBeforeFire(ctx);
+      }
+    },
     leaseHeartbeatMs: 1e3,
     // 用户主动触发的即时对话：生成失败本轮就结束，由用户决定是否重发。
     // 策略由上游在 onBeforeFire 前解析，读取上下文失败也覆盖；整批入箱后仍可补推原文。
@@ -31470,7 +32345,11 @@ var buildWorkerConfig = (env) => {
     //   触发，角色自排任务碰上「只做了副作用没说话」就会漏账变成幽灵任务。
     // onStaleSkip: 过期不补发时给面板留一句「为什么没响」（见 amsgStaleSkip）。
     onFireSettled: amsgFireSettled,
-    onStaleSkip: amsgStaleSkip,
+    onStaleSkip: hasVoyageD1(env.DB) ? async (...args) => {
+      const [, info] = args;
+      if (readTaskKind(info.metadata) === VOYAGE_STOP_KIND && hasVoyageD1(env.DB)) await ensureVoyageReceiptFence(env.DB);
+      return amsgStaleSkip(...args);
+    } : amsgStaleSkip,
     // 同一个角色的多条任务不并发跑：两条撞在一起时用户会收到两条互不知情的消息，
     // 而且 self_log 是读-改-写整份，后写的会盖掉先写的那条「我说过什么」。分组键取
     // 角色 id，上游按它同跳去重 + 跨跳看租约，被拦下的任务一个字段都不动，下一跳原样再来。
@@ -31585,16 +32464,16 @@ var inspectPushDelivery = async (db, registeredAtMs) => {
     ).all();
     let gone = null;
     for (const row of rows.results || []) {
-      let record4 = null;
+      let record6 = null;
       try {
         const parsed = JSON.parse(row.last_error || "null");
-        record4 = parsed && typeof parsed === "object" ? parsed : null;
+        record6 = parsed && typeof parsed === "object" ? parsed : null;
       } catch {
         continue;
       }
-      const status = Number(record4?.pushStatus);
+      const status = Number(record6?.pushStatus);
       if (!PUSH_GONE_STATUSES.includes(status)) continue;
-      const atMs = Date.parse(String(record4?.at ?? ""));
+      const atMs = Date.parse(String(record6?.at ?? ""));
       if (!Number.isFinite(atMs)) continue;
       if (!gone || atMs > gone.atMs) gone = { status, atMs };
     }
@@ -31751,6 +32630,7 @@ var src_default = {
           // 正常，而门牌永远不更新。报的是**这份代码有没有**，不是版本号：自更新永远由
           // 旧代码执行，版本号对上了不代表新逻辑真的在跑。
           backgroundJobs: true,
+          voyageExecution: true,
           thirdPartyPush: true,
           diagnosticReproduction: 1,
           workerVersion: AMSG_BUNDLE_VERSION,

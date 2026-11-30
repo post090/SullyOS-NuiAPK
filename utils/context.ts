@@ -13,6 +13,7 @@ import {buildHomePetContext} from './homePetContext';
 import { buildHomeDefinitionContext } from './homeDefinitionContext';
 import { isScheduleFeatureOn } from './scheduleFeature';
 import { buildScheduleInjection as buildScheduleInjectionText } from './scheduleInjection';
+import { getVoyageDailySchedule } from './voyage/life';
 import { getHomeScheduleRooms } from './homeSchedule';
 import { TIME_AWARENESS_NOTE, TIME_FRAMING_CONVERSATIONAL } from './timeFramingNote';
 import { buildUserClockHint } from './amsgFirePack';
@@ -74,8 +75,10 @@ export const ContextBuilder = {
         snapshot?: Promise<DailySchedule | null>,
         options?: { skipTimeAwareness?: boolean },
     ): Promise<string> => {
-        if (options?.skipTimeAwareness || !isScheduleFeatureOn(char)) return '';
-        const schedule = await (snapshot ?? getDailyScheduleForChar(char));
+        if (options?.skipTimeAwareness) return '';
+        const schedule = isScheduleFeatureOn(char)
+            ? await (snapshot ?? getDailyScheduleForChar(char))
+            : await getVoyageDailySchedule(char.id);
         if (!schedule) return '';
         return buildScheduleInjectionText(schedule, undefined, nowInTimeZone(resolveCharTimeZone(char)), {
             includeFullDay: true, includeClock: char.timeAwarenessEnabled !== false,

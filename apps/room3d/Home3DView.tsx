@@ -22,7 +22,7 @@ import type {CharacterProfile,UserProfile,APIConfig} from '../../types';
 import {CreatorRollBridge} from './chibi/CreatorRollBridge';
 import {createVisitor,decodeParts} from './chibi/visitor';
 import {loadCreatorPartsForRender} from '../../utils/creatorPartsBlob';
-import {resolveCharTimeZone} from '../../utils/timezone';
+import {residentTimeZone} from '../../utils/timezone';
 import {useHomeSchedule} from './useHomeSchedule';
 import {HomePresenceBubbles,type HomeInitiativeRequest} from './HomePresenceBubbles';
 import HomeLifePanel from './HomeLifePanel';
@@ -55,7 +55,7 @@ export default function Home3DView({value,onChange,onBack,character,user,api,con
  const [residentAssets,setResidentAssets]=useState<Record<string,string>>({});
  const residentHair=useMemo(()=>({...hair,bodyShape:bodyOverride??hair?.bodyShape,layers:hair?.layers??{},extras:hair?.extras??[],assets:hair?.assets??residentAssets}),[hair,residentAssets,bodyOverride]);
  const previousAppearance=useRef<{parts:Parts;style:string}>();
- const roomTimeZone=resolveCharTimeZone(character),initialTimeZone=useRef(roomTimeZone);
+ const roomTimeZone=residentTimeZone(character),initialTimeZone=useRef(roomTimeZone);
  useEffect(()=>{editor?.setTimeZone(roomTimeZone);},[editor,roomTimeZone]);
  const [extraItems,setExtraItems]=useState<unknown[]>(),[creatorReady,setCreatorReady]=useState(false);
  const savedState=character?.chibiStudio?.home3D?.state??character?.chibiStudio?.room?.state??character?.chibiStudio?.vr?.state;

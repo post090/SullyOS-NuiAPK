@@ -1,0 +1,11 @@
+.voyage-receipt-note { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:.55rem .65rem; width:100%; padding:1rem 1.08rem .75rem; text-align:start; overflow-wrap:anywhere; color:var(--voyage-text); background:var(--voyage-face); border:1px solid var(--voyage-line); border-inline-start:4px solid var(--voyage-honey); border-radius:3px 15px 7px 4px; }
+.voyage-receipt-note[data-voyage-kind='return'] { border-inline-start-color:var(--voyage-coral); }
+.voyage-receipt-note[data-voyage-kind='approve'],.voyage-receipt-note[data-voyage-kind='accept'] { border-inline-start-color:var(--voyage-mint); }
+.voyage-receipt-heading { grid-area:1 / 1; display:grid; gap:.15rem; }
+.voyage-receipt-heading strong { font:650 1.05rem/1.5 var(--voyage-serif); }
+.voyage-receipt-heading small,.voyage-receipt-open { font-size:.75rem; color:var(--voyage-muted); }
+.voyage-receipt-seal { grid-area:1 / 2; display:grid; place-items:center; color:var(--voyage-ink); width:2.35rem; height:2.35rem; border:3px double currentColor; border-radius:50%; transform:rotate(-8deg); }
+.voyage-receipt-copy,.voyage-receipt-open { grid-column:1/-1; }
+.voyage-receipt-copy { white-space:pre-wrap; font-size:.92rem; line-height:1.6; }
+.voyage-receipt-open { display:flex; gap:.35rem; align-items:center; justify-content:flex-end; padding-top:.4rem; border-top:1px dashed var(--voyage-line); }
+.voyage-receipt-open > span { margin-inline-end:auto; }

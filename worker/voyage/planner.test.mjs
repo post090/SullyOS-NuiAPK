@@ -6,6 +6,7 @@ import { createRequire } from 'node:module';
 import { createRequest, digest, enableCharacterReview, enableChatReview, getRequest, review, reviewCharacter, submitDraft, supplementPhotos } from './plans.mjs';
 import { deliverPending, subscription, subscribedGrants } from './events.mjs';
 import { recordChatReview, referencePage } from './chat-review.mjs';
+import { issueWishPass, deliverWish } from './wishes.mjs';
 import voyageWorker from './index.mjs';
 const { DatabaseSync } = createRequire(import.meta.url)('node:sqlite');
 
@@ -336,6 +337,41 @@ test('events verify their callback and send only a scoped stable request ID; ret
   );
 });
 
+test('a trip wish can only open one new, unapproved brief per stop in its own signed journey', async () => {
+  const env=fixture(),db=env.DB;
+  vi.useFakeTimers({toFake:['Date']});
+  onTestFinished(()=>vi.useRealTimers());
+  vi.setSystemTime(new Date('2026-12-01T05:00:00Z'));
+  await createRequest(db,owner,id,'原来的行程','只给原策划看的私密参考','reviewer',true);
+  const v=await submitDraft(db,owner,id,0,roleDraft);
+  await review(db,owner,id,{...v,decision:'approve'});
+  await assert.rejects(issueWishPass(env,owner,id,v.digest),/还没有定稿/);
+  await reviewCharacter(db,owner,id,{...v,decision:'approve',feedback:'这天出发',startDate:'2026-12-01',endDate:'2026-12-01'});
+  await assert.rejects(issueWishPass(env,'different-owner',id,v.digest),/找不到/);
+  await assert.rejects(issueWishPass(env,owner,id,'0'.repeat(64)),/还没有定稿/);
+  const pass=await issueWishPass(env,owner,id,v.digest),input={planDigest:v.digest,stopIndex:0,wish:'我想看看附近修船的地方。'};
+  // Concurrent delivery is possible when the APK catches up while the cloud is retrying.
+  const [first,again]=await Promise.all([deliverWish(env,pass,input),deliverWish(env,pass,input)]);
+  assert.deepEqual(first,again);
+  const wish=await getRequest(db,owner,first.requestId);
+  assert.equal(wish.state,'requested');
+  assert.equal(wish.approvedDraft,null);
+  assert.equal(wish.requireCharacterReview,true);
+  assert.match(wish.brief,/附近修船/);
+  assert.ok(!wish.brief.includes('只给原策划看的私密参考'));
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM events WHERE owner=? AND request_id=?').bind(owner,first.requestId).first().n,1);
+  assert.equal(db.prepare('SELECT reviewer_grant FROM request_options WHERE owner=? AND id=?').bind(owner,first.requestId).first().reviewer_grant,'reviewer');
+  await assert.rejects(getRequest(db,'different-owner',first.requestId),/找不到/);
+  await assert.rejects(deliverWish(env,pass,{...input,wish:'替换已经提出的愿望'}),/其他内容/);
+  await assert.rejects(deliverWish(env,pass,{...input,planDigest:'f'.repeat(64)}),/失效/);
+  await assert.rejects(deliverWish(env,pass,{...input,stopIndex:99}),/核对/);
+  const [body,signature]=pass.split('.');
+  await assert.rejects(deliverWish(env,body+'.'+(signature[0]==='A'?'B':'A')+signature.slice(1),input),/失效/);
+  vi.setSystemTime(new Date('2027-01-01T00:00:00Z'));
+  await assert.rejects(deliverWish(env,pass,input),/失效/);
+  assert.equal((await getRequest(db,owner,id)).approvedDraft.digest,v.digest);
+});
+
 test('real OAuth PKCE keeps legacy approvals on the device and permits chat review only for device-authorized requests', async () => {
   const { OAUTH_PROVIDER: unused, ...env } = fixture();
   const kv = new Map();
@@ -371,6 +407,9 @@ test('real OAuth PKCE keeps legacy approvals on the device and permits chat revi
     await Promise.all(pending);
     return response;
   }
+  const health=await call('/health');
+  assert.equal(health.status,200);
+  assert.deepEqual(await health.json(),{service:'sully-voyage',protocol:1,travelWishes:true});
   const json = (value) => ({
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },

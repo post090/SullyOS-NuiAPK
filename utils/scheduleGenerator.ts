@@ -269,6 +269,8 @@ ${chatHistoryBlock ? `**重要：上面给了你最近和「${user.name}」的�
     return basePrompt;
 }
 
+import { getVoyageDailySchedule } from './voyage/life';
+
 export async function generateDailyScheduleForChar(
     char: CharacterProfile,
     userProfile: UserProfile,
@@ -276,6 +278,8 @@ export async function generateDailyScheduleForChar(
     forceRegenerate: boolean = false
 ): Promise<DailySchedule | null> {
 
+    const voyage = await getVoyageDailySchedule(char.id);
+    if (voyage) return voyage;
     // 总开关关闭时直接短路，避免副 API / 兜底调用
     if (!isScheduleFeatureOn(char)) return null;
 
@@ -403,6 +407,8 @@ export async function generateDailyScheduleForChar(
 
         // Missing or stale room IDs must not overwrite a usable old schedule.
         if (homeRooms.length && slots.some(slot => !slot.homePosition)) return null;
+        const activeTrip = await getVoyageDailySchedule(char.id);
+        if (activeTrip) return activeTrip;
         await submitScheduleHomeVisits(char,schedule.date,parsed.homeVisits,schedule);
         return schedule;
     } catch (e) {
@@ -424,7 +430,7 @@ export async function evolveFlowNarrative(
     apiConfig: ApiConfig,
 ): Promise<string | null> {
     // 总开关关闭时直接短路
-    if (!isScheduleFeatureOn(char)) return null;
+    if (!isScheduleFeatureOn(char) || schedule.voyage) return null;
     const style = char.scheduleStyle || 'lifestyle';
     const now = getScheduleWallClock(char);
     const timeStr = `${now.getHours().toString().padStart(2, '0')}:${now.getMinutes().toString().padStart(2, '0')}`;

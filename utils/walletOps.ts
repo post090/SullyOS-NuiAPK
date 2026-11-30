@@ -13,6 +13,7 @@
 import { CharWalletProfile, WalletTransaction } from '../types';
 import { DB } from './db';
 import { buildWalletIntuition } from './assetGen';
+import { SESSION_SPACE_ID } from './userSpaces';
 
 /** 用户侧档案在 char_wallets 里的保留 charId */
 export const WALLET_USER_ID = '__user__';
@@ -73,9 +74,12 @@ async function writeTx(charId: string, amount: number, category: string, note: s
 let settleQueue: Promise<void> = Promise.resolve();
 
 /** 给外部模块（walletSettlement 固定收支）排队用：所有钱包余额读改写共享这一条串行队列 */
-export function enqueueWalletOp(fn: () => Promise<void>): Promise<void> {
-    const run = settleQueue.then(fn);
-    settleQueue = run.catch(() => { /* 失败不阻塞后续 */ });
+export function enqueueWalletOp<T>(fn: () => Promise<T>): Promise<T> {
+    const run = settleQueue.then(async () => {
+        if (globalThis.navigator?.locks) return await navigator.locks.request('sully-wallet/' + SESSION_SPACE_ID, fn);
+        return await fn();
+    });
+    settleQueue = run.then(() => {}, () => {});
     return run;
 }
 
@@ -86,9 +90,7 @@ export function settleTransfer(opts: {
     amount: string | number | undefined;
     note?: string;
 }): Promise<void> {
-    const run = settleQueue.then(() => doSettleTransfer(opts));
-    settleQueue = run.catch(() => { /* 失败不阻塞后续结算 */ });
-    return run;
+    return enqueueWalletOp(() => doSettleTransfer(opts));
 }
 
 async function doSettleTransfer(opts: {
@@ -141,9 +143,7 @@ export function settleCharExpense(opts: {
     amount: string | number | undefined;
     note?: string;
 }): Promise<void> {
-    const run = settleQueue.then(() => doSettleCharExpense(opts));
-    settleQueue = run.catch(() => { /* 失败不阻塞后续结算 */ });
-    return run;
+    return enqueueWalletOp(() => doSettleCharExpense(opts));
 }
 
 async function doSettleCharExpense(opts: {

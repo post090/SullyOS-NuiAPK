@@ -125,14 +125,14 @@ it.each([undefined, '慢悠悠'] satisfies (VoyageMood | undefined)[])('shows on
         expect(sticker?.getAttribute('aria-label')).toBe(moodSticker && '回信心情贴纸 ' + moodSticker);
         expect(host.textContent).not.toContain('·');
         if (moodSticker) {
-            expect(host.querySelector('h1')?.textContent).toBe('旅行手账');
+            expect(host.querySelector('h1')?.textContent).toBe('旅途手帐');
             expect(host.querySelector('.voyage-book-title')?.textContent).toContain('出发前');
             const open = Array.from(host.querySelectorAll('button')).find(button => button.textContent?.includes('查看行程'));
             await act(async () => open!.click());
             expect(host.querySelector('h1')?.textContent).toBe('行程册');
             expect(host.querySelector('.voyage-weather')?.textContent).toContain('出发前再核对预报');
             await act(async () => host.querySelector<HTMLButtonElement>('button[aria-label="返回"]')!.click());
-            expect(host.querySelector('h1')?.textContent).toBe('旅行手账');
+            expect(host.querySelector('h1')?.textContent).toBe('旅途手帐');
         }
     } finally {
         await act(async () => root.unmount());

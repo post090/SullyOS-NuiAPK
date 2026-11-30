@@ -4,14 +4,15 @@ import { useOS } from '../context/OSContext';
 import { useBackGuard } from '../hooks/useBackGuard';
 import { DB } from '../utils/db';
 import { AppID, type GalleryImage } from '../types';
-import { useAppShortcut } from '../utils/appShortcutLaunch';
+import { appShortcutLaunch, useAppShortcut } from '../utils/appShortcutLaunch';
 import { resolveRefToDataUrl } from '../utils/blobRef';
 import { readAssistantMessage, splitInlineThinking } from '../utils/assistantThinking';
 import { safeResponseJson } from '../utils/safeApi';
 import ConfirmDialog from '../components/os/ConfirmDialog';
 import TokenImg from '../components/os/TokenImg';
 import { trackEvent } from '../utils/analytics';
-import { Star } from '@phosphor-icons/react';
+import { CaretRight, ImagesSquare, Star } from '@phosphor-icons/react';
+import VoyagePhotoAlbum from '../components/voyage/VoyagePhotoAlbum';
 import {
     CONTENT_FAVORITES_CHANGED_EVENT,
     getContentFavoriteById,
@@ -75,23 +76,28 @@ interface Album {
 }
 
 const Gallery: React.FC = () => {
-    const { closeApp, characters, apiConfig, addToast } = useOS();
+    const { closeApp, openApp, characters, apiConfig, addToast } = useOS();
     const [album, setAlbum] = useState<Album>({
         charId: null, images: [], status: 'ready',
     });
     const { charId: activeCharId, images } = album;
     const [selectedId, setSelectedId] = useState<string | null>(null);
     const selectedImage = selectedId ? images.find(img => img.id === selectedId) : undefined;
-    const view = selectedImage ? 'detail' : activeCharId ? 'grid' : 'albums';
+    const [travel, setTravel] = useState<{ tripId?: string; photoKey?: string }>();
+    const view = activeCharId && travel ? 'travel' : selectedImage ? 'detail' : activeCharId ? 'grid' : 'albums';
     const [reviewingIds, setReviewingIds] = useState<Set<string>>(() => new Set());
     const isReviewing = selectedId !== null && reviewingIds.has(selectedId);
     const [showChatContext, setShowChatContext] = useState(false);
 
     const openAlbum = (charId: string | null) => {
         setSelectedId(null);
+        setTravel(undefined);
         setAlbum(current => current.charId === charId ? current : { charId, images: [], status: 'loading' });
     };
-    useAppShortcut(AppID.Gallery, intent => openAlbum(intent.characterId || null));
+    useAppShortcut(AppID.Gallery, intent => {
+        openAlbum(intent.characterId || null);
+        if (intent.entryId === 'voyage' && characters.some(c => c.id === intent.characterId)) setTravel({ tripId: intent.resourceId });
+    });
 
     // Long-press delete state
     const longPressTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -133,7 +139,11 @@ const Gallery: React.FC = () => {
     };
 
     const handleBack = () => {
-        if (view === 'detail') { setSelectedId(null); setShowChatContext(false); }
+        if (view === 'travel') {
+            if (travel?.photoKey) setTravel({ tripId: travel.tripId });
+            else if (travel?.tripId) setTravel({});
+            else setTravel(undefined);
+        } else if (view === 'detail') { setSelectedId(null); setShowChatContext(false); }
         else if (view === 'grid') openAlbum(null);
         else closeApp();
     };
@@ -151,7 +161,7 @@ const Gallery: React.FC = () => {
             setConfirmDialog({
                 isOpen: true,
                 title: '删除相册',
-                message: `确定要删除「${char?.name || ''}」的所有照片吗？此操作无法撤销。`,
+                message: `确定要删除「${char?.name || ''}」的普通相册照片吗？旅行照片保存在旅途手帐中。`,
                 variant: 'danger',
                 onConfirm: async () => {
                     const imgs = await DB.getGalleryImages(charId);
@@ -521,7 +531,7 @@ CRITICAL: Stay in character. If there's conversation context, your comment shoul
                             <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="w-6 h-6 text-slate-600"><path strokeLinecap="round" strokeLinejoin="round" d="M15.75 19.5 8.25 12l7.5-7.5" /></svg>
                         </button>
                         <h1 className="text-lg font-semibold text-slate-800 ml-2 tracking-tight">
-                            {view === 'albums' ? '相册' : characters.find(c => c.id === activeCharId)?.name || '相册'}
+                            {view === 'albums' ? '相册' : view === 'travel' ? '旅行相册' : characters.find(c => c.id === activeCharId)?.name || '相册'}
                         </h1>
                         {view === 'grid' && album.status === 'ready' && <span className="text-xs text-slate-400 ml-2 font-mono">{images.length}</span>}
                     </div>
@@ -529,7 +539,16 @@ CRITICAL: Stay in character. If there's conversation context, your comment shoul
             )}
 
             {view === 'albums' && <div className="flex-1 overflow-y-auto min-h-0">{renderAlbums()}</div>}
-            {view === 'grid' && renderGrid()}
+            {view === 'grid' && <>
+                <button className="flex items-center gap-3 text-left text-sm font-semibold text-stone-700 bg-amber-50 px-4 py-3 mx-2 mt-2 rounded-xl" onClick={() => setTravel({})}><ImagesSquare size={21} weight="duotone"/>旅行相册<CaretRight className="ml-auto" size={16}/></button>
+                {renderGrid()}
+            </>}
+            {view === 'travel' && activeCharId && <VoyagePhotoAlbum characterId={activeCharId} tripId={travel?.tripId} photoKey={travel?.photoKey}
+                onTrip={tripId => setTravel({ tripId })} onPhoto={photoKey => setTravel(current => ({ ...current, photoKey }))}
+                onJournal={(letterId, experienceId) => {
+                    appShortcutLaunch.request({ appId: AppID.Voyage, characterId: activeCharId, resourceId: letterId, entryId: experienceId });
+                    openApp(AppID.Voyage);
+                }}/>}
             {view === 'detail' && renderDetail()}
         </div>
     );

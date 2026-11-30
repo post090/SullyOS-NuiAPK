@@ -18,13 +18,13 @@ import { useBackGuard } from '../hooks/useBackGuard';
 import { DB } from '../utils/db';
 import { CharWalletProfile, WalletTransaction, WalletProperty } from '../types';
 import { generateWalletProfile } from '../utils/assetGen';
-import { WALLET_USER_ID, getOrCreateUserWallet } from '../utils/walletOps';
+import { WALLET_USER_ID, enqueueWalletOp, getOrCreateUserWallet } from '../utils/walletOps';
+import { hasVoyageReserve, walletCurrency } from '../utils/voyage/finance';
 import {
     ArrowLeft, Wallet as WalletIcon, ArrowsClockwise, Sparkle, Eye, EyeSlash,
     House, Car, Package, Bank, CreditCard, TrendUp, Coins, Receipt, CaretRight,
 } from '@phosphor-icons/react';
 
-const fmt = (n: number) => `¥${Math.round(n).toLocaleString('zh-CN')}`;
 
 const GLASS_CARD: React.CSSProperties = {
     background: 'rgba(255,255,255,0.05)',
@@ -46,6 +46,8 @@ const WalletApp: React.FC = () => {
     // 两级导航：selId=null → 角色列表页；有值 → 该角色（或"我"）的钱包详情页
     const [selId, setSelId] = useState<string | null>(null);
     const [profile, setProfile] = useState<CharWalletProfile | null>(null);
+    const currencyFormat = useMemo(() => new Intl.NumberFormat('zh-CN',{style:'currency',currency:walletCurrency(profile),minimumFractionDigits:0}),[profile?.currency]);
+    const fmt = (n:number) => currencyFormat.format(n);
     const [txs, setTxs] = useState<WalletTransaction[]>([]);
     const [tab, setTab] = useState<'overview' | 'txs'>('overview');
     const [generating, setGenerating] = useState(false);
@@ -119,13 +121,18 @@ const WalletApp: React.FC = () => {
                 }
             } catch { /* 栖居没档案就自由发挥 */ }
             const next = await generateWalletProfile(selChar, apiConfig, isReroll ? profile : null, homeHint);
-            if (isReroll) await DB.deleteWalletTransactionsByChar(selChar.id);
-            await DB.saveWalletProfile(next);
+            await enqueueWalletOp(async () => {
+                const fresh = await DB.getWalletProfile(selChar.id);
+                if (hasVoyageReserve(fresh)) throw new Error('旅行预留款尚未结清，返程或停止旅行后可以重新生成。');
+                if (isReroll) await DB.deleteWalletTransactionsByChar(selChar.id);
+                if (fresh?.currency) next.currency = fresh.currency;
+                await DB.saveWalletProfile(next);
+            });
             await reload();
             addToast(isReroll ? '已重新生成资产档案' : `${selChar.name}的资产档案已生成`, 'success');
         } catch (e) {
             console.error('[Wallet] generate failed:', e);
-            addToast('生成失败了，稍后再试试', 'error');
+            addToast(e instanceof Error ? e.message : '生成失败了，稍后再试试', 'error');
         } finally {
             setGenerating(false);
         }
@@ -133,9 +140,13 @@ const WalletApp: React.FC = () => {
 
     const toggleVisibility = useCallback(async () => {
         if (!profile || isUser) return;
-        const next: CharWalletProfile = { ...profile, visibility: profile.visibility === 'full' ? 'summary' : 'full' };
-        await DB.saveWalletProfile(next);
-        setProfile(next);
+        await enqueueWalletOp(async () => {
+            const fresh = await DB.getWalletProfile(profile.charId);
+            if (!fresh) return;
+            const next: CharWalletProfile = { ...fresh, visibility: fresh.visibility === 'full' ? 'summary' : 'full' };
+            await DB.saveWalletProfile(next);
+            setProfile(next);
+        });
     }, [profile, isUser]);
 
     const summaryOnly = !isUser && profile?.visibility === 'summary';
@@ -303,7 +314,7 @@ const WalletApp: React.FC = () => {
                                         <div className="flex gap-4 mt-3 text-[11px] tabular-nums">
                                             <span className="text-white/45">流动 <span className="text-white/85 font-bold">{fmt(stats.liquid)}</span></span>
                                             {stats.fixed > 0 && <span className="text-white/45">固定 <span className="text-white/85 font-bold">{fmt(stats.fixed)}</span></span>}
-                                            {stats.debt > 0 && <span className="text-white/45">负债 <span className="text-rose-300 font-bold">-{fmt(stats.debt).slice(1)}</span></span>}
+                                            {stats.debt > 0 && <span className="text-white/45">负债 <span className="text-rose-300 font-bold">{fmt(-stats.debt)}</span></span>}
                                         </div>
                                     )}
                                     {profile.monthlyIncome != null && profile.monthlyIncome > 0 && (
@@ -331,7 +342,7 @@ const WalletApp: React.FC = () => {
                                                     <div className="text-[10px] text-white/40 truncate mt-0.5">{meta.label}{a.note ? ` · ${a.note}` : ''}</div>
                                                 </div>
                                                 <div className="text-right shrink-0">
-                                                    <div className={`text-sm font-black tabular-nums ${a.type === 'credit' ? 'text-rose-300' : 'text-white/95'}`}>{a.type === 'credit' ? `-${fmt(a.balance).slice(1)}` : fmt(a.balance)}</div>
+                                                    <div className={`text-sm font-black tabular-nums ${a.type === 'credit' ? 'text-rose-300' : 'text-white/95'}`}>{fmt(a.type === 'credit' ? -a.balance : a.balance)}</div>
                                                     {a.type === 'credit' && a.creditLimit != null && <div className="text-[9px] text-white/35 tabular-nums">额度 {fmt(a.creditLimit)}</div>}
                                                 </div>
                                             </div>
@@ -358,7 +369,7 @@ const WalletApp: React.FC = () => {
                                         <div key={l.id} className="rounded-2xl p-3.5" style={GLASS_CARD}>
                                             <div className="flex items-center justify-between">
                                                 <div className="text-sm font-bold text-white/95">{l.name}</div>
-                                                <div className="text-sm font-black tabular-nums text-rose-300">-{fmt(l.principal).slice(1)}</div>
+                                                <div className="text-sm font-black tabular-nums text-rose-300">{fmt(-l.principal)}</div>
                                             </div>
                                             <div className="text-[10px] text-white/40 mt-1">
                                                 每月还 {fmt(l.monthly)}{l.dueDay ? ` · ${l.dueDay} 号扣` : ''}{l.remainingMonths != null ? ` · 还剩 ${l.remainingMonths} 期` : ''}
@@ -415,7 +426,7 @@ const WalletApp: React.FC = () => {
                                                 <div className="text-xs font-bold text-white/90 truncate">{t.note}</div>
                                                 <div className="text-[10px] text-white/35 mt-0.5">{new Date(t.timestamp).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })}</div>
                                             </div>
-                                            <span className={`text-sm font-black tabular-nums shrink-0 ${t.amount >= 0 ? 'text-emerald-300' : 'text-white/85'}`}>{t.amount >= 0 ? '+' : ''}{fmt(t.amount).replace('¥-', '-¥')}</span>
+                                            <span className={`text-sm font-black tabular-nums shrink-0 ${t.amount >= 0 ? 'text-emerald-300' : 'text-white/85'}`}>{t.amount >= 0 ? '+' : ''}{fmt(t.amount)}</span>
                                         </div>
                                     ))}
                                 </div>

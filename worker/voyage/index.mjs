@@ -1,4 +1,5 @@
 import { OAuthProvider, getOAuthApi } from '@cloudflare/workers-oauth-provider';
+import {deliverWish, issueWishPass} from './wishes.mjs';
 import {
   checkId,
   createRequest,
@@ -269,11 +270,22 @@ async function device(req, env, ctx) {
   try {
     if (path === '/device/status' && req.method === 'GET') {
       const grants = await subscribedGrants(env, owner);
-      return json({ subscriptions: grants.length, chatReviewAvailable: new Set(grants).size === 1, characterReference: true, requireCharacterReview: true });
+      return json({ subscriptions: grants.length, chatReviewAvailable: new Set(grants).size === 1, characterReference: true, requireCharacterReview: true, travelWishes: true });
     }
-    const match = /^\/device\/requests\/([A-Za-z0-9_-]+)(\/review|\/chat-review|\/character-review|\/require-character-review)?$/.exec(path);
+    const match = /^\/device\/requests\/([A-Za-z0-9_-]+)(\/review|\/chat-review|\/character-review|\/require-character-review|\/wish-pass|\/wish)?$/.exec(path);
     if (!match) return json({ error: '不存在的入口' }, 404);
     const id = checkId(match[1]);
+    if (match[2] === '/wish-pass' && req.method === 'POST') {
+      const input = await jsonBody(req,1000);
+      return json({pass:await issueWishPass(env,owner,id,input.planDigest)});
+    }
+    if (match[2] === '/wish' && req.method === 'POST') {
+      const input = await jsonBody(req,6000);
+      const pass = await issueWishPass(env,owner,id,input.planDigest);
+      const {requestId} = await deliverWish(env,pass,input);
+      ctx.waitUntil(deliverPending(env,owner));
+      return json({requestId});
+    }
     if (req.method === 'POST' && match[2] === '/require-character-review')
       return json(await enableCharacterReview(env.DB, owner, id));
     if (req.method === 'POST' && (match[2] === '/review' || match[2] === '/character-review')) {
@@ -312,7 +324,17 @@ const fallback = {
     const path = new URL(req.url).pathname;
     if (path === '/authorize') return authorize(req, env);
     if (path.startsWith('/device/')) return device(req, env, ctx);
-    if (path === '/health') return Response.json({ service: 'sully-voyage', protocol: 1 });
+    if (path === '/travel-wish' && req.method === 'POST') {
+      try {
+        const pass = (req.headers.get('authorization') || '').replace(/^Bearer /,'');
+        const {owner, requestId} = await deliverWish(env,pass,await jsonBody(req,6000));
+        ctx.waitUntil(deliverPending(env,owner));
+        return Response.json({requestId},{headers:{'Cache-Control':'no-store'}});
+      } catch (error) {
+        return Response.json({error:error instanceof InputError ? error.message : '心愿未送达'},{status:error instanceof InputError ? error.status : 500});
+      }
+    }
+    if (path === '/health') return Response.json({ service: 'sully-voyage', protocol: 1, travelWishes: true });
     return new Response(null, { status: 404 });
   },
 };
