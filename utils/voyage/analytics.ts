@@ -6,8 +6,9 @@ export function trackVoyageResult(step: unknown, succeeded: boolean) {
         else trackEvent('旅行邀请未完成', { step });
         return;
     }
-    if (step !== 'connect' && step !== 'refresh' && step !== 'submit' && step !== 'approve' && step !== 'return') return;
+    if (step !== 'connect' && step !== 'refresh' && step !== 'submit' && step !== 'approve' && step !== 'return' && step !== 'characterReview') return;
     if (!succeeded) trackEvent('旅行策划未完成', { step });
     else if (step === 'submit') trackEvent('提交旅行简报');
+    else if (step === 'characterReview') trackEvent('角色回应旅行草稿');
     else if (step === 'approve' || step === 'return') trackEvent('审核旅行草稿', { decision: step });
 }

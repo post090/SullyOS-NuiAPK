@@ -8,9 +8,11 @@ import VoyagePlanning from '../../apps/VoyagePlanning';
 import { VoyageCharacterSettings } from '../../apps/VoyageContextFields';
 import { makeConnection, rememberConnection } from './planner';
 import { DB } from '../db';
-import { VOYAGE_CONTEXT_PREFIX, type TravelInvitation, type TripDraft } from './letter';
+import { companionBrief, VOYAGE_CONTEXT_PREFIX, type TravelInvitation, type TripDraft } from './letter';
 import type { CharacterProfile } from '../../types';
 import * as invitations from './invitations';
+import * as characterReview from './characterReview';
+import type { PlannerRequest } from './planner';
 
 it('keeps notes with their recipient and sends exactly the preview only on submission', async () => {
     vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
@@ -21,7 +23,7 @@ it('keeps notes with their recipient and sends exactly the preview only on submi
     const connection = makeConnection('https://planner.example.org', 'd'.repeat(43));
     const submissions: string[] = [];
     const fetcher = vi.fn(async (url: string, options: RequestInit) => {
-        if (url.endsWith('/status')) return Response.json({ subscriptions: 1, chatReviewAvailable: true, characterReference: true });
+        if (url.endsWith('/status')) return Response.json({ subscriptions: 1, chatReviewAvailable: true, characterReference: true, requireCharacterReview: true });
         if (options.method === 'GET') return new Response(null, { status: 404 });
         const body = String(options.body);
         submissions.push(body);
@@ -113,7 +115,7 @@ it('keeps notes with their recipient and sends exactly the preview only on submi
         expect(submissions).toHaveLength(0);
         await act(async () => button('发给点点，在聊天中审核')!.click());
         await vi.waitFor(() => expect(submissions).toHaveLength(1));
-        expect(JSON.parse(submissions[0])).toEqual({ brief: letter.reply!.text, referenceText: preview, reviewMode:'chat' });
+        expect(JSON.parse(submissions[0])).toEqual({ brief: letter.reply!.text + '\n\n' + companionBrief(), referenceText: preview, reviewMode:'chat', requireCharacterReview:true });
         expect(host.textContent).toContain('已发送的角色资料');
 
         await render(React.createElement(VoyagePlanning, { key: 'next-letter', letter: { ...letter, id: 'next-letter' }, actor: one }));
@@ -128,7 +130,7 @@ it('keeps notes with their recipient and sends exactly the preview only on submi
         expect(host.querySelector('pre')?.textContent).toBe(withoutBook);
         await act(async () => button('发给点点，在聊天中审核')!.click());
         await vi.waitFor(() => expect(submissions).toHaveLength(2));
-        expect(JSON.parse(submissions[1])).toEqual({ brief: letter.reply!.text, referenceText: withoutBook, reviewMode: 'chat' });
+        expect(JSON.parse(submissions[1])).toEqual({ brief: letter.reply!.text + '\n\n' + companionBrief(), referenceText: withoutBook, reviewMode: 'chat', requireCharacterReview:true });
         expect(JSON.parse(settings.get(VOYAGE_CONTEXT_PREFIX + one.id)!).worldbookIds).toEqual([]);
     } finally {
         await act(async () => root.unmount());
@@ -156,6 +158,42 @@ it('opens approved old drafts and shows the practical and on-site details of a n
         expect(detailed).toContain(text);
     expect(detailed).toContain('天气资料');
     expect(detailed).not.toContain('·');
+});
+
+it('asks once on an owner-approved version and waits for an explicit second invitation after a later reply', async () => {
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT',true);
+    vi.stubGlobal('crypto',webcrypto);
+    const actor: CharacterProfile = {id:'reviewer',name:'旅人',avatar:'',description:'',systemPrompt:'',memories:[]};
+    const props = {actor,letter:{id:'role-flow',charId:actor.id,occasion:'gift' as const,note:'',sentAt:1,
+        reply:{at:2,decision:'accept' as const,text:'我愿意'}},
+        reviewAs:{actor,user:{name:'同行人',avatar:'',bio:''},config:{baseUrl:'https://model.example.org',apiKey:'example',model:'sample'}}};
+    const draft: TripDraft = {version:1,digest:'5'.repeat(64),content:{destination:'城里',outline:'散步',weather:'晴',alternatives:'歇脚',sources:['https://example.org/guide']}};
+    let row: PlannerRequest = {id:'',state:'character_review',reviewMode:'chat',requireCharacterReview:true,brief:'散步',referenceText:'',feedback:null,draft,approvedDraft:null,characterReview:null};
+    vi.spyOn(DB,'getAsset').mockResolvedValue(null);
+    vi.stubGlobal('fetch',vi.fn(async (url:string) => {
+        if (url.endsWith('/status')) return Response.json({subscriptions:1,chatReviewAvailable:true,requireCharacterReview:true});
+        row = {...row,id:url.split('/').pop()!};
+        return Response.json(row);
+    }));
+    const review = vi.spyOn(characterReview,'deliverCharacterReview').mockImplementation(async () => {
+        row = {...row,state:'character_later',characterReview:{decision:'later',feedback:'等我排好班再来。',version:1}};
+        return row;
+    });
+    rememberConnection(makeConnection('https://planner.example.org','u'.repeat(43)));
+    const host = document.createElement('div'), root = createRoot(host);
+    const button = (label:string) => Array.from(host.querySelectorAll('button')).find(el => el.textContent === label);
+    try {
+        await act(async () => root.render(React.createElement(VoyagePlanning,props)));
+        await vi.waitFor(() => expect(host.textContent).toContain('等我排好班再来。'));
+        expect(review).toHaveBeenCalledTimes(1);
+        await act(async () => button('刷新')!.click());
+        expect(review).toHaveBeenCalledTimes(1);
+        await act(async () => button('再听听角色的想法')!.click());
+        await vi.waitFor(() => expect(review).toHaveBeenCalledTimes(2));
+    } finally {
+        await act(async () => root.unmount());
+        rememberConnection(null); vi.restoreAllMocks(); vi.unstubAllGlobals();
+    }
 });
 
 it('loads reference photos on opening a stop and retains the attribution and source on image failure', async () => {
@@ -194,13 +232,14 @@ it('refreshes an incomplete cached approval on open while a complete old text ap
     vi.stubGlobal('crypto', webcrypto);
     const host = document.createElement('div'), root = createRoot(host);
     const content = { destination:'海港', outline:'步行', weather:'待查', alternatives:'休息', sources:['https://example.org/quay'] };
-    const signed = (text: typeof content) => ({ version:1, digest:createHash('sha256').update(JSON.stringify(text)).digest('hex'), content:text });
+    const signed = (text: TripDraft['content']) => ({ version:1, digest:createHash('sha256').update(JSON.stringify(text)).digest('hex'), content:text });
     const full = signed(content);
+    let remote: TripDraft = full;
     const actor = { id:'older-reader',systemPrompt:'' };
     const letter: TravelInvitation = { id:'older-snapshot', charId:actor.id, occasion:'gift',note:'',sentAt:1, reply:{at:2,decision:'accept',text:'好'} };
     const save = vi.spyOn(invitations, 'saveApprovedPlan').mockResolvedValue({ ...letter, approvedPlan:full });
     const fetcher = vi.fn(async (url:string) => url.endsWith('/status') ? Response.json({subscriptions:1}) :
-        Response.json({ id:url.split('/').pop(), brief:'半日', state:'approved', draft:full, approvedDraft:full }));
+        Response.json({ id:url.split('/').pop(), brief:'半日', state:'approved', draft:remote, approvedDraft:remote }));
     vi.stubGlobal('fetch', fetcher);
     rememberConnection(makeConnection('https://planner.example.org', 's'.repeat(43)));
     async function show(approvedPlan:TripDraft) {
@@ -211,6 +250,18 @@ it('refreshes an incomplete cached approval on open while a complete old text ap
         expect(fetcher).not.toHaveBeenCalled();
         await show({ ...full, content:{ ...content, outline:'旧版保留的文字' } });
         await vi.waitFor(() => expect(save).toHaveBeenCalledWith(letter.id,actor.id,full));
+        expect(fetcher).toHaveBeenCalledTimes(2);
+        const stop = {day:1,startLocal:'10:00',durationMinutes:45,place:'旧码头',route:'步行',cost:'免费',weatherPlan:'雨天休息',placeNotes:'旧泊位',
+            scene:'海风拂过栈桥',choices:['散步','歇脚'],sourceNumbers:[1],visuals:{photos:[],unavailableReason:'未找到有许可的作品'}};
+        const modern = {...stop,effort:'gentle' as const,flexibleMinutes:15,availableOn:['2026-12-01']};
+        // Simulate the older client's projection while retaining its exact signed version and complete photo coverage.
+        const richContent = {...content,itinerary:{timeZone:'Asia/Shanghai',stops:[modern]}};
+        const {readItinerary} = await import('./itinerary');
+        remote = signed({...richContent,itinerary:readItinerary(richContent.itinerary,1)});
+        await show(remote);
+        save.mockClear(); fetcher.mockClear();
+        await show({...remote,content:{...content,itinerary:{timeZone:'Asia/Shanghai',stops:[stop]}}});
+        await vi.waitFor(() => expect(save).toHaveBeenCalledWith(letter.id,actor.id,remote));
         expect(fetcher).toHaveBeenCalledTimes(2);
     } finally {
         await act(async () => root.unmount());

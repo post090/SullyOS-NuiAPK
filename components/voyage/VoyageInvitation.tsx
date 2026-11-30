@@ -1,6 +1,6 @@
 import React, { type ReactNode } from 'react';
 import { ArrowRight, Heart, PaperPlaneTilt } from '@phosphor-icons/react';
-import { invitationBody, invitationTitle, type InvitationOccasion } from '../../utils/voyage/letter';
+import { companionOptions, invitationBodyFor, invitationTitle, type InvitationOccasion } from '../../utils/voyage/letter';
 import './paperPalette.css';
 import './VoyageInvitation.css';
 
@@ -20,8 +20,8 @@ export function VoyageInvitationCard({ occasion, content, disabled, onOpen }: {
     occasion: InvitationOccasion; content: string; disabled: boolean; onOpen: () => void;
 }) {
     const text = content.replace(/^\[旅迹 (?:· )?[^\]]+\]\s*/, '');
-    const notePrefix = invitationBody + '\n\n';
-    const note = text.startsWith(notePrefix) ? text.slice(notePrefix.length) : '';
+    const parts = text.split('\n\n');
+    const note = companionOptions.some(({ value }) => invitationBodyFor(value) === parts[0]) ? parts.slice(1).join('\n\n') : '';
     const Mark = occasion === 'birthday' ? Heart : PaperPlaneTilt;
     const bodyId = React.useId();
     return <button type="button" className="sully-chat-card-face voyage-invite-sheet voyage-invite-message"
@@ -30,7 +30,7 @@ export function VoyageInvitationCard({ occasion, content, disabled, onOpen }: {
         <span className="voyage-invite-panel">
             <InvitationHeading occasion={occasion}/>
             <span className="voyage-invite-body" id={bodyId}>
-                <span>{note ? invitationBody : text}</span>
+                <span>{note ? parts[0] : text}</span>
                 {note && <span className="voyage-invite-note">{note}</span>}
             </span>
         </span>

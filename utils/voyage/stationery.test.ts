@@ -75,6 +75,12 @@ it.each([false, true])('keeps each traveller’s settings on the same stationery
         expect(fill('.voyage-switch [aria-pressed="true"]')).toBe(selected);
         expect(fill('main > button')).toBe(save);
         expect(host.querySelector('.voyage-invite-letter')?.getAttribute('data-occasion')).toBe('gift');
+        const companions = host.querySelector('.voyage-companions')!;
+        expect(companions.querySelector('[aria-pressed=true]')?.textContent).toBe('让你决定');
+        const solo = Array.from(companions.querySelectorAll('button')).find(b => b.textContent === '这次不同行')!;
+        await act(async () => solo.click());
+        expect(solo.getAttribute('aria-pressed')).toBe('true');
+        expect(host.querySelector('.voyage-invite-panel p')?.textContent).toContain('这次我不同行');
         const cutEdge = () => getComputedStyle(host.querySelector('.voyage-invite-panel')!).getPropertyValue('--invite-cut');
         const ticketEdge = cutEdge();
         expect(ticketEdge).toContain('radial-gradient');

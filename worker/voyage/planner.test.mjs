@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 // @vitest-environment node
 import { test, onTestFinished, vi } from 'vitest';
 import { createRequire } from 'node:module';
-import { createRequest, digest, enableChatReview, getRequest, review, submitDraft, supplementPhotos } from './plans.mjs';
+import { createRequest, digest, enableCharacterReview, enableChatReview, getRequest, review, reviewCharacter, submitDraft, supplementPhotos } from './plans.mjs';
 import { deliverPending, subscription, subscribedGrants } from './events.mjs';
 import { recordChatReview, referencePage } from './chat-review.mjs';
 import voyageWorker from './index.mjs';
@@ -12,7 +12,8 @@ const { DatabaseSync } = createRequire(import.meta.url)('node:sqlite');
 function fixture() {
   const sql = new DatabaseSync(':memory:');
   onTestFinished(() => sql.close());
-  sql.exec(readFileSync(new URL('./schema.sql', import.meta.url), 'utf8'));
+  const applySchema = () => sql.exec(readFileSync(new URL('./schema.sql', import.meta.url), 'utf8'));
+  applySchema();
   const db = {
     prepare(query) {
       return {
@@ -40,6 +41,7 @@ function fixture() {
   const grants = [{ id: 'test-grant', scope: ['travel:plan'] }];
   return {
     DB: db,
+    applySchema,
     EVENT_ENCRYPTION_KEY: btoa('k'.repeat(32)),
     grants,
     OAUTH_PROVIDER: { listUserGrants: async () => ({ items: grants }) },
@@ -60,6 +62,15 @@ const draft = {
     visuals: { photos: [], unavailableReason: '园林公开目录未标明摄影作品的授权' },
   }] },
 };
+const roleDraft = { ...draft, itinerary: { ...draft.itinerary,
+  stops: draft.itinerary.stops.map(stop => ({ ...stop, effort: 'gentle', flexibleMinutes: 10 })) } };
+const [garden] = draft.itinerary.stops;
+const theaterRoute = '从东门步行到剧院。\r\n入场前留十分钟检票。';
+const oldToolDraft = { ...draft, itinerary: { ...draft.itinerary, stops: [
+  { ...garden, route: garden.route + '\n行程节奏：轻松 / 自由 30 分钟' },
+  { ...garden, place:'园林小剧场', startLocal:'14:00', durationMinutes:50, cost:'虚拟演出费用以场馆公示为准',
+    route: theaterRoute + '\r\n行程节奏：适中 / 自由 0 分钟\r\n限定到访日：2027-01-01, 2027-01-02' },
+] } };
 test('only the owner can see a draft, revisions require review, same operation is idempotent', async () => {
   const { DB: db } = fixture();
   await createRequest(db, owner, id, '一日步行');
@@ -76,6 +87,159 @@ test('only the owner can see a draft, revisions require review, same operation i
   const approved = await review(db, owner, id, { ...v2, decision: 'approve' });
   assert.equal(approved.approvedDraft.digest, v2.digest);
   assert.equal((await review(db, owner, id, { ...v2, decision: 'approve' })).state, 'approved');
+});
+test('a character can revise, defer and confirm an owner-reviewed edition with explicit local dates', async () => {
+  const { DB: db } = fixture();
+  await createRequest(db, owner, id, '夜游', '', null, true);
+  await createRequest(db, owner, id, '夜游', '', null, true);
+  await assert.rejects(createRequest(db, owner, id, '夜游'), /其他内容/);
+  for (const missing of [{ effort: undefined }, { flexibleMinutes: undefined }]) {
+    const stops = roleDraft.itinerary.stops.map(stop => ({ ...stop, ...missing }));
+    await assert.rejects(submitDraft(db, owner, id, 0, { ...roleDraft, itinerary:{...roleDraft.itinerary, stops} }), /活动强度/);
+  }
+  const first = await submitDraft(db, owner, id, 0, roleDraft);
+  const change = { ...first, decision: 'return', feedback: '我想晚一点出发' };
+  await assert.rejects(reviewCharacter(db, owner, id, change), /刷新/);
+  const held = await review(db, owner, id, { ...first, decision: 'approve' });
+  assert.equal(held.state, 'character_review');
+  assert.equal(held.approvedDraft, null);
+  assert.equal((await review(db, owner, id, { ...first, decision: 'approve' })).approvedDraft, null);
+  await assert.rejects(submitDraft(db, owner, id, 1, roleDraft), /版本/);
+  await assert.rejects(reviewCharacter(db, 'someone-else', id, change), /找不到/);
+  const returned = await reviewCharacter(db, owner, id, change);
+  assert.equal(returned.state, 'returned');
+  assert.equal(returned.feedback, change.feedback);
+  assert.deepEqual(returned.characterReview, { version: 1, decision: 'return', feedback: change.feedback });
+  assert.equal((await reviewCharacter(db, owner, id, change)).state, 'returned');
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM events WHERE owner=? AND request_id=?').bind(owner, id).first().n, 2);
+  const late = { ...roleDraft.itinerary.stops[0], day: 2, startLocal: '23:50' };
+  const second = await submitDraft(db, owner, id, 1, { ...draft, itinerary: { ...draft.itinerary, stops: [late] } });
+  const pause = { ...second, decision: 'later', feedback: '我先看看假期' };
+  await assert.rejects(reviewCharacter(db, owner, id, pause), /刷新/);
+  const revised = await review(db, owner, id, { ...second, decision: 'approve' });
+  assert.equal(revised.previousCharacterFeedback, change.feedback);
+  await assert.rejects(reviewCharacter(db, owner, id, change), /刷新/);
+  assert.equal((await reviewCharacter(db, owner, id, pause)).state, 'character_later');
+  assert.equal((await reviewCharacter(db, owner, id, pause)).approvedDraft, null);
+  const deferAgain = { ...pause, previousFeedback: pause.feedback, feedback: '我还在等答复' };
+  assert.equal((await reviewCharacter(db, owner, id, deferAgain)).characterReview.feedback, deferAgain.feedback);
+  assert.equal((await reviewCharacter(db, owner, id, deferAgain)).characterReview.feedback, deferAgain.feedback);
+  const yes = { ...second, decision: 'approve', feedback: '这三天有空，就这么走。', previousFeedback: deferAgain.feedback };
+  await assert.rejects(reviewCharacter(db, owner, id, { ...yes, decision: ['approve'] }), /参数/);
+  for (const dates of [{}, { startDate: '2027-02-29', endDate: '2027-03-05' }, { startDate: '2028-02-28', endDate: '2028-02-29' }]) {
+    await assert.rejects(reviewCharacter(db, owner, id, { ...yes, ...dates }), /日期/);
+  }
+  const confirmation = { ...yes, startDate: '2028-02-28', endDate: '2028-03-01' };
+  await assert.rejects(reviewCharacter(db, owner, id, { ...confirmation, previousFeedback: pause.feedback }), /刷新/);
+  const result = await reviewCharacter(db, owner, id, confirmation);
+  assert.equal(result.state, 'approved');
+  assert.deepEqual(result.approvedDraft.travelDates, { startDate: confirmation.startDate, endDate: confirmation.endDate, timeZone: 'Asia/Shanghai' });
+  assert.equal(await digest(JSON.stringify(result.approvedDraft.content)), second.digest);
+  assert.deepEqual(await reviewCharacter(db, owner, id, confirmation), result);
+  await assert.rejects(reviewCharacter(db, owner, id, { ...confirmation, endDate: '2028-03-02' }), /刷新/);
+});
+
+test('declining closes the invitation and two reviewers racing cannot both commit different answers', async () => {
+  const { DB: db } = fixture();
+  await createRequest(db, owner, id, '散步', '', null, true);
+  const first = await submitDraft(db, owner, id, 0, roleDraft);
+  await review(db, owner, id, { ...first, decision: 'approve' });
+  const no = { ...first, decision: 'decline', feedback: '这次先留在家里' };
+  const results = await Promise.allSettled([
+    reviewCharacter(db, owner, id, no),
+    reviewCharacter(db, owner, id, { ...no, feedback: '同一版的另一条答复' }),
+  ]);
+  assert.equal(results.filter(result => result.status === 'fulfilled').length, 1);
+  const row = await getRequest(db, owner, id);
+  assert.equal(row.state, 'declined');
+  assert.equal(row.approvedDraft, null);
+  assert.equal((await reviewCharacter(db, owner, id, { ...no, feedback: row.characterReview.feedback })).state, 'declined');
+  assert.equal((await review(db, owner, id, { ...first, decision: 'approve' })).state, 'declined');
+  await assert.rejects(submitDraft(db, owner, id, 1, roleDraft), /版本/);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM events WHERE owner=? AND request_id=?').bind(owner, id).first().n, 1);
+});
+test('only explicitly labelled route lines can supply missing fields on dual-review submissions', async () => {
+  const { DB: db } = fixture();
+  await createRequest(db, owner, id, '散步看戏', '', null, true);
+  const single = stop => ({...draft,itinerary:{...draft.itinerary,stops:[stop]}});
+  const labeled = oldToolDraft.itinerary.stops[1];
+  for (const changes of [
+    { effort:'active' }, { flexibleMinutes:1 }, { availableOn:['2027-01-03'] },
+    { route:theaterRoute + '\n行程节奏：大概挺轻松的' }, { route:labeled.route + '\n还有一家便利店' },
+    { route:labeled.route + '\n行程节奏：适中 / 自由 0 分钟' },
+    { route:labeled.route.replace('自由 0','自由 51') },
+    { route:labeled.route.replace('2027-01-01','2027-02-29') }, {cost:''},
+  ]) await assert.rejects(submitDraft(db, owner, id, 0, single({...labeled,...changes})));
+  await assert.rejects(submitDraft(db, owner, id, 0, single({...garden,
+    route:'出站后轻松散步十分钟，到剧场看免费开放的 1 月 1 日演出。'})), /活动强度/);
+  const saved = await submitDraft(db, owner, id, 0, oldToolDraft);
+  const { content } = (await getRequest(db, owner, id)).draft;
+  const [walk, show] = content.itinerary.stops;
+  assert.equal(walk.route, garden.route);
+  assert.equal(walk.effort, 'gentle');
+  assert.equal(walk.flexibleMinutes, 30);
+  assert.equal(walk.availableOn, undefined);
+  assert.equal(show.route, theaterRoute);
+  assert.equal(show.effort, 'moderate');
+  assert.equal(show.flexibleMinutes, 0);
+  assert.deepEqual(show.availableOn, ['2027-01-01','2027-01-02']);
+  assert.deepEqual(await submitDraft(db, owner, id, 0, content), saved);
+  assert.deepEqual(await submitDraft(db, owner, id, 0, oldToolDraft), saved);
+  // A legacy request can have the same literal text in an already signed edition, even after opting in.
+  const oldId = 'old-literal-route';
+  await createRequest(db, owner, oldId, '旧申请');
+  const signed = await submitDraft(db, owner, oldId, 0, oldToolDraft);
+  assert.notEqual(signed.digest, saved.digest);
+  await enableCharacterReview(db, owner, oldId);
+  assert.deepEqual(await submitDraft(db, owner, oldId, 0, oldToolDraft), signed);
+  assert.deepEqual((await getRequest(db, owner, oldId)).draft.content.itinerary.stops, oldToolDraft.itinerary.stops);
+});
+test('an upgraded D1 database retains old approvals and only devices opting in change an unfinished request', async () => {
+  const { DB: db, applySchema } = fixture();
+  const signedId = 'legacy-final', pendingId = 'legacy-pending', outlineId = 'legacy-outline';
+  for (const key of [signedId, pendingId, outlineId]) await createRequest(db, owner, key, '走走');
+  const signed = await submitDraft(db, owner, signedId, 0, draft);
+  await review(db, owner, signedId, { ...signed, decision: 'approve' });
+  const pending = await submitDraft(db, owner, pendingId, 0, draft);
+  const { itinerary: omitted, ...outline } = draft;
+  const oldContent = JSON.stringify(outline);
+  const oldHash = await digest(oldContent);
+  db.prepare('INSERT INTO drafts VALUES(?,?,1,?,?)').bind(owner, outlineId, oldHash, oldContent).run();
+  db.prepare("UPDATE requests SET version=1,state='draft' WHERE owner=? AND id=?").bind(owner, outlineId).run();
+  // Restore the schema shape used by the previous release, then apply the real upgrade twice.
+  db.prepare('DROP TABLE character_reviews').bind().run();
+  db.prepare('DROP TABLE character_review_requests').bind().run();
+  applySchema();
+  applySchema();
+  assert.equal((await getRequest(db, owner, signedId)).approvedDraft.digest, signed.digest);
+  await assert.rejects(enableCharacterReview(db, owner, signedId), /已定稿/);
+  await assert.rejects(enableCharacterReview(db, 'other-account', pendingId), /找不到/);
+  await assert.rejects(enableCharacterReview(db, owner, outlineId), /请先退回旧稿/);
+  await review(db, owner, outlineId, { version:1, digest:oldHash, decision:'return', feedback:'补充分站' });
+  assert.equal((await enableCharacterReview(db, owner, outlineId)).state, 'returned');
+  await assert.rejects(submitDraft(db, owner, outlineId, 1, draft), /活动强度/);
+  assert.equal((await submitDraft(db, owner, outlineId, 1, roleDraft)).version, 2);
+  const opted = await enableCharacterReview(db, owner, pendingId);
+  assert.equal(opted.requireCharacterReview, true);
+  assert.deepEqual(await enableCharacterReview(db, owner, pendingId), opted);
+  assert.deepEqual(await submitDraft(db, owner, pendingId, 0, draft), pending);
+  assert.equal((await review(db, owner, pendingId, { ...pending, decision:'approve' })).approvedDraft, null);
+  const racingId = 'upgrade-race';
+  await createRequest(db, owner, racingId, '园林散步');
+  const version = await submitDraft(db, owner, racingId, 0, draft);
+  const operations = await Promise.allSettled([
+    enableCharacterReview(db, owner, racingId),
+    review(db, owner, racingId, { ...version, decision:'approve' }),
+  ]);
+  assert.ok(operations.some(operation => operation.status === 'fulfilled'));
+  const winner = await getRequest(db, owner, racingId);
+  if (winner.requireCharacterReview) {
+    assert.equal(winner.approvedDraft, null);
+    assert.equal((await review(db, owner, racingId, { ...version, decision:'approve' })).state, 'character_review');
+  } else {
+    assert.equal(winner.approvedDraft.digest, version.digest);
+    await assert.rejects(enableCharacterReview(db, owner, racingId), /已定稿/);
+  }
 });
 test('events verify their callback and send only a scoped stable request ID; retries and unsubscribe', async () => {
   const env = fixture();
@@ -349,6 +513,24 @@ test('real OAuth PKCE keeps legacy approvals on the device and permits chat revi
   const decision = await readResult('record_chat_review', { ...chat, ownerReply: '通过' });
   assert.equal(decision.state, 'approved');
   assert.equal((await (await api(newPath, deviceCode)).json()).approvedDraft.digest, illustrated.digest);
+  assert.equal((await (await api('/device/status', deviceCode)).json()).requireCharacterReview, true);
+  const dualId = 'character-review-flow';
+  const dualPath = '/device/requests/' + dualId;
+  const created = await (await api(dualPath, deviceCode, { brief: '赏园', reviewMode: 'chat', requireCharacterReview: true })).json();
+  assert.equal(created.requireCharacterReview, true);
+  assert.equal((await api(dualPath + '/require-character-review', token, {})).status, 401);
+  assert.equal((await api(newPath + '/require-character-review', deviceCode, {})).status, 409);
+  const instructions = await readResult('get_trip_request', { requestId:dualId });
+  assert.match(instructions.submissionNotes, /行程节奏：轻松 \/ 自由 30 分钟/);
+  assert.match(instructions.submissionNotes, /限定到访日/);
+  const dual = await readResult('submit_draft', { requestId: dualId, baseVersion: 0, draft: oldToolDraft });
+  const ownerVote = await readResult('record_chat_review', { requestId: dualId, ...dual, decision: 'approve', ownerReply: '通过' });
+  assert.equal(ownerVote.state, 'character_review');
+  const actorPath = dualPath + '/character-review';
+  const actorVote = { ...dual, decision: 'approve', feedback: '元旦去走走。', startDate: '2027-01-01', endDate: '2027-01-01' };
+  assert.equal((await api(actorPath, token, actorVote)).status, 401);
+  assert.equal((await (await api(dualPath + '/review', deviceCode, { ...dual, decision: 'approve' })).json()).approvedDraft, null);
+  assert.equal((await (await api(actorPath, deviceCode, actorVote)).json()).approvedDraft.travelDates.startDate, actorVote.startDate);
 });
 
 test('pins the owner, grant, reply and shown version across revisions and concurrent trips', async () => {

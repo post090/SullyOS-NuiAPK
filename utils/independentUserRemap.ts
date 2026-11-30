@@ -1,6 +1,7 @@
 import { createLocalId } from './localId';
 import { collectBlobRefs } from './backupBlobs';
 import { isSharedSpaceKey } from './userSpaces';
+import { VOYAGE_INVITE_PREFIX, type TravelInvitation } from './voyage/letter';
 
 // 「迁入为新用户」改编号规则的唯一一份。整份数据一次改完的 remapIndependentUser（independentUserImport.ts）也调用这里。
 export const newImportedBlobId = () => `b_${Date.now().toString(36)}_${createLocalId().replace(/-/g, '')}`;
@@ -95,6 +96,15 @@ export function createIndependentUserRemap(blobIds: Map<string, string>) {
         row(store: string, row: any): any {
             if (store === 'assets' && /user_spaces_catalog|amsg|active.?msg|pending.*(?:job|result)/i.test(row.id)) return null;
             const copy = walk(row);
+            if (store === 'assets' && typeof row.id === 'string' && row.id.startsWith(VOYAGE_INVITE_PREFIX)
+                && typeof copy.data === 'string' && copy.data.includes('"pendingCharacterReview"')) {
+                const letter: TravelInvitation = JSON.parse(copy.data);
+                if (letter.pendingCharacterReview) {
+                    // Its remote request belongs to the original character in the source space.
+                    delete letter.pendingCharacterReview;
+                    copy.data = JSON.stringify(letter);
+                }
+            }
             if (store === 'characters') {
                 copy.activeMsg2Config = { ...copy.activeMsg2Config, enabled: false, instantChatEnabled: false, tasks: [] };
                 delete copy.activeMsg2Config.lastSyncedAt; delete copy.activeMsg2Config.lastError;

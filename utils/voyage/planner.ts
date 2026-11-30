@@ -2,17 +2,31 @@ import { SESSION_SPACE_ID } from '../userSpaces';
 import type { TravelInvitation, TripDraft } from './letter';
 import { MAX_VOYAGE_REFERENCE_BYTES } from './referenceLimits.js';
 import { MAX_VOYAGE_SOURCES, readItinerary } from './itinerary';
+import { readTravelDates } from './reviewDates';
 
 export interface PlannerConnection { origin: string; token: string }
+export interface CharacterReviewBody {
+    version: number;
+    digest: string;
+    decision: 'approve' | 'return' | 'later' | 'decline';
+    feedback: string;
+    startDate?: string;
+    endDate?: string;
+    previousFeedback?: string;
+}
+const reviewStates = { approve: 'approved', return: 'returned', later: 'character_later', decline: 'declined' } as const;
 export interface PlannerRequest {
     id: string;
     brief: string;
-    state: 'requested' | 'draft' | 'returned' | 'approved';
+    state: 'requested' | 'draft' | 'character_review' | 'character_later' | 'declined' | 'returned' | 'approved';
     feedback: string | null;
     draft: TripDraft | null;
     approvedDraft: TripDraft | null;
     referenceText: string;
     reviewMode: 'chat' | 'device';
+    requireCharacterReview: boolean;
+    characterReview: Omit<CharacterReviewBody, 'digest'> | null;
+    previousCharacterFeedback?: string;
 }
 const sessionKey = 'voyage/planner/' + SESSION_SPACE_ID;
 
@@ -39,7 +53,10 @@ export function readConnection(): PlannerConnection | null {
 
 // Copies imported as new characters get new request IDs. Neither local ID travels to the planner.
 export async function plannerRequestId(letter: Pick<TravelInvitation, 'id' | 'charId'>) {
-    const data = new TextEncoder().encode(JSON.stringify([letter.id, letter.charId]));
+    return plannerHash(JSON.stringify([letter.id, letter.charId]));
+}
+export async function plannerHash(text: string) {
+    const data = new TextEncoder().encode(text);
     const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', data));
     return Array.from(hash, byte => byte.toString(16).padStart(2, '0')).join('');
 }
@@ -61,19 +78,50 @@ function parseDraft(value: unknown): TripDraft | null {
         return url.href;
     });
     const itinerary = value.content.itinerary === undefined ? undefined : readItinerary(value.content.itinerary, links.length);
-    return { version: value.version, digest: value.digest, content: { destination, outline, weather, alternatives, sources: links, ...(itinerary && { itinerary }) } };
+    let travelDates;
+    if (value.travelDates != null) {
+        if (!itinerary || !isRecord(value.travelDates) || value.travelDates.timeZone !== itinerary.timeZone) throw error();
+        travelDates = readTravelDates(value.travelDates.startDate, value.travelDates.endDate, itinerary);
+    }
+    return { version: value.version, digest: value.digest, ...(travelDates && {travelDates}), content: { destination, outline, weather, alternatives, sources: links, ...(itinerary && { itinerary }) } };
+}
+const isDecision = (v: unknown): v is CharacterReviewBody['decision'] => v === 'approve' || v === 'return' || v === 'later' || v === 'decline';
+export function readCharacterDecision(value: unknown, draft: TripDraft): CharacterReviewBody {
+    if (!isRecord(value) || !isDecision(value.decision) || typeof value.feedback !== 'string' || !value.feedback.trim() || value.feedback.trim().length > 1000)
+        throw new Error('没有收到完整的角色审稿回信。');
+    const base = {version:draft.version, digest:draft.digest, decision:value.decision, feedback:value.feedback.trim()};
+    if (value.decision !== 'approve') return base;
+    if (!draft.content.itinerary) throw new Error('请策划先补充分站行程和目的地时区。');
+    const { startDate, endDate } = readTravelDates(value.startDate, value.endDate, draft.content.itinerary);
+    return { ...base, startDate, endDate };
 }
 function parseRequest(value: unknown, id: string): PlannerRequest {
     if (!isRecord(value) || value.id !== id || typeof value.brief !== 'string'
-        || value.state !== 'requested' && value.state !== 'draft' && value.state !== 'returned' && value.state !== 'approved')
+        || value.state !== 'requested' && value.state !== 'draft' && value.state !== 'returned' && value.state !== 'approved'
+        && value.state !== 'character_review' && value.state !== 'character_later' && value.state !== 'declined')
         throw new Error('旅行服务返回了不匹配的申请。');
     const draft = parseDraft(value.draft), approvedDraft = parseDraft(value.approvedDraft);
-    if (['draft','returned','approved'].includes(value.state) && !draft ||
+    if (value.state !== 'requested' && !draft ||
         value.state === 'approved' && (!approvedDraft || approvedDraft.digest !== draft?.digest || approvedDraft.version !== draft?.version))
         throw new Error('旅行服务返回的审批版本不一致。');
+    if (approvedDraft && value.state !== 'approved') throw new Error('这份行程还未完成审批。');
+    const reviewRequired = value.requireCharacterReview === true;
+    let review: PlannerRequest['characterReview'] = null;
+    if (isRecord(value.characterReview) && draft && value.characterReview.version === draft.version) {
+        const {digest: _digest, ...decision} = readCharacterDecision(value.characterReview, draft);
+        review = decision;
+    }
+    if (reviewRequired && value.state === 'approved' && approvedDraft) {
+        if (review?.decision !== 'approve' || !approvedDraft.travelDates || review.startDate !== approvedDraft.travelDates.startDate
+            || review.endDate !== approvedDraft.travelDates.endDate) throw new Error('旅行服务尚未返回角色确认的日期。');
+        approvedDraft.characterFeedback = review.feedback;
+    }
+    if (['character_review','character_later','declined'].includes(value.state) && !reviewRequired) throw new Error('旅行服务的角色审核状态无效。');
     if (value.referenceText !== undefined && typeof value.referenceText !== 'string') throw new Error('角色资料格式无效。');
     return { id, brief: value.brief, state: value.state, feedback: typeof value.feedback === 'string' ? value.feedback : null, draft, approvedDraft,
-        referenceText: typeof value.referenceText === 'string' ? value.referenceText : '', reviewMode: value.reviewMode === 'chat' ? 'chat' : 'device' };
+        referenceText: typeof value.referenceText === 'string' ? value.referenceText : '', reviewMode: value.reviewMode === 'chat' ? 'chat' : 'device',
+        requireCharacterReview:reviewRequired, characterReview:review,
+        ...(typeof value.previousCharacterFeedback === 'string' && value.previousCharacterFeedback.length <= 1000 && {previousCharacterFeedback:value.previousCharacterFeedback}) };
 }
 
 async function deviceFetch(connection: PlannerConnection, path: string, signal: AbortSignal, body?: unknown, allowMissing = false): Promise<unknown> {
@@ -106,7 +154,7 @@ async function deviceFetch(connection: PlannerConnection, path: string, signal: 
 export async function readPlannerStatus(connection: PlannerConnection, signal: AbortSignal) {
     const result = await deviceFetch(connection, 'status', signal);
     if (!isRecord(result) || typeof result.subscriptions !== 'number' || !Number.isSafeInteger(result.subscriptions) || result.subscriptions < 0) throw new Error('该地址没有返回旅行服务状态。');
-    return { subscriptions: result.subscriptions, chatReviewAvailable: result.chatReviewAvailable === true, characterReference: result.characterReference === true };
+    return { subscriptions: result.subscriptions, chatReviewAvailable: result.chatReviewAvailable === true, characterReference: result.characterReference === true, requireCharacterReview: result.requireCharacterReview === true };
 }
 export async function readPlan(c: PlannerConnection, id: string, signal: AbortSignal) {
     const result = await deviceFetch(c, 'requests/' + encodeURIComponent(id), signal, undefined, true);
@@ -116,15 +164,31 @@ export async function submitBrief(c: PlannerConnection, id: string, brief: strin
     referenceText = '', chatReview = false) {
     if (!brief.trim() || brief.length > 2000) throw new Error('请填写 1 至 2000 字的旅行想法。');
     if (new TextEncoder().encode(referenceText).length > MAX_VOYAGE_REFERENCE_BYTES) throw new Error('角色资料超过 256 KiB，请减少所选条目。');
-    const body = { brief: brief.trim(), ...(referenceText && { referenceText }), ...(chatReview && { reviewMode: 'chat' }) };
+    const body = { brief: brief.trim(), requireCharacterReview:true, ...(referenceText && { referenceText }), ...(chatReview && { reviewMode: 'chat' }) };
     const row = parseRequest(await deviceFetch(c, 'requests/' + encodeURIComponent(id), signal, body), id);
-    if (row.referenceText !== referenceText || (chatReview && row.reviewMode !== 'chat')) {
+    if (!row.requireCharacterReview || row.referenceText !== referenceText || (chatReview && row.reviewMode !== 'chat')) {
         throw new Error('服务保存的资料或审核方式与本次提交不同，请刷新核对申请。');
     }
     return row;
 }
+export async function submitCharacterReview(c: PlannerConnection, id: string, decision: CharacterReviewBody, signal: AbortSignal) {
+    const { version,digest,feedback,startDate,endDate } = decision;
+    const body: CharacterReviewBody = { version,digest,decision:decision.decision,feedback,
+        ...(decision.previousFeedback && {previousFeedback:decision.previousFeedback}), ...(decision.decision === 'approve' && {startDate,endDate}) };
+    const row = parseRequest(await deviceFetch(c, 'requests/' + encodeURIComponent(id) + '/character-review', signal, body), id);
+    if (row.state !== reviewStates[decision.decision] || row.draft?.version !== version || row.draft.digest !== digest ||
+        row.characterReview?.decision !== decision.decision || row.characterReview.feedback !== feedback ||
+        row.characterReview.startDate !== startDate || row.characterReview.endDate !== endDate)
+        throw new Error('服务尚未确认这封角色回信，请刷新再试。');
+    return row;
+}
 export async function allowChatReview(c: PlannerConnection, id: string, signal: AbortSignal) {
     return parseRequest(await deviceFetch(c, 'requests/' + encodeURIComponent(id) + '/chat-review', signal, {}), id);
+}
+export async function requireCharacterReview(c: PlannerConnection, id: string, signal: AbortSignal) {
+    const row = parseRequest(await deviceFetch(c, 'requests/' + encodeURIComponent(id) + '/require-character-review', signal, {}), id);
+    if (!row.requireCharacterReview) throw new Error('旅行服务尚未启用角色审核，请刷新后重试。');
+    return row;
 }
 export async function reviewPlan(c: PlannerConnection, id: string, draft: TripDraft, decision: 'approve' | 'return', feedback: string, signal: AbortSignal) {
     if (decision === 'return' && (!feedback.trim() || feedback.length > 1000)) throw new Error('请填写修改意见，限 1000 字。');

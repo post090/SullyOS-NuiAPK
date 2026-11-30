@@ -14,6 +14,15 @@ CREATE TABLE IF NOT EXISTS request_options (
   owner TEXT NOT NULL, id TEXT NOT NULL, reference_text TEXT NOT NULL DEFAULT '', reviewer_grant TEXT,
   PRIMARY KEY(owner,id), FOREIGN KEY(owner,id) REFERENCES requests(owner,id) ON DELETE CASCADE
 );
+CREATE TABLE IF NOT EXISTS character_review_requests (
+  owner TEXT NOT NULL, id TEXT NOT NULL,
+  PRIMARY KEY(owner,id), FOREIGN KEY(owner,id) REFERENCES requests(owner,id) ON DELETE CASCADE
+);
+CREATE TABLE IF NOT EXISTS character_reviews (
+  owner TEXT NOT NULL, id TEXT NOT NULL, version INTEGER NOT NULL,
+  decision TEXT NOT NULL, feedback TEXT NOT NULL, start_date TEXT, end_date TEXT,
+  PRIMARY KEY(owner,id,version), FOREIGN KEY(owner,id,version) REFERENCES drafts(owner,id,version) ON DELETE CASCADE
+);
 CREATE TABLE IF NOT EXISTS subscriptions (
   id TEXT PRIMARY KEY, owner TEXT NOT NULL, url TEXT NOT NULL, secret TEXT NOT NULL,
   old_secret TEXT, rotate_until INTEGER, expires INTEGER NOT NULL

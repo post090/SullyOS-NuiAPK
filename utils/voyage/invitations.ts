@@ -1,5 +1,5 @@
 import { clearStaleMemoryMirror, openDB } from '../db';
-import { invitationText, INVITATIONS_CHANGED, matchesTripDigest, VOYAGE_INVITE_PREFIX, type InvitationOccasion, type InvitationReply, type TravelInvitation, type TripDraft } from './letter';
+import { invitationText, INVITATIONS_CHANGED, matchesTripDigest, VOYAGE_INVITE_PREFIX, type InvitationOccasion, type InvitationCompanion, type InvitationReply, type TravelInvitation, type TripDraft, type PendingCharacterReview } from './letter';
 import type { Message } from '../../types';
 
 const letterRange = () => IDBKeyRange.bound(VOYAGE_INVITE_PREFIX, VOYAGE_INVITE_PREFIX + '\uffff');
@@ -69,15 +69,15 @@ async function writeLetter(id: string, charId: string, change: (current?: Travel
     });
 }
 
-export function sendInvitation(id: string, charId: string, occasion: InvitationOccasion, rawNote: string) {
+export function sendInvitation(id: string, charId: string, occasion: InvitationOccasion, rawNote: string, companion: InvitationCompanion = 'recipient') {
     const note = rawNote.trim();
     if (!id || !charId || note.length > 600) throw new Error('请选择收件角色，留言限 600 字。');
     return writeLetter(id, charId, current => {
         if (current) {
-            if (current.note !== note || current.occasion !== occasion) throw new Error('这封邀请已送出，请重新写一封。');
+            if (current.note !== note || current.occasion !== occasion || (current.companion ?? 'recipient') !== companion) throw new Error('这封邀请已送出，请重新写一封。');
             return undefined;
         }
-        return { letter: { id, charId, occasion, note, sentAt: Date.now() }, message: { role: 'user', content: invitationText(occasion, note) } };
+        return { letter: { id, charId, occasion, note, companion, sentAt: Date.now() }, message: { role: 'user', content: invitationText(occasion, note, companion) } };
     });
 }
 
@@ -89,6 +89,34 @@ export function saveInvitationReply(id: string, charId: string, reply: Invitatio
     });
 }
 
+export function rememberCharacterReview(id: string, charId: string, pending: PendingCharacterReview) {
+    return writeLetter(id, charId, current => {
+        if (current?.reply?.decision !== 'accept') throw new Error('这封邀请尚未被接受。');
+        const previous = current.pendingCharacterReview;
+        if (previous?.requestId === pending.requestId && previous.serviceHash === pending.serviceHash) {
+            if (previous.version > pending.version || (previous.version === pending.version && previous.digest !== pending.digest)) {
+                throw new Error('这份行程已更新，请重新查看。');
+            }
+            if (previous.version === pending.version) return undefined;
+        }
+        if (current.approvedPlan && current.approvedPlan.version >= pending.version) throw new Error('这份行程已定稿。');
+        return { letter: { ...current, pendingCharacterReview: pending } };
+    });
+}
+
+export function clearCharacterReview(id: string, charId: string, pending: PendingCharacterReview) {
+    return writeLetter(id, charId, current => {
+        const previous = current?.pendingCharacterReview;
+        if (!current || !previous || previous.requestId !== pending.requestId || previous.serviceHash !== pending.serviceHash
+            || previous.version !== pending.version || previous.digest !== pending.digest || previous.decision !== pending.decision
+            || previous.feedback !== pending.feedback || previous.previousFeedback !== pending.previousFeedback
+            || previous.startDate !== pending.startDate || previous.endDate !== pending.endDate) return undefined;
+        const letter = { ...current };
+        delete letter.pendingCharacterReview;
+        return { letter };
+    });
+}
+
 export async function saveApprovedPlan(id: string, charId: string, approved: TripDraft) {
     const verified = await matchesTripDigest(approved);
     return writeLetter(id, charId, current => {
@@ -97,8 +125,15 @@ export async function saveApprovedPlan(id: string, charId: string, approved: Tri
         if (previous && approved.version < previous.version) return undefined;
         if (previous && approved.version === previous.version) {
             if (previous.digest !== approved.digest) throw new Error('行程版本不一致，请核对连接的服务。');
-            if (JSON.stringify(previous.content) === JSON.stringify(approved.content)) return undefined;
-            if (!verified) throw new Error('收到的行程内容与已批准的摘要不一致，请刷新后再试。');
+            const dates = previous.travelDates;
+            if (dates && approved.travelDates && (dates.startDate !== approved.travelDates.startDate || dates.endDate !== approved.travelDates.endDate
+                || dates.timeZone !== approved.travelDates.timeZone)) throw new Error('同一版行程的已确认日期不一致。');
+            const sameContent = JSON.stringify(previous.content) === JSON.stringify(approved.content);
+            if (!sameContent && !verified) throw new Error('收到的行程内容与已批准的摘要不一致，请刷新后再试。');
+            const travelDates = dates ?? approved.travelDates;
+            const characterFeedback = previous.characterFeedback ?? approved.characterFeedback;
+            if (sameContent && travelDates === dates && characterFeedback === previous.characterFeedback) return undefined;
+            approved = { ...approved, ...(travelDates && { travelDates }), ...(characterFeedback && { characterFeedback }) };
         }
         return { letter: { ...current, approvedPlan: approved } };
     });

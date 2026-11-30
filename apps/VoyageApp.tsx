@@ -6,7 +6,7 @@ import { useLocalBackHandler } from '../hooks/useLocalBackHandler';
 import { createLocalId } from '../utils/localId';
 import { trackVoyageResult } from '../utils/voyage/analytics';
 import { listInvitations, sendInvitation } from '../utils/voyage/invitations';
-import { INVITATIONS_CHANGED, invitationStatus, invitationTitle, readVoyageMood, type InvitationOccasion, type TravelInvitation } from '../utils/voyage/letter';
+import { companionOptions, INVITATIONS_CHANGED, invitationBodyFor, invitationStatus, invitationTitle, readVoyageMood, type InvitationCompanion, type InvitationOccasion, type TravelInvitation } from '../utils/voyage/letter';
 import { requestInvitationReply } from '../utils/voyage/reply';
 import TokenImg from '../components/os/TokenImg';
 import { VoyageInvitationPaper } from '../components/voyage/VoyageInvitation';
@@ -33,6 +33,7 @@ export default function VoyageApp() {
     const [selected, select] = useState('');
     const [recipient, setRecipient] = useState('');
     const [occasion, setOccasion] = useState<InvitationOccasion>('gift');
+    const [companion, setCompanion] = useState<InvitationCompanion>('recipient');
     const [note, setNote] = useState('');
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState('');
@@ -79,7 +80,7 @@ export default function VoyageApp() {
     function compose() {
         draftId.current = createLocalId(); select('');
         setRecipient(characters.find(c => c.id === activeCharacterId)?.id || characters[0]?.id || '');
-        setNote(''); setOccasion('gift'); setError(''); setPage('compose');
+        setNote(''); setOccasion('gift'); setCompanion('recipient'); setError(''); setPage('compose');
     }
     function show(item: TravelInvitation) {
         setLetters(items => [item, ...items.filter(r => r.id !== item.id)].sort((a, b) => b.sentAt - a.sentAt));
@@ -90,7 +91,7 @@ export default function VoyageApp() {
         working.current = true; setBusy(true); setError('');
         try {
             if (action === 'send') {
-                const sent = await sendInvitation(draftId.current, actor.id, occasion, note);
+                const sent = await sendInvitation(draftId.current, actor.id, occasion, note, companion);
                 trackVoyageResult(action, true);
                 if (alive.current) show(sent);
             } else if (letter) {
@@ -141,17 +142,23 @@ export default function VoyageApp() {
                 <label className="voyage-field voyage-recipient">收件人<span>{actor && <TokenImg value={actor.avatar} alt="" className="voyage-avatar"/>}
                     <select value={recipient} onChange={e => setRecipient(e.target.value)}>{characters.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></span></label>
                 <div className="voyage-switch" aria-label="邀请类型">{(['gift', 'birthday'] as const).map(kind => <button key={kind} aria-pressed={occasion === kind} onClick={() => setOccasion(kind)}>{kind === 'gift' ? '旅行赠礼' : '生日赠礼'}</button>)}</div>
+                <fieldset className="voyage-companions"><legend>我是否同行</legend>
+                    <div className="voyage-switch">{companionOptions.map(({ value, label }) => <button key={value} type="button" aria-pressed={companion === value} onClick={() => setCompanion(value)}>{label}</button>)}</div>
+                </fieldset>
                 <VoyageInvitationPaper occasion={occasion} recipient={actor?.name || '收件人'}
                     footer={<label className="voyage-field">你的留言<textarea value={note} maxLength={600} rows={4} placeholder="想写给对方的话" onChange={e => setNote(e.target.value)}/></label>}>
-                    <p>旅费全免，目的地、出发日和同行者由收件人决定。</p>
+                    <p>{invitationBodyFor(companion)}</p>
                 </VoyageInvitationPaper>
                 <button className="voyage-primary" disabled={busy || !actor} onClick={() => void run('send')}>{busy ? '正在送出…' : '送出邀请'} <PaperPlaneTilt size={17}/></button>
             </>}
             {page === 'letter' && letter && <>
                 {letter.approvedPlan && <header className="voyage-book-title"><small>出发前</small><h2>{letter.approvedPlan.content.destination}</h2></header>}
                 <VoyageInvitationPaper occasion={letter.occasion} recipient={actor?.name || '收件人'}
-                    footer={<p className="voyage-muted voyage-meta"><span>旅费全免</span>{!letter.approvedPlan && <span>出发日待定</span>}</p>}>
+                    footer={<p className="voyage-muted voyage-meta"><span>旅费全免</span>{letter.approvedPlan?.travelDates
+                        ? <span>{letter.approvedPlan.travelDates.startDate} 至 {letter.approvedPlan.travelDates.endDate}</span>
+                        : !letter.approvedPlan && <span>出发日待定</span>}</p>}>
                     <small className="voyage-meta"><span>{sentDate(letter.sentAt)}</span><span>{invitationStatus(letter)}</span></small>
+                    <p>{invitationBodyFor(letter.companion)}</p>
                     {letter.note && <p className="voyage-invite-note">{letter.note}</p>}
                 </VoyageInvitationPaper>
                 {letter.reply ? <section className="voyage-answer voyage-reply-paper"><h3>{actor?.name}的回信</h3><p className="voyage-letter-text">{letter.reply.text}</p>
@@ -161,7 +168,7 @@ export default function VoyageApp() {
                 {letter.reply?.decision === 'accept' && <button className="voyage-primary" onClick={() => setPage('planning')}>{letter.approvedPlan ? '查看行程' : '旅行策划'} <CaretRight size={16}/></button>}
                 {actor && <button className="voyage-link" disabled={busy} onClick={() => { setActiveCharacterId(actor.id); openApp(AppID.Chat); }}>去聊天 <CaretRight size={15}/></button>}
             </>}
-            {page === 'planning' && letter && actor && <VoyagePlanning key={letter.id} letter={letter} actor={actor}/>}
+            {page === 'planning' && letter && actor && <VoyagePlanning key={letter.id} letter={letter} actor={actor} reviewAs={{ actor, user: userProfile, config: apiConfig }}/>}
             {error && <div role="alert" className="voyage-error">{error}{page === 'list' && <button onClick={() => { setError(''); refresh(n => n + 1); }}>重新读取</button>}</div>}
         </main>
     </div>;

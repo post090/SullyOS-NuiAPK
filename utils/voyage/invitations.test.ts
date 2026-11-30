@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import JSZip from 'jszip';
 import { createHash } from 'node:crypto';
 import { DB, openDB } from '../db';
@@ -8,8 +8,8 @@ import { streamBackupArrayStore } from '../backupStoreStreaming';
 import { createIndependentUserRemap } from '../independentUserRemap';
 import { exportUserSpaces, importUserSpaces } from '../userSpaceBackup';
 import { saveUserSpaces } from '../userSpaces';
-import { listInvitations, saveApprovedPlan, saveInvitationReply, sendInvitation } from './invitations';
-import { parseInvitationReply, VOYAGE_CONTEXT_PREFIX, VOYAGE_INVITE_PREFIX, type TripDraft } from './letter';
+import { clearCharacterReview, listInvitations, rememberCharacterReview, saveApprovedPlan, saveInvitationReply, sendInvitation } from './invitations';
+import { invitationText, parseInvitationReply, VOYAGE_CONTEXT_PREFIX, VOYAGE_INVITE_PREFIX, type InvitationCompanion, type PendingCharacterReview, type TripDraft } from './letter';
 import { plannerRequestId } from './planner';
 import { availableVoyageBooks, buildVoyageReference, readContextChoice, saveContextChoice } from './characterContext';
 
@@ -46,11 +46,12 @@ beforeEach(async () => {
         tx.oncomplete = () => resolve(); tx.onabort = tx.onerror = () => reject(tx.error);
     });
 });
-const send = () => sendInvitation(inboxId, firstChar, 'birthday', '慢慢选一个想去的地方。');
+const send = (companion: InvitationCompanion = 'recipient') => sendInvitation(inboxId, firstChar, 'birthday', '慢慢选一个想去的地方。', companion);
+const travelDates = { startDate: '2026-12-05', endDate: '2026-12-06', timeZone: 'Asia/Shanghai' };
 async function acceptAndApprove() {
-    await send();
+    await send('offer');
     await saveInvitationReply(inboxId, firstChar, parseInvitationReply({ decision: 'accept', text: '我想去看看。', moodSticker: '好奇' }));
-    return saveApprovedPlan(inboxId, firstChar, draft);
+    return saveApprovedPlan(inboxId, firstChar, { ...draft, travelDates, characterFeedback: '这两天我都可以。' });
 }
 
 describe('旅行邀请', () => {
@@ -105,9 +106,62 @@ describe('旅行邀请', () => {
         expect(parseInvitationReply({ ...no, moodSticker: '随便填的文字' })).toEqual(no);
         expect(parseInvitationReply(no)).toEqual(no);
     });
+    it('sends the chosen companionship to chat and treats earlier letters as the recipient’s choice', async () => {
+        const letter = await send('unavailable');
+        const chat = await DB.getMessagesByCharId(firstChar);
+        expect(chat[0].content).toBe(invitationText('birthday', letter.note, 'unavailable'));
+        expect(chat[0].content).toContain('这次我不同行');
+        await expect(send('offer')).rejects.toThrow(/已送出/);
+        const oldLetter = { ...letter };
+        delete oldLetter.companion;
+        await DB.saveAsset(VOYAGE_INVITE_PREFIX + inboxId, JSON.stringify(oldLetter));
+        expect(await send()).toEqual(oldLetter);
+        expect(await DB.getMessagesByCharId(firstChar)).toHaveLength(1);
+    });
+    it('shows the recipient the same saved letter as private chat even if the caller holds a stale choice', async () => {
+        const letter = await send('offer');
+        const actor = await DB.getCharacter(firstChar);
+        if (!actor) throw new Error('missing test recipient');
+        const { ContextBuilder } = await import('../context');
+        const api = await import('../safeApi');
+        const { requestInvitationReply } = await import('./reply');
+        const build = vi.spyOn(ContextBuilder, 'buildCharacterRequest').mockImplementation(async (_input, messages) => messages);
+        const transport = vi.spyOn(api, 'safeFetchJson').mockResolvedValue({
+            choices: [{ message: { content: JSON.stringify({ decision: 'accept', text: '那我们一起去吧。' }) } }],
+        });
+        try {
+            const receipt = await requestInvitationReply({ ...letter, companion: 'unavailable' }, actor, { name: '寄信人', avatar: '', bio: '' },
+                { baseUrl: 'https://example.test/v1', apiKey: 'test', model: 'test' }, new AbortController().signal);
+            const [sent] = await DB.getMessagesByCharId(firstChar);
+            expect(build.mock.calls[0][1]).toEqual([{ role: 'user', content: sent.content }]);
+            expect(sent.content).toContain('我想和你一起去');
+            expect(receipt.reply?.text).toBe('那我们一起去吧。');
+        } finally { build.mockRestore(); transport.mockRestore(); }
+    });
+    it('keeps the first pending review per proposal, restores it for a retry, and excludes it from a new independent identity', async () => {
+        await send('unavailable');
+        await saveInvitationReply(inboxId, firstChar, { decision: 'accept', text: '好。' });
+        const pending: PendingCharacterReview = { requestId: 'proposal', serviceHash: 'hash', version: 1, digest: draft.digest, decision: 'return', feedback: '想多留一天。' };
+        const otherReply = { ...pending, feedback: '想少走一些路。' };
+        const first = await rememberCharacterReview(inboxId, firstChar, pending);
+        expect((await rememberCharacterReview(inboxId, firstChar, otherReply)).pendingCharacterReview).toEqual(pending);
+        expect((await clearCharacterReview(inboxId, firstChar, otherReply)).pendingCharacterReview).toEqual(pending);
+        const zip = await JSZip.loadAsync(await (await exportUserSpaces('text_only', 'current')).arrayBuffer());
+        await clearRecords();
+        await importUserSpaces(zip);
+        expect(await listInvitations()).toEqual([first]);
+        const remap = createIndependentUserRemap(new Map());
+        remap.noteCharacter(firstChar); remap.finish();
+        const key = VOYAGE_INVITE_PREFIX + inboxId;
+        const copy = JSON.parse(remap.row('assets', { id: key, data: await DB.getAsset(key) }).data);
+        expect(copy.pendingCharacterReview).toBeUndefined();
+        expect(copy.companion).toBe('unavailable');
+        expect((await clearCharacterReview(inboxId, firstChar, pending)).pendingCharacterReview).toBeUndefined();
+    });
     it('stores only the approved snapshot without another chat message and rejects inconsistent versions', async () => {
         const saved = await acceptAndApprove();
         expect(await saveApprovedPlan(inboxId, firstChar, draft)).toEqual(saved);
+        await expect(saveApprovedPlan(inboxId, firstChar, { ...draft, travelDates: { ...travelDates, startDate: '2026-12-04' } })).rejects.toThrow(/日期不一致/);
         await expect(saveApprovedPlan(inboxId, firstChar, { ...draft, digest: 'b'.repeat(64) })).rejects.toThrow(/版本/);
         expect(await DB.getMessagesByCharId(firstChar)).toHaveLength(2);
         await sendInvitation('other-letter', secondChar, 'gift', '');
@@ -130,6 +184,8 @@ describe('旅行邀请', () => {
     it('restores the actual text ZIP from the Settings export path', async () => {
         const saved = await acceptAndApprove();
         expect(saved.reply?.moodSticker).toBe('好奇');
+        expect(saved.companion).toBe('offer');
+        expect(saved.approvedPlan?.travelDates).toEqual(travelDates);
         const zip = new JSZip();
         const textStore = await streamBackupArrayStore(zip, 'assets', 'activityTextAssets', { transform: exportActivityTextAsset });
         await writeV2Backup(zip, { collaborationBackupMode: 'text_only' }, { prewrittenStores: { activityTextAssets: textStore } });
