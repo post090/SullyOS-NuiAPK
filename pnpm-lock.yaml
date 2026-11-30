@@ -29,6 +29,9 @@ importers:
       '@capacitor/geolocation':
         specifier: ^6.1.1
         version: 6.1.1(@capacitor/core@6.2.1)
+      '@capacitor/ios':
+        specifier: ^6.2.4
+        version: 6.2.4(@capacitor/core@6.2.1)
       '@capacitor/keyboard':
         specifier: ^6.0.0
         version: 6.0.4(@capacitor/core@6.2.1)
@@ -78,11 +81,11 @@ importers:
         specifier: 2.10.0
         version: 2.10.0
       '@rei-standard/amsg-instant':
-        specifier: 0.12.0-next.0
-        version: 0.12.0-next.0
+        specifier: 0.12.0-next.1
+        version: 0.12.0-next.1
       '@rei-standard/amsg-shared':
-        specifier: 0.5.0-next.0
-        version: 0.5.0-next.0
+        specifier: 0.5.0-next.1
+        version: 0.5.0-next.1
       '@rei-standard/amsg-sw':
         specifier: 2.4.0
         version: 2.4.0
@@ -113,6 +116,9 @@ importers:
       jszip:
         specifier: ^3.10.1
         version: 3.10.1
+      katex:
+        specifier: 0.16.11
+        version: 0.16.11
       pdfjs-dist:
         specifier: 3.11.174
         version: 3.11.174
@@ -163,8 +169,8 @@ importers:
         specifier: ^6.0.0
         version: 6.2.1
       '@rei-standard/amsg-server':
-        specifier: 3.2.0-next.2
-        version: 3.2.0-next.2(@neondatabase/serverless@1.1.0)(pg@8.22.0)
+        specifier: 4.0.0-next.6
+        version: 4.0.0-next.6(@neondatabase/serverless@1.1.0)(pg@8.22.0)
       '@types/jsdom':
         specifier: ^30.0.0
         version: 30.0.0
@@ -355,6 +361,11 @@ packages:
     resolution: {integrity: sha512-zR24reZqkb9farg+qVqR0+DdDYs05SqkiqxCENoPofk/QWD6AobcHKDZutwifqO66jK2rM0ECo8MvbQv4MUTyA==}
     peerDependencies:
       '@capacitor/core': ^6.0.0
+
+  '@capacitor/ios@6.2.4':
+    resolution: {integrity: sha512-aZVNpfs1UKhuDpOGt9ZB7wOU4hY2yHkKwhL8jT5TkoTznt5oX13WoyAI7ojDMb1yawtCmNUm0k40X4Y2TVUl7A==}
+    peerDependencies:
+      '@capacitor/core': ^6.2.0
 
   '@capacitor/keyboard@6.0.4':
     resolution: {integrity: sha512-tNeyQGxIOTiSv3g+dTxJ/plVpGMnB4daJuCHz1E2Kelo+jOx+FKlyFY9L1Ow144SCzuXK48NXr8WoxXfXgQEKA==}
@@ -1007,12 +1018,12 @@ packages:
     resolution: {integrity: sha512-ZCih6TltDFYMYTpo1JLZGqz6loHJSV7Mwi9Nz2YS6d2P7Ua63ZyQTJGayCgGQg61tzBrLGLuWGsCI5jlhUweYg==}
     engines: {node: '>=20'}
 
-  '@rei-standard/amsg-instant@0.12.0-next.0':
-    resolution: {integrity: sha512-0j7zCHjjw6Ak2zI5FnK3frpwcXz9NEoLOAJORG4OWsKnFMD9BeFmyv7a8PuVlIDVXyoSAqgmz7BazB3+2pa1NA==}
+  '@rei-standard/amsg-instant@0.12.0-next.1':
+    resolution: {integrity: sha512-viqaiAX9YtWwM/x3z3xrupxWzIf2N55VjqBnkYxfxNM29szyKxSFpMmUK+YzfmR0+CmRxM8IzsYXwVoCwsUwPQ==}
     engines: {node: '>=20.3.0'}
 
-  '@rei-standard/amsg-server@3.2.0-next.2':
-    resolution: {integrity: sha512-LQmiUUh5KX9vBvOa6QpX21fGobctrSvc++1/GOg1tXhCbgN3PthhFqxOwQiGiByLGNDA717THYdwMB+sLnmeTQ==}
+  '@rei-standard/amsg-server@4.0.0-next.6':
+    resolution: {integrity: sha512-xtezUAEtVI+AAJHSu58T0jJw8ET/E4A3tlHwERHjpLyP2aeZ8KsWf0JrnCXNXu7P8wusGTcDgJuxPIiQnQ7/KA==}
     engines: {node: '>=20.3.0'}
     peerDependencies:
       '@neondatabase/serverless': '>=0.9.0'
@@ -1027,8 +1038,8 @@ packages:
     resolution: {integrity: sha512-dkACRBL4+j/6kYdo0ZLPi4a99+/xEk+SeGcbTLWySI/RKD+CRFbyk7Kd5xK2DHcM6RSH2pEKDMtGh0NnFLM58A==}
     engines: {node: '>=20'}
 
-  '@rei-standard/amsg-shared@0.5.0-next.0':
-    resolution: {integrity: sha512-iKcFa4keU/Y0iqLuWDfyxkUHgg97G2zrPixqesdqLKBDahPNzfnLs7r81kbrIjbvhuLFC94CGs/6rIWDLUR9jQ==}
+  '@rei-standard/amsg-shared@0.5.0-next.1':
+    resolution: {integrity: sha512-bFvpUJiLSHkVSw7QAHfHcmTsuZhMIt76egLEE0TPFpz4cWgFt5t7NJyf95SqGs5irbMiHufuDTRchHOADZEutg==}
     engines: {node: '>=20.3.0'}
 
   '@rei-standard/amsg-sw@2.4.0':
@@ -1513,6 +1524,10 @@ packages:
     resolution: {integrity: sha512-NOKm8xhkzAjzFx8B2v5OAHT+u5pRQc2UCa2Vq9jYL/31o2wi9mxBA7LIFs3sV5VSC49z6pEhfbMULvShKj26WA==}
     engines: {node: '>= 6'}
 
+  commander@8.3.0:
+    resolution: {integrity: sha512-OkTL9umf+He2DZkUq8f8J9of7yL6RJKI24dVITBmNfZBmri9zYZQrKkuXiKhyfPSu8tUhnVBB1iKXevvnlR4Ww==}
+    engines: {node: '>= 12'}
+
   commander@9.5.0:
     resolution: {integrity: sha512-KRs7WVDKg86PWiuAqhDrAQnTXZKraVcCc6vFdL14qrZ/DcWwuRo7VoiYXalXO7S5GKpqYiVEwCbgFDfxNHKJBQ==}
     engines: {node: ^12.20.0 || >=14}
@@ -1746,7 +1761,7 @@ packages:
 
   glob@7.2.3:
     resolution: {integrity: sha512-nFR0zLpU2YCaRxwoCJvL6UvCH2JFyFVIvwTLsIf21AuHlMskA1hhTdk+LlYJtOlYt9v6dvszD2BGRqBL+iQK9Q==}
-    deprecated: Old versions of glob are not supported, and contain widely publicized security vulnerabilities, which have been fixed in the current version. Please update. Support for old versions may be purchased (at exorbitant rates) by contacting i@izs.me
+    deprecated: Glob versions prior to v9 are no longer supported
 
   glob@9.3.5:
     resolution: {integrity: sha512-e1LleDykUz2Iu+MTYdkSsuWX8lvAjAcs0Xef0lNIu0S2wOAzuTxCJtcd9S3cijlwYF18EsU3rzb8jPVobxDh9Q==}
@@ -1900,6 +1915,10 @@ packages:
 
   jws@4.0.1:
     resolution: {integrity: sha512-EKI/M/yqPncGUUh44xz0PxSidXFr/+r0pA70+gIYhjv+et7yxM+s29Y+VGDkovRofQem0fs7Uvf4+YmAdyRduA==}
+
+  katex@0.16.11:
+    resolution: {integrity: sha512-RQrI8rlHY92OLf3rho/Ts8i/XvjgguEjOkO1BEXcU3N8BqPpSzBNwV/G0Ukr+P/l3ivvJUE/Fa/CwbS6HesGNQ==}
+    hasBin: true
 
   kleur@3.0.3:
     resolution: {integrity: sha512-eTIzlVOSUR+JxdDFepEYcBMtZ9Qqdef+rnzWdRZuMbOywu5tO2w2N7rqjoANZ5k9vywhL6Br1VRjUIgTQx4E8w==}
@@ -2980,6 +2999,10 @@ snapshots:
     dependencies:
       '@capacitor/core': 6.2.1
 
+  '@capacitor/ios@6.2.4(@capacitor/core@6.2.1)':
+    dependencies:
+      '@capacitor/core': 6.2.1
+
   '@capacitor/keyboard@6.0.4(@capacitor/core@6.2.1)':
     dependencies:
       '@capacitor/core': 6.2.1
@@ -3590,14 +3613,14 @@ snapshots:
     dependencies:
       '@rei-standard/amsg-shared': 0.4.0
 
-  '@rei-standard/amsg-instant@0.12.0-next.0':
+  '@rei-standard/amsg-instant@0.12.0-next.1':
     dependencies:
-      '@rei-standard/amsg-shared': 0.5.0-next.0
+      '@rei-standard/amsg-shared': 0.5.0-next.1
 
-  '@rei-standard/amsg-server@3.2.0-next.2(@neondatabase/serverless@1.1.0)(pg@8.22.0)':
+  '@rei-standard/amsg-server@4.0.0-next.6(@neondatabase/serverless@1.1.0)(pg@8.22.0)':
     dependencies:
       '@netlify/blobs': 10.7.13
-      '@rei-standard/amsg-shared': 0.5.0-next.0
+      '@rei-standard/amsg-shared': 0.5.0-next.1
       web-push: 3.6.7
     optionalDependencies:
       '@neondatabase/serverless': 1.1.0
@@ -3607,7 +3630,7 @@ snapshots:
 
   '@rei-standard/amsg-shared@0.4.0': {}
 
-  '@rei-standard/amsg-shared@0.5.0-next.0': {}
+  '@rei-standard/amsg-shared@0.5.0-next.1': {}
 
   '@rei-standard/amsg-sw@2.4.0':
     dependencies:
@@ -4052,6 +4075,8 @@ snapshots:
 
   commander@4.1.1: {}
 
+  commander@8.3.0: {}
+
   commander@9.5.0: {}
 
   concat-map@0.0.1:
@@ -4445,6 +4470,10 @@ snapshots:
     dependencies:
       jwa: 2.0.1
       safe-buffer: 5.2.1
+
+  katex@0.16.11:
+    dependencies:
+      commander: 8.3.0
 
   kleur@3.0.3: {}
 

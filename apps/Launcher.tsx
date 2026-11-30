@@ -7,7 +7,7 @@ import TokenImg from '../components/os/TokenImg';
 import { useBlobRefUrl } from '../utils/blobRef';
 import { DB } from '../utils/db';
 import { isChatPreviewMessage, chatPreviewText } from '../utils/chatMessageVisibility';
-import { CharacterProfile, Anniversary, AppID, DailySchedule } from '../types';
+import { CharacterProfile, Anniversary, AppID, DailySchedule, Task } from '../types';
 import { runDailyCheck } from '../utils/taskSettlement';
 import { runWalletDailySettlement } from '../utils/walletSettlement';
 import { syncTaskReminders } from '../utils/taskReminderScheduler';
@@ -19,7 +19,10 @@ import TamagotchiHome from '../components/os/TamagotchiHome';
 import { getDailyScheduleForChar } from '../utils/dailySchedule';
 import { useLocalDateKey } from '../hooks/useLocalDateKey';
 import { resolveCharTimeZone } from '../utils/timezone';
+import TimeContractCalendar from '../components/schedule/TimeContractCalendar';
+import { resolveTimeContractTheme } from '../utils/timeContract';
 import { trackEvent } from '../utils/analytics';
+import { launcherOrderForSave } from '../utils/packageHiddenEntries';
 import { resolveReducedGlassCardStyle, useReducedBlur } from '../utils/blurPolicy';
 
 const CompanionHome = React.lazy(() => import('../components/os/CompanionHome'));
@@ -582,6 +585,7 @@ const Launcher: React.FC<{ staticPreview?: boolean }> = ({ staticPreview = false
   const [widgetChar, setWidgetChar] = useState<CharacterProfile | null>(staticPreview ? characters[0] || null : null);
   const [lastMessage, setLastMessage] = useState<string>(staticPreview ? '今天也有想和你分享的小事。' : '');
   const [anniversaries, setAnniversaries] = useState<Anniversary[]>([]);
+  const [calendarTasks, setCalendarTasks] = useState<Task[]>([]);
   const [scheduleData, setScheduleData] = useState<DailySchedule | null>(null);
   const [scheduleCharId, setScheduleCharId] = useState<string | null>(null);
   const [scheduleViewerOpen, setScheduleViewerOpen] = useState(false);
@@ -759,7 +763,7 @@ const Launcher: React.FC<{ staticPreview?: boolean }> = ({ staticPreview = false
           if (!characters || characters.length === 0) {
               setWidgetChar(null);
               setLastMessage('No Character Connected');
-              setAnniversaries([]);
+
               return;
           }
 
@@ -767,10 +771,7 @@ const Launcher: React.FC<{ staticPreview?: boolean }> = ({ staticPreview = false
           setWidgetChar(targetChar);
 
           try {
-              const [recent, annis] = await Promise.all([
-                  DB.getRecentMessagesWithCount(targetChar.id, 1, isChatPreviewMessage),
-                  DB.getAllAnniversaries()
-              ]);
+              const recent = await DB.getRecentMessagesWithCount(targetChar.id, 1, isChatPreviewMessage);
               if (cancelled) return;
               const last = recent.messages[0];
               if (last) {
@@ -778,7 +779,7 @@ const Launcher: React.FC<{ staticPreview?: boolean }> = ({ staticPreview = false
               } else {
                   setLastMessage(targetChar.description || "System Ready.");
               }
-              setAnniversaries(annis);
+
           } catch (e) {
               console.error(e);
           }
@@ -845,6 +846,28 @@ const Launcher: React.FC<{ staticPreview?: boolean }> = ({ staticPreview = false
           setRecentChats((characters || []).map(c => ({ char: c, lastText: '', lastTs: 0 })));
       });
   }, [characters]);
+
+  useEffect(() => {
+      if (!isDataLoaded || staticPreview) return;
+      let cancelled = false;
+      const refresh = async () => {
+          try {
+              await DB.migrateLegacyTasksToV2();
+              const [events, tasks] = await Promise.all([DB.getAllAnniversaries(), DB.getAllTaskV2()]);
+              if (!cancelled) {
+                  setAnniversaries(events);
+                  setCalendarTasks(tasks.filter(task => !task.archived).map(task => ({
+                      id: task.id, title: task.title, supervisorId: task.supervisorId, deadline: task.deadline,
+                      isCompleted: false, createdAt: task.createdAt, tone: 'gentle',
+                  })));
+              }
+          } catch (error) { console.warn('Time contract calendar could not load', error); }
+      };
+      void refresh();
+      window.addEventListener('time-contract-changed', refresh);
+      window.addEventListener('focus', refresh);
+      return () => { cancelled = true; window.removeEventListener('time-contract-changed', refresh); window.removeEventListener('focus', refresh); };
+  }, [isDataLoaded, staticPreview]);
 
   // Schedule widget data loading (shown below SpecialMoments icon)
   const scheduleChar = useMemo(() => {
@@ -1126,7 +1149,8 @@ const Launcher: React.FC<{ staticPreview?: boolean }> = ({ staticPreview = false
           pointer.targetElement?.classList.remove('launcher-drop-target');
           if (pointer.lastTarget) reorderByTarget(pointer.kind, pointer.key, pointer.lastTarget);
           void updateTheme({
-              launcherAppOrder: launcherAppOrderRef.current,
+              // iOS 包桌面上看不到的 App 按存储里的原位置保留（docs/ios-package.md「数据往返无损」）
+              launcherAppOrder: launcherOrderForSave(launcherAppOrderRef.current, theme.launcherAppOrder),
               launcherDockOrder: launcherDockOrderRef.current,
               launcherPinwheelOrder: pinwheelOrderRef.current,
           });
@@ -1283,7 +1307,7 @@ const Launcher: React.FC<{ staticPreview?: boolean }> = ({ staticPreview = false
         onMouseUp={handleMouseUp}
         onMouseLeave={handleMouseLeave}
         onClickCapture={handleClickCapture}
-        className="launcher-pages flex-1 flex overflow-x-auto snap-x snap-mandatory no-scrollbar cursor-grab active:cursor-grabbing"
+        className="launcher-pages flex-1 min-h-0 flex overflow-x-auto snap-x snap-mandatory no-scrollbar cursor-grab active:cursor-grabbing"
         style={{
             scrollBehavior: 'smooth',
             overscrollBehaviorX: 'contain',
@@ -1440,6 +1464,18 @@ const Launcher: React.FC<{ staticPreview?: boolean }> = ({ staticPreview = false
                   )}
               </div>
           ))}
+
+          {/* Final Page: Widgets */}
+          <TimeContractCalendar
+            contentColor={contentColor}
+            openApp={openApp}
+            anniversaries={anniversaries}
+            tasks={calendarTasks}
+            mode={resolveTimeContractTheme(theme.scheduleAppTheme)}
+            characters={characters}
+            acnh={acnh}
+            paper={paper}
+          />
 
       </div>
 

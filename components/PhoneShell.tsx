@@ -1,4 +1,5 @@
 import RecalledSoundNotice from './os/RecalledSoundNotice';
+import UsageReminder from './os/UsageReminder';
 import FirstUseGuide from './FirstUseGuide';
 import DeploymentNotice from './os/DeploymentNotice';
 import { useDeploymentNotice } from '../hooks/useDeploymentNotice';
@@ -120,16 +121,19 @@ import { Like520Controller, shouldShowLike520Popup } from './Like520Event';
 import { QixiLaunchPopup } from './QixiLaunchPopup';
 import { shouldShowQixiLaunchPopup } from '../utils/qixiLaunchPopup';
 import { UpdateNotificationController, shouldShowUpdateNotification } from './UpdateNotificationEvent';
+import CanaryChangelog, { CANARY_CHANGELOG_ON_BOOT } from './CanaryChangelog';
 import { BackupReminderController } from './BackupReminderEvent';
 import { shouldShowBackupReminder, markBackupReminderShown, daysSinceLastBackup } from '../utils/backupReminder';
 import { formatBytes } from '../utils/format';
-import { trackEvent } from '../utils/analytics';
+import { trackEvent, shouldShowAnalyticsNotice, answerAnalyticsNotice, whenAnalyticsNoticeResolved } from '../utils/analytics';
+import AnalyticsNoticePopup from './os/AnalyticsNoticePopup';
 import { AppID } from '../types';
 import { shellHandlesSafeArea } from '../utils/safeAreaApps';
 import { App as CapApp } from '@capacitor/app';
 import { StatusBar as CapStatusBar, Style as StatusBarStyle } from '@capacitor/status-bar';
 import { LocalNotifications } from '@capacitor/local-notifications';
 import { Capacitor } from '@capacitor/core';
+import { IS_IOS_PACKAGE } from '../utils/iosPackage';
 import { isIOSStandaloneWebApp, resolveStatusBarMode } from '../utils/iosStandalone';
 import { canHideShellBackdropWhenSettled, useReducedBlur } from '../utils/blurPolicy';
 import AppErrorBoundary from './os/AppErrorBoundary';
@@ -138,6 +142,8 @@ import ApiFloatBall from './ApiFloatBall';
 import NavigationBall from './os/NavigationBall';
 import PersonaSimIndicator from './os/PersonaSimIndicator';
 import DreamSimIndicator from './os/DreamSimIndicator';
+import CloudGenIndicator from './os/CloudGenIndicator';
+import CloudGenSheet from './os/CloudGenSheet';
 import ErrorDialog from './os/ErrorDialog';
 import BootSequence from './os/BootSequence';
 import { setAppPayloadWarmer, shouldUseIdleAppPreload } from './os/appPreload';
@@ -350,7 +356,7 @@ const ImportRecoveryPopup: React.FC<{
           <p className="text-[13px] text-slate-600 leading-relaxed">
             {hasError
               ? '系统检测到上一次导入过程中发生了错误。请重新导入同一个备份文件，避免数据只恢复了一半。'
-              : '系统检测到上一次导入没有走到完成步骤，可能是浏览器或系统在导入过程中强制重启了。请重新导入同一个备份文件，避免数据只恢复了一半。'}
+              : `系统检测到上一次导入没有走到完成步骤，可能是${IS_IOS_PACKAGE ? ' App ' : '浏览器'}或系统在导入过程中强制重启了。请重新导入同一个备份文件，避免数据只恢复了一半。`}
           </p>
           {hasError && (
             <div className="bg-red-50 border border-red-200 rounded-2xl p-3 text-[12px] text-red-700 leading-relaxed whitespace-pre-wrap break-words select-text">
@@ -621,7 +627,14 @@ const PhoneShell: React.FC = () => {
     } catch { /* ignore */ }
   }, [isDataLoaded]);
 
-  const startupNoticesBlocked = deploymentNotice.blocked || showDisclaimer;
+  // 使用统计的首次告知：排在免责弹窗之后，点掉之前其余启动弹窗都等着。
+  const [showAnalyticsNotice, setShowAnalyticsNotice] = useState(shouldShowAnalyticsNotice);
+  // 原生安装包要等来源识别完才知道弹不弹，识别完再问一次；网页版问到的和上面那次一样。
+  useEffect(() => {
+    void whenAnalyticsNoticeResolved().then(() => setShowAnalyticsNotice(shouldShowAnalyticsNotice()));
+  }, []);
+
+  const startupNoticesBlocked = deploymentNotice.blocked || showDisclaimer || showAnalyticsNotice;
 
   const handleAcceptDisclaimer = () => {
     try {
@@ -747,6 +760,17 @@ const PhoneShell: React.FC = () => {
     }
   }, [anniversaryHasPriority, startupNoticesBlocked, showImportRecoveryPrompt, showAuthorLetter, showUpdateNotification, showQixiLaunchPopup, showLike520Popup, isDataLoaded, isLocked]);
 
+  // canary 更新日志：排在启动提醒的最后，正式版里永远是空的（docs/canary-channel.md「更新日志」）。
+  const [showCanaryChangelog, setShowCanaryChangelog] = useState(false);
+  const canaryChangelogAsked = useRef(false);
+  useEffect(() => {
+    if (canaryChangelogAsked.current || CANARY_CHANGELOG_ON_BOOT.length === 0) return;
+    if (anniversaryHasPriority || startupNoticesBlocked || showImportRecoveryPrompt || showAuthorLetter || showUpdateNotification || shouldShowUpdateNotification() || showQixiLaunchPopup || showLike520Popup || showBackupReminder) return;
+    if (!isDataLoaded || isLocked) return;
+    canaryChangelogAsked.current = true;
+    setShowCanaryChangelog(true);
+  }, [anniversaryHasPriority, startupNoticesBlocked, showImportRecoveryPrompt, showAuthorLetter, showUpdateNotification, showQixiLaunchPopup, showLike520Popup, showBackupReminder, isDataLoaded, isLocked]);
+
   const dismissBackupReminder = () => {
     markBackupReminderShown();
     setShowBackupReminder(false);
@@ -812,7 +836,7 @@ const PhoneShell: React.FC = () => {
 
   const startupReady = isDataLoaded && (bootDone || !bootAnimationEnabled);
   useEffect(() => {
-    if (deploymentNotice.blocked || !Capacitor.isNativePlatform() || !startupReady) return;
+    if (deploymentNotice.blocked || !Capacitor.isNativePlatform() || IS_IOS_PACKAGE || !startupReady) return;
     let cancelled = false;
     const requestNotifications = async () => {
         const permission = await LocalNotifications.checkPermissions();
@@ -910,7 +934,8 @@ const PhoneShell: React.FC = () => {
       <div 
         onClick={() => {
             // Only ask once when permission is still undecided; don't keep poking blocked/denied browsers.
-            if ('Notification' in window && Notification.permission === 'default') {
+            // iOS 包不在解锁时申请通知权限（docs/ios-package.md「通知权限在用到时申请」）。
+            if (!IS_IOS_PACKAGE && 'Notification' in window && Notification.permission === 'default') {
                 Notification.requestPermission();
             }
             unlock();
@@ -1163,6 +1188,10 @@ const PhoneShell: React.FC = () => {
           {/* Overlays: 梦境生成全局指示条 */}
           <DreamSimIndicator />
 
+          {/* Overlays: 云端生成提示（三个功能共用，弹 3 秒收起；日程写好后的「进入」也在这里）与点开后的说明页 */}
+          <CloudGenIndicator />
+          <CloudGenSheet />
+
           {/* Overlays: Toasts (Top) */}
           <div className="absolute top-12 left-0 w-full flex flex-col items-center gap-2 pointer-events-none z-[60]">
               {toasts.map(toast => (
@@ -1178,6 +1207,7 @@ const PhoneShell: React.FC = () => {
 
        {/* Global error dialog (长报错走它, 替代单行 toast) */}
        <RecalledSoundNotice />
+       {IS_IOS_PACKAGE && <UsageReminder />}
        <ErrorDialog
          isOpen={!!errorDialog}
          title={errorDialog?.title ?? ''}
@@ -1194,9 +1224,15 @@ const PhoneShell: React.FC = () => {
          }} />
        )}
        {showDisclaimer && <DisclaimerPopup onAccept={handleAcceptDisclaimer} />}
+       {!showDisclaimer && showAnalyticsNotice && (
+         <AnalyticsNoticePopup onAnswer={participate => {
+           answerAnalyticsNotice(participate);
+           setShowAnalyticsNotice(false);
+         }} />
+       )}
 
        {/* Interrupted import recovery reminder */}
-       {!showDisclaimer && showImportRecoveryPrompt && (
+       {!startupNoticesBlocked && showImportRecoveryPrompt && (
          <ImportRecoveryPopup
            marker={importRecoveryMarker}
            onLater={() => {
@@ -1231,12 +1267,12 @@ const PhoneShell: React.FC = () => {
 
        <FeedbackInvitation
          ready={isDataLoaded && !isLocked && (bootDone || !bootAnimationEnabled)}
-         blocked={activeApp !== AppID.Launcher || !!suspendedCall || !!suspendedDate || !!errorDialog || sysOperation.status !== 'idle' || anniversaryHasPriority || showDisclaimer || showImportRecoveryPrompt || showAuthorLetter || showUpdateNotification || shouldShowUpdateNotification() || showQixiLaunchPopup || showLike520Popup || showBackupReminder}
+         blocked={activeApp !== AppID.Launcher || !!suspendedCall || !!suspendedDate || !!errorDialog || sysOperation.status !== 'idle' || anniversaryHasPriority || startupNoticesBlocked || showImportRecoveryPrompt || showAuthorLetter || showUpdateNotification || shouldShowUpdateNotification() || showQixiLaunchPopup || showLike520Popup || showBackupReminder || showCanaryChangelog}
        />
 
        <BeautyRepoInvitation
          ready={isDataLoaded && !isLocked && (bootDone || !bootAnimationEnabled)}
-         blocked={activeApp !== AppID.Launcher || !!suspendedCall || !!suspendedDate || !!errorDialog || sysOperation.status !== 'idle' || anniversaryHasPriority || showDisclaimer || showImportRecoveryPrompt || showAuthorLetter || showUpdateNotification || shouldShowUpdateNotification() || showQixiLaunchPopup || showLike520Popup || showBackupReminder}
+         blocked={activeApp !== AppID.Launcher || !!suspendedCall || !!suspendedDate || !!errorDialog || sysOperation.status !== 'idle' || anniversaryHasPriority || startupNoticesBlocked || showImportRecoveryPrompt || showAuthorLetter || showUpdateNotification || shouldShowUpdateNotification() || showQixiLaunchPopup || showLike520Popup || showBackupReminder || showCanaryChangelog}
        />
        {/* 「该备份啦」提醒（local-first 数据只在本机，隔 N 天没导出弹一次） */}
        {!anniversaryHasPriority && !showDisclaimer && !showImportRecoveryPrompt && !showAuthorLetter && !showUpdateNotification && !showQixiLaunchPopup && !showLike520Popup && showBackupReminder && (
@@ -1244,6 +1280,9 @@ const PhoneShell: React.FC = () => {
            onDismiss={dismissBackupReminder}
            onGoBackup={goBackupFromReminder}
          />
+       )}
+       {showCanaryChangelog && (
+         <CanaryChangelog days={CANARY_CHANGELOG_ON_BOOT} onClose={() => setShowCanaryChangelog(false)} />
        )}
     </div>
   );

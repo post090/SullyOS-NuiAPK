@@ -22,7 +22,9 @@ import SongActionsSheet from './music/SongActionsSheet';
 import {
   MINIPLAYER_ENABLED_KEY, MINIPLAYER_CMD_EVENT, MiniPlayerCmd,
 } from '../components/os/GlobalMiniPlayer';
+import LocalLibraryPage from './music/LocalLibraryPage';
 import { shareOrDownloadBlob } from '../utils/shareExport';
+import { packageHas } from '../utils/iosPackage';
 
 // ------------------------- 工具 -------------------------
 const fmtTime = (s: number) => {
@@ -32,7 +34,7 @@ const fmtTime = (s: number) => {
   return `${m}:${ss.toString().padStart(2, '0')}`;
 };
 
-type View = 'search' | 'settings' | 'player' | 'profile' | 'visit_char' | 'playlist_detail' | 'comments' | 'album_detail' | 'artist' | 'char_recent';
+type View = 'search' | 'settings' | 'player' | 'profile' | 'visit_char' | 'playlist_detail' | 'comments' | 'album_detail' | 'artist' | 'char_recent' | 'local';
 
 // ========================= 主组件 =========================
 const MusicApp: React.FC = () => {
@@ -114,7 +116,10 @@ const MusicApp: React.FC = () => {
   // 把 OS toast 注入到 Music Context（这样全局播放报错也能弹 toast）
   useEffect(() => { setToastHandler(addToast); }, [addToast, setToastHandler]);
 
-  const [view, setView] = useState<View>('profile');
+  // iOS 包没有网易云音源（docs/ios-package.md）：搜索、登录、歌单、角色音乐角落都不出现，打开就是本地音乐
+  const neteaseOn = packageHas('neteaseMusic');
+  const homeView: View = neteaseOn ? 'profile' : 'local';
+  const [view, setView] = useState<View>(homeView);
   // 显示开关挂在整个 App 上，离开设置页要收回，否则下次进来 Cookie 还是明文
   useEffect(() => { if (view !== 'settings') setShowMusicCookie(false); }, [view]);
   const needsAccount = view !== 'settings';
@@ -269,6 +274,7 @@ const MusicApp: React.FC = () => {
       [view !== 'profile', () => setView('profile')],
   ]);
   useAppShortcut(ShortcutAppID.Music, intent => {
+    if (!neteaseOn) { setView('local'); return; }
     setVisitCharId(intent.characterId || null);
     setView(intent.entryId === 'visit_char' ? (intent.characterId ? 'visit_char' : 'profile') : (intent.entryId || 'profile') as View);
   });
@@ -454,7 +460,7 @@ const MusicApp: React.FC = () => {
           ? `linear-gradient(180deg, #fff5f8 0%, ${C.bg} 55%, ${C.bgDeep} 100%)`
           : `linear-gradient(180deg, #ffffff 0%, ${C.bg} 60%, ${C.bgDeep} 100%)` }}>
         <BokehBg />
-        <MizuHeader title="Now Playing" onBack={() => setView('search')} />
+        <MizuHeader title="Now Playing" onBack={() => setView(neteaseOn ? 'search' : 'local')} />
 
         <div className="flex-1 flex flex-col items-center px-5 pt-4 pb-3 relative z-10 overflow-hidden">
           {/* 一起听徽章 —— 进入特殊外观 */}
@@ -469,7 +475,7 @@ const MusicApp: React.FC = () => {
             </div>
           )}
           <div className="shrink-0 mt-1 relative" style={isTogether ? { filter: `drop-shadow(0 0 22px ${C.sakura}66)` } : undefined}>
-            <VinylDisc albumPic={current.albumPic} playing={playing} size={150} bitrate={bitrateMap[cfg.quality]} />
+            <VinylDisc albumPic={current.albumPic} playing={playing} size={150} bitrate={current.localFileId != null ? undefined : bitrateMap[cfg.quality]} />
             {/* 重录中覆盖层 — 只在本地歌且 regeneratingId 匹配时显示 */}
             {isCurrentRegenerating && (
               <div className="absolute inset-0 rounded-full flex items-center justify-center pointer-events-none"
@@ -683,7 +689,8 @@ const MusicApp: React.FC = () => {
             <SubActions
               liked={liked}
               likeStatus={current.local || !cfg.cookie ? 'ready' : likesStatus}
-              onLike={async () => {
+              // 导入的文件不进「一起写的歌」，也没有网易云的喜欢列表
+              onLike={current.localFileId != null ? undefined : async () => {
                 if (!current.local && cfg.cookie && likesStatus === 'error') { retryAccount(); return; }
                 if (await toggleLike()) trackEvent('收藏或取消收藏当前歌', { action: liked ? 'unlike' : 'like' });
               }}
@@ -901,17 +908,24 @@ const MusicApp: React.FC = () => {
 
   return (
     <div className="absolute inset-0 overflow-hidden">
-      {view === 'search' && renderSearch()}
+      {neteaseOn && view === 'search' && renderSearch()}
       {view === 'player' && renderPlayer()}
-      {view === 'settings' && renderSettings()}
-      {view === 'profile' && (
+      {neteaseOn && view === 'settings' && renderSettings()}
+      {neteaseOn && view === 'profile' && (
         <NeteaseProfilePage
           onBack={closeApp}
           onOpenPlayer={openPlayer}
           onOpenSearch={() => setView('search')}
           onOpenSettings={() => setView('settings')}
+          onOpenLocal={() => setView('local')}
           onVisitChar={id => { setVisitCharId(id); setView('visit_char'); trackEvent('进入角色音乐角落'); }}
           onOpenPlaylist={pl => { setPlDetail({ kind: 'netease', playlist: pl }); setView('playlist_detail'); }}
+        />
+      )}
+      {view === 'local' && (
+        <LocalLibraryPage
+          onBack={neteaseOn ? () => setView('profile') : closeApp}
+          onOpenPlayer={() => setView('player')}
         />
       )}
       {/* 手动对轴 modal — 全屏覆盖，不开新 view */}
@@ -1080,7 +1094,7 @@ const MusicApp: React.FC = () => {
         );
       })()}
 
-      {view === 'visit_char' && visitCharId && (
+      {neteaseOn && view === 'visit_char' && visitCharId && (
         <CharVisitPage
           charId={visitCharId}
           onBack={() => { setView('profile'); setVisitCharId(null); }}

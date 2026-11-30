@@ -1,5 +1,7 @@
 
 import React from 'react';
+import { FloatingSettingsContext } from '../../utils/settingsNavigation';
+import { useLocalBackHandler } from '../../hooks/useLocalBackHandler';
 
 interface ModalProps {
     isOpen: boolean;
@@ -13,6 +15,8 @@ interface ModalProps {
 }
 
 const Modal: React.FC<ModalProps> = ({ isOpen, title, onClose, children, footer, footerClassName, className = '' }) => {
+    const floating = React.useContext(FloatingSettingsContext);
+    useLocalBackHandler(() => { onClose(); return true; }, 40, isOpen && !!floating);
     if (!isOpen) return null;
 
     return (

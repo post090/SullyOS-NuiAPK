@@ -20,7 +20,7 @@ export async function requestInvitationReply(letter: TravelInvitation, actor: Ch
         const prompt = invitationText(saved.occasion, saved.note, saved.companion) + (saved.reply ? '\n\n你先前说：' + saved.reply.text + '\n对方现在想听听你新的想法。' : '');
         await injectMemoryPalace(char, undefined, prompt, resolveCharacterUser(user, char).name);
         const messages = await ContextBuilder.buildCharacterRequest({
-            char, user, instructions: '对方给你寄来一封旅行邀请。按自己的意愿，用平时私聊的口吻回一封短笺。可以接受、晚些再决定或婉拒，也可以提想去的方向或请假的打算。只输出 JSON，对象内 decision 是 accept、later、decline 之一，text 是你写给对方的回信。'
+            scene:'apps.voyage', char, user, instructions: '对方给你寄来一封旅行邀请。按自己的意愿，用平时私聊的口吻回一封短笺。可以接受、晚些再决定或婉拒，也可以提想去的方向或请假的打算。只输出 JSON，对象内 decision 是 accept、later、decline 之一，text 是你写给对方的回信。'
                 + '如果想在信上贴一张表达此刻心情的贴纸，可在 moodSticker 填入' + voyageMoods.join('、') + '之一，也可以省略。'
         }, [{ role: 'user', content: prompt }]);
         const data = await safeFetchJson(normalizeLlmBaseUrl(api.baseUrl, api.apiType) + '/chat/completions', {

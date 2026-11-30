@@ -1,3 +1,8 @@
+import { isAndroidAlarm } from '../utils/nativeAlarm';
+import SystemAlarmDialog, { type AlarmTarget } from '../components/schedule/SystemAlarmDialog';
+import { injectMemoryPalace } from '../utils/memoryPalace/pipeline';
+import { safeResponseJson, extractContent } from '../utils/safeApi';
+import { ContextBuilder } from '../utils/context';
 /**
  * 时光契约 —— 让某个角色监督用户完成任意日常任务。
  *
@@ -18,7 +23,7 @@
  * Launcher 启动钩子统一调 runDailyCheck，避免本 App 与 Launcher 并发触发导致存钱罐流水 / 聊天 system 消息重复写。
  */
 
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { useOS } from '../context/OSContext';
 import { useBackGuard } from '../hooks/useBackGuard';
 import { DB } from '../utils/db';
@@ -44,11 +49,11 @@ import {
 import { getCalendarDayDifference, getLocalDateKey } from '../utils/localDate';
 import { useLocalDateKey } from '../hooks/useLocalDateKey';
 import { trackEvent } from '../utils/analytics';
+import { splitInlineThinking } from '../utils/assistantThinking';
+import { resolveTimeContractTheme, notifyTimeContractChanged } from '../utils/timeContract';
 import TokenImg from '../components/os/TokenImg';
 import { useConfirmDialog } from '../hooks/useConfirmDialog';
 
-const TWEMOJI_BASE = 'https://cdnjs.cloudflare.com/ajax/libs/twemoji/14.0.2/72x72';
-const twemojiUrl = (codepoint: string) => `${TWEMOJI_BASE}/${codepoint}.png`;
 
 type ThemeMode = 'cyber' | 'soft' | 'minimal';
 
@@ -183,8 +188,14 @@ const THEMES: Record<ThemeMode, {
 };
 
 const ScheduleApp: React.FC = () => {
-    const { closeApp, characters, activeCharacterId, apiConfig, addToast, userProfile, characterGroups } = useOS();
+    const { closeApp, openApp, theme: osTheme, characters, activeCharacterId, apiConfig, addToast, userProfile, characterGroups } = useOS();
     const { requestConfirm, confirmDialog } = useConfirmDialog();
+    const [generatingComment, setGeneratingComment] = useState<string | null>(null);
+    const commentBusy = useRef(false);
+    const [commentError, setCommentError] = useState<{ id: string; message: string } | null>(null);
+    const deletedAnniversaries = useRef(new Set<string>());
+    const [alarmTarget, setAlarmTarget] = useState<AlarmTarget | null>(null);
+    const androidAlarm = isAndroidAlarm();
     const localDateKey = useLocalDateKey();
     const [tasks, setTasks] = useState<TaskV2[]>([]);
     const [anniversaries, setAnniversaries] = useState<Anniversary[]>([]);
@@ -285,52 +296,55 @@ const ScheduleApp: React.FC = () => {
         trackEvent('切换日程界面主题', { theme: nextMode });
     };
 
-    // --- 纪念日 LLM 想法（保留原逻辑，按场景描述 prompt）---
     const generateAnniversaryThought = async (anni: Anniversary) => {
-        const char = characters.find(c => c.id === anni.charId);
-        if (!char || !apiConfig.apiKey) return;
-        // 24h 缓存
-        if (anni.aiThought && anni.lastThoughtGeneratedAt && (Date.now() - anni.lastThoughtGeneratedAt < 24 * 60 * 60 * 1000)) {
-            return;
+
+        if (commentBusy.current) return;
+        const sourceCharacter = characters.find(c => c.id === anni.charId);
+        if (!sourceCharacter) { addToast('请先为这条纪念日关联角色', 'error'); return; }
+        if (!apiConfig.apiKey) { addToast('请先配置对话 API，再生成留言', 'error'); return; }
+        commentBusy.current = true;
+        if (anni.aiThought?.trim() && !await requestConfirm({ title: '重新生成留言？', message: '会调用 AI 消耗额度，并在成功后替换现有留言。失败保留原留言。', confirmText: '重新生成', variant: 'danger' })) {
+            commentBusy.current = false; return;
         }
-        // 跑 LLM 的 prompt 由 taskPrompts.ts 风格写法（只描述场景，不预设语气）
-        // —— 但纪念日不在 taskPrompts 模板里（只有契约打卡相关），这里直接写
-        // FEEDBACK: 显式调用时弹 loading toast
-        if (Date.now() - (anni.lastThoughtGeneratedAt || 0) > 10000) {
-            addToast(`${char.name} 正在查阅日历...`, 'info');
-        }
-        try {
-            const { ContextBuilder } = await import('../utils/context');
-            const { injectMemoryPalace } = await import('../utils/memoryPalace/pipeline');
-            const { safeResponseJson } = await import('../utils/safeApi');
-            const daysDiff = getCalendarDayDifference(localDateKey, anni.date) ?? Math.ceil((new Date(anni.date).getTime() - new Date().getTime()) / (1000 * 60 * 60 * 24));
-            const dayText = daysDiff > 0 ? `还有 ${daysDiff} 天` : (daysDiff === 0 ? '就是今天' : `已经过去 ${Math.abs(daysDiff)} 天`);
-            await injectMemoryPalace(char, undefined, anni.title);
-            const characterContextInput = { char, user: userProfile };
-            const userPrompt = `### 场景：纪念日提醒
+        if (deletedAnniversaries.current.has(anni.id)) { commentBusy.current = false; return; }
+        setGeneratingComment(anni.id);
+        setCommentError(null);
+        trackEvent('手动生成纪念日留言');
+        const char = structuredClone(sourceCharacter);
+        const daysDiff = getCalendarDayDifference(localDateKey, anni.date) ?? 0;
+        const dayText = daysDiff > 0 ? `还有 ${daysDiff} 天` : (daysDiff === 0 ? '就是今天!' : `已经过去 ${Math.abs(daysDiff)} 天了`);
+
+        // RESTORED: Full context
+
+        const characterContextInput = { char, user: userProfile };
+
+
+        const userPrompt = `
+### 场景：纪念日提醒
 事件: "${anni.title}"
 时间状态: ${dayText}
 
 ### 任务
-基于你的人设和你们的关系，对这件事做出反应。
-
+请根据你的人设，针对这个日期发表一句简短的感想。
 **输出要求**:
-- 仅输出一句话（不超过 30 字）。
-- 必须使用用户常用语言。
-- 不要有引号、不要有括号说明。`;
+- 仅输出一句话。
+- **必须使用用户常用语言**。`;
 
-            const messages = [
-                { role: "system", content: '' },
-                { role: "user", content: userPrompt }
-            ];
+        const messages = [
+            { role: "system", content: '' },
+            { role: "user", content: userPrompt }
+        ];
 
+        try {
+            await injectMemoryPalace(char, undefined, anni.title);
             const response = await fetch(`${apiConfig.baseUrl.replace(/\/+$/, '')}/chat/completions`, {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiConfig.apiKey}` },
+                headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${apiConfig.apiKey}` },
                 body: JSON.stringify({
                     model: apiConfig.model,
-                    messages: await ContextBuilder.buildCharacterRequest(characterContextInput, messages),
-                    temperature: 0.8, max_tokens: 8000,
+                    messages: (await ContextBuilder.buildCharacterRequest({ ...characterContextInput, scene: 'apps.timeContract' }, messages)),
+                    temperature: 0.8,
+                    max_tokens: 8000
                 }),
                 __sullyMeta: {
                     appId: 'schedule',
@@ -340,18 +354,37 @@ const ScheduleApp: React.FC = () => {
                     purpose: '纪念日感想生成',
                 },
             } as RequestInit);
-            if (!response.ok) return;
-            const data = await safeResponseJson(response);
-            const text = (data?.choices?.[0]?.message?.content || '').trim().replace(/^["'"「『]+|["'"」』]+$/g, '');
-            if (text) {
-                const updated = { ...anni, aiThought: text, lastThoughtGeneratedAt: Date.now() };
-                await DB.saveAnniversary(updated);
-                setAnniversaries(prev => prev.map(a => a.id === anni.id ? updated : a));
+
+            if (!response.ok) {
+                 const errorText = await response.text();
+                 throw new Error(`API Error ${response.status}: ${errorText.slice(0, 50)}`);
             }
-        } catch (err) {
-            console.warn('[ScheduleApp] anniversary thought failed:', err);
+
+            const data = await safeResponseJson(response);
+            const text = extractContent(data).replace(/^["']|["']$/g, '');
+
+            if (!text) throw new Error('AI 未返回留言正文，请重试');
+            if (!deletedAnniversaries.current.has(anni.id)) {
+                const updatedAnni = { ...anni, aiThought: text, lastThoughtGeneratedAt: Date.now() };
+                await DB.saveAnniversary(updatedAnni);
+                notifyTimeContractChanged();
+                setAnniversaries(prev => prev.map(a => a.id === anni.id ? updatedAnni : a));
+                trackEvent('生成纪念日留言完成');
+                addToast('角色留言已保存', 'success');
+            }
+        } catch (e: any) {
+            const message = e instanceof Error ? e.message : '留言生成失败，请重试';
+            setCommentError({ id: anni.id, message });
+            addToast(message, 'error');
+            trackEvent('生成纪念日留言失败');
+        } finally {
+            commentBusy.current = false;
+            setGeneratingComment(null);
         }
     };
+
+    // --- Actions ---
+    const pendingWrites = useRef(new Set<string>());
 
     // --- 任务操作 ---
     const handleAddTask = async () => {
@@ -471,7 +504,8 @@ const ScheduleApp: React.FC = () => {
             date: newAnniDate,
             charId: newAnniChar || characters[0]?.id || '',
         };
-        await DB.saveAnniversary(anni);
+        try { await DB.saveAnniversary(anni); }
+        catch { addToast('纪念日保存失败，请重试', 'error'); return; }
         setAnniversaries(prev => [...prev, anni].sort((a, b) => a.date.localeCompare(b.date)));
         setShowAnniModal(false);
         setNewAnniTitle('');
@@ -487,7 +521,9 @@ const ScheduleApp: React.FC = () => {
             variant: 'danger',
         });
         if (!confirmed) return;
-        await DB.deleteAnniversary(id);
+        deletedAnniversaries.current.add(id);
+        try { await DB.deleteAnniversary(id); }
+        catch { deletedAnniversaries.current.delete(id); addToast('纪念日删除失败，请重试', 'error'); return; }
         setAnniversaries(prev => prev.filter(a => a.id !== id));
     };
 
@@ -500,10 +536,7 @@ const ScheduleApp: React.FC = () => {
         return anniversaries.filter(a => getDaysUntil(a.date) >= 0).sort((a, b) => a.date.localeCompare(b.date))[0];
     }, [anniversaries, localDateKey]);
 
-    useEffect(() => {
-        if (upcomingAnni) generateAnniversaryThought(upcomingAnni);
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [upcomingAnni?.id]);
+
 
     // 顶部统计：今日完成 / 总数
     const todayStats = useMemo(() => {
@@ -543,6 +576,10 @@ const ScheduleApp: React.FC = () => {
     // --- 渲染 ---
     return (
         <div className={`h-full w-full flex flex-col ${theme.font} ${theme.bg} ${theme.text} relative overflow-hidden transition-colors duration-500`}>
+            {(generatingComment || processingTaskIds.size > 0) && <div role="status" aria-live="polite" className="relative z-20 shrink-0 mx-4 mt-3 rounded-xl border border-cyan-700 bg-slate-900 text-white px-4 py-3 flex items-center gap-3">
+                <span aria-hidden className="h-4 w-4 shrink-0 rounded-full border-2 border-white border-t-transparent animate-spin" />
+                <span className="text-sm">{generatingComment ? '正在调用 AI 生成纪念日留言…' : '正在调用 AI 生成完成评价…'}<small className="block mt-1 text-xs text-slate-300">正在使用 API 额度，请勿重复提交</small></span>
+            </div>}
             {/* 主题背景：纹理 + 顶部辉光（扁平玻璃的"光源"，让毛玻璃卡有内容可折射） */}
             {theme.bgPattern?.kind === 'grid' && (
                 <div className="absolute inset-0 pointer-events-none" style={{ opacity: theme.bgPattern.opacity, backgroundImage: 'linear-gradient(rgba(56,189,248,1) 1px, transparent 1px), linear-gradient(90deg, rgba(56,189,248,1) 1px, transparent 1px)', backgroundSize: '40px 40px' }} />
@@ -579,11 +616,11 @@ const ScheduleApp: React.FC = () => {
             {/* Tab 切换 */}
             <div className={`px-6 pt-4 pb-2 z-10 shrink-0`}>
                 <div className={`flex gap-1 p-1 ${theme.tabContainer}`}>
-                    <button onClick={() => setActiveTab('quest')} className={`flex-1 px-4 py-2 rounded text-xs font-bold transition-all flex items-center justify-center gap-1.5 ${activeTab === 'quest' ? theme.tabActive : theme.tabInactive}`}>
+                    <button aria-label="待办事项" onClick={() => setActiveTab('quest')} className={`flex-1 px-4 py-2 rounded text-xs font-bold transition-all flex items-center justify-center gap-1.5 ${activeTab === 'quest' ? theme.tabActive : theme.tabInactive}`}>
                         <TimerIcon size={14} weight="fill" />
                         {theme.label}
                     </button>
-                    <button onClick={() => setActiveTab('events')} className={`flex-1 px-4 py-2 rounded text-xs font-bold transition-all flex items-center justify-center gap-1.5 ${activeTab === 'events' ? theme.tabActive : theme.tabInactive}`}>
+                    <button aria-label="纪念日" onClick={() => setActiveTab('events')} className={`flex-1 px-4 py-2 rounded text-xs font-bold transition-all flex items-center justify-center gap-1.5 ${activeTab === 'events' ? theme.tabActive : theme.tabInactive}`}>
                         <CalendarIcon size={14} weight="fill" />
                         {theme.eventLabel}
                     </button>
@@ -700,7 +737,7 @@ const ScheduleApp: React.FC = () => {
                                     <div className={`flex items-start gap-3 p-3 rounded-xl ${currentThemeMode === 'minimal' ? 'bg-slate-100/80 border border-slate-200/60' : 'bg-white/20 backdrop-blur-md'}`}>
                                         <img src={characters.find(c => c.id === upcomingAnni.charId)?.avatar} className="w-8 h-8 rounded-full object-cover" alt="" />
                                         <div className={`text-xs font-medium leading-relaxed italic ${currentThemeMode === 'minimal' ? 'text-slate-600' : 'text-white/90'}`}>
-                                            "{upcomingAnni.aiThought || "加载中..."}"
+                                    "{splitInlineThinking(upcomingAnni.aiThought || "").content.trim() || "还没有纪念日感想"}"
                                         </div>
                                     </div>
                                 </div>
@@ -727,6 +764,11 @@ const ScheduleApp: React.FC = () => {
                                                     <div className={`text-[10px] ${theme.textSub} mt-0.5`}>{a.date} · {char?.name || '—'} · {days >= 0 ? `${days} 天后` : `${Math.abs(days)} 天前`}</div>
                                                 </div>
                                             </div>
+                                             <button aria-label={`${a.aiThought?.trim() ? '重新生成' : '生成'}留言：${a.title}`} disabled={generatingComment !== null} onClick={() => void generateAnniversaryThought(a)} className="min-h-10 px-2 text-xs shrink-0 disabled:opacity-50">
+                                                 {generatingComment === a.id ? '生成中…' : a.aiThought?.trim() ? '重新生成留言 · AI' : '生成留言 · AI'}
+                                             </button>
+                                             {androidAlarm && <button aria-label={`为纪念日 ${a.title} 设置系统闹钟`} onClick={() => setAlarmTarget({ title: a.title, date: a.date, kind: 'anniversary' })} className="min-h-10 px-2 text-xs shrink-0">闹钟</button>}
+                                            {commentError?.id === a.id && <p role="alert" className="text-xs text-rose-500">{commentError.message}</p>}
                                             <button onClick={() => handleDeleteAnni(a.id)} className={`p-2 opacity-0 group-hover:opacity-100 transition-opacity ${theme.textSub} hover:text-rose-500`} aria-label="删除">
                                                 <XCircle size={16} />
                                             </button>
@@ -928,6 +970,7 @@ const ScheduleApp: React.FC = () => {
                     </div>
                 </div>
             </Modal>
+            <SystemAlarmDialog target={alarmTarget} onClose={() => setAlarmTarget(null)} onOpened={() => addToast('已交给系统时钟，请核对闹钟是否保存', 'info')} />
             {confirmDialog}
         </div>
     );

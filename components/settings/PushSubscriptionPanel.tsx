@@ -27,6 +27,7 @@ import {
 import { catchUpMissedPushesManually } from '../../utils/activeMsgRuntime';
 import { AMSG_GLOBAL_CONFIG_EVENT, isAmsg2GloballyEnabled, isAmsg2WorkerActive } from '../../utils/amsgGlobalGate';
 import { detectCapacitorNative, readBrowserPushState, type BrowserPushState } from '../../utils/pushSubscribeShared';
+import { IS_IOS_PACKAGE } from '../../utils/iosPackage';
 import {
   describeElapsed,
   describePermission,
@@ -298,7 +299,7 @@ const PushSubscriptionPanel: React.FC<PushSubscriptionPanelProps> = ({ addToast,
         {isThirdParty ? (
           <div className="space-y-1.5 text-[11px]">
             <Row label="推送模式" value="第三方推送 App" />
-            <Row label="推送平台" value={thirdPartyMeta?.label || 'WxPusher（推荐）'} />
+            <Row label="推送平台" value={(IS_IOS_PACKAGE ? thirdPartyMeta?.shortLabel : thirdPartyMeta?.label) || 'WxPusher（推荐）'} />
             <Row
               label="本地配置"
               value={tpValidation?.ok ? '已填写' : (tpValidation?.error || '未填写')}

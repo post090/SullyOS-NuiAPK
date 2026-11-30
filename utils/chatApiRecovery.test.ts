@@ -19,7 +19,7 @@ const os = vi.hoisted(() => ({
     addToast: vi.fn(),
 }));
 vi.mock('../context/OSContext', () => ({ useOS: () => os }));
-vi.mock('../context/MusicContext', () => ({ useMusic: () => ({}), loadMusicHooks: () => null }));
+vi.mock('../context/MusicContext', () => ({ useMusic: () => ({}), loadMusicHooks: () => null, loadMusicPlaybackSnapshot: () => null }));
 vi.mock('./keepAlive', () => ({ KeepAlive: { start: vi.fn(), stop: vi.fn() } }));
 vi.mock('./amsgStateSync', async importOriginal => ({ ...await importOriginal<typeof import('./amsgStateSync')>(), syncAmsgLlmCredentials: vi.fn() }));
 vi.mock('./safeApi', async importOriginal => ({ ...await importOriginal<typeof import('./safeApi')>(), safeFetchJson: vi.fn() }));
@@ -30,7 +30,7 @@ let root: Root;
 let host: HTMLDivElement;
 let sequence = 0;
 function Probe() {
-    current = useChatAI({ char: os.character, apiConfig: os.apiConfig,
+    current = useChatAI({ worldbookScene: 'chat.private', char: os.character, apiConfig: os.apiConfig,
         userProfile: { name: '用户' } as UserProfile, groups: [], emojis: [], categories: [],
         realtimeConfig: {} as RealtimeConfig, addToast: os.addToast, setMessages: vi.fn(),
         updateCharacter: os.updateCharacter, updateUserProfile: vi.fn(),
@@ -47,11 +47,20 @@ async function click(text: string) {
     await act(async () => button!.click());
 }
 async function editKey(key: string) {
-    const input = host.querySelector<HTMLInputElement>('input[type="password"]')!;
+    const trigger = host.querySelector<HTMLButtonElement>('button[data-api-secret]');
+    expect(trigger).toBeTruthy();
+    await act(async () => trigger!.click());
+    const dialog = document.querySelector<HTMLDialogElement>('.api-secret-dialog');
+    const input = dialog?.querySelector<HTMLInputElement>('input[type="password"]');
+    expect(input).toBeTruthy();
     await act(async () => {
+        input!.focus();
         Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, key);
-        input.dispatchEvent(new Event('input', { bubbles: true }));
+        input!.dispatchEvent(new Event('input', { bubbles: true }));
     });
+    const apply = [...dialog!.querySelectorAll('button')].find(button => button.textContent === '应用');
+    expect(apply).toBeTruthy();
+    await act(async () => apply!.click());
 }
 async function send(): Promise<Message> {
     const id = await DB.saveMessage({ charId: os.character.id, role: 'user', type: 'text', content: '给我回个消息' });

@@ -1,4 +1,4 @@
-/** Saved privacy settings may enter personal backups, never prompts, character cards or Worker state. */
+/** Saved privacy settings stay on this device. */
 export interface UserPrivacyRegion {
     id: string;
     name: string;
@@ -22,6 +22,7 @@ export interface LocationFix { latitude: number; longitude: number; accuracy: nu
 export const USER_LOCATION_STORAGE_KEY = 'os_user_location_privacy_v1';
 export const USER_LOCATION_LOOKUP_URL = 'https://api.bigdatacloud.net/data/reverse-geocode-client';
 export const GEOAPIFY_LOCATION_ENDPOINT = 'https://api.geoapify.com/v1/geocode/reverse';
+export const AMAP_LOCATION_ENDPOINT = 'https://restapi.amap.com/v3/geocode/regeo';
 export const MAX_PRIVACY_REGIONS = 12;
 
 export function isLocationFix(value: LocationFix): boolean {
@@ -93,7 +94,8 @@ export function isUserLocationLookupUrl(value: string): boolean {
     try {
         const url = new URL(value);
         return url.origin === 'https://api.bigdatacloud.net' && url.pathname === '/data/reverse-geocode-client'
-            || url.origin === 'https://api.geoapify.com' && url.pathname === '/v1/geocode/reverse';
+            || url.origin === 'https://api.geoapify.com' && url.pathname === '/v1/geocode/reverse'
+            || url.origin + url.pathname === AMAP_LOCATION_ENDPOINT;
     } catch { return false; }
 }
 

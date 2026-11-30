@@ -78,7 +78,7 @@ async function askReviewer(letter: TravelInvitation, draft: TripDraft, reviewer:
         row.characterReview && '你上一次看本版时说：' + row.characterReview.feedback,
     ].filter(Boolean).join('\n');
     await injectMemoryPalace(char, undefined, content, resolveCharacterUser(user,char).name);
-    const messages = await ContextBuilder.buildCharacterRequest({ char, user, instructions:
+    const messages = await ContextBuilder.buildCharacterRequest({ scene:'apps.voyage', char, user, instructions:
         '你是收信的旅行者。首版由邀请人审阅过，后续修改由你和策划商定。以自己的意愿、作息和同行安排决定是否接受，没想好可以缓一缓，也可以婉拒。'
         + '只输出 JSON。decision 填 approve、return、later 或 decline。feedback 是以你的口吻写给旅行策划、也可以给邀请人看的短笺，1 至 1000 字；需要修改时写清想改的地方，只分享与旅程有关的意见。'
         + '同意时必须自己明确确定出发与结束两个日期，在 startDate 与 endDate 填目的地当地的 YYYY-MM-DD；用现在或将来的日期，覆盖全部行程。标明可到访日期的站点必须在旅程对应那天能参加，排不开可换日期或退回请策划调整。时间或请假还没定时选 later 或 return。'

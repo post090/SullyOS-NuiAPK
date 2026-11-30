@@ -16,6 +16,7 @@
    - `cloud-plate-consolidate`：记忆宫殿云端后台门牌整理（`utils/memoryPalace/roomPlateCloud.ts` + `worker/amsg/src/plateFire.ts`）
    - `cloud-diagnostic`：主动消息诊断复现测试（`utils/activeMsgRuntime.ts` + `worker/amsg/src/reproduction.ts`）
    - `cloud-voyage`：旅行到站回应、途中审阅策划回信与返程回顾。每次实际请求按旅程和尝试编号去重，模型已给出响应但行动格式无效时保留该响应的用量，接口失败单独记录。单纯到点跳过、改期和补投不产生调用。旧 Worker 只从已确认的角色原话回填成功调用，缺少的用量留空。
+   - `cloud-generation`：云端生成（本机拼好请求、Worker 代跑），日程 / 人格模拟 / 梦境（`utils/cloudGen/submit.ts` + `utils/cloudGen/results.ts` + `worker/amsg/src/cloudGenFire.ts`）。用途和归属沿用入口本机请求的 `__sullyMeta`；没能开跑、撤回后在本机生成的那次标「已顶替」，本机那次另记一笔
 
 私聊表情通过独立识图 API 获取描述时记为「表情识图」，图库「一键起名」使用全局主 API，每次提交一组图片记一条「表情看图起名」调用。对话模型直接接收表情图片时仍是原来的聊天请求。
 
@@ -51,7 +52,7 @@
 
 | 模式 | 适用场景 | 写入函数 | 原因 |
 |------|----------|----------|------|
-| 两阶段（先挂起后结算） | 即时对话、云端情绪评估、云端门牌整理 | `recordCloudApiCall` → `settleCloudApiCall`；新版即时对话用 `settleInstantModelCalls` | 任务提交时先显示「☁️ 云端生成中」。即时对话回程时，第一笔替换挂起记录，续答请求各自成单；其余场景原地结清 |
+| 两阶段（先挂起后结算） | 即时对话、云端情绪评估、云端门牌整理、云端生成 | `recordCloudApiCall` → `settleCloudApiCall`；新版即时对话用 `settleInstantModelCalls` | 任务提交时先显示「☁️ 云端生成中」。即时对话回程时，第一笔替换挂起记录，续答请求各自成单；其余场景原地结清 |
 | 单阶段（回程一次落账） | 定时主动消息、模型执行后跳过的轮次、诊断复现测试 | `recordCompletedCloudApiCall` | 任务由云端 Cron 独立触发，触发时客户端可能离线；客户端上线收到推送或后台结果回执（`emitResult`）时直接写入已完成记录，使用 `taskUuid + occurrenceMs`（或 `diagRunId`）拼出确定性主键，避免离线补收与推送重放重复记账 |
 
 ### 即时对话按实际模型请求分别记账
@@ -69,3 +70,7 @@
 ### 凭据不随推送回传
 
 用量回执只挑选数值用量、请求序号、完成时刻、状态、固定枚举用途和响应自报模型；**绝不携带 `apiKey`、原始 `baseUrl`、请求正文、工具参数或供应商私有字段**。本地已登记的 API 配置信息用于即时对话归属；定时主动消息等单阶段回程落账时，客户端读取当前角色的对话 API 配置（`resolveDialogueApi`）补齐渠道域名与模型名。
+
+## 展示约定
+
+入口位于 API 配置的对话／识图右侧页签。每页 5 条、列表区域固定 560px，隐藏滚动条但保留滚动，末页等高；汇总针对全部记录。输入构成以独立对话框展示，沿用原统计事件，返回恢复触发焦点。后端自报显示已有 backendModel，缺失显示未返回；这是供应商自报，不是独立验证。

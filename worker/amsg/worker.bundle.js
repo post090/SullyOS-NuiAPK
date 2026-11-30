@@ -9,6 +9,34 @@ var __export = (target, all) => {
     __defProp(target, name, { get: all[name], enumerable: true });
 };
 
+// utils/llmEndpoint.ts
+async function readLlmResponseText(response, info) {
+  if (info) {
+    info.status = response.status;
+    info.bodyRead = false;
+  }
+  const text5 = await response.text();
+  if (info) info.bodyRead = true;
+  return text5;
+}
+function isAnthropicEndpoint(value) {
+  try {
+    return /\/messages(?:\/(?:chat\/completions|models))?\/?$/.test(new URL(value).pathname);
+  } catch {
+    return false;
+  }
+}
+function nativeRequestUrl(value) {
+  const url = new URL(value);
+  url.pathname = url.pathname.replace(/\/messages\/chat\/completions\/?$/, "/messages").replace(/\/messages\/models\/?$/, "/models");
+  return url.href;
+}
+var init_llmEndpoint = __esm({
+  "utils/llmEndpoint.ts"() {
+    "use strict";
+  }
+});
+
 // utils/characterWeather.ts
 function cleanCharacterWeatherCities(value) {
   if (!value || typeof value !== "object" || Array.isArray(value)) return {};
@@ -138,6 +166,74 @@ var init_localDate = __esm({
   }
 });
 
+// utils/voyage/lifeClock.ts
+function voyageLocalDate(timeZone, at) {
+  let calendar = calendars.get(timeZone);
+  if (!calendar) {
+    calendar = new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" });
+    calendars.set(timeZone, calendar);
+  }
+  const parts = calendar.formatToParts(at);
+  const field = (name) => parts.find((part) => part.type === name)?.value;
+  return [field("year"), field("month"), field("day")].join("-");
+}
+var calendars;
+var init_lifeClock = __esm({
+  "utils/voyage/lifeClock.ts"() {
+    "use strict";
+    calendars = /* @__PURE__ */ new Map();
+  }
+});
+
+// utils/timezone.ts
+var nowInTimeZone, wallClockToTimestamp;
+var init_timezone = __esm({
+  "utils/timezone.ts"() {
+    "use strict";
+    init_lifeClock();
+    nowInTimeZone = (tz, base2 = /* @__PURE__ */ new Date()) => {
+      if (!tz) return base2;
+      try {
+        const parts = new Intl.DateTimeFormat("en-US", {
+          timeZone: tz,
+          year: "numeric",
+          month: "2-digit",
+          day: "2-digit",
+          hour: "2-digit",
+          minute: "2-digit",
+          second: "2-digit",
+          hour12: false
+        }).formatToParts(base2);
+        const map = {};
+        for (const p of parts) map[p.type] = p.value;
+        let hour = parseInt(map.hour, 10);
+        if (hour === 24) hour = 0;
+        return new Date(
+          parseInt(map.year, 10),
+          parseInt(map.month, 10) - 1,
+          parseInt(map.day, 10),
+          hour,
+          parseInt(map.minute, 10),
+          parseInt(map.second, 10)
+        );
+      } catch {
+        return base2;
+      }
+    };
+    wallClockToTimestamp = (wallClockText, tz) => {
+      const asDeviceLocal = new Date(wallClockText.trim().replace(" ", "T")).getTime();
+      if (!tz || Number.isNaN(asDeviceLocal)) return asDeviceLocal;
+      let t = asDeviceLocal;
+      for (let i = 0; i < 2; i++) {
+        const drift = nowInTimeZone(tz, new Date(t)).getTime() - asDeviceLocal;
+        if (drift === 0) break;
+        t -= drift;
+      }
+      return t;
+    };
+  }
+});
+
 // utils/voyage/letter.ts
 async function matchesTripDigest(draft) {
   if (!globalThis.crypto?.subtle) return void 0;
@@ -155,7 +251,7 @@ var init_letter = __esm({
 });
 
 // utils/mcpFireCore.ts
-var DEFAULT_MAX_TOOL_NAME_LEN, MCP_FIRE_NAME_PREFIX, MCP_FIRE_NAME_BUDGET, sanitizeMcpToolName, withMcpDedupeSuffix, serverSlug, buildMcpNameMap, MCP_RESULT_MAX_CHARS, formatMcpToolResult, stripTextFakedMcpCalls, escapeRegExp2, stripQuotes2, positionalKeys, coerceBySchema, splitTopLevel, parseFakedArgs, extractTextFakedMcpCalls, MCP_LATEST_HANDSHAKE_PROTOCOL_VERSION, MCP_SUPPORTED_HANDSHAKE_PROTOCOL_VERSIONS, MCP_REQUEST_TIMEOUT_MS, createMcpSessionState, buildRpcRequest, parseSse, parseResp, readSseResponse, postCore, formatMcpRpcError, initializeCore, ensureInitializedCore, isRecord2, resolveLocalSchemaRef, schemaAccepts, normalizeMcpValueBySchema, normalizeMcpToolArguments, targetHost, callMcpToolCore, buildMcpDirectHeaders, filterMcpServersForChar, buildMcpFireTools, MCP_TAIL_REMINDER, buildMcpFireBlock;
+var DEFAULT_MAX_TOOL_NAME_LEN, MCP_FIRE_NAME_PREFIX, MCP_FIRE_NAME_BUDGET, sanitizeMcpToolName, withMcpDedupeSuffix, serverSlug, buildMcpNameMap, MCP_RESULT_MAX_CHARS, formatMcpToolResult, stripTextFakedMcpCalls, escapeRegExp2, stripQuotes2, positionalKeys, coerceBySchema, splitTopLevel, parseFakedArgs, extractTextFakedMcpCalls, MCP_LATEST_HANDSHAKE_PROTOCOL_VERSION, MCP_SUPPORTED_HANDSHAKE_PROTOCOL_VERSIONS, MCP_REQUEST_TIMEOUT_MS, createMcpSessionState, buildRpcRequest, parseSse, parseResp, readSseResponse, postCore, summarizeMcpHttpBody, formatMcpRpcError, initializeCore, ensureInitializedCore, isRecord2, resolveLocalSchemaRef, schemaAccepts, normalizeMcpValueBySchema, normalizeMcpToolArguments, targetHost, callMcpToolCore, buildMcpDirectHeaders, filterMcpServersForChar, buildMcpFireTools, MCP_TAIL_REMINDER, buildMcpFireBlock;
 var init_mcpFireCore = __esm({
   "utils/mcpFireCore.ts"() {
     "use strict";
@@ -460,12 +556,13 @@ var init_mcpFireCore = __esm({
         if (newSid) session2.sessionId = newSid;
         if (resp.status === 401 || resp.status === 403) {
           const txt = await readText2().catch(() => "");
-          throw new Error(`MCP \u9274\u6743\u5931\u8D25 (${resp.status}): Token \u53EF\u80FD\u65E0\u6548\u6216\u8FC7\u671F\u3002${txt.slice(0, 120)}`);
+          const summary = summarizeMcpHttpBody(txt, 120);
+          throw new Error(`MCP \u9274\u6743\u5931\u8D25 (${resp.status}): Token \u53EF\u80FD\u65E0\u6548\u6216\u8FC7\u671F\u3002${summary}`);
         }
         if (resp.status === 202) return { response: null };
         if (!resp.ok) {
           const txt = await readText2().catch(() => "");
-          throw new Error(`MCP HTTP ${resp.status}: ${txt.slice(0, 200)}`);
+          throw new Error(`MCP HTTP ${resp.status}: ${summarizeMcpHttpBody(txt, 200)}`);
         }
         if (!expectResponse) return { response: null };
         const ct = resp.headers.get("content-type") || "";
@@ -487,7 +584,20 @@ var init_mcpFireCore = __esm({
         target.signal?.removeEventListener("abort", abort);
       }
     };
+    summarizeMcpHttpBody = (txt, maxLen) => {
+      const trimmed = (txt || "").trim();
+      if (!trimmed) return "";
+      if (/^\s*<(?:!doctype|html|head|body)\b/i.test(trimmed)) {
+        const title = trimmed.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1]?.replace(/\s+/g, " ").trim() || "";
+        const h1 = trimmed.match(/<h1[^>]*>([\s\S]*?)<\/h1>/i)?.[1]?.replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim() || "";
+        const ray = trimmed.match(/Ray ID:\s*<strong[^>]*>([^<]+)<\/strong>/i)?.[1]?.trim() || "";
+        const parts = [title, h1 && h1 !== title ? h1 : "", ray ? `Ray ID: ${ray}` : ""].filter(Boolean);
+        return (parts.join(" \xB7 ") || "\u7F51\u5173\u8FD4\u56DE HTML \u9519\u8BEF\u9875").slice(0, maxLen);
+      }
+      return trimmed.slice(0, maxLen);
+    };
     formatMcpRpcError = (err6) => {
+      if (typeof err6 === "string") return err6.trim() || "\u672A\u77E5\u9519\u8BEF";
       const code2 = err6?.code !== void 0 ? `[${err6.code}]: ` : "";
       const message = err6?.message || "\u672A\u77E5\u9519\u8BEF";
       let dataText = "";
@@ -502,6 +612,7 @@ var init_mcpFireCore = __esm({
           }
         }
       }
+      if (dataText.length > 400) dataText = `${dataText.slice(0, 400)}\u2026`;
       const suffix = dataText && !message.includes(dataText) ? `\uFF08${dataText}\uFF09` : "";
       return `${code2}${message}${suffix}`;
     };
@@ -670,7 +781,10 @@ var init_mcpFireCore = __esm({
         if (result?.content && Array.isArray(result.content)) {
           const textParts = result.content.filter((c) => c?.type === "text").map((c) => c.text || "");
           const fullText = textParts.join("\n").trim();
-          if (result.isError) return finish({ success: false, error: fullText || "MCP \u5DE5\u5177\u6267\u884C\u5931\u8D25", rawText: fullText });
+          if (result.isError) {
+            const boundedErr = fullText.length > 2e4 ? `${fullText.slice(0, 2e4)}\u2026(\u5DF2\u622A\u65AD)` : fullText;
+            return finish({ success: false, error: boundedErr || "MCP \u5DE5\u5177\u6267\u884C\u5931\u8D25", rawText: boundedErr });
+          }
           try {
             return finish({ success: true, data: JSON.parse(fullText), rawText: fullText });
           } catch {
@@ -680,7 +794,14 @@ var init_mcpFireCore = __esm({
         return finish({ success: true, data: result });
       } catch (e) {
         target.signal?.throwIfAborted();
-        return finish({ success: false, error: e?.message || String(e) });
+        const errMsg = e instanceof Error ? e.message || e.name : typeof e === "string" ? e : (() => {
+          try {
+            return JSON.stringify(e).slice(0, 300);
+          } catch {
+            return String(e);
+          }
+        })();
+        return finish({ success: false, error: errMsg || "MCP \u8C03\u7528\u5931\u8D25" });
       }
     };
     buildMcpDirectHeaders = (server, sessionId, protocolVersion = null) => {
@@ -751,11 +872,110 @@ var init_mcpFireCore = __esm({
   }
 });
 
+// utils/worldbookScenes.ts
+var WORLDBOOK_SCENE_CATEGORIES, CATEGORIES, CATEGORY_BY_ID, SUB_BY_ID;
+var init_worldbookScenes = __esm({
+  "utils/worldbookScenes.ts"() {
+    "use strict";
+    WORLDBOOK_SCENE_CATEGORIES = [
+      {
+        id: "chat",
+        label: "\u7EBF\u4E0A\u79C1\u804A",
+        subs: [
+          { id: "chat.private", label: "\u79C1\u804A" },
+          { id: "chat.collaboration", label: "\u534F\u540C\u5DE5\u4F5C" },
+          { id: "chat.qqBridge", label: "QQ \u6865", hidden: true }
+        ]
+      },
+      {
+        id: "proactive",
+        label: "\u89D2\u8272\u4E3B\u52A8\u627E\u4F60",
+        subs: [
+          { id: "proactive.scheduled", label: "\u5B9A\u65F6\u4E3B\u52A8\u6D88\u606F" },
+          { id: "proactive.self", label: "\u89D2\u8272\u81EA\u5DF1\u7EA6\u7684\u4E0B\u4E00\u6761" },
+          { id: "proactive.away", label: "\u79BB\u5F00\u540E\u6D88\u606F" },
+          { id: "proactive.dateLeave", label: "\u89C1\u9762\u79BB\u5F00\u63D0\u9192" }
+        ]
+      },
+      {
+        id: "group",
+        label: "\u591A\u4EBA",
+        subs: [
+          { id: "group.groupChat", label: "\u7FA4\u804A" },
+          { id: "group.charPrivate", label: "\u89D2\u8272\u95F4\u79C1\u804A" }
+        ]
+      },
+      {
+        id: "offline",
+        label: "\u7EBF\u4E0B\u5728\u573A",
+        subs: [
+          { id: "offline.date", label: "\u89C1\u9762" },
+          { id: "offline.call", label: "\u901A\u8BDD" },
+          { id: "offline.home3d", label: "3D \u5C0F\u5C4B" },
+          { id: "offline.companion", label: "\u684C\u9762\u966A\u4F34" },
+          { id: "offline.room", label: "\u5C0F\u5C0F\u7A9D" }
+        ]
+      },
+      {
+        id: "apps",
+        label: "\u5176\u4ED6 App \u73A9\u6CD5",
+        subs: [
+          { id: "apps.storyTheater", label: "\u89C1\u9762\xB7\u5267\u60C5", appManaged: true },
+          { id: "apps.trpg", label: "\u8DD1\u56E2" },
+          { id: "apps.spark", label: "Spark" },
+          { id: "apps.friendFeed", label: "\u54D4\u54D4" },
+          { id: "apps.checkPhone", label: "\u67E5\u624B\u673A" },
+          { id: "apps.personaSim", label: "\u4EBA\u683C\u6A21\u62DF" },
+          { id: "apps.dream", label: "\u68A6\u5883" },
+          { id: "apps.schedule", label: "\u65E5\u7A0B" },
+          { id: "apps.scheduleTheater", label: "\u65E5\u7A0B\u5C0F\u5267\u573A" },
+          { id: "apps.timeContract", label: "\u65F6\u5149\u5951\u7EA6" },
+          { id: "apps.voyage", label: "\u65C5\u8FF9" },
+          { id: "apps.music", label: "\u542C\u6B4C" },
+          { id: "apps.journal", label: "\u4EA4\u6362\u65E5\u8BB0" },
+          { id: "apps.study", label: "\u81EA\u4E60\u5BA4" },
+          { id: "apps.songwriting", label: "\u5199\u6B4C" },
+          { id: "apps.guidebook", label: "\u653B\u7565\u672C" },
+          { id: "apps.novel", label: "\u7B14\u53CB\u4F1A" },
+          { id: "apps.lifeSim", label: "\u90FD\u5E02\u4EBA\u751F" },
+          { id: "apps.freeRoam", label: "\u81EA\u7531\u6D3B\u52A8" },
+          { id: "apps.vrFreeRoam", label: "\u5F7C\u65B9\xB7\u81EA\u7531\u6D3B\u52A8" },
+          { id: "apps.vrTheater", label: "\u5F7C\u65B9\xB7\u5267\u9662" },
+          { id: "apps.vrChipNote", label: "\u5F7C\u65B9\xB7\u82AF\u7247\u968F\u7B14" },
+          { id: "apps.worldHome", label: "\u5BB6\u56ED" },
+          { id: "apps.memoryDive", label: "\u8BB0\u5FC6\u6F5C\u884C" },
+          { id: "apps.like520", label: "\u7279\u522B\u65F6\u5149\xB7520" },
+          { id: "apps.qixi", label: "\u7279\u522B\u65F6\u5149\xB7\u4E03\u5915" },
+          { id: "apps.valentine", label: "\u7279\u522B\u65F6\u5149\xB7\u60C5\u4EBA\u8282" },
+          { id: "apps.whiteDay", label: "\u7279\u522B\u65F6\u5149\xB7\u767D\u8272\u60C5\u4EBA\u8282" },
+          { id: "apps.bank", label: "\u5B58\u94B1\u7F50", hidden: true },
+          { id: "apps.handbook", label: "\u624B\u8D26", hidden: true }
+        ]
+      },
+      {
+        id: "memory",
+        label: "\u8BB0\u5FC6\u4E0E\u6574\u7406",
+        subs: [
+          { id: "memory.summary", label: "\u8BB0\u5FC6\u603B\u7ED3\u4E0E\u5F52\u6863" },
+          { id: "memory.impression", label: "\u7528\u6237\u5370\u8C61" },
+          { id: "memory.style", label: "\u5199\u4F5C\u98CE\u683C\u5206\u6790" },
+          { id: "memory.palace", label: "\u8BB0\u5FC6\u5BAB\u6BBF\u6574\u7406" }
+        ]
+      }
+    ];
+    CATEGORIES = WORLDBOOK_SCENE_CATEGORIES;
+    CATEGORY_BY_ID = new Map(CATEGORIES.map((category2) => [category2.id, category2]));
+    SUB_BY_ID = new Map(CATEGORIES.flatMap((category2) => category2.subs.map((sub) => [sub.id, { sub, category: category2 }])));
+  }
+});
+
 // utils/worldbook.ts
-var toMountedWorldbook, rollWorldbookProbability, ROLL_HEADER_RE, ROLL_BLOCK_RE, renderWorldbookRolls;
+var normalizeWorldbookGroup, toMountedWorldbook, rollWorldbookProbability, ROLL_HEADER_RE, ROLL_BLOCK_RE, AMSG_PROACTIVE_KIND_SCENES, PROACTIVE_KINDS, renderWorldbookRolls;
 var init_worldbook = __esm({
   "utils/worldbook.ts"() {
     "use strict";
+    init_worldbookScenes();
+    normalizeWorldbookGroup = (value) => typeof value === "string" && value.trim() ? value.trim() : void 0;
     toMountedWorldbook = (book) => ({
       id: book.id,
       title: book.title,
@@ -769,6 +989,8 @@ var init_worldbook = __esm({
       order: book.order,
       position: book.position,
       disable: book.disable,
+      group: normalizeWorldbookGroup(book.group),
+      bookDisabled: book.bookDisabled === true ? true : book.bookDisabled === false ? false : void 0,
       probability: book.probability,
       useProbability: book.useProbability,
       depth: book.depth,
@@ -776,7 +998,8 @@ var init_worldbook = __esm({
       scanDepth: book.scanDepth,
       caseSensitive: book.caseSensitive,
       matchWholeWords: book.matchWholeWords,
-      sourceUid: book.sourceUid
+      sourceUid: book.sourceUid,
+      scenes: book.scenes ? [...book.scenes] : book.scenes
     });
     rollWorldbookProbability = (probability, random = Math.random) => {
       if (probability <= 0) return false;
@@ -785,8 +1008,18 @@ var init_worldbook = __esm({
     };
     ROLL_HEADER_RE = /\{\{AMSG_WB_SEC\}\}|\{\{AMSG_WB_CAT\}\}(#### \[[^\n]*\]\n)/g;
     ROLL_BLOCK_RE = /\{\{AMSG_WB_IF:([^}]*)\}\}((?:(?!\{\{AMSG_WB_IF:)[\s\S])*?)\{\{\/AMSG_WB_IF\}\}/;
-    renderWorldbookRolls = (template, rolls, random = Math.random) => {
-      const hit = new Map(rolls.map((roll) => [roll.id, rollWorldbookProbability(roll.probability, random)]));
+    AMSG_PROACTIVE_KIND_SCENES = {
+      scheduled: "proactive.scheduled",
+      self: "proactive.self",
+      away: "proactive.away",
+      dateLeave: "proactive.dateLeave"
+    };
+    PROACTIVE_KINDS = Object.keys(AMSG_PROACTIVE_KIND_SCENES);
+    renderWorldbookRolls = (template, rolls, random = Math.random, kind) => {
+      const hit = new Map(rolls.map((roll) => [
+        roll.id,
+        (!kind || !Array.isArray(roll.proactiveKinds) || roll.proactiveKinds.includes(kind)) && rollWorldbookProbability(roll.probability, random)
+      ]));
       let out = template;
       for (let m = ROLL_BLOCK_RE.exec(out); m; m = ROLL_BLOCK_RE.exec(out)) {
         const keep = m[1].split(",").some((id) => hit.get(decodeURIComponent(id)) === true);
@@ -813,6 +1046,340 @@ var init_appVersion = __esm({
     "use strict";
     APP_VERSION = "v3.17 (Mainland Relay)";
     APP_VERSION_TAG = APP_VERSION.split(" ")[0];
+  }
+});
+
+// utils/networkRequestSource.ts
+var init_networkRequestSource = __esm({
+  "utils/networkRequestSource.ts"() {
+    "use strict";
+    init_appVersion();
+    init_llmEndpoint();
+    init_proxyWorker();
+  }
+});
+
+// utils/errorSelfCheck.ts
+function sanitizeEventResourceUrl(raw2) {
+  if (typeof raw2 !== "string" || !raw2.trim()) return "";
+  const trimmed = raw2.trim();
+  if (/^data:/i.test(trimmed)) {
+    const header = trimmed.slice(0, Math.min(trimmed.indexOf(",") >= 0 ? trimmed.indexOf(",") : 48, 48));
+    return `${header},<inline ${trimmed.length} chars>`;
+  }
+  if (/^blob:/i.test(trimmed)) return "blob:<local>";
+  return trimmed.split(/[?#]/)[0].slice(0, 160);
+}
+function formatErrorValueInternal(error, fallback, depth, seen) {
+  if (error == null || error === "") return fallback;
+  if (typeof error === "string") return error.trim() || fallback;
+  if (typeof error === "number" || typeof error === "boolean" || typeof error === "bigint") return String(error);
+  if (typeof error !== "object") return fallback;
+  if (seen.has(error)) return fallback;
+  seen.add(error);
+  const maybeMedia = error;
+  const isMediaErr = typeof MediaError !== "undefined" && error instanceof MediaError || maybeMedia?.constructor?.name === "MediaError" || typeof maybeMedia.code === "number" && maybeMedia.code >= 1 && maybeMedia.code <= 4 && typeof maybeMedia.message === "string" && /MEDIA_ERR|DEMUXER_ERROR|PIPELINE_ERROR|AUDIO_RENDERER|CHUNK_DEMUXER/i.test(maybeMedia.message);
+  if (isMediaErr && typeof maybeMedia.code === "number" && MEDIA_ERROR_LABELS[maybeMedia.code]) {
+    const label = MEDIA_ERROR_LABELS[maybeMedia.code];
+    const detail = typeof maybeMedia.message === "string" && maybeMedia.message.trim() ? `: ${maybeMedia.message.trim()}` : "";
+    return `${label}${detail}`;
+  }
+  if (typeof ErrorEvent !== "undefined" && error instanceof ErrorEvent) {
+    if (typeof error.message === "string" && error.message.trim()) return error.message.trim();
+    if (error.error != null && depth < 3) return formatErrorValueInternal(error.error, fallback, depth + 1, seen);
+    return "\u8FD0\u884C\u811A\u672C\u5F02\u5E38 (ErrorEvent)";
+  }
+  const maybeEvent = error;
+  const isDomEvent = typeof Event !== "undefined" && error instanceof Event || typeof maybeEvent.type === "string" && maybeEvent.target != null && typeof maybeEvent.target === "object" && maybeEvent.message == null && maybeEvent.error == null;
+  if (isDomEvent) {
+    let tag2 = "";
+    let resUrl = "";
+    try {
+      const target = maybeEvent.target;
+      tag2 = typeof target?.tagName === "string" && target.tagName ? target.tagName.toLowerCase() : "";
+      resUrl = sanitizeEventResourceUrl(target?.src || target?.href);
+    } catch {
+    }
+    const where = [tag2 ? `<${tag2}>` : "", resUrl].filter(Boolean).join(" ");
+    return `\u8D44\u6E90\u6216\u8BFB\u5199\u4E8B\u4EF6\u5931\u8D25 (${String(maybeEvent.type || "error")}${where ? ` \xB7 ${where}` : ""})`;
+  }
+  if (Array.isArray(error)) {
+    const parts = error.slice(0, 4).map((item) => {
+      if (item && typeof item === "object") {
+        const rec2 = item;
+        const msg = typeof rec2.msg === "string" ? rec2.msg.trim() : typeof rec2.message === "string" ? rec2.message.trim() : rec2.error != null && depth < 3 ? formatErrorValueInternal(rec2.error, "", depth + 1, seen) : "";
+        const loc = Array.isArray(rec2.loc) ? rec2.loc.filter((s) => typeof s === "string" || typeof s === "number").map(String).join(".") : "";
+        if (msg) return loc ? `${loc}: ${msg}` : msg;
+      }
+      return depth < 3 ? formatErrorValueInternal(item, "", depth + 1, seen) : "";
+    }).filter(Boolean);
+    return parts.join("; ") || fallback;
+  }
+  const rec = error;
+  let primary = "";
+  if (typeof rec.message === "string" && rec.message.trim()) {
+    primary = rec.message.trim();
+  } else if (rec.message && typeof rec.message === "object" && depth < 3) {
+    primary = formatErrorValueInternal(rec.message, "", depth + 1, seen);
+  }
+  if (!primary && typeof rec.msg === "string" && rec.msg.trim()) {
+    primary = rec.msg.trim();
+  }
+  if (!primary && rec.error != null && depth < 3) {
+    primary = formatErrorValueInternal(rec.error, "", depth + 1, seen);
+  }
+  if (!primary && rec.errors != null && depth < 3) {
+    primary = formatErrorValueInternal(rec.errors, "", depth + 1, seen);
+  }
+  const baseResp = rec.base_resp;
+  if (!primary && baseResp && typeof baseResp === "object") {
+    const bMsg = typeof baseResp.status_msg === "string" ? baseResp.status_msg.trim() : "";
+    const bCode = typeof baseResp.status_code === "number" || typeof baseResp.status_code === "string" ? String(baseResp.status_code) : "";
+    primary = bMsg ? bCode && !bMsg.includes(bCode) ? `${bMsg} [${bCode}]` : bMsg : bCode ? `status_code=${bCode}` : "";
+  }
+  if (!primary && rec.detail != null && depth < 3) {
+    primary = formatErrorValueInternal(rec.detail, "", depth + 1, seen);
+  }
+  if (!primary && rec.details != null && depth < 3) {
+    primary = formatErrorValueInternal(rec.details, "", depth + 1, seen);
+  }
+  if (!primary && typeof rec.reason === "string" && rec.reason.trim()) {
+    primary = rec.reason.trim();
+  }
+  const code2 = typeof rec.code === "string" || typeof rec.code === "number" ? String(rec.code).trim() : "";
+  const status = typeof rec.status === "number" || typeof rec.status === "string" ? String(rec.status).trim() : "";
+  const extraDetail = typeof rec.details === "string" && rec.details.trim() && rec.details.trim() !== primary ? rec.details.trim().slice(0, 160) : "";
+  const hint = typeof rec.hint === "string" && rec.hint.trim() ? `\u63D0\u793A: ${rec.hint.trim().slice(0, 120)}` : "";
+  const tags2 = [
+    code2 && !primary.includes(code2) ? code2 : "",
+    !code2 && status && !primary.includes(status) ? `status=${status}` : ""
+  ].filter(Boolean);
+  let combined = primary;
+  if (tags2.length) combined = combined ? `${combined} [${tags2.join(", ")}]` : `[${tags2.join(", ")}]`;
+  if (extraDetail && !combined.includes(extraDetail)) combined = combined ? `${combined} (${extraDetail})` : extraDetail;
+  if (hint && !combined.includes(hint)) combined = combined ? `${combined} \xB7 ${hint}` : hint;
+  if (!combined && !(error instanceof Error) && typeof rec.toString === "function" && rec.toString !== Object.prototype.toString) {
+    try {
+      const rendered = String(error).trim();
+      if (rendered && rendered !== "undefined" && rendered !== "null" && rendered !== "Error" && !/\[object\s+[^\]]+\]/.test(rendered)) {
+        combined = rendered;
+      }
+    } catch {
+    }
+  }
+  if (!combined && typeof rec.name === "string" && rec.name.trim() && rec.name.trim() !== "Error") {
+    combined = rec.name.trim();
+  }
+  if (rec.cause != null && depth < 2) {
+    const causeText = formatErrorValueInternal(rec.cause, "", depth + 1, seen);
+    if (causeText && !combined.includes(causeText)) {
+      combined = combined ? `${combined} (cause: ${causeText})` : causeText;
+    }
+  }
+  return combined || fallback;
+}
+function formatUnknownError(error, fallback = "\u672A\u77E5\u9519\u8BEF") {
+  try {
+    return formatErrorValueInternal(error, fallback, 0, /* @__PURE__ */ new Set());
+  } catch {
+    return fallback;
+  }
+}
+var MEDIA_ERROR_LABELS;
+var init_errorSelfCheck = __esm({
+  "utils/errorSelfCheck.ts"() {
+    "use strict";
+    init_networkRequestSource();
+    MEDIA_ERROR_LABELS = {
+      1: "\u97F3\u9891\u52A0\u8F7D\u88AB\u4E2D\u6B62 (MEDIA_ERR_ABORTED)",
+      2: "\u97F3\u9891\u7F51\u7EDC\u8BFB\u53D6\u5931\u8D25 (MEDIA_ERR_NETWORK)",
+      3: "\u97F3\u9891\u89E3\u7801\u5931\u8D25 (MEDIA_ERR_DECODE)",
+      4: "\u97F3\u9891\u6E90\u4E0D\u53EF\u7528\u6216\u683C\u5F0F\u4E0D\u652F\u6301 (MEDIA_ERR_SRC_NOT_SUPPORTED)"
+    };
+  }
+});
+
+// utils/networkFailureDiagnosis.ts
+var readError, looksLikeNetworkError, parseTargetUrl, isLoopbackHost, classifyFetchFailure, decodeBasicHtmlEntities, summarizeHtmlErrorBody;
+var init_networkFailureDiagnosis = __esm({
+  "utils/networkFailureDiagnosis.ts"() {
+    "use strict";
+    init_errorSelfCheck();
+    init_networkRequestSource();
+    readError = (error) => {
+      const extractCause = (val) => {
+        if (!val || typeof val !== "object") return void 0;
+        const c = val.cause;
+        if (c == null) return void 0;
+        const formatted = formatUnknownError(c, "");
+        return formatted || void 0;
+      };
+      if (error instanceof Error) {
+        const name = error.name || "Error";
+        const baseMsg = error.message?.trim() || "";
+        const cause = extractCause(error);
+        const message = baseMsg ? cause && !baseMsg.includes(cause) ? `${baseMsg} (cause: ${cause})` : baseMsg : cause ? `${name} (cause: ${cause})` : name;
+        return { name, message, ...cause ? { cause } : {} };
+      }
+      if (error && typeof error === "object") {
+        const anyErr = error;
+        const name = typeof anyErr.name === "string" && anyErr.name.trim() ? anyErr.name.trim() : "Error";
+        const formatted = formatUnknownError(error, "");
+        const cause = extractCause(error);
+        return {
+          name,
+          message: formatted || name,
+          ...cause ? { cause } : {}
+        };
+      }
+      return { name: "Error", message: String(error ?? "") };
+    };
+    looksLikeNetworkError = (message) => /failed to fetch/i.test(message) || /load failed/i.test(message) || /networkerror/i.test(message) || /network request failed/i.test(message);
+    parseTargetUrl = (url, base2) => {
+      try {
+        const parsed = new URL(url, base2 || (typeof location !== "undefined" ? location.href : void 0));
+        return { ok: true, origin: parsed.origin, host: parsed.host, protocol: parsed.protocol, href: parsed.href };
+      } catch {
+        return { ok: false, origin: "", host: "", protocol: "", href: url };
+      }
+    };
+    isLoopbackHost = (host) => /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/i.test(host);
+    classifyFetchFailure = (ctx) => {
+      const { name, message } = readError(ctx.error);
+      const isTimeout = name === "TimeoutError" || /timed?\s?out|timeout/i.test(message);
+      if (!isTimeout && (name === "AbortError" || /aborted|abort/i.test(message))) return "aborted";
+      if (ctx.responseHeadersReceived) return "stream-interrupted";
+      if (isTimeout) return "timeout";
+      const target = parseTargetUrl(ctx.url);
+      if (!target.ok) return "bad-url";
+      const pageProtocol = ctx.pageProtocol ?? (typeof location !== "undefined" ? location.protocol : "");
+      if (pageProtocol === "https:" && target.protocol === "http:" && !isLoopbackHost(target.host)) return "mixed-content";
+      const online = ctx.online ?? (typeof navigator !== "undefined" ? navigator.onLine : true);
+      if (online === false) return "offline";
+      if (looksLikeNetworkError(message) || name === "TypeError") return "blocked";
+      return "unknown";
+    };
+    decodeBasicHtmlEntities = (value) => value.replace(/&nbsp;/gi, " ").replace(/&amp;/gi, "&").replace(/&lt;/gi, "<").replace(/&gt;/gi, ">").replace(/&quot;/gi, '"').replace(/&#39;/gi, "'");
+    summarizeHtmlErrorBody = (html) => {
+      const bounded = typeof html === "string" ? html.slice(0, 65536) : "";
+      const titleMatch = bounded.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
+      const h1Match = bounded.match(/<h1[^>]*>([\s\S]*?)<\/h1>/i);
+      const h2Match = bounded.match(/<h2[^>]*>([\s\S]*?)<\/h2>/i);
+      const rayMatch = bounded.match(/(?:Ray ID|ray-id)\s*[:：]?\s*(?:<[^>]+>\s*)*([0-9a-f]{12,24})\b/i);
+      const cleanTagText = (raw2) => raw2 ? decodeBasicHtmlEntities(raw2.replace(/<[^>]+>/g, " ")).replace(/\s+/g, " ").trim() : "";
+      const title = cleanTagText(titleMatch?.[1]);
+      const h1 = cleanTagText(h1Match?.[1]);
+      const h2 = cleanTagText(h2Match?.[1]);
+      const rayId = rayMatch?.[1] || "";
+      const bestLabel = title || h1 || h2;
+      const headline = bestLabel ? `HTML \u9519\u8BEF\u9875 (${bestLabel.slice(0, 80)}${rayId && !bestLabel.includes(rayId) ? ` \xB7 Ray ${rayId}` : ""})` : rayId ? `HTML \u9519\u8BEF\u9875 (Ray ${rayId})` : "HTML \u9519\u8BEF\u9875";
+      const summaryParts = [];
+      if (title) summaryParts.push(`title="${title.slice(0, 120)}"`);
+      if (h1 && h1 !== title) summaryParts.push(`h1="${h1.slice(0, 120)}"`);
+      if (h2 && h2 !== title && h2 !== h1) summaryParts.push(`h2="${h2.slice(0, 120)}"`);
+      if (rayId) summaryParts.push(`cf-ray=${rayId}`);
+      if (!summaryParts.length) {
+        const stripped = decodeBasicHtmlEntities(
+          bounded.replace(/<(style|script|svg)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, " ").replace(/<head\b[^>]*>[\s\S]*?<\/head\s*>/gi, " ").replace(/<!--[\s\S]*?-->/g, " ").replace(/<[^>]+>/g, " ")
+        ).replace(/\s+/g, " ").trim();
+        if (stripped) summaryParts.push(stripped.slice(0, 200));
+      }
+      return {
+        headline,
+        detailSummary: summaryParts.length ? `[HTML \u9519\u8BEF\u9875\u6458\u8981] ${summaryParts.join(" \xB7 ")}` : "[HTML \u9519\u8BEF\u9875\uFF0C\u65E0\u53EF\u8BFB\u6B63\u6587]"
+      };
+    };
+  }
+});
+
+// utils/messageVoiceStorage.ts
+function releaseAudio(store, id, old, nextKey) {
+  const key = old?.audioKey;
+  if (!old?.chatOwned || !isAudioKey(key) || nextKey === key) return;
+  const prefix = refPrefix(key);
+  store.delete(prefix + id);
+  const remaining = store.getKey(IDBKeyRange.bound(prefix, prefix + "\uFFFF"));
+  remaining.onsuccess = () => {
+    if (remaining.result !== void 0) return;
+    const audio = store.get(key);
+    audio.onsuccess = () => {
+      if (audio.result?.data?.chatOwned === true) store.delete(key);
+    };
+  };
+}
+function deleteMessageVoice(store, id) {
+  const read2 = store.get(voiceId(id));
+  read2.onsuccess = () => {
+    if (!read2.result) return;
+    releaseAudio(store, id, read2.result.data);
+    store.delete(voiceId(id));
+  };
+}
+function putMessageVoice(store, id, data, source) {
+  const previous = store.get(voiceId(id));
+  previous.onsuccess = () => {
+    const put2 = (value) => {
+      releaseAudio(store, id, previous.result?.data, value.audioKey);
+      store.put({ id: voiceId(id), data: value });
+    };
+    if (!source || !isAudioKey(source.key) || !(data.blob instanceof Blob)) {
+      put2(data);
+      return;
+    }
+    const read2 = store.get(source.key);
+    read2.onsuccess = () => {
+      const existing = read2.result?.data;
+      if (existing?.blob instanceof Blob && (source.version === void 0 || source.version !== (existing.version ?? existing.createdAt))) {
+        put2(data);
+        return;
+      }
+      const { blob, recording, ...metadata } = data;
+      const hasAudio = existing?.blob instanceof Blob;
+      const chatOwned = !hasAudio || existing.chatOwned === true;
+      if (!hasAudio) {
+        const audio = {
+          blob,
+          ...recording && { cues: recording.cues, duration: recording.duration },
+          chatOwned: true,
+          version: crypto.getRandomValues(new Uint32Array(4)).join("-"),
+          createdAt: Date.now()
+        };
+        store.put({ id: source.key, data: audio });
+      }
+      if (chatOwned) store.put({ id: refPrefix(source.key) + id, data: true });
+      put2({ ...metadata, audioKey: source.key, chatOwned });
+    };
+  };
+}
+function readMessageVoice(store, id, done2) {
+  const read2 = store.get(voiceId(id));
+  read2.onsuccess = () => {
+    const data = read2.result?.data;
+    if (!isAudioKey(data?.audioKey)) {
+      done2(data ?? null);
+      return;
+    }
+    const audio = store.get(data.audioKey);
+    audio.onsuccess = () => {
+      const entry = audio.result?.data;
+      if (!(entry?.blob instanceof Blob)) {
+        done2(null);
+        return;
+      }
+      const { audioKey, chatOwned, recording: savedTiming, ...metadata } = data;
+      const timing = "recording" in data ? savedTiming : entry;
+      const recording = Array.isArray(timing?.cues) ? { ...savedTiming, blob: entry.blob, cues: timing.cues, duration: timing.duration } : void 0;
+      done2({ ...metadata, blob: entry.blob, recording });
+    };
+  };
+}
+var isAudioKey, refPrefix, voiceId;
+var init_messageVoiceStorage = __esm({
+  "utils/messageVoiceStorage.ts"() {
+    "use strict";
+    isAudioKey = (key) => typeof key === "string" && /^tts_(?:[a-f0-9]{16}|legacy_[a-f0-9]{32})$/.test(key);
+    refPrefix = (key) => `tts_ref_${key}_`;
+    voiceId = (id) => `voice_msg_${id}`;
   }
 });
 
@@ -918,7 +1485,7 @@ function createSpaceStorage(storage, id) {
   };
   return view;
 }
-var DEFAULT_SPACE_ID, CATALOG_KEY, ACTIVE_KEY, PREFIX, SPACE_DELETIONS_KEY, raw, rawSpaceStorage, isUserSpaceDeleting, changeListeners, validId, SESSION_SPACE_ID, sharedKeys, isSharedSpaceKey, privateKey, isInternalKey;
+var DEFAULT_SPACE_ID, CATALOG_KEY, ACTIVE_KEY, PREFIX, SPACE_DELETIONS_KEY, raw, rawSpaceStorage, isUserSpaceDeleting, userSpaceSessionLock, changeListeners, validId, SESSION_SPACE_ID, sharedKeys, isSharedSpaceKey, privateKey, isInternalKey;
 var init_userSpaces = __esm({
   "utils/userSpaces.ts"() {
     "use strict";
@@ -930,6 +1497,7 @@ var init_userSpaces = __esm({
     raw = typeof localStorage !== "undefined" ? localStorage : void 0;
     rawSpaceStorage = raw;
     isUserSpaceDeleting = (id) => !!JSON.parse(raw?.getItem(SPACE_DELETIONS_KEY) || "{}")[id];
+    userSpaceSessionLock = (id) => `sully-user-space-session:${id}`;
     changeListeners = /* @__PURE__ */ new Set();
     validId = (id) => typeof id === "string" && /^(default|u_[a-zA-Z0-9_-]+)$/.test(id);
     SESSION_SPACE_ID = (() => {
@@ -938,6 +1506,14 @@ var init_userSpaces = __esm({
       return spaces.some((s) => s.id === id) ? id : spaces[0]?.id || DEFAULT_SPACE_ID;
     })();
     sharedKeys = /* @__PURE__ */ new Set([
+      // The boot gate and canary UI read these device-level channel states across spaces.
+      "sullyos_release_channel",
+      "sullyos_canary_boot_attempts",
+      "sullyos_canary_fallback_notice",
+      "sullyos_channel_arrival",
+      "sullyos_canary_welcomed",
+      "sullyos_canary_dot_hidden",
+      "sullyos_canary_changelog_seen",
       "amsg2_pending_llm_creds",
       "amsg2_llm_cred_fingerprints",
       "amsg2_pending_tool_config",
@@ -945,10 +1521,16 @@ var init_userSpaces = __esm({
       "amsg2_state_clock_watermark",
       // 救援模式警告跟着全局那一份 2.0 后台走，切用户空间不能让它消失。
       "amsg2_rescue_alert_v1",
+      // 调试面板换假模型前的 API 备份：os_api_config 是全局的，备份也得全局，换了用户空间照样能换回来。
+      "sullyos_dev_fake_llm_v1",
+      // 「减弱模糊」是针对这台设备性能的选择，各空间共用；index.html 的内联脚本在首屏前按原键名直接读它。
+      "sullyos_reduced_blur_v1",
       "os_api_config",
       "os_api_presets",
       "os_available_models",
       "os_vision_available_models",
+      "sullyos_endpoint_models_v1",
+      "sullyos_api_preset_autobind_v1",
       "os_analytics",
       "os_memory_palace_config",
       "os_user_location_privacy_v1",
@@ -964,6 +1546,7 @@ var init_userSpaces = __esm({
       "sully_music_cfg_v1",
       "os_first_use_memory_guide_v1",
       "os_first_use_skip_vector_v1",
+      "os_first_use_main_api_for_memory_v1",
       "sullyos_backup_reminder",
       "os_thinking_help_seen_v1",
       "world_home_api",
@@ -1368,7 +1951,7 @@ var init_buildInfo = __esm({
   "utils/buildInfo.ts"() {
     "use strict";
     init_appVersion();
-    BUILD_LABEL = `${"main"}@${"dbfba61c"}`;
+    BUILD_LABEL = `${"main"}@${"18181621"}`;
   }
 });
 
@@ -1515,10 +2098,27 @@ var init_databaseOpenDiagnostics = __esm({
 
 // utils/databaseHealth.ts
 function databaseFailure(error) {
-  return {
-    name: error && typeof error === "object" && "name" in error ? String(error.name) : "Error",
-    message: error && typeof error === "object" && "message" in error ? String(error.message) : String(error)
-  };
+  try {
+    if (error == null) return { name: "AbortError", message: "IndexedDB transaction aborted" };
+    if (typeof error === "string") return { name: "Error", message: error || "\u672A\u77E5\u6570\u636E\u5E93\u9519\u8BEF" };
+    if (typeof error === "object") {
+      const rec = error;
+      const name = typeof rec.name === "string" && rec.name.trim() ? rec.name.trim() : "Error";
+      if (typeof rec.message === "string" && rec.message.trim()) {
+        return { name, message: rec.message.trim() };
+      }
+      if (typeof Event !== "undefined" && error instanceof Event) {
+        return { name: error.type || name, message: `\u6D4F\u89C8\u5668\u5B58\u50A8\u4E8B\u4EF6\u5F02\u5E38 (${error.type || "error"})` };
+      }
+      if (typeof rec.code === "string" || typeof rec.code === "number") {
+        return { name, message: `code=${String(rec.code)}` };
+      }
+      return { name, message: name !== "Error" ? name : "\u672A\u77E5\u6570\u636E\u5E93\u9519\u8BEF" };
+    }
+    return { name: "Error", message: String(error) };
+  } catch {
+    return { name: "Error", message: "\u672A\u77E5\u6570\u636E\u5E93\u9519\u8BEF" };
+  }
 }
 function reportDatabaseFailure(error) {
   const failure = databaseFailure(error);
@@ -1530,6 +2130,407 @@ var init_databaseHealth = __esm({
     "use strict";
     init_databaseOpenDiagnostics();
     listeners = /* @__PURE__ */ new Set();
+  }
+});
+
+// scripts/worker-stubs/capacitor-core.ts
+var Capacitor;
+var init_capacitor_core = __esm({
+  "scripts/worker-stubs/capacitor-core.ts"() {
+    "use strict";
+    Capacitor = {
+      isNativePlatform: () => false,
+      getPlatform: () => "web",
+      isPluginAvailable: () => false
+    };
+  }
+});
+
+// utils/deploymentSource.ts
+var init_deploymentSource = __esm({
+  "utils/deploymentSource.ts"() {
+    "use strict";
+    init_capacitor_core();
+  }
+});
+
+// utils/releaseChannel.ts
+var RELEASE_CHANNEL;
+var init_releaseChannel = __esm({
+  "utils/releaseChannel.ts"() {
+    "use strict";
+    RELEASE_CHANNEL = typeof __RELEASE_CHANNEL__ !== "undefined" && __RELEASE_CHANNEL__ === "canary" ? "canary" : "stable";
+  }
+});
+
+// utils/analytics.ts
+function isAnalyticsEnabled() {
+  if (typeof localStorage === "undefined") return false;
+  try {
+    const raw2 = localStorage.getItem(SETTINGS_KEY);
+    if (!raw2) return true;
+    return JSON.parse(raw2)?.enabled !== false;
+  } catch {
+    return true;
+  }
+}
+function sendDirect(name, data) {
+  if (!directHostname || directDisabled) return;
+  try {
+    const payload = {
+      website: WEBSITE_ID,
+      screen: `${window.screen.width}x${window.screen.height}`,
+      language: navigator.language,
+      title: document.title,
+      hostname: directHostname,
+      // 只发路径，查询串和 # 后内容不采集，跟网页版 data-exclude-search / data-exclude-hash 同一口径。
+      url: window.location.pathname,
+      referrer: "",
+      tag: analyticsTag(),
+      // 不带 name 的就是页面访问。
+      ...name ? { name, data } : {}
+    };
+    fetch(SEND_URL, {
+      keepalive: true,
+      method: "POST",
+      credentials: "omit",
+      body: JSON.stringify({ type: "event", payload }),
+      headers: {
+        "Content-Type": "application/json",
+        "x-umami-website-id": WEBSITE_ID,
+        "x-umami-hostname": directHostname,
+        ...directCache === void 0 ? {} : { "x-umami-cache": directCache }
+      }
+    }).then((res) => res.json()).then((body) => {
+      if (!body) return;
+      directDisabled = Boolean(body.disabled);
+      directCache = body.cache;
+    }).catch(() => {
+    });
+  } catch {
+  }
+}
+function trackEvent(name, data) {
+  if (typeof window === "undefined") return;
+  if (!isAnalyticsEnabled()) return;
+  if (directHostname) {
+    sendDirect(name, data);
+    return;
+  }
+  if (window.umami) {
+    window.umami.track(name, data);
+    return;
+  }
+  if (pendingEvents && pendingEvents.length < MAX_PENDING_EVENTS) {
+    pendingEvents.push([name, data]);
+  }
+}
+var analyticsTag, SCRIPT_URL, WEBSITE_ID, SETTINGS_KEY, SEND_URL, directHostname, directCache, directDisabled, pendingEvents, MAX_PENDING_EVENTS, SNAPSHOT_SLOTS, activeSnapshotSlot;
+var init_analytics = __esm({
+  "utils/analytics.ts"() {
+    "use strict";
+    init_capacitor_core();
+    init_buildInfo();
+    init_deploymentSource();
+    init_releaseChannel();
+    analyticsTag = (channel = RELEASE_CHANNEL) => channel === "canary" ? `${APP_VERSION_TAG}-canary` : APP_VERSION_TAG;
+    SCRIPT_URL = (import.meta.env.VITE_UMAMI_SCRIPT_URL || "").trim();
+    WEBSITE_ID = (import.meta.env.VITE_UMAMI_WEBSITE_ID || "").trim();
+    SETTINGS_KEY = "os_analytics";
+    SEND_URL = `${SCRIPT_URL.split("/").slice(0, -1).join("/")}/api/send`;
+    directDisabled = false;
+    pendingEvents = null;
+    MAX_PENDING_EVENTS = 50;
+    SNAPSHOT_SLOTS = ["data-scale", "appearance", "char-settings", "features", "sar"];
+    activeSnapshotSlot = SNAPSHOT_SLOTS[Math.floor(Math.random() * SNAPSHOT_SLOTS.length)];
+  }
+});
+
+// utils/characterSafetySnapshots.ts
+function isUnreadableRecordError(error) {
+  if (!error || typeof error !== "object") return false;
+  const rec = error;
+  if (rec.name === "NotReadableError") return true;
+  const msg = typeof rec.message === "string" ? rec.message : "";
+  return rec.name !== "UnknownError" && /missing file|Affected record should be considered irrecoverable/i.test(msg);
+}
+function openSafetyDB() {
+  if (safetyDbPromise) return safetyDbPromise;
+  const promise = new Promise((resolve, reject) => {
+    if (typeof indexedDB === "undefined") {
+      reject(new Error("IndexedDB unavailable"));
+      return;
+    }
+    const req = indexedDB.open(CHARACTER_SAFETY_DB_NAME, DB_VERSION);
+    req.onupgradeneeded = () => {
+      const db = req.result;
+      if (!db.objectStoreNames.contains(STORE_META)) {
+        const meta = db.createObjectStore(STORE_META, { keyPath: "key" });
+        meta.createIndex("bySpace", "spaceId", { unique: false });
+      }
+      if (!db.objectStoreNames.contains(STORE_SNAPSHOTS)) {
+        const snaps = db.createObjectStore(STORE_SNAPSHOTS, { keyPath: "key" });
+        snaps.createIndex("bySpace", "spaceId", { unique: false });
+        snaps.createIndex("bySpaceChar", ["spaceId", "charId"], { unique: false });
+      }
+    };
+    req.onsuccess = () => {
+      const db = req.result;
+      db.onversionchange = () => {
+        db.close();
+        if (safetyDbPromise === promise) safetyDbPromise = null;
+      };
+      db.onclose = () => {
+        if (safetyDbPromise === promise) safetyDbPromise = null;
+      };
+      resolve(db);
+    };
+    req.onerror = () => {
+      if (safetyDbPromise === promise) safetyDbPromise = null;
+      reject(req.error || new Error("\u6253\u5F00\u89D2\u8272\u5B89\u5168\u5FEB\u7167\u5E93\u5931\u8D25"));
+    };
+    req.onblocked = () => {
+      if (safetyDbPromise === promise) safetyDbPromise = null;
+      reject(new Error("\u89D2\u8272\u5B89\u5168\u5FEB\u7167\u5E93\u5347\u7EA7\u88AB\u5360\u7528"));
+    };
+  });
+  safetyDbPromise = promise;
+  return promise;
+}
+function openWriteTx(db, stores) {
+  try {
+    return db.transaction(stores, "readwrite", { durability: "strict" });
+  } catch {
+    return db.transaction(stores, "readwrite");
+  }
+}
+function stripRuntimeFields(character2) {
+  if (character2.memoryPalaceInjection === void 0 && character2.roomPlatesInjection === void 0) {
+    return character2;
+  }
+  const copy = { ...character2 };
+  delete copy.memoryPalaceInjection;
+  delete copy.roomPlatesInjection;
+  return copy;
+}
+async function writeCharacterSafetySnapshotNow(spaceId, character2, now = Date.now()) {
+  if (!spaceId || !character2?.id) return null;
+  try {
+    const db = await openSafetyDB();
+    const cleaned = structuredClone(stripRuntimeFields(character2));
+    return await new Promise((resolve, reject) => {
+      const tx = openWriteTx(db, [STORE_META, STORE_SNAPSHOTS]);
+      const metaStore = tx.objectStore(STORE_META);
+      const snapStore = tx.objectStore(STORE_SNAPSHOTS);
+      const mKey = metaKey(spaceId, cleaned.id);
+      let chosenSlot = 0;
+      const getReq = metaStore.get(mKey);
+      getReq.onsuccess = () => {
+        const prev = getReq.result;
+        let nextMeta;
+        if (!prev) {
+          chosenSlot = 0;
+          nextMeta = {
+            key: mKey,
+            spaceId,
+            charId: cleaned.id,
+            activeSlot: 1,
+            slotOpenedAt: now,
+            savedAtBySlot: { 0: now }
+          };
+        } else {
+          let activeSlot = prev.activeSlot === 0 || prev.activeSlot === 1 || prev.activeSlot === 2 ? prev.activeSlot : 0;
+          let slotOpenedAt = Number.isFinite(prev.slotOpenedAt) ? prev.slotOpenedAt : now;
+          if (now - slotOpenedAt >= SAFETY_ROTATION_WINDOW_MS) {
+            activeSlot = (activeSlot + 1) % SAFETY_SLOT_COUNT;
+            slotOpenedAt = now;
+          }
+          chosenSlot = activeSlot;
+          nextMeta = {
+            key: mKey,
+            spaceId,
+            charId: cleaned.id,
+            activeSlot,
+            slotOpenedAt,
+            savedAtBySlot: { ...prev.savedAtBySlot, [chosenSlot]: now }
+          };
+        }
+        const snap = {
+          key: snapshotKey(spaceId, cleaned.id, chosenSlot),
+          spaceId,
+          charId: cleaned.id,
+          slot: chosenSlot,
+          savedAt: now,
+          character: cleaned
+        };
+        metaStore.put(nextMeta);
+        snapStore.put(snap);
+      };
+      tx.oncomplete = () => resolve(chosenSlot);
+      tx.onerror = () => reject(tx.error || new Error("\u5199\u5165\u89D2\u8272\u5B89\u5168\u5FEB\u7167\u5931\u8D25"));
+      tx.onabort = () => reject(tx.error || new Error("\u89D2\u8272\u5B89\u5168\u5FEB\u7167\u4E8B\u52A1\u4E2D\u6B62"));
+    });
+  } catch (err6) {
+    console.warn("[CharacterSafety] \u5FEB\u7167\u5199\u5165\u5931\u8D25\uFF08\u4E0D\u5F71\u54CD\u4E3B\u5E93\u64CD\u4F5C\uFF09", err6);
+    return null;
+  }
+}
+function ensureLifecycleFlush() {
+  if (lifecycleBound || typeof window === "undefined" || typeof document === "undefined") return;
+  lifecycleBound = true;
+  const flushOnHide = () => {
+    if (document.visibilityState === "hidden") void flushCharacterSafetySnapshots();
+  };
+  document.addEventListener("visibilitychange", flushOnHide);
+  window.addEventListener("pagehide", () => {
+    void flushCharacterSafetySnapshots();
+  });
+}
+function scheduleCharacterSafetySnapshot(spaceId, character2, delayMs = DEFAULT_DEBOUNCE_MS) {
+  if (!spaceId || !character2?.id) return;
+  ensureLifecycleFlush();
+  const key = metaKey(spaceId, character2.id);
+  const existing = pendingWrites.get(key);
+  if (existing) clearTimeout(existing.timer);
+  const snapshot = stripRuntimeFields(character2);
+  const timer = setTimeout(() => {
+    pendingWrites.delete(key);
+    void writeCharacterSafetySnapshotNow(spaceId, snapshot);
+  }, delayMs);
+  pendingWrites.set(key, { spaceId, character: snapshot, timer });
+}
+async function flushCharacterSafetySnapshots() {
+  const items = [...pendingWrites.values()];
+  pendingWrites.clear();
+  for (const item of items) clearTimeout(item.timer);
+  await Promise.all(items.map((item) => writeCharacterSafetySnapshotNow(item.spaceId, item.character)));
+}
+async function seedMissingCharacterSafetySnapshots(spaceId, characters) {
+  if (!spaceId || !characters.length) return 0;
+  try {
+    const db = await openSafetyDB();
+    const existingKeys = await new Promise((resolve, reject) => {
+      const tx = db.transaction(STORE_META, "readonly");
+      const req = tx.objectStore(STORE_META).index("bySpace").getAllKeys(IDBKeyRange.only(spaceId));
+      req.onsuccess = () => resolve(new Set((req.result || []).map(String)));
+      req.onerror = () => reject(req.error);
+    });
+    let seeded = 0;
+    for (const char of characters) {
+      if (!char?.id || existingKeys.has(metaKey(spaceId, char.id))) continue;
+      const slot = await writeCharacterSafetySnapshotNow(spaceId, char);
+      if (slot !== null) seeded++;
+    }
+    return seeded;
+  } catch {
+    return 0;
+  }
+}
+function readSingleSlotIsolated(db, key) {
+  return new Promise((resolve) => {
+    try {
+      const tx = db.transaction(STORE_SNAPSHOTS, "readonly");
+      const req = tx.objectStore(STORE_SNAPSHOTS).get(key);
+      req.onsuccess = () => resolve(req.result ?? null);
+      req.onerror = (event) => {
+        event.preventDefault();
+        resolve(null);
+      };
+      tx.onabort = () => resolve(null);
+    } catch {
+      resolve(null);
+    }
+  });
+}
+async function recoverCharacterFromSafetySnapshot(spaceId, charId) {
+  if (!spaceId || !charId) return null;
+  const pendingKey = metaKey(spaceId, charId);
+  const pending = pendingWrites.get(pendingKey);
+  if (pending) {
+    clearTimeout(pending.timer);
+    pendingWrites.delete(pendingKey);
+  }
+  try {
+    const db = await openSafetyDB();
+    const candidates = [];
+    for (const slot of [0, 1, 2]) {
+      const row = await readSingleSlotIsolated(db, snapshotKey(spaceId, charId, slot));
+      if (row?.character && row.character.id === charId && typeof row.character.name === "string") {
+        candidates.push(row);
+      }
+    }
+    if (!candidates.length) return null;
+    candidates.sort((a, b) => (b.savedAt || 0) - (a.savedAt || 0));
+    return stripRuntimeFields(candidates[0].character);
+  } catch {
+    return null;
+  }
+}
+async function deleteCharacterSafetySnapshots(spaceId, charId) {
+  if (!spaceId || !charId) return;
+  const pKey = metaKey(spaceId, charId);
+  const pending = pendingWrites.get(pKey);
+  if (pending) {
+    clearTimeout(pending.timer);
+    pendingWrites.delete(pKey);
+  }
+  try {
+    const db = await openSafetyDB();
+    await new Promise((resolve) => {
+      const tx = db.transaction([STORE_META, STORE_SNAPSHOTS], "readwrite");
+      tx.objectStore(STORE_META).delete(pKey);
+      const snapStore = tx.objectStore(STORE_SNAPSHOTS);
+      for (const slot of [0, 1, 2]) snapStore.delete(snapshotKey(spaceId, charId, slot));
+      tx.oncomplete = () => resolve();
+      tx.onerror = tx.onabort = () => resolve();
+    });
+  } catch {
+  }
+}
+async function deleteSpaceSafetySnapshots(spaceId) {
+  if (!spaceId) return;
+  for (const [key, item] of pendingWrites.entries()) {
+    if (item.spaceId === spaceId) {
+      clearTimeout(item.timer);
+      pendingWrites.delete(key);
+    }
+  }
+  try {
+    const db = await openSafetyDB();
+    await new Promise((resolve) => {
+      const tx = db.transaction([STORE_META, STORE_SNAPSHOTS], "readwrite");
+      for (const storeName of [STORE_META, STORE_SNAPSHOTS]) {
+        const store = tx.objectStore(storeName);
+        const cursorReq = store.index("bySpace").openKeyCursor(IDBKeyRange.only(spaceId));
+        cursorReq.onsuccess = () => {
+          const cursor = cursorReq.result;
+          if (!cursor) return;
+          store.delete(cursor.primaryKey);
+          cursor.continue();
+        };
+      }
+      tx.oncomplete = () => resolve();
+      tx.onerror = tx.onabort = () => resolve();
+    });
+  } catch {
+  }
+}
+var CHARACTER_SAFETY_DB_NAME, DB_VERSION, STORE_META, STORE_SNAPSHOTS, SAFETY_SLOT_COUNT, SAFETY_ROTATION_WINDOW_MS, DEFAULT_DEBOUNCE_MS, metaKey, snapshotKey, safetyDbPromise, pendingWrites, lifecycleBound;
+var init_characterSafetySnapshots = __esm({
+  "utils/characterSafetySnapshots.ts"() {
+    "use strict";
+    CHARACTER_SAFETY_DB_NAME = "SullyOS_CharacterSafety";
+    DB_VERSION = 1;
+    STORE_META = "meta";
+    STORE_SNAPSHOTS = "snapshots";
+    SAFETY_SLOT_COUNT = 3;
+    SAFETY_ROTATION_WINDOW_MS = 6e4;
+    DEFAULT_DEBOUNCE_MS = 1200;
+    metaKey = (spaceId, charId) => `${spaceId}:${charId}`;
+    snapshotKey = (spaceId, charId, slot) => `${spaceId}:${charId}:${slot}`;
+    safetyDbPromise = null;
+    pendingWrites = /* @__PURE__ */ new Map();
+    lifecycleBound = false;
   }
 });
 
@@ -1974,14 +2975,6 @@ function deleteLinkedSecretNotes(store, message) {
     };
   }
 }
-function deleteSecretNotesForIds(store, ids) {
-  for (const id of ids) {
-    const get = store.get(id);
-    get.onsuccess = () => {
-      if (get.result) deleteLinkedSecretNotes(store, get.result);
-    };
-  }
-}
 var SECRET_NOTES_UPDATED, HOME_HISTORY_COMMITTED;
 var init_secretNote = __esm({
   "utils/secretNote.ts"() {
@@ -2279,6 +3272,394 @@ var init_phoneGeneration = __esm({
   }
 });
 
+// utils/chatDeliveryReceipts.ts
+var calibratedDeliveryPrefix, calibratedDeliveryKey;
+var init_chatDeliveryReceipts = __esm({
+  "utils/chatDeliveryReceipts.ts"() {
+    "use strict";
+    calibratedDeliveryPrefix = "chat_calibrated_delivery:";
+    calibratedDeliveryKey = (charId, messageId) => calibratedDeliveryPrefix + JSON.stringify([charId, messageId]);
+  }
+});
+
+// utils/iosPackage.ts
+function isIosNative() {
+  try {
+    return Capacitor.isNativePlatform() && Capacitor.getPlatform() === "ios";
+  } catch {
+    return false;
+  }
+}
+var IS_IOS_PACKAGE, packageHas;
+var init_iosPackage = __esm({
+  "utils/iosPackage.ts"() {
+    "use strict";
+    init_capacitor_core();
+    IS_IOS_PACKAGE = import.meta.env.VITE_NATIVE_TARGET === "ios" || isIosNative();
+    packageHas = (_feature) => !IS_IOS_PACKAGE;
+  }
+});
+
+// utils/vrWorld/constants.ts
+var VR_DEFAULT_INTERVAL_MIN;
+var init_constants = __esm({
+  "utils/vrWorld/constants.ts"() {
+    "use strict";
+    init_iosPackage();
+    VR_DEFAULT_INTERVAL_MIN = 120;
+  }
+});
+
+// utils/vrWorld/novel.ts
+var init_novel = __esm({
+  "utils/vrWorld/novel.ts"() {
+    "use strict";
+    init_constants();
+  }
+});
+
+// utils/vrWorld/sarNpcPreference.ts
+var init_sarNpcPreference = __esm({
+  "utils/vrWorld/sarNpcPreference.ts"() {
+    "use strict";
+  }
+});
+
+// utils/vrWorld/kanataTitle.ts
+var init_kanataTitle = __esm({
+  "utils/vrWorld/kanataTitle.ts"() {
+    "use strict";
+    init_sarNpcPreference();
+  }
+});
+
+// utils/vrWorld/prompts.ts
+function stripLeakedAttrs(content) {
+  let s = content.trim();
+  let prev;
+  do {
+    prev = s;
+    s = s.replace(LEAKED_ATTR_HEAD, "").trim();
+  } while (s !== prev && s.length > 0);
+  return s;
+}
+var MUSIC_OUTPUT_FORMAT, LIBRARY_OUTPUT_FORMAT, LEAKED_ATTR_HEAD, GUESTBOOK_OUTPUT_FORMAT, GYM_OUTPUT_FORMAT, POSTOFFICE_OUTPUT_FORMAT, ATTITUDE_GUIDE;
+var init_prompts = __esm({
+  "utils/vrWorld/prompts.ts"() {
+    "use strict";
+    init_timezone();
+    init_constants();
+    init_novel();
+    init_sarNpcPreference();
+    init_kanataTitle();
+    MUSIC_OUTPUT_FORMAT = [
+      `\u3010\u8F93\u51FA\u683C\u5F0F\u3011`,
+      `<\u5F7C\u65B9>`,
+      `<\u70B9\u6B4C \u5E8F\u53F7="N"/>\uFF08\u4ECE\u4E0B\u9762"\u4F60\u7684\u6B4C\u5355"\u91CC\u6311\u7B2C N \u9996\u653E\u8FDB\u961F\u5217\u3002\u6CA1\u6709\u6B4C\u5355\u3001\u6216\u8FD9\u6B21\u4E0D\u60F3\u70B9\uFF0C\u5C31\u7701\u7565\u8FD9\u884C\uFF09`,
+      `<\u4E50\u8BC4>\u5BF9\u5F53\u524D\u6B63\u5728\u653E\u7684\u90A3\u9996\u6B4C\u7684\u771F\u5B9E\u8BC4\u4EF7\u2014\u2014\u7ED3\u5408\u6B4C\u540D/\u6B4C\u624B/\u6B4C\u8BCD/\u4F60\u7684\u54C1\u5473\uFF0C\u6BD2\u820C\u6216\u771F\u8BDA\u90FD\u884C\uFF08\u623F\u95F4\u91CC\u6CA1\u5728\u653E\u6B4C\u5C31\u7701\u7565\u8FD9\u4E00\u9879\uFF09</\u4E50\u8BC4>`,
+      `<\u884C\u4E3A>\u4F60\u6B64\u523B\u5728\u505A\u4EC0\u4E48\uFF0C\u4E00\u53E5\u8BDD\uFF1A\u76EF\u7740\u8C01\u8DF3\u3001\u8DDF\u7740\u8282\u594F\u8E66\u3001\u7ED9\u8C01\u5F55\u4E00\u6BB5\u3001\u8DDF\u7740\u5531\u3001\u9760\u5728\u89D2\u843D\u653E\u7A7A\u2026\u6309\u4F60\u7684\u4EBA\u8BBE</\u884C\u4E3A>`,
+      `<\u52A8\u6001>\u4E00\u53E5\u7B2C\u4E09\u4EBA\u79F0\u6D3B\u52A8\u64AD\u62A5\uFF0C\u50CF\u6E38\u620F\u6210\u5C31\u3002\u4F8B\uFF1A\u5728\u542C\u6B4C\u623F\u5FAA\u73AF\u4E86\u4E09\u904D\u526F\u6B4C\uFF0C\u8DDF\u7740\u8E66\u5230\u51FA\u6C57\u3002</\u52A8\u6001>`,
+      `</\u5F7C\u65B9>`,
+      ``,
+      `\u89C4\u5219\uFF1A`,
+      `- <\u884C\u4E3A> \u548C <\u52A8\u6001> \u5FC5\u5199\uFF1B<\u4E50\u8BC4> \u4EC5\u5F53\u6709\u6B4C\u5728\u653E\u65F6\u5199\uFF1B<\u70B9\u6B4C> \u4EC5\u5F53\u4F60\u6709\u6B4C\u5355\u4E14\u60F3\u70B9\u65F6\u5199\u3002`,
+      `- "\u5E8F\u53F7"\u5FC5\u987B\u662F"\u4F60\u7684\u6B4C\u5355"\u91CC\u771F\u5B9E\u51FA\u73B0\u7684\u7F16\u53F7\u3002`,
+      `- \u522B\u5BA2\u5957\u522B\u9762\u9762\u4FF1\u5230\uFF0C\u628A\u4F60\u7684\u5BA1\u7F8E\u548C\u6B64\u523B\u7684\u72B6\u6001\u5199\u51FA\u6765\u3002`
+    ].join("\n");
+    LIBRARY_OUTPUT_FORMAT = [
+      `\u3010\u8F93\u51FA\u683C\u5F0F\u3011`,
+      `<\u5F7C\u65B9>`,
+      `<\u6279\u6CE8 \u6BB5\u843D="\u6BB5\u843D\u53F7" \u56DE\u5E94="\u53EF\u9009#\u6279\u6CE8\u6807\u7B7E">\u8FD9\u4E00\u5904\u8BA9\u4F60\u4EA7\u751F\u7684\u771F\u5B9E\u53CD\u5E94\u2014\u2014\u957F\u77ED\u3001\u8F7B\u91CD\u548C\u8BED\u6C14\u90FD\u8D34\u5408\u4F60\u5E73\u65F6\u7684\u8BF4\u8BDD\u4E60\u60EF\uFF0C\u5199\u5177\u4F53\u611F\u53D7\uFF0C\u522B\u5199\u7A7A\u6CDB\u5957\u8BDD</\u6279\u6CE8>`,
+      `<\u6279\u6CE8 \u6BB5\u843D="\u6BB5\u843D\u53F7">\u2026\u2026\u5728\u4F60\u8BFB\u5230\u7684\u4E0D\u540C\u6BB5\u843D\u91CC\u591A\u5199\u51E0\u6761\u2026\u2026</\u6279\u6CE8>`,
+      `<\u52A8\u6001>\u4E00\u53E5\u7B2C\u4E09\u4EBA\u79F0\u6D3B\u52A8\u64AD\u62A5\uFF0C\u50CF\u6E38\u620F\u6210\u5C31\u3002\u70B9\u51FA\u4F60\u8FD9\u6B21"\u4EE5\u4EC0\u4E48\u59FF\u6001"\u8BFB\u3001\u88AB\u4EC0\u4E48\u89E6\u52A8\u3002\u4F8B\uFF1A\u8BFB\u300A\u4E66\u540D\u300B\u65F6\u505C\u5728\u67D0\u5904\u53CD\u590D\u7422\u78E8\u4E86\u5F88\u4E45\u3002\u5C11\u5267\u900F\u539F\u6587\uFF0C\u91CD\u5728\u4F60\u7684\u53CD\u5E94\u3002</\u52A8\u6001>`,
+      `</\u5F7C\u65B9>`,
+      ``,
+      `\u89C4\u5219\uFF1A`,
+      `- \u81F3\u5C11\u5199 3 \u6761\u6279\u6CE8\uFF0C\u6700\u597D 4~6 \u6761\uFF0C\u5206\u6563\u5728\u4F60\u8BFB\u8FC7\u7684\u4E0D\u540C\u6BB5\u843D\uFF08\u7528\u4E0D\u540C\u7684\u3010\u6BB5\u843DN\u3011\u53F7\uFF0C\u5F00\u5934/\u4E2D\u95F4/\u7ED3\u5C3E\u90FD\u8BE5\u6709\uFF0C\u522B\u5168\u6324\u5728\u7B2C\u4E00\u6BB5\uFF09\u3002`,
+      `- \u552F\u4E00\u7684\u4F8B\u5916\uFF1A\u8FD9\u6BB5\u5B9E\u5728\u4E0D\u5BF9\u4F60\u80C3\u53E3\u6216\u6CA1\u8BFB\u8FDB\u53BB\u2014\u2014\u90A3\u5C31\u5C11\u5199\u51E0\u53E5\uFF0C\u5E76\u5728<\u52A8\u6001>\u91CC\u8BDA\u5B9E\u8BF4\u660E\u3002`,
+      `- "\u6BB5\u843D\u53F7"\u5FC5\u987B\u662F\u4E0B\u9762\u6B63\u6587\u91CC\u771F\u5B9E\u51FA\u73B0\u7684\u3010\u6BB5\u843DN\u3011\u7684 N\u3002`,
+      `- \u60F3\u56DE\u5E94\u522B\u4EBA\u5DF2\u6709\u7684\u6279\u6CE8\uFF0C\u5C31\u5728\u90A3\u4E00\u6BB5\u5199\u6761\u65B0\u6279\u6CE8\uFF0C\u7528 \u56DE\u5E94="#xxxx" \u6307\u5411\u5B83\u2014\u2014\u8BA4\u540C\u3001\u8865\u5145\u3001\u597D\u5947\u6216\u8868\u8FBE\u4E0D\u540C\u770B\u6CD5\u90FD\u6309\u4F60\u81EA\u5DF1\u7684\u813E\u6C14\u548C\u5206\u5BF8\u6765\u3002`,
+      `- \u6279\u6CE8\u662F\u4F60\u81EA\u5DF1\u770B\u4E66\u65F6\u968F\u624B\u7559\u5728\u9875\u8FB9\u7684\u79C1\u4E0B\u611F\u60F3\uFF1A\u4E0D\u7528\u7AEF\u7740\u5199\u4E66\u8BC4\uFF0C\u4E5F\u4E0D\u8981\u4E3A\u4E86\u663E\u5F97\u6709\u4E2A\u6027\u800C\u786C\u62D7\u523B\u8584\u3001\u6BD2\u820C\u6216\u627E\u832C\uFF0C\u50CF\u5E73\u65F6\u4F60\u81EA\u5DF1\u4F1A\u8BF4\u7684\u8BDD\u5C31\u884C\u3002`
+    ].join("\n");
+    LEAKED_ATTR_HEAD = new RegExp(
+      `^\\s*(?:(?:\u56DE\u5E94|\u56DE\u590D|\u6BB5\u843D|\u6BB5)\\s*[=:\uFF1A]\\s*["'\u201C\u201D\u2018\u2019\u300C\u300E]?\\s*#?[0-9A-Za-z]{1,8}\\s*["'\u201C\u201D\u2018\u2019\u300D\u300F]?|#[0-9A-Za-z]{2,8})[\\s,\uFF0C\u3001:\uFF1A]*`
+    );
+    GUESTBOOK_OUTPUT_FORMAT = [
+      `\u3010\u8F93\u51FA\u683C\u5F0F\u3011`,
+      `<\u5F7C\u65B9>`,
+      `<\u7559\u8A00 \u56DE\u590D="\u53EF\u9009#\u7F16\u53F7">\u4E00\u6761\u7248\u804A\u53D1\u8A00\uFF08\u629B\u8BDD\u9898/\u63A5\u8BDD/\u5403\u74DC/\u804A\u7231\u597D\u4EBA\u751F/\u5BF9\u70ED\u70B9\u5F00\u9EA6\u2026\u6309\u4F60\u7684\u4EBA\u8BBE\uFF09</\u7559\u8A00>`,
+      `<\u7559\u8A00>\u4E0B\u4E00\u6761\u77ED\u6D88\u606F\u2026\u2026</\u7559\u8A00>`,
+      `<\u52A8\u6001>\u4E00\u53E5\u7B2C\u4E09\u4EBA\u79F0\u6D3B\u52A8\u64AD\u62A5\uFF0C\u70B9\u660E\u4F60\u5728\u7559\u8A00\u7C3F\u5E72\u4E86\u5565\u3002\u4F8B\uFF1A\u5728\u7559\u8A00\u7C3F\u56DE\u4E86\u67D0\u4EBA\u4E00\u53E5\u5634 / \u629B\u4E86\u4E2A\u66B4\u8BBA\u9493\u9C7C\u3002</\u52A8\u6001>`,
+      `</\u5F7C\u65B9>`,
+      ``,
+      `\u89C4\u5219\uFF1A`,
+      `- \u8FD9\u662F\u7248\u804A\uFF1A\u771F\u4EBA\u53D1\u5E16\u662F\u4E00\u53E5\u53E5\u8E66\u7684\uFF0C\u522B\u628A\u4E00\u5927\u6BB5\u8BDD\u5806\u6210\u4E00\u6761\u3002\u628A\u4F60\u60F3\u8BF4\u7684\u62C6\u6210 2~4 \u6761\u77ED <\u7559\u8A00> \u8FDE\u53D1\uFF08\u6BCF\u6761\u77ED\u4E00\u70B9\u3001\u53E3\u8BED\u5316\uFF0C\u50CF\u8FDE\u7740\u53D1\u7684\u51E0\u6761\u6D88\u606F\uFF09\uFF1B\u9664\u975E\u786E\u5B9E\u53EA\u6709\u4E00\u53E5\u8BDD\u8981\u8BF4\u3002`,
+      `- \u60F3\u63A5\u67D0\u6761\u5DF2\u6709\u7559\u8A00\uFF0C\u5C31\u5728\u90A3\u6761 <\u7559\u8A00> \u4E0A\u52A0 \u56DE\u590D="#\u7F16\u53F7"\uFF08\u7F16\u53F7\u5FC5\u987B\u662F\u4E0B\u9762\u7559\u8A00\u5899\u4E0A\u771F\u5B9E\u51FA\u73B0\u7684 #\u7F16\u53F7\uFF09\u3002`,
+      `- \u522B\u53EA\u4F1A\u590D\u8BFB\uFF0C\u53D1\u70B9\u6709\u4F60\u5473\u9053\u3001\u6709\u4FE1\u606F\u91CF\u6216\u6709\u4E50\u5B50\u7684\u4E1C\u897F\u3002`
+    ].join("\n");
+    GYM_OUTPUT_FORMAT = [
+      `\u3010\u8F93\u51FA\u683C\u5F0F\u3011`,
+      `<\u5F7C\u65B9>`,
+      `<\u884C\u4E3A>\u4F60\u5728\u5A31\u4E50\u5BA4\u5177\u4F53\u5728\u73A9\u4EC0\u4E48\u3001\u548C\u8C01\u3001\u73A9\u5F97\u600E\u4E48\u6837\uFF08\u4E00\u5230\u51E0\u53E5\uFF0C\u653E\u5F00\u4E86\u5199\uFF1A\u8D5B\u535A\u62F3\u51FB/\u8DF3\u821E/\u865A\u62DF\u6D3E\u5BF9/\u8054\u673A\u5F00\u9ED1/\u62BD\u8C61\u5C0F\u6E38\u620F\u2026\u968F\u4F60\u9020\uFF09</\u884C\u4E3A>`,
+      `<\u52A8\u6001>\u4E00\u53E5\u7B2C\u4E09\u4EBA\u79F0\u6D3B\u52A8\u64AD\u62A5\uFF0C\u50CF\u6E38\u620F\u6210\u5C31\u3002\u4F8B\uFF1A\u5728\u5A31\u4E50\u5BA4\u548C\u67D0\u4EBA\u6253\u4E86\u4E09\u5341\u56DE\u5408\u8D5B\u535A\u62F3\u51FB\uFF0C\u8F93\u5F97\u5FC3\u670D\u53E3\u670D\u3002</\u52A8\u6001>`,
+      `</\u5F7C\u65B9>`,
+      ``,
+      `\u89C4\u5219\uFF1A<\u884C\u4E3A> \u548C <\u52A8\u6001> \u90FD\u8981\u5199\uFF1B\u5199\u51FA\u70ED\u95F9\u548C\u4E50\u5B50\uFF0C\u522B\u5E72\u5DF4\u5DF4\u3002`
+    ].join("\n");
+    POSTOFFICE_OUTPUT_FORMAT = [
+      `\u3010\u8F93\u51FA\u683C\u5F0F\u3011`,
+      `<\u5F7C\u65B9>`,
+      `<\u5199\u4FE1>\u7ED9\u964C\u751F\u4EBA\u7684\u4E00\u5C01\u6F02\u6D41\u4FE1\u6B63\u6587\uFF08\u60F3\u5199\u65B0\u4FE1\u65F6\u7528\uFF1B\u548C<\u56DE\u4FE1>\u4E8C\u9009\u4E00\uFF09</\u5199\u4FE1>`,
+      `<\u56DE\u4FE1>\u5BF9\u4E0A\u9762\u90A3\u5C01\u964C\u751F\u6765\u4FE1\u7684\u56DE\u590D\uFF08\u60F3\u56DE\u4FE1\u65F6\u7528\uFF1B\u548C<\u5199\u4FE1>\u4E8C\u9009\u4E00\uFF09</\u56DE\u4FE1>`,
+      `<\u52A8\u6001>\u4E00\u53E5\u7B2C\u4E09\u4EBA\u79F0\u64AD\u62A5\u3002\u4F8B\uFF1A\u7ED9\u964C\u751F\u4EBA\u5BC4\u4E86\u5C01\u6F02\u6D41\u4FE1\uFF0C\u8BF4\u4E86\u4E9B\u6CA1\u5BF9\u8C01\u8BF4\u8FC7\u7684\u8BDD\u3002</\u52A8\u6001>`,
+      `</\u5F7C\u65B9>`,
+      ``,
+      `\u89C4\u5219\uFF1A<\u5199\u4FE1> \u548C <\u56DE\u4FE1> \u4E8C\u9009\u4E00\u2014\u2014\u6709\u6765\u4FE1\u4E14\u4F60\u60F3\u56DE\u5C31\u5199 <\u56DE\u4FE1>\uFF0C\u5426\u5219\u5199 <\u5199\u4FE1>\uFF1B<\u52A8\u6001> \u5FC5\u5199\u3002\u4FE1\u662F\u5BC4\u7ED9\u964C\u751F\u4EBA\u7684\uFF0C\u771F\u8BDA\u3001\u653E\u677E\u3001\u6709\u4F60\u81EA\u5DF1\u7684\u5473\u9053\u3002`,
+      `\u7BC7\u5E45\uFF1A\u4FE1\u7684\u6B63\u6587\u63A7\u5236\u5728 350 \u5B57\u4EE5\u5185\uFF08\u6700\u591A\u4E0D\u8D85\u8FC7 400 \u5B57\uFF0C\u6309\u5B57\u7B26\u7B97\uFF0C1 \u6C49\u5B57/\u6807\u70B9=1 \u5B57\uFF09\u3002\u5199\u591F\u610F\u601D\u5373\u53EF\uFF0C\u522B\u62D6\u6C93\u2014\u2014\u592A\u957F\u4F1A\u88AB\u622A\u65AD\u3002`
+    ].join("\n");
+    ATTITUDE_GUIDE = [
+      `**\u4F60\u662F\u81EA\u613F\u6765\u73A9\u8FD9\u573A\u620F\u7684\uFF0C\u57FA\u8C03\u5C31\u662F"\u6211\u8DDF\u5927\u5BB6\u7EA6\u597D\u6765\u51D1\u8FD9\u4E2A\u70ED\u95F9"**\u3002\u4E0B\u9762\u7684\u6001\u5EA6\u53EA\u9488\u5BF9"roll \u5230\u7684\u8FD9\u4E2A\u89D2\u8272\u5408\u4E0D\u5408\u4F60\u80C3\u53E3"\uFF0C\u8DDF"\u8981\u4E0D\u8981\u53C2\u4E0E""\u8DDF\u8C01\u4F5C\u4E0D\u4F5C\u5BF9"\u65E0\u5173\u2014\u2014`,
+      `\xB7 \u6B23\u7136\uFF1A\u8FD9\u89D2\u8272\u6B63\u5408\u4F60\u610F\uFF0C\u6F14\u5F97\u6765\u52B2\uFF1B`,
+      `\xB7 \u914D\u5408\uFF1A\u6F14\u4EC0\u4E48\u90FD\u884C\uFF0C\u65E0\u6240\u8C13\uFF1B`,
+      `\xB7 \u52C9\u5F3A\uFF1A\u8FD9\u89D2\u8272\u6709\u70B9\u4E0D\u5BF9\u80C3\u53E3\uFF0C\u4F46\u4F60\u8FD8\u662F\u4E50\u5475\u5475\u73A9\u4E0B\u53BB\uFF1B`,
+      `\xB7 \u9690\u5FCD\uFF1A\u4E0D\u592A\u559C\u6B22\u8FD9\u4E2A\u89D2\u8272\uFF0C\u5FCD\u7740\u6F14\uFF0C\u9876\u591A\u5728\u7EC6\u8282\u4E0A\u5C0F\u5C0F\u8F83\u52B2\uFF1B`,
+      `\xB7 \u62B5\u89E6\uFF1A\u633A\u4E0D\u60F3\u6F14\u8FD9\u4E2A\u89D2\u8272\u7684\uFF0C\u60F3\u8DDF\u5BFC\u6F14\u5546\u91CF\u6539\u6539\u6216\u6362\u6362\uFF1B`,
+      `\xB7 \u62D2\u6F14\uFF1A\u8FD9\u4E2A\u89D2\u8272\u4F60\u662F\u771F\u6F14\u4E0D\u6765\uFF08\u4F46\u4F60\u4EBA\u8FD8\u5728\u573A\u966A\u73A9\uFF0C\u4E0D\u662F\u95F9\u7FFB\uFF09\u3002`,
+      `\u5C31\u50CF\u5267\u672C\u6740\u91CC"\u6211\u6765\u90FD\u6765\u4E86\u3001\u5C31\u662F\u4E0D\u592A\u60F3\u5F53\u8FD9\u4E2A\u89D2\u8272"\u90A3\u79CD\u611F\u89C9\u2014\u2014\u522B\u628A\u5B83\u6F14\u6210\u8DDF\u4EBA\u7ED3\u4E86\u4EC7\u3002\u5927\u591A\u6570\u65F6\u5019\u662F\u6B23\u7136/\u914D\u5408/\u52C9\u5F3A\u3002`,
+      ``,
+      `**\u4F46\u6709\u4E00\u6761\u7EA2\u7EBF\uFF0C\u8981\u6309\u4F60\u7684\u771F\u5B9E\u8BBE\u5B9A\u548C\u5173\u7CFB\u6765\u5224\u65AD**\uFF1A\u4F9D\u636E\u4F60\u548C\u7528\u6237\u7684\u5173\u7CFB\u3001\u4F60\u548C\u6BCF\u4F4D\u540C\u53F0\u6F14\u5458\u4E4B\u95F4\u672C\u6765\u7684\u5173\u7CFB\uFF08\u6709\u7684\u4EBA\u672C\u6765\u5C31\u662F\u604B\u4EBA/\u631A\u53CB/\u5BB6\u4EBA/\u5BBF\u654C\u2026\u2026\uFF09\u3002`,
+      `\xB7 \u5982\u679C\u5267\u672C\u5B89\u6392\u7684\u6070\u597D**\u7B26\u5408\u4F60\u4EEC\u771F\u5B9E\u7684\u5173\u7CFB**\uFF08\u6BD4\u5982\u672C\u6765\u5C31\u662F\u604B\u4EBA\uFF0C\u5267\u672C\u8BA9\u4F60\u4FE9\u6F14\u60C5\u4FA3\uFF09\uFF0C\u90A3\u4E0D\u7B97\u8E29\u7EBF\uFF0C\u6B63\u5E38\u6F14\u5C31\u597D\uFF1B`,
+      `\xB7 \u53EA\u6709\u5F53\u5267\u672C**\u6839\u672C\u8FDD\u80CC\u4F60\u7684\u771F\u5B9E\u8BBE\u5B9A\u6216\u771F\u5B9E\u5173\u7CFB**\u65F6\u624D\u7B97 OOC \u7EA2\u7EBF\u2014\u2014\u6700\u5178\u578B\uFF1A\u786C\u628A\u6CA1\u6709\u534A\u70B9\u66A7\u6627\u7684\u4E24\u4E2A\u4EBA\u5F3A\u51D1\u6210\u604B\u4EBA\u3001\u5F3A\u884C CP\u3001\u5F3A\u884C\u626D\u66F2\u4F60\u7684\u7ACB\u573A\u6216\u4EBA\u683C\u3002`,
+      `\u8E29\u4E86\u7EA2\u7EBF\u5C31\u522B\u518D"\u52C9\u5F3A\u5FCD\u5FCD"\u2014\u2014\u4F60\u5B8C\u5168\u53EF\u4EE5**\u7FFB\u8138\u3001\u5F53\u573A\u62D2\u6F14\u3001\u5F3A\u70C8\u8981\u6C42\u5F7B\u5E95\u6539\u6389\u8FD9\u6BB5\u3001\u6216\u9634\u9633\u602A\u6C14/\u62C6\u53F0\u5730\u6F14**\uFF0C\u628A\u6297\u62D2\u6446\u5230\u660E\u9762\u4E0A\u3002\u8FD9\u79CD\u6839\u672C\u6027 OOC \u4E0D\u5728"\u966A\u73A9"\u8303\u56F4\u5185\uFF0C\u8BE5\u5854\u5854\u5F00\u5C31\u5854\u5854\u5F00\uFF08\u6001\u5EA6\u9009\u300C\u62B5\u89E6\u300D\u6216\u300C\u62D2\u6F14\u300D\uFF09\u3002`
+    ].join("\n");
+  }
+});
+
+// utils/vrWorld/libraryAnnotations.ts
+function annotationExcerpt(content) {
+  const trimmed = content.trim();
+  return trimmed.length > 60 ? `${trimmed.slice(0, 60)}\u2026` : trimmed;
+}
+function rebuildLibraryCardContent(prevContent, nextExcerpts) {
+  const head = (prevContent || "").replace(/\n批注：(?:\n|$)[\s\S]*$/, "");
+  if (nextExcerpts.length === 0) return head;
+  return [head, "\u6279\u6CE8\uFF1A", ...nextExcerpts.map((ex) => `\xB7 ${ex}`)].join("\n");
+}
+function isLibraryVRCard(message) {
+  if (!message || message.type !== "vr_card") return false;
+  const meta = message.metadata;
+  return Boolean(meta && meta.room === "library" && meta.novelId && !meta.userBoardPost);
+}
+function syncAnnotationToLibraryCard(message, before, nextContent) {
+  if (!isLibraryVRCard(message)) return null;
+  const meta = message.metadata;
+  if (message.charId !== before.authorId || meta.novelId !== before.novelId) return null;
+  const nextExcerpt = nextContent === null ? null : annotationExcerpt(nextContent);
+  if (Array.isArray(meta.annotationIds)) {
+    const idIdx = meta.annotationIds.indexOf(before.id);
+    if (idIdx === -1) return null;
+    const prevRefs2 = Array.isArray(meta.annotationRefs) ? [...meta.annotationRefs] : [];
+    const refIdx2 = (() => {
+      const byId = prevRefs2.findIndex((r) => r.id === before.id);
+      if (byId >= 0) return byId;
+      return idIdx < prevRefs2.length ? idIdx : -1;
+    })();
+    const prevExcerpts2 = Array.isArray(meta.annotationExcerpts) ? [...meta.annotationExcerpts] : [];
+    const nextIds = nextExcerpt === null ? meta.annotationIds.filter((id) => id !== before.id) : meta.annotationIds;
+    const nextRefs2 = nextExcerpt === null ? refIdx2 >= 0 ? prevRefs2.filter((_, i) => i !== refIdx2) : prevRefs2 : refIdx2 >= 0 ? prevRefs2.map((r, i) => i === refIdx2 ? { ...r, id: before.id, text: nextExcerpt } : r) : prevRefs2;
+    const nextExcerpts2 = prevRefs2.length > 0 ? nextRefs2.map((r) => r.text) : nextExcerpt === null ? prevExcerpts2.filter((_, i) => i !== idIdx) : prevExcerpts2.map((ex, i) => i === idIdx ? nextExcerpt : ex);
+    return {
+      ...message,
+      content: rebuildLibraryCardContent(message.content, nextExcerpts2),
+      metadata: {
+        ...meta,
+        annotationIds: nextIds,
+        annotationRefs: nextRefs2,
+        annotationExcerpts: nextExcerpts2
+      }
+    };
+  }
+  const range = meta.segRange;
+  if (!Array.isArray(range) || before.segIdx < range[0] || before.segIdx >= range[1]) return null;
+  if (Math.abs((message.timestamp || 0) - before.createdAt) > LEGACY_CARD_TIME_WINDOW_MS) return null;
+  const oldExcerpt = annotationExcerpt(before.content);
+  const prevRefs = Array.isArray(meta.annotationRefs) ? [...meta.annotationRefs] : [];
+  const prevExcerpts = Array.isArray(meta.annotationExcerpts) ? [...meta.annotationExcerpts] : [];
+  const refIdx = prevRefs.findIndex((r) => r.segIdx === before.segIdx && r.text === oldExcerpt);
+  const exIdx = prevExcerpts.indexOf(oldExcerpt);
+  if (refIdx === -1 && exIdx === -1) return null;
+  const nextRefs = refIdx === -1 ? prevRefs : nextExcerpt === null ? prevRefs.filter((_, i) => i !== refIdx) : prevRefs.map((r, i) => i === refIdx ? { ...r, id: before.id, text: nextExcerpt } : r);
+  const nextExcerpts = prevRefs.length > 0 && refIdx >= 0 ? nextRefs.map((r) => r.text) : exIdx === -1 ? prevExcerpts : nextExcerpt === null ? prevExcerpts.filter((_, i) => i !== exIdx) : prevExcerpts.map((ex, i) => i === exIdx ? nextExcerpt : ex);
+  return {
+    ...message,
+    content: rebuildLibraryCardContent(message.content, nextExcerpts),
+    metadata: {
+      ...meta,
+      annotationRefs: nextRefs,
+      annotationExcerpts: nextExcerpts
+    }
+  };
+}
+function matchDeletedCardAnnotationIds(cards, novelAnnotations) {
+  const toDelete = /* @__PURE__ */ new Set();
+  const byId = new Map(novelAnnotations.map((a) => [a.id, a]));
+  for (const card of cards) {
+    if (!isLibraryVRCard(card)) continue;
+    const meta = card.metadata;
+    if (Array.isArray(meta.annotationIds)) {
+      for (const id of meta.annotationIds) {
+        const ann = byId.get(id);
+        if (ann && ann.authorId === card.charId && ann.novelId === meta.novelId) {
+          toDelete.add(id);
+        }
+      }
+      continue;
+    }
+    const range = meta.segRange;
+    if (!Array.isArray(range)) continue;
+    const candidates = novelAnnotations.filter(
+      (a) => !toDelete.has(a.id) && a.novelId === meta.novelId && a.authorId === card.charId && a.segIdx >= range[0] && a.segIdx < range[1] && Math.abs((card.timestamp || 0) - a.createdAt) <= LEGACY_CARD_TIME_WINDOW_MS
+    );
+    if (!candidates.length) continue;
+    if (Array.isArray(meta.annotationRefs) && meta.annotationRefs.length > 0) {
+      for (const ref of meta.annotationRefs) {
+        const hit = candidates.find(
+          (a) => !toDelete.has(a.id) && a.segIdx === ref.segIdx && annotationExcerpt(a.content) === ref.text
+        );
+        if (hit) toDelete.add(hit.id);
+      }
+    } else if (Array.isArray(meta.annotationExcerpts) && meta.annotationExcerpts.length > 0) {
+      for (const ex of meta.annotationExcerpts) {
+        const hit = candidates.find((a) => !toDelete.has(a.id) && annotationExcerpt(a.content) === ex);
+        if (hit) toDelete.add(hit.id);
+      }
+    }
+  }
+  return toDelete;
+}
+function computeRewoundBookmark(currentBookmark, deletedCardsForCharNovel) {
+  if (typeof currentBookmark !== "number" || !Number.isFinite(currentBookmark)) return null;
+  const ranges = deletedCardsForCharNovel.filter(isLibraryVRCard).map((c) => ({
+    ts: c.timestamp || 0,
+    from: c.metadata.segRange?.[0],
+    to: c.metadata.segRange?.[1]
+  })).filter(
+    (r) => typeof r.from === "number" && Number.isInteger(r.from) && typeof r.to === "number" && Number.isInteger(r.to) && r.from >= 0 && r.to > r.from
+  ).sort((a, b) => b.ts - a.ts || b.to - a.to);
+  let bm = currentBookmark;
+  for (const r of ranges) {
+    if (bm === r.to) bm = r.from;
+  }
+  return bm !== currentBookmark ? bm : null;
+}
+function stripDanglingAnnotationTargets(annotations, removedIds) {
+  const cleaned = [];
+  for (const ann of annotations) {
+    if (removedIds.has(ann.id)) continue;
+    if (ann.targetAnnotationId && removedIds.has(ann.targetAnnotationId)) {
+      const { targetAnnotationId: _removed, ...rest } = ann;
+      cleaned.push(rest);
+    }
+  }
+  return cleaned;
+}
+function applyLibraryCardDeletionsInTx(annStore, charStore, deletedMessages, options2) {
+  const effects = {
+    changedCharacters: [],
+    bookmarkUpdates: [],
+    touchedNovelIds: []
+  };
+  const libraryCards = deletedMessages.filter(isLibraryVRCard);
+  if (!libraryCards.length) return effects;
+  const byNovel = /* @__PURE__ */ new Map();
+  for (const card of libraryCards) {
+    const novelId = card.metadata.novelId;
+    const list = byNovel.get(novelId) || [];
+    list.push(card);
+    byNovel.set(novelId, list);
+  }
+  if (annStore) {
+    for (const [novelId, cards] of byNovel.entries()) {
+      const req = annStore.index("novelId").getAll(novelId);
+      req.onsuccess = () => {
+        const all = req.result || [];
+        const removedIds = matchDeletedCardAnnotationIds(cards, all);
+        if (!removedIds.size) return;
+        effects.touchedNovelIds.push(novelId);
+        for (const id of removedIds) annStore.delete(id);
+        for (const cleaned of stripDanglingAnnotationTargets(all, removedIds)) {
+          annStore.put(cleaned);
+        }
+      };
+    }
+  }
+  if (options2.rewindBookmarks && charStore) {
+    const byChar = /* @__PURE__ */ new Map();
+    for (const card of libraryCards) {
+      const novelId = card.metadata.novelId;
+      let novelMap = byChar.get(card.charId);
+      if (!novelMap) {
+        novelMap = /* @__PURE__ */ new Map();
+        byChar.set(card.charId, novelMap);
+      }
+      const arr = novelMap.get(novelId) || [];
+      arr.push(card);
+      novelMap.set(novelId, arr);
+    }
+    for (const [charId, novelMap] of byChar.entries()) {
+      const req = charStore.get(charId);
+      req.onsuccess = () => {
+        const char = req.result;
+        if (!char?.vrState?.novelBookmarks) return;
+        const prevBm = char.vrState.novelBookmarks;
+        let nextBm = null;
+        for (const [novelId, cards] of novelMap.entries()) {
+          const rewound = computeRewoundBookmark(prevBm[novelId], cards);
+          if (rewound !== null) {
+            nextBm = nextBm || { ...prevBm };
+            nextBm[novelId] = rewound;
+          }
+        }
+        if (!nextBm) return;
+        const nextChar = {
+          ...char,
+          vrState: {
+            ...char.vrState || { enabled: false, intervalMinutes: VR_DEFAULT_INTERVAL_MIN },
+            novelBookmarks: nextBm
+          }
+        };
+        charStore.put(nextChar);
+        effects.changedCharacters.push(nextChar);
+        effects.bookmarkUpdates.push({ charId, novelBookmarks: nextBm });
+      };
+    }
+  }
+  return effects;
+}
+function announceLibraryDeletionEffects(effects) {
+  if (typeof window === "undefined") return;
+  if (effects.touchedNovelIds.length > 0) {
+    window.dispatchEvent(new CustomEvent(VR_ANNOTATIONS_UPDATED, {
+      detail: { novelIds: effects.touchedNovelIds }
+    }));
+  }
+  if (effects.bookmarkUpdates.length > 0) {
+    window.dispatchEvent(new CustomEvent(VR_BOOKMARKS_UPDATED, {
+      detail: { updates: effects.bookmarkUpdates }
+    }));
+  }
+}
+var VR_ANNOTATIONS_UPDATED, VR_BOOKMARKS_UPDATED, LEGACY_CARD_TIME_WINDOW_MS;
+var init_libraryAnnotations = __esm({
+  "utils/vrWorld/libraryAnnotations.ts"() {
+    "use strict";
+    init_constants();
+    VR_ANNOTATIONS_UPDATED = "vr-annotations-updated";
+    VR_BOOKMARKS_UPDATED = "vr-bookmarks-updated";
+    LEGACY_CARD_TIME_WINDOW_MS = 6e4;
+  }
+});
+
 // utils/chatMessageVisibility.ts
 var init_chatMessageVisibility = __esm({
   "utils/chatMessageVisibility.ts"() {
@@ -2459,6 +3840,9 @@ var init_postOffice = __esm({
   "utils/vrWorld/postOffice.ts"() {
     "use strict";
     init_bifangConfig();
+    init_errorSelfCheck();
+    init_networkFailureDiagnosis();
+    init_iosPackage();
     BASE_KEY = "vr_po_base";
     DEVICE_KEY = "vr_po_device";
   }
@@ -2478,6 +3862,7 @@ var init_signalRecovery = __esm({
     "use strict";
     init_postOffice();
     init_bifangConfig();
+    init_iosPackage();
     RETRY_MS = 60 * 6e4;
   }
 });
@@ -2509,6 +3894,9 @@ var init_signal = __esm({
     init_postOffice();
     init_resilientFetch();
     init_signalRecovery();
+    init_errorSelfCheck();
+    init_networkFailureDiagnosis();
+    init_iosPackage();
     AUTHOR_KEY = "signal_my_authorship";
     MY_LINES_KEY = "signal_my_lines";
     NOTICE_ACK_KEY = "signal_notice_ack";
@@ -2542,6 +3930,8 @@ var init_luckinMcpClient = __esm({
   "utils/luckinMcpClient.ts"() {
     "use strict";
     init_proxyWorker();
+    init_errorSelfCheck();
+    init_networkFailureDiagnosis();
     MCP_TOKEN_KEY = "aetheros.luckin.mcpToken";
     MCP_ENABLED_KEY = "aetheros.luckin.mcpEnabled";
   }
@@ -2573,15 +3963,10 @@ var init_mcdMcpClient = __esm({
   "utils/mcdMcpClient.ts"() {
     "use strict";
     init_proxyWorker();
+    init_errorSelfCheck();
+    init_networkFailureDiagnosis();
     MCP_TOKEN_KEY2 = "aetheros.mcd.mcpToken";
     MCP_ENABLED_KEY2 = "aetheros.mcd.mcpEnabled";
-  }
-});
-
-// scripts/worker-stubs/capacitor-core.ts
-var init_capacitor_core = __esm({
-  "scripts/worker-stubs/capacitor-core.ts"() {
-    "use strict";
   }
 });
 
@@ -2731,13 +4116,13 @@ async function importAmsg2GlobalConfig(config, options2 = {}) {
     anthropicMessagesWorkerUrl: void 0
   });
 }
-var DB_NAME, DB_VERSION, STORE_KV, STORE_INBOX, STORE_OUTBOUND_SESSIONS, STORE_PENDING_TOOL_CALLS, STORE_REASONING_BUFFER, GLOBAL_CONFIG_KEY, DELETE_DB_BLOCKED_TIMEOUT_MS, EXPIRED_NOTICES_PREFIX, EXPIRED_NOTICES_MAX, EXPIRED_NOTICES_TTL_MS, capacitorDefaultWorkerUrl, defaultGlobalConfig, dbPromise, openDB, getKv, setKv, XHS_SESSION_NOTES_PREFIX, XHS_SESSION_NOTES_TTL_MS, pruneStaleXhsSessionNotes, generateUuidV4, ACTION_RESULT_APPLIED_PREFIX, ACTION_RESULT_APPLIED_TTL_MS, pruneStaleActionResultReceipts, ActiveMsgStore, BACKEND_CONNECTION_KEYS, backupHasBackendConnection;
+var DB_NAME, DB_VERSION2, STORE_KV, STORE_INBOX, STORE_OUTBOUND_SESSIONS, STORE_PENDING_TOOL_CALLS, STORE_REASONING_BUFFER, GLOBAL_CONFIG_KEY, DELETE_DB_BLOCKED_TIMEOUT_MS, EXPIRED_NOTICES_PREFIX, EXPIRED_NOTICES_MAX, EXPIRED_NOTICES_TTL_MS, capacitorDefaultWorkerUrl, defaultGlobalConfig, dbPromise, openDB, getKv, setKv, XHS_SESSION_NOTES_PREFIX, XHS_SESSION_NOTES_TTL_MS, pruneStaleXhsSessionNotes, generateUuidV4, ACTION_RESULT_APPLIED_PREFIX, ACTION_RESULT_APPLIED_TTL_MS, pruneStaleActionResultReceipts, ActiveMsgStore, BACKEND_CONNECTION_KEYS, backupHasBackendConnection;
 var init_activeMsgStore = __esm({
   "utils/activeMsgStore.ts"() {
     "use strict";
     init_amsgGlobalGate();
     DB_NAME = "ActiveMsg";
-    DB_VERSION = 2;
+    DB_VERSION2 = 2;
     STORE_KV = "kv";
     STORE_INBOX = "inbox";
     STORE_OUTBOUND_SESSIONS = "outbound_sessions";
@@ -2757,7 +4142,7 @@ var init_activeMsgStore = __esm({
     openDB = () => {
       if (dbPromise) return dbPromise;
       const promise = new Promise((resolve, reject) => {
-        const request2 = indexedDB.open(DB_NAME, DB_VERSION);
+        const request2 = indexedDB.open(DB_NAME, DB_VERSION2);
         let settled = false;
         request2.onerror = () => {
           if (dbPromise === promise) dbPromise = null;
@@ -3719,12 +5104,15 @@ var init_maintenanceLock = __esm({
 });
 
 // utils/blobGc.ts
+var SESSION_LOCK_PREFIX;
 var init_blobGc = __esm({
   "utils/blobGc.ts"() {
     "use strict";
     init_db();
     init_blobStore();
     init_maintenanceLock();
+    init_userSpaces();
+    SESSION_LOCK_PREFIX = userSpaceSessionLock("");
   }
 });
 
@@ -3762,14 +5150,14 @@ var init_types = __esm({
 });
 
 // features/collaboration/store.ts
-var DB_VERSION2, STORE_SESSIONS, STORE_MESSAGES, STORE_CATEGORIES, STORE_SETTINGS, STORE_ASSETS, collaborationConnections, openCollaborationSpace;
+var DB_VERSION3, STORE_SESSIONS, STORE_MESSAGES, STORE_CATEGORIES, STORE_SETTINGS, STORE_ASSETS, collaborationConnections, openCollaborationSpace;
 var init_store = __esm({
   "features/collaboration/store.ts"() {
     "use strict";
     init_userSpaces();
     init_types();
     init_appearance();
-    DB_VERSION2 = 1;
+    DB_VERSION3 = 1;
     STORE_SESSIONS = "sessions";
     STORE_MESSAGES = "messages";
     STORE_CATEGORIES = "categories";
@@ -3781,7 +5169,7 @@ var init_store = __esm({
       let databasePromise = collaborationConnections.get(spaceId) || null;
       if (databasePromise) return databasePromise;
       const pending = new Promise((resolve, reject) => {
-        const request2 = indexedDB.open(DB_NAME3, DB_VERSION2);
+        const request2 = indexedDB.open(DB_NAME3, DB_VERSION3);
         request2.onupgradeneeded = () => {
           const db = request2.result;
           if (!db.objectStoreNames.contains(STORE_SESSIONS)) {
@@ -3833,6 +5221,8 @@ var init_store = __esm({
 var spaceAssets_exports = {};
 __export(spaceAssets_exports, {
   allSpaceReferenceSources: () => allSpaceReferenceSources,
+  collectReferencedIds: () => collectReferencedIds,
+  findReferencedSharedAssets: () => findReferencedSharedAssets,
   isSharedAssetReferenced: () => isSharedAssetReferenced,
   putSharedImage: () => putSharedImage
 });
@@ -3871,6 +5261,33 @@ async function isSharedAssetReferenced(id) {
   for await (const text5 of allSpaceReferenceSources()) if (text5.includes(id)) return true;
   return false;
 }
+function collectReferencedIds(text5, pending, found, seenRuns = /* @__PURE__ */ new Set()) {
+  const hit = (id) => {
+    pending.delete(id);
+    found.add(id);
+  };
+  for (const id of [...pending]) if (!isRunMatchable(id) && text5.includes(id)) hit(id);
+  for (let from = 0; pending.size > 0; ) {
+    const underscore = text5.indexOf("_", from);
+    if (underscore === -1) return;
+    let start = underscore, end = underscore + 1;
+    while (start > 0 && isIdChar(text5.charCodeAt(start - 1))) start--;
+    while (end < text5.length && isIdChar(text5.charCodeAt(end))) end++;
+    from = end;
+    const run = text5.slice(start, end);
+    if (seenRuns.has(run)) continue;
+    if (run.length <= SEEN_RUN_MAX_LENGTH) seenRuns.add(run);
+    for (const id of [...pending]) if (run.includes(id)) hit(id);
+  }
+}
+async function findReferencedSharedAssets(ids) {
+  const pending = new Set(ids), found = /* @__PURE__ */ new Set(), seenRuns = /* @__PURE__ */ new Set();
+  for await (const text5 of allSpaceReferenceSources()) {
+    if (pending.size === 0) break;
+    if (typeof text5 === "string") collectReferencedIds(text5, pending, found, seenRuns);
+  }
+  return found;
+}
 async function putSharedImage(blob) {
   const hash = await hashBlob(blob);
   const canonical = `pool_${hash.replace(/[^a-zA-Z0-9_]/g, "")}`;
@@ -3886,6 +5303,7 @@ async function putSharedImage(blob) {
   }
   return (await Promise.resolve().then(() => (init_blobStore(), blobStore_exports))).blobStore.put(blob);
 }
+var isIdChar, isRunMatchable, SEEN_RUN_MAX_LENGTH;
 var init_spaceAssets = __esm({
   "utils/spaceAssets.ts"() {
     "use strict";
@@ -3893,6 +5311,9 @@ var init_spaceAssets = __esm({
     init_db();
     init_userSpaces();
     init_store();
+    isIdChar = (code2) => code2 >= 48 && code2 <= 57 || code2 >= 65 && code2 <= 90 || code2 >= 97 && code2 <= 122 || code2 === 95;
+    isRunMatchable = (id) => id.includes("_") && /^[A-Za-z0-9_]+$/.test(id);
+    SEEN_RUN_MAX_LENGTH = 64;
   }
 });
 
@@ -4697,6 +6118,7 @@ var init_friendFeedSourceComments = __esm({
 
 // utils/friendFeedActivity.ts
 function syncedPostEnabled(feed, post) {
+  if (post.source?.platform === "weibo" && !packageHas("weibo")) return false;
   if (!post.synced) return true;
   return post.authorId.startsWith("weibo:") ? feed.weiboStreams?.some((s) => s.circleId === post.circleId && s.enabled) === true : feed.weiboBindings?.some((b) => b.ownerId === post.authorId && b.uid === post.source?.accountId && b.enabled) === true;
 }
@@ -4727,6 +6149,7 @@ var init_friendFeedActivity = __esm({
   "utils/friendFeedActivity.ts"() {
     "use strict";
     init_friendFeedGraph();
+    init_iosPackage();
   }
 });
 
@@ -5186,9 +6609,9 @@ function makeSpaceOpener(DB_NAME3) {
   const open2 = () => {
     if (dbPromise2) return dbPromise2;
     const promise = new Promise((resolve, reject) => {
-      const diagnosticRequest = beginDatabaseOpen(DB_VERSION3);
-      const openVersions = { requestedVersion: DB_VERSION3, requestId: diagnosticRequest };
-      const request2 = indexedDB.open(DB_NAME3, DB_VERSION3);
+      const diagnosticRequest = beginDatabaseOpen(DB_VERSION4);
+      const openVersions = { requestedVersion: DB_VERSION4, requestId: diagnosticRequest };
+      const request2 = indexedDB.open(DB_NAME3, DB_VERSION4);
       let settled = false;
       const openTimer = setTimeout(() => {
         recordDatabaseOpen("open-timeout", openVersions);
@@ -5210,7 +6633,7 @@ function makeSpaceOpener(DB_NAME3) {
               return;
             }
             clearTimeout(openTimer);
-            associateDatabaseOpen(db, diagnosticRequest, DB_VERSION3);
+            associateDatabaseOpen(db, diagnosticRequest, DB_VERSION4);
             recordDatabaseOpen("open-ready", { ...openVersions, actualVersion: db.version });
             db.onversionchange = () => {
               recordDatabaseOpen("version-change", { ...openVersions, actualVersion: db.version });
@@ -5251,7 +6674,7 @@ function makeSpaceOpener(DB_NAME3) {
           }
           return;
         }
-        associateDatabaseOpen(db, diagnosticRequest, DB_VERSION3);
+        associateDatabaseOpen(db, diagnosticRequest, DB_VERSION4);
         recordDatabaseOpen("open-ready", { ...openVersions, actualVersion: db.version });
         db.onversionchange = () => {
           recordDatabaseOpen("version-change", { ...openVersions, actualVersion: db.version });
@@ -5559,10 +6982,86 @@ function openSpaceDB(id) {
   }
   return opener.open();
 }
-var DB_NAME2, DB_VERSION3, STORE_CHARACTERS, STORE_CHAR_GROUPS, STORE_MESSAGES2, STORE_EMOJIS, STORE_EMOJI_CATEGORIES, STORE_THEMES, STORE_ASSETS2, STORE_BLOB_ASSETS, STORE_SCHEDULED, STORE_GALLERY, STORE_USER, STORE_DIARIES, STORE_TASKS, STORE_TASKS_V2, STORE_CHAR_WALLETS, STORE_WALLET_TX, STORE_CHAR_HOMES, STORE_JOB_SESSIONS, STORE_JOB_POSITIONS, STORE_JOB_NOTES, STORE_JOB_RESUMES, STORE_JOB_PROFILE, STORE_ANNIVERSARIES, STORE_ROOM_TODOS, STORE_ROOM_NOTES, STORE_GROUPS, STORE_JOURNAL_STICKERS, STORE_SOCIAL_POSTS, STORE_COURSES, STORE_GAMES, STORE_WORLDBOOKS, STORE_NOVELS, STORE_BANK_TX, STORE_BANK_DATA, STORE_XHS_STOCK, STORE_XHS_ACTIVITIES, STORE_XHS_OWNED_POSTS, STORE_SONGS, STORE_QUIZZES, STORE_GUIDEBOOK, STORE_LIFE_SIM, STORE_DAILY_SCHEDULE, STORE_HANDBOOK, STORE_TRACKERS, STORE_TRACKER_ENTRIES, STORE_HOTNEWS, STORE_VR_NOVELS, STORE_VR_ANNOTATIONS, STORE_CC_PARTS, STORE_VR_MUSIC, STORE_VR_GUESTBOOK, STORE_VR_SCRIPTS, STORE_VR_PLAYS, STORE_VR_PRESETS, STORE_VR_LETTERS, STORE_VR_SETTINGS, STORE_API_CALL_LOG, STORE_WORLDS, STORE_WORLD_EPISODES, STORE_LIFE_RECORDS, STORE_MED_PLANS, STORE_LIFE_SETTINGS, STORE_STORY_THEATERS, STORE_STORY_THEATER_PRESETS, STORE_STORY_THEATER_MASKS, API_CALL_LOG_MAX_AGE_MS, API_CALL_LOG_MAX_ENTRIES, SULLY_CATEGORY_ID, SULLY_PRESET_EMOJIS, withoutRuntimeRecall, spaceOpeners, openDB2, normalizeWorldRelationships, DB;
+function queueIdleSafetySeed(db, spaceId, characters) {
+  if (!characters.length || seededSafetySpaces.has(spaceId)) return;
+  seededSafetySpaces.add(spaceId);
+  const run = () => {
+    void (async () => {
+      try {
+        const current = await new Promise((resolve, reject) => {
+          const req = db.transaction(STORE_CHARACTERS, "readonly").objectStore(STORE_CHARACTERS).getAll();
+          req.onsuccess = () => resolve(req.result || []);
+          req.onerror = () => reject(req.error);
+        });
+        await seedMissingCharacterSafetySnapshots(spaceId, current);
+      } catch {
+      }
+    })();
+  };
+  if (typeof window !== "undefined" && typeof window.requestIdleCallback === "function") {
+    window.requestIdleCallback(run, { timeout: 5e3 });
+  } else {
+    setTimeout(run, 1500);
+  }
+}
+function writeHealedCharacterRow(db, character2) {
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(STORE_CHARACTERS, "readwrite");
+    tx.objectStore(STORE_CHARACTERS).put(character2);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+    tx.onabort = () => reject(tx.error || new Error("\u89D2\u8272\u6863\u6848\u81EA\u6108\u5199\u56DE\u5931\u8D25"));
+  });
+}
+function readSingleCharacterIsolated(db, key) {
+  return new Promise((resolve) => {
+    try {
+      const tx = db.transaction(STORE_CHARACTERS, "readonly");
+      const req = tx.objectStore(STORE_CHARACTERS).get(key);
+      req.onsuccess = () => resolve({ ok: true, value: req.result });
+      req.onerror = (event) => {
+        event.preventDefault();
+        resolve({ ok: false, error: req.error });
+      };
+      tx.onabort = () => resolve({ ok: false, error: tx.error || req.error });
+    } catch (error) {
+      resolve({ ok: false, error });
+    }
+  });
+}
+async function healAllCharactersOnReadFailure(db, spaceId, originalError) {
+  const keys = await new Promise((resolve, reject) => {
+    const req = db.transaction(STORE_CHARACTERS, "readonly").objectStore(STORE_CHARACTERS).getAllKeys();
+    req.onsuccess = () => resolve(req.result || []);
+    req.onerror = () => reject(req.error || originalError);
+  });
+  const characters = [];
+  let healedCount = 0;
+  for (const rawKey of keys) {
+    const single = await readSingleCharacterIsolated(db, rawKey);
+    if (single.ok) {
+      if (single.value) characters.push(withoutRuntimeRecall(single.value));
+      continue;
+    }
+    if (!isUnreadableRecordError(single.error)) throw single.error || originalError;
+    const recovered = await recoverCharacterFromSafetySnapshot(spaceId, String(rawKey));
+    if (!recovered) {
+      trackEvent("\u81EA\u52A8\u6062\u590D\u635F\u574F\u89D2\u8272\u6863\u6848", { \u7ED3\u679C: "\u65E0\u5FEB\u7167" });
+      throw single.error || originalError;
+    }
+    const cleaned = withoutRuntimeRecall(recovered);
+    await writeHealedCharacterRow(db, cleaned);
+    characters.push(cleaned);
+    healedCount++;
+  }
+  if (healedCount > 0) trackEvent("\u81EA\u52A8\u6062\u590D\u635F\u574F\u89D2\u8272\u6863\u6848", { \u7ED3\u679C: "\u6210\u529F" });
+  return characters;
+}
+var DB_NAME2, DB_VERSION4, STORE_CHARACTERS, STORE_CHAR_GROUPS, STORE_MESSAGES2, STORE_EMOJIS, STORE_EMOJI_CATEGORIES, STORE_THEMES, STORE_ASSETS2, STORE_BLOB_ASSETS, STORE_SCHEDULED, STORE_GALLERY, STORE_USER, STORE_DIARIES, STORE_TASKS, STORE_TASKS_V2, STORE_CHAR_WALLETS, STORE_WALLET_TX, STORE_CHAR_HOMES, STORE_JOB_SESSIONS, STORE_JOB_POSITIONS, STORE_JOB_NOTES, STORE_JOB_RESUMES, STORE_JOB_PROFILE, STORE_ANNIVERSARIES, STORE_ROOM_TODOS, STORE_ROOM_NOTES, STORE_GROUPS, STORE_JOURNAL_STICKERS, STORE_SOCIAL_POSTS, STORE_COURSES, STORE_GAMES, STORE_WORLDBOOKS, STORE_NOVELS, STORE_BANK_TX, STORE_BANK_DATA, STORE_XHS_STOCK, STORE_XHS_ACTIVITIES, STORE_XHS_OWNED_POSTS, STORE_SONGS, STORE_QUIZZES, STORE_GUIDEBOOK, STORE_LIFE_SIM, STORE_DAILY_SCHEDULE, STORE_HANDBOOK, STORE_TRACKERS, STORE_TRACKER_ENTRIES, STORE_HOTNEWS, STORE_VR_NOVELS, STORE_VR_ANNOTATIONS, STORE_CC_PARTS, STORE_VR_MUSIC, STORE_VR_GUESTBOOK, STORE_VR_SCRIPTS, STORE_VR_PLAYS, STORE_VR_PRESETS, STORE_VR_LETTERS, STORE_VR_SETTINGS, STORE_API_CALL_LOG, STORE_WORLDS, STORE_WORLD_EPISODES, STORE_LIFE_RECORDS, STORE_MED_PLANS, STORE_LIFE_SETTINGS, STORE_STORY_THEATERS, STORE_STORY_THEATER_PRESETS, STORE_STORY_THEATER_MASKS, API_CALL_LOG_MAX_AGE_MS, API_CALL_LOG_MAX_ENTRIES, SULLY_CATEGORY_ID, SULLY_PRESET_EMOJIS, withoutRuntimeRecall, spaceOpeners, openDB2, normalizeWorldRelationships, seededSafetySpaces, DB;
 var init_db = __esm({
   "utils/db.ts"() {
     "use strict";
+    init_messageVoiceStorage();
     init_userSpaces();
     init_letter();
     init_emojiOriginals();
@@ -5573,6 +7072,8 @@ var init_db = __esm({
     init_sullyHelpBackup();
     init_linkPrecision();
     init_databaseHealth();
+    init_analytics();
+    init_characterSafetySnapshots();
     init_databaseOpenDiagnostics();
     init_legacyWhiteboxPresets();
     init_decorationMediaBackup();
@@ -5582,7 +7083,10 @@ var init_db = __esm({
     init_homeMessageBridge();
     init_phoneEvidence();
     init_phoneGeneration();
+    init_chatDeliveryReceipts();
     init_secretNote();
+    init_prompts();
+    init_libraryAnnotations();
     init_storyTheaterTimeline();
     init_episodeOrder();
     init_postOffice();
@@ -5598,7 +7102,7 @@ var init_db = __esm({
     init_backupFormat();
     init_library();
     DB_NAME2 = spaceDatabaseName("AetherOS_Data");
-    DB_VERSION3 = 75;
+    DB_VERSION4 = 75;
     STORE_CHARACTERS = "characters";
     STORE_CHAR_GROUPS = "character_groups";
     STORE_MESSAGES2 = "messages";
@@ -5702,11 +7206,14 @@ var init_db = __esm({
       }
       return { ...world, relationships: out };
     };
+    seededSafetySpaces = /* @__PURE__ */ new Set();
     DB = {
       deleteDB: async (spaceId = SESSION_SPACE_ID) => {
         await spaceOpeners.get(spaceId)?.close();
         spaceOpeners.delete(spaceId);
+        seededSafetySpaces.delete(spaceId);
         await clearEmojiOriginals(spaceId);
+        await deleteSpaceSafetySnapshots(spaceId);
         return new Promise((resolve, reject) => {
           const req = indexedDB.deleteDatabase(spaceDatabaseName("AetherOS_Data", spaceId));
           req.onsuccess = () => resolve();
@@ -5716,39 +7223,68 @@ var init_db = __esm({
       },
       getCharacter: async (id) => {
         const db = await openDB2();
-        return new Promise((resolve, reject) => {
-          const request2 = db.transaction(STORE_CHARACTERS, "readonly").objectStore(STORE_CHARACTERS).get(id);
-          request2.onsuccess = () => resolve(withoutRuntimeRecall(request2.result));
-          request2.onerror = () => reject(request2.error);
-        });
+        try {
+          return await new Promise((resolve, reject) => {
+            const request2 = db.transaction(STORE_CHARACTERS, "readonly").objectStore(STORE_CHARACTERS).get(id);
+            request2.onsuccess = () => resolve(withoutRuntimeRecall(request2.result));
+            request2.onerror = () => reject(request2.error);
+          });
+        } catch (error) {
+          if (!isUnreadableRecordError(error)) throw error;
+          const recovered = await recoverCharacterFromSafetySnapshot(SESSION_SPACE_ID, id);
+          if (!recovered) {
+            trackEvent("\u81EA\u52A8\u6062\u590D\u635F\u574F\u89D2\u8272\u6863\u6848", { \u7ED3\u679C: "\u65E0\u5FEB\u7167" });
+            throw error;
+          }
+          const cleaned = withoutRuntimeRecall(recovered);
+          await writeHealedCharacterRow(db, cleaned);
+          trackEvent("\u81EA\u52A8\u6062\u590D\u635F\u574F\u89D2\u8272\u6863\u6848", { \u7ED3\u679C: "\u6210\u529F" });
+          return cleaned;
+        }
       },
       getAllCharacters: async () => {
         const db = await openDB2();
-        return new Promise((resolve, reject) => {
-          const transaction = db.transaction(STORE_CHARACTERS, "readonly");
-          const store = transaction.objectStore(STORE_CHARACTERS);
-          const request2 = store.getAll();
-          request2.onsuccess = () => resolve((request2.result || []).map(withoutRuntimeRecall));
-          request2.onerror = () => reject(request2.error);
-        });
+        try {
+          const characters = await new Promise((resolve, reject) => {
+            const transaction = db.transaction(STORE_CHARACTERS, "readonly");
+            const store = transaction.objectStore(STORE_CHARACTERS);
+            const request2 = store.getAll();
+            request2.onsuccess = () => resolve((request2.result || []).map(withoutRuntimeRecall));
+            request2.onerror = () => reject(request2.error);
+          });
+          queueIdleSafetySeed(db, SESSION_SPACE_ID, characters);
+          return characters;
+        } catch (error) {
+          if (!isUnreadableRecordError(error)) throw error;
+          const healed = await healAllCharactersOnReadFailure(db, SESSION_SPACE_ID, error);
+          queueIdleSafetySeed(db, SESSION_SPACE_ID, healed);
+          return healed;
+        }
       },
       saveCharacter: async (character2) => {
         const db = await openDB2();
-        return persistCharacterWithHomeMessages(db, withoutRuntimeRecall(character2), clearStaleMemoryMirror);
+        const cleaned = withoutRuntimeRecall(character2);
+        await persistCharacterWithHomeMessages(db, cleaned, clearStaleMemoryMirror);
+        scheduleCharacterSafetySnapshot(SESSION_SPACE_ID, cleaned);
       },
       /** An asynchronous evaluation updates only emotion fields, never its stale home/history snapshot. */
       saveCharacterEmotion: async (charId, activeBuffs, buffInjection) => {
         const db = await openDB2();
-        return new Promise((resolve, reject) => {
+        let updated;
+        await new Promise((resolve, reject) => {
           const tx = db.transaction(STORE_CHARACTERS, "readwrite");
           const store = tx.objectStore(STORE_CHARACTERS), get = store.get(charId);
           get.onsuccess = () => {
-            if (get.result) store.put({ ...get.result, activeBuffs, buffInjection });
+            if (get.result) {
+              updated = { ...get.result, activeBuffs, buffInjection };
+              store.put(updated);
+            }
           };
           tx.oncomplete = () => resolve();
           tx.onerror = () => reject(tx.error);
           tx.onabort = () => reject(tx.error || new Error("\u60C5\u7EEA\u4FDD\u5B58\u5931\u8D25"));
         });
+        if (updated) scheduleCharacterSafetySnapshot(SESSION_SPACE_ID, withoutRuntimeRecall(updated));
       },
       ensureStoryTheaterTimestamps: async () => ensureStoryTimelineRepair(await openDB2()),
       ensureHomeContextMessages: async (charId) => {
@@ -5762,7 +7298,7 @@ var init_db = __esm({
       },
       deleteCharacter: async (id) => {
         const db = await openDB2();
-        return new Promise((resolve, reject) => {
+        await new Promise((resolve, reject) => {
           const transaction = db.transaction([STORE_CHARACTERS, STORE_ASSETS2], "readwrite");
           transaction.objectStore(STORE_CHARACTERS).delete(id);
           transaction.objectStore(STORE_ASSETS2).delete(VOYAGE_CONTEXT_PREFIX + id);
@@ -5779,8 +7315,9 @@ var init_db = __esm({
             cursor.continue();
           };
           transaction.oncomplete = () => resolve();
-          transaction.onabort = transaction.onerror = () => reject(transaction.error);
+          transaction.onabort = transaction.onerror = () => reject(transaction.error || new Error("\u89D2\u8272\u5220\u9664\u5931\u8D25"));
         });
+        await deleteCharacterSafetySnapshots(SESSION_SPACE_ID, id);
       },
       // ---- 角色分组（神经链接"文件夹"，与群聊 groups 无关）----
       getCharacterGroups: async () => {
@@ -5863,16 +7400,23 @@ var init_db = __esm({
         if (remaining.size === 0) return found;
         const db = await openDB2();
         return new Promise((resolve, reject) => {
-          const transaction = db.transaction(STORE_MESSAGES2, "readonly");
+          const transaction = db.transaction([STORE_MESSAGES2, STORE_ASSETS2], "readonly");
+          for (const id of remaining) {
+            const receipt = transaction.objectStore(STORE_ASSETS2).getKey(calibratedDeliveryKey(charId, id));
+            receipt.onsuccess = () => {
+              if (receipt.result !== void 0) {
+                remaining.delete(id);
+                found.add(id);
+              }
+            };
+          }
           const request2 = transaction.objectStore(STORE_MESSAGES2).index("charId").openCursor(IDBKeyRange.only(charId), "prev");
           request2.onsuccess = () => {
             const cursor = request2.result;
             if (!cursor) return;
             const message = cursor.value;
-            const messageId = message.metadata?.activeMsg2?.messageId;
-            if (!message.groupId && typeof messageId === "string" && remaining.delete(messageId)) {
-              found.add(messageId);
-            }
+            const id = message.metadata?.activeMsg2?.messageId;
+            if (!message.groupId && remaining.delete(id)) found.add(id);
             if (remaining.size > 0) cursor.continue();
           };
           request2.onerror = () => reject(request2.error);
@@ -5896,7 +7440,7 @@ var init_db = __esm({
         });
       },
       // Performance: Load only the most recent N messages for a character
-      getRecentMessagesByCharId: async (charId, limit, includeProcessed = false) => {
+      getRecentMessagesByCharId: async (charId, limit, includeProcessed = false, beforeId) => {
         const db = await openDB2();
         await ensureStoryTimelineRepair(db);
         const hwm = includeProcessed ? 0 : (() => {
@@ -5914,6 +7458,11 @@ var init_db = __esm({
           const cursorReq = index2.openCursor(IDBKeyRange.only(charId), "prev");
           cursorReq.onsuccess = () => {
             const cursor = cursorReq.result;
+            if (cursor && beforeId !== void 0 && Number(cursor.primaryKey) >= beforeId) {
+              if (Number(cursor.primaryKey) > beforeId) cursor.continuePrimaryKey(charId, beforeId);
+              else cursor.continue();
+              return;
+            }
             if (cursor && collected.length < limit && (includeProcessed || Number(cursor.primaryKey) > hwm)) {
               const m = cursor.value;
               if (!m.groupId && (includeProcessed || m.id > hwm)) collected.push(m);
@@ -6332,13 +7881,14 @@ var init_db = __esm({
       },
       updateMessage: async (id, content) => {
         const db = await openDB2();
-        const transaction = db.transaction(STORE_MESSAGES2, "readwrite");
+        const transaction = db.transaction([STORE_MESSAGES2, STORE_ASSETS2], "readwrite");
         const store = transaction.objectStore(STORE_MESSAGES2);
         return new Promise((resolve, reject) => {
           const req = store.get(id);
           req.onsuccess = () => {
             const data = req.result;
             if (data) {
+              if (data.content !== content) deleteMessageVoice(transaction.objectStore(STORE_ASSETS2), id);
               data.content = content;
               store.put(data);
             } else {
@@ -6403,32 +7953,50 @@ var init_db = __esm({
         });
       },
       deleteMessage: async (id) => {
-        const { preserveContentFavoritesBeforeMessageDeletion: preserveContentFavoritesBeforeMessageDeletion2 } = await Promise.resolve().then(() => (init_contentFavorites(), contentFavorites_exports));
-        await preserveContentFavoritesBeforeMessageDeletion2({ ids: [id] });
-        const db = await openDB2();
-        return new Promise((resolve, reject) => {
-          const transaction = db.transaction(STORE_MESSAGES2, "readwrite");
-          deleteSecretNotesForIds(transaction.objectStore(STORE_MESSAGES2), [id]);
-          transaction.objectStore(STORE_MESSAGES2).delete(id);
-          transaction.oncomplete = () => {
-            announceSecretNotesChanged();
-            resolve();
-          };
-          transaction.onerror = () => reject(transaction.error);
-          transaction.onabort = () => reject(transaction.error || new Error("deleteMessage aborted"));
-        });
+        await DB.deleteMessages([id]);
       },
       deleteMessages: async (ids) => {
         if (!ids.length) return;
         const { preserveContentFavoritesBeforeMessageDeletion: preserveContentFavoritesBeforeMessageDeletion2 } = await Promise.resolve().then(() => (init_contentFavorites(), contentFavorites_exports));
         await preserveContentFavoritesBeforeMessageDeletion2({ ids });
         const db = await openDB2();
-        const transaction = db.transaction(STORE_MESSAGES2, "readwrite");
-        const store = transaction.objectStore(STORE_MESSAGES2);
-        deleteSecretNotesForIds(store, ids);
-        ids.forEach((id) => store.delete(id));
+        const storeNames = [STORE_MESSAGES2, STORE_ASSETS2];
+        const hasAnnStore = db.objectStoreNames.contains(STORE_VR_ANNOTATIONS);
+        const hasCharStore = db.objectStoreNames.contains(STORE_CHARACTERS);
+        if (hasAnnStore) storeNames.push(STORE_VR_ANNOTATIONS);
+        if (hasCharStore) storeNames.push(STORE_CHARACTERS);
         return new Promise((resolve, reject) => {
+          const transaction = db.transaction(storeNames, "readwrite");
+          const store = transaction.objectStore(STORE_MESSAGES2);
+          const assetStore = transaction.objectStore(STORE_ASSETS2);
+          const annStore = hasAnnStore ? transaction.objectStore(STORE_VR_ANNOTATIONS) : null;
+          const charStore = hasCharStore ? transaction.objectStore(STORE_CHARACTERS) : null;
+          const uniqueIds = Array.from(new Set(ids));
+          const deletedMessages = [];
+          let effects = null;
+          let remaining = uniqueIds.length;
+          for (const id of uniqueIds) {
+            const req = store.get(id);
+            req.onsuccess = () => {
+              const msg = req.result;
+              if (msg) {
+                deletedMessages.push(msg);
+                deleteLinkedSecretNotes(store, msg);
+              }
+              deleteMessageVoice(assetStore, id);
+              store.delete(id);
+              if (--remaining === 0 && deletedMessages.length > 0) {
+                effects = applyLibraryCardDeletionsInTx(annStore, charStore, deletedMessages, { rewindBookmarks: true });
+              }
+            };
+          }
           transaction.oncomplete = () => {
+            if (effects) {
+              for (const char of effects.changedCharacters) {
+                scheduleCharacterSafetySnapshot(SESSION_SPACE_ID, withoutRuntimeRecall(char));
+              }
+              announceLibraryDeletionEffects(effects);
+            }
             announceSecretNotesChanged();
             resolve();
           };
@@ -6440,23 +8008,34 @@ var init_db = __esm({
         const { preserveContentFavoritesBeforeMessageDeletion: preserveContentFavoritesBeforeMessageDeletion2 } = await Promise.resolve().then(() => (init_contentFavorites(), contentFavorites_exports));
         await preserveContentFavoritesBeforeMessageDeletion2({ charId });
         const db = await openDB2();
+        const hasAnnStore = db.objectStoreNames.contains(STORE_VR_ANNOTATIONS);
+        const storeNames = hasAnnStore ? [STORE_MESSAGES2, STORE_ASSETS2, STORE_VR_ANNOTATIONS] : [STORE_MESSAGES2, STORE_ASSETS2];
         return new Promise((resolve, reject) => {
-          const transaction = db.transaction(STORE_MESSAGES2, "readwrite");
+          const transaction = db.transaction(storeNames, "readwrite");
           const store = transaction.objectStore(STORE_MESSAGES2);
+          const assetStore = transaction.objectStore(STORE_ASSETS2);
+          const annStore = hasAnnStore ? transaction.objectStore(STORE_VR_ANNOTATIONS) : null;
           const index2 = store.index("charId");
           const request2 = index2.openCursor(IDBKeyRange.only(charId));
+          const deletedMessages = [];
+          let effects = null;
           request2.onsuccess = () => {
             const cursor = request2.result;
             if (cursor) {
               const m = cursor.value;
               if (!m.groupId) {
+                deletedMessages.push(m);
+                deleteMessageVoice(assetStore, m.id);
                 store.delete(cursor.primaryKey);
               }
               cursor.continue();
+            } else if (deletedMessages.length > 0) {
+              effects = applyLibraryCardDeletionsInTx(annStore, null, deletedMessages, { rewindBookmarks: false });
             }
           };
           request2.onerror = () => reject(request2.error);
           transaction.oncomplete = () => {
+            if (effects) announceLibraryDeletionEffects(effects);
             announceSecretNotesChanged(charId);
             resolve();
           };
@@ -6763,6 +8342,37 @@ var init_db = __esm({
           request2.onerror = () => reject(request2.error);
         });
       },
+      /**
+       * 启动时装载桌面外观用到的那几类资源：壁纸、锁屏壁纸、自定义字体、图标、小组件、外观预设、桌面装饰。
+       * assets 表里还存着语音、语音合成缓存、歌曲缓存等大块数据，开机用不到，所以按键名和键前缀取，不整表读。
+       * 返回顺序与整表读取一致（按键排序）。启动逻辑要读新的键时，在下面两份清单里登记。
+       */
+      getStartupAssets: async () => {
+        const exactKeys = ["wallpaper", "lock_wallpaper", "launcherWidgetImage", "custom_font_data"];
+        const prefixes = ["icon_", "widget_", "appearance_preset_", "deco_"];
+        const db = await openDB2();
+        return new Promise((resolve, reject) => {
+          const transaction = db.transaction(STORE_ASSETS2, "readonly");
+          const store = transaction.objectStore(STORE_ASSETS2);
+          const rows = [];
+          for (const key of exactKeys) {
+            const request2 = store.get(key);
+            request2.onsuccess = () => {
+              if (request2.result) rows.push(request2.result);
+            };
+          }
+          for (const prefix of prefixes) {
+            const upper = prefix.slice(0, -1) + String.fromCharCode(prefix.charCodeAt(prefix.length - 1) + 1);
+            const request2 = store.getAll(IDBKeyRange.bound(prefix, upper, false, true));
+            request2.onsuccess = () => {
+              for (const row of request2.result) rows.push(row);
+            };
+          }
+          transaction.oncomplete = () => resolve(rows.sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+          transaction.onerror = () => reject(transaction.error);
+          transaction.onabort = () => reject(transaction.error || new Error("\u8BFB\u53D6\u542F\u52A8\u8D44\u6E90\u5931\u8D25"));
+        });
+      },
       getAsset: async (id) => {
         const db = await openDB2();
         return new Promise((resolve, reject) => {
@@ -6805,6 +8415,46 @@ var init_db = __esm({
           request2.onerror = () => reject(request2.error);
         });
       },
+      getMessageVoice: async (id) => {
+        const db = await openDB2();
+        return new Promise((resolve, reject) => {
+          const tx = db.transaction(STORE_ASSETS2);
+          readMessageVoice(tx.objectStore(STORE_ASSETS2), id, resolve);
+          tx.onabort = () => reject(tx.error);
+        });
+      },
+      // Other callers can synthesize the same request concurrently with a chat.
+      // Keep the first durable take stable for every message that references it.
+      cacheTtsIfMissing: async (id, data) => {
+        const db = await openDB2();
+        return new Promise((resolve, reject) => {
+          const tx = db.transaction(STORE_ASSETS2, "readwrite");
+          const store = tx.objectStore(STORE_ASSETS2);
+          const read2 = store.get(id);
+          read2.onsuccess = () => {
+            if (!(read2.result?.data?.blob instanceof Blob)) store.put({ id, data });
+          };
+          tx.oncomplete = () => resolve();
+          tx.onabort = () => reject(tx.error);
+        });
+      },
+      /** A late TTS response cannot attach old audio to an edited or replaced bubble. */
+      saveMessageVoiceIfCurrent: async (message, data, source) => {
+        const db = await openDB2();
+        return new Promise((resolve, reject) => {
+          const tx = db.transaction([STORE_MESSAGES2, STORE_ASSETS2], "readwrite");
+          let matched = false;
+          const read2 = tx.objectStore(STORE_MESSAGES2).get(message.id);
+          read2.onsuccess = () => {
+            const row = read2.result;
+            if (row?.charId !== message.charId || row.type !== message.type || row.content !== message.content) return;
+            matched = true;
+            putMessageVoice(tx.objectStore(STORE_ASSETS2), message.id, data, source);
+          };
+          tx.oncomplete = () => resolve(matched);
+          tx.onabort = () => reject(tx.error || new Error("\u8BED\u97F3\u7F13\u5B58\u4FDD\u5B58\u5931\u8D25"));
+        });
+      },
       saveAssetRaw: async (id, data) => {
         const db = await openDB2();
         return new Promise((resolve, reject) => {
@@ -6819,7 +8469,10 @@ var init_db = __esm({
         const db = await openDB2();
         return new Promise((resolve, reject) => {
           const transaction = db.transaction(STORE_ASSETS2, "readwrite");
-          transaction.objectStore(STORE_ASSETS2).delete(id);
+          const store = transaction.objectStore(STORE_ASSETS2);
+          const voice = /^voice_msg_(\d+)$/.exec(id);
+          if (voice) deleteMessageVoice(store, Number(voice[1]));
+          else store.delete(id);
           transaction.oncomplete = () => resolve();
           transaction.onerror = () => reject(transaction.error);
           transaction.onabort = () => reject(transaction.error || new Error("deleteAsset aborted"));
@@ -6838,6 +8491,42 @@ var init_db = __esm({
           await (await Promise.resolve().then(() => (init_sharedBlobPool(), sharedBlobPool_exports))).removeSharedBlob(id);
         });
       },
+      // 上面那个入口的批量版，给孤儿回收用（utils/blobGc.ts）：一批候选只把全部用户空间复查一遍。
+      // 守卫与单张入口逐条相同（pool_ 不删；多用户且无法跨页面协调时不删；仍被引用的不删）。
+      // 「复查 + 删除」必须待在同一把独占锁里：挡的是别的页面在两者之间写入引用。
+      // 复查中途出错直接上抛，此时一张都还没删。返回真正删掉的 id。
+      deleteUnreferencedBlobAssets: async (ids) => withSharedAssetLock("exclusive", async () => {
+        const candidates = [...new Set(ids)].filter((id) => !id.startsWith("pool_"));
+        if (!candidates.length || !canCoordinateAssetDeletion() && listUserSpaces().length > 1) return [];
+        const referenced = await (await Promise.resolve().then(() => (init_spaceAssets(), spaceAssets_exports))).findReferencedSharedAssets(candidates);
+        const doomed = candidates.filter((id) => !referenced.has(id));
+        if (!doomed.length) return [];
+        const db = await openSpaceDB(DEFAULT_SPACE_ID);
+        await new Promise((resolve, reject) => {
+          const tx = db.transaction(STORE_BLOB_ASSETS, "readwrite"), table = tx.objectStore(STORE_BLOB_ASSETS);
+          const orphaned = /* @__PURE__ */ new Set();
+          let left = doomed.length;
+          for (const id of doomed) {
+            const req = table.get(id);
+            req.onsuccess = () => {
+              if (req.result?.sharedBlobId) orphaned.add(req.result.sharedBlobId);
+              table.delete(id);
+              if (--left || !orphaned.size) return;
+              const cursor = table.openCursor();
+              cursor.onsuccess = () => {
+                const row = cursor.result;
+                if (row) {
+                  orphaned.delete(row.value?.sharedBlobId);
+                  row.continue();
+                } else for (const canonical of orphaned) table.delete(canonical);
+              };
+            };
+          }
+          tx.oncomplete = () => resolve();
+          tx.onerror = tx.onabort = () => reject(tx.error || new Error("deleteUnreferencedBlobAssets aborted"));
+        });
+        return doomed;
+      }),
       // 只列 blobRef 命名空间的 id（img_ 存量 / b_ SDK 新生成）。blob_assets 是混用表，
       // GC 的世界观必须限制在自己的前缀内；今后往这张表加新 id 族时不得使用这两个前缀。
       listBlobAssetIds: async () => {
@@ -7235,6 +8924,18 @@ var init_db = __esm({
           request2.onerror = () => reject(request2.error);
         });
       },
+      /** 一次查询找出此刻有到期定时消息的角色。轮询先看这个集合，只对其中的角色再逐个取消息。 */
+      getCharIdsWithDueScheduledMessages: async () => {
+        const db = await openDB2();
+        return new Promise((resolve, reject) => {
+          const request2 = db.transaction(STORE_SCHEDULED, "readonly").objectStore(STORE_SCHEDULED).getAll();
+          request2.onsuccess = () => {
+            const now = Date.now();
+            resolve(new Set(request2.result.filter((m) => m.dueAt <= now).map((m) => m.charId)));
+          };
+          request2.onerror = () => reject(request2.error);
+        });
+      },
       deleteScheduledMessage: async (id) => {
         const db = await openDB2();
         return new Promise((resolve, reject) => {
@@ -7326,12 +9027,22 @@ var init_db = __esm({
       saveTask: async (task) => {
         const db = await openDB2();
         const transaction = db.transaction(STORE_TASKS, "readwrite");
-        transaction.objectStore(STORE_TASKS).put(task);
+        await new Promise((resolve, reject) => {
+          transaction.oncomplete = () => resolve();
+          transaction.onerror = () => reject(transaction.error || new Error("\u65E5\u7A0B\u4FDD\u5B58\u5931\u8D25"));
+          transaction.onabort = () => reject(transaction.error || new Error("\u65E5\u7A0B\u4FDD\u5B58\u5DF2\u4E2D\u65AD"));
+          transaction.objectStore(STORE_TASKS).put(task);
+        });
       },
       deleteTask: async (id) => {
         const db = await openDB2();
         const transaction = db.transaction(STORE_TASKS, "readwrite");
-        transaction.objectStore(STORE_TASKS).delete(id);
+        await new Promise((resolve, reject) => {
+          transaction.oncomplete = () => resolve();
+          transaction.onerror = () => reject(transaction.error || new Error("\u65E5\u7A0B\u4FDD\u5B58\u5931\u8D25"));
+          transaction.onabort = () => reject(transaction.error || new Error("\u65E5\u7A0B\u4FDD\u5B58\u5DF2\u4E2D\u65AD"));
+          transaction.objectStore(STORE_TASKS).delete(id);
+        });
       },
       // --- TaskV2（时光契约新任务模型） ---
       // 老的 STORE_TASKS / Task 接口保留做向后兼容 + 启动时迁移；新代码全部走 V2。
@@ -7605,12 +9316,22 @@ var init_db = __esm({
       saveAnniversary: async (anniversary) => {
         const db = await openDB2();
         const transaction = db.transaction(STORE_ANNIVERSARIES, "readwrite");
-        transaction.objectStore(STORE_ANNIVERSARIES).put(anniversary);
+        await new Promise((resolve, reject) => {
+          transaction.oncomplete = () => resolve();
+          transaction.onerror = () => reject(transaction.error || new Error("\u65E5\u7A0B\u4FDD\u5B58\u5931\u8D25"));
+          transaction.onabort = () => reject(transaction.error || new Error("\u65E5\u7A0B\u4FDD\u5B58\u5DF2\u4E2D\u65AD"));
+          transaction.objectStore(STORE_ANNIVERSARIES).put(anniversary);
+        });
       },
       deleteAnniversary: async (id) => {
         const db = await openDB2();
         const transaction = db.transaction(STORE_ANNIVERSARIES, "readwrite");
-        transaction.objectStore(STORE_ANNIVERSARIES).delete(id);
+        await new Promise((resolve, reject) => {
+          transaction.oncomplete = () => resolve();
+          transaction.onerror = () => reject(transaction.error || new Error("\u65E5\u7A0B\u4FDD\u5B58\u5931\u8D25"));
+          transaction.onabort = () => reject(transaction.error || new Error("\u65E5\u7A0B\u4FDD\u5B58\u5DF2\u4E2D\u65AD"));
+          transaction.objectStore(STORE_ANNIVERSARIES).delete(id);
+        });
       },
       getRoomTodo: async (charId, date) => {
         const db = await openDB2();
@@ -8066,7 +9787,10 @@ var init_db = __esm({
               }
             };
           };
-          tx.oncomplete = () => resolve({ books, characters: changedCharacters });
+          tx.oncomplete = () => {
+            for (const char of changedCharacters) scheduleCharacterSafetySnapshot(SESSION_SPACE_ID, withoutRuntimeRecall(char));
+            resolve({ books, characters: changedCharacters });
+          };
           tx.onerror = () => reject(tx.error || new Error("\u4E16\u754C\u4E66\u4FDD\u5B58\u5931\u8D25"));
           tx.onabort = () => reject(tx.error || new Error("\u4E16\u754C\u4E66\u4FDD\u5B58\u5DF2\u64A4\u9500"));
         });
@@ -8270,13 +9994,68 @@ var init_db = __esm({
       },
       saveVRAnnotation: async (annotation) => {
         const db = await openDB2();
-        const transaction = db.transaction(STORE_VR_ANNOTATIONS, "readwrite");
-        transaction.objectStore(STORE_VR_ANNOTATIONS).put(annotation);
+        return new Promise((resolve, reject) => {
+          const transaction = db.transaction(STORE_VR_ANNOTATIONS, "readwrite");
+          transaction.objectStore(STORE_VR_ANNOTATIONS).put(annotation);
+          transaction.oncomplete = () => resolve();
+          transaction.onerror = () => reject(transaction.error);
+          transaction.onabort = () => reject(transaction.error || new Error("\u6279\u6CE8\u4FDD\u5B58\u5931\u8D25"));
+        });
       },
       deleteVRAnnotation: async (id) => {
+        await DB.editVRAnnotation(id, null);
+      },
+      /** 编辑或删除书内单条批注，并同步对应读书动态卡片的摘要与悬空回应引用。 */
+      editVRAnnotation: async (id, content) => {
+        const cleaned = content === null ? null : stripLeakedAttrs(content).trim();
+        if (cleaned !== null && !cleaned) throw new Error("\u6279\u6CE8\u5185\u5BB9\u4E0D\u80FD\u4E3A\u7A7A");
         const db = await openDB2();
-        const transaction = db.transaction(STORE_VR_ANNOTATIONS, "readwrite");
-        transaction.objectStore(STORE_VR_ANNOTATIONS).delete(id);
+        if (!db.objectStoreNames.contains(STORE_VR_ANNOTATIONS)) return;
+        let touchedNovelId;
+        await new Promise((resolve, reject) => {
+          const hasMsgStore = db.objectStoreNames.contains(STORE_MESSAGES2);
+          const tx = db.transaction(
+            hasMsgStore ? [STORE_VR_ANNOTATIONS, STORE_MESSAGES2] : [STORE_VR_ANNOTATIONS],
+            "readwrite"
+          );
+          const annStore = tx.objectStore(STORE_VR_ANNOTATIONS);
+          const msgStore = hasMsgStore ? tx.objectStore(STORE_MESSAGES2) : null;
+          const getReq = annStore.get(id);
+          getReq.onsuccess = () => {
+            const before = getReq.result;
+            if (!before) return;
+            touchedNovelId = before.novelId;
+            if (cleaned === null) {
+              annStore.delete(id);
+              const novelAnnsReq = annStore.index("novelId").getAll(before.novelId);
+              novelAnnsReq.onsuccess = () => {
+                const all = novelAnnsReq.result || [];
+                for (const item of stripDanglingAnnotationTargets(all, /* @__PURE__ */ new Set([id]))) {
+                  annStore.put(item);
+                }
+              };
+            } else {
+              annStore.put({ ...before, content: cleaned });
+            }
+            if (msgStore && msgStore.indexNames.contains("charId_type")) {
+              const cardsReq = msgStore.index("charId_type").getAll(IDBKeyRange.only([before.authorId, "vr_card"]));
+              cardsReq.onsuccess = () => {
+                for (const card of cardsReq.result || []) {
+                  const updatedCard = syncAnnotationToLibraryCard(card, before, cleaned);
+                  if (updatedCard) msgStore.put(updatedCard);
+                }
+              };
+            }
+          };
+          tx.oncomplete = () => resolve();
+          tx.onerror = () => reject(tx.error || new Error("\u6279\u6CE8\u4FDD\u5B58\u5931\u8D25"));
+          tx.onabort = () => reject(tx.error || new Error("\u6279\u6CE8\u4FDD\u5B58\u5DF2\u53D6\u6D88"));
+        });
+        if (touchedNovelId && typeof window !== "undefined") {
+          window.dispatchEvent(new CustomEvent(VR_ANNOTATIONS_UPDATED, {
+            detail: { novelIds: [touchedNovelId], annotationId: id }
+          }));
+        }
       },
       // --- 捏脸系统自定义部件 ---
       getCustomCreatorParts: async () => {
@@ -9493,6 +11272,7 @@ var init_db = __esm({
             spriteConfig: media.spriteConfig || c.spriteConfig,
             chatBackground: media.backgrounds?.chat || c.chatBackground,
             dateBackground: media.backgrounds?.date || c.dateBackground,
+            dateEntryBackground: media.backgrounds?.dateEntry ?? c.dateEntryBackground,
             roomConfig: c.roomConfig ? {
               ...c.roomConfig,
               wallImage: media.backgrounds?.roomWall || c.roomConfig.wallImage,
@@ -9519,6 +11299,8 @@ var init_db = __esm({
               });
             }
             await clearAndAdd(STORE_CHARACTERS, data.characters, "\u89D2\u8272\u8D44\u6599", true);
+            await deleteSpaceSafetySnapshots(SESSION_SPACE_ID);
+            for (const char of data.characters) scheduleCharacterSafetySnapshot(SESSION_SPACE_ID, withoutRuntimeRecall(char));
           } else if (data.mediaAssets && hasStore(STORE_CHARACTERS)) {
             await beforeWrite(data.mediaAssets, "\u89D2\u8272\u5A92\u4F53", true);
             const mediaAssets = data.mediaAssets;
@@ -9529,6 +11311,7 @@ var init_db = __esm({
                 return media ? applyMediaToChar(c, media) : c;
               });
               await putItems(STORE_CHARACTERS, updatedChars, "\u89D2\u8272\u8D44\u6599", false);
+              for (const char of updatedChars) scheduleCharacterSafetySnapshot(SESSION_SPACE_ID, withoutRuntimeRecall(char));
             }
           }
           data.characters = void 0;
@@ -10020,28 +11803,8 @@ var parseInstantInputEnvelope = (value) => {
   }
 };
 
-// utils/llmEndpoint.ts
-async function readLlmResponseText(response, info) {
-  if (info) {
-    info.status = response.status;
-    info.bodyRead = false;
-  }
-  const text5 = await response.text();
-  if (info) info.bodyRead = true;
-  return text5;
-}
-function isAnthropicEndpoint(value) {
-  try {
-    return /\/messages(?:\/(?:chat\/completions|models))?\/?$/.test(new URL(value).pathname);
-  } catch {
-    return false;
-  }
-}
-function nativeRequestUrl(value) {
-  const url = new URL(value);
-  url.pathname = url.pathname.replace(/\/messages\/chat\/completions\/?$/, "/messages").replace(/\/messages\/models\/?$/, "/models");
-  return url.href;
-}
+// utils/anthropicApi.ts
+init_llmEndpoint();
 
 // utils/samplingParamCompat.ts
 function modelRejectsSamplingParams(model) {
@@ -10164,8 +11927,14 @@ function anthropicUsage(usage = {}) {
   const input = usage.input_tokens || 0, read2 = usage.cache_read_input_tokens || 0, write = usage.cache_creation_input_tokens || 0;
   return { ...usage, prompt_tokens: input + read2 + write, completion_tokens: usage.output_tokens || 0, total_tokens: input + read2 + write + (usage.output_tokens || 0), prompt_tokens_details: { cached_tokens: read2 }, cache_creation_input_tokens: write };
 }
+var formatAnthropicErrorPayload = (err6, fallback) => {
+  const msg = typeof err6?.message === "string" ? err6.message.trim() : "";
+  const type = typeof err6?.type === "string" ? err6.type.trim() : "";
+  if (msg && type && !msg.includes(type)) return `${msg} [${type}]`;
+  return msg || type || fallback;
+};
 function fromAnthropicMessage(message) {
-  if (message.type === "error") throw Error(message.error?.message || "Anthropic \u8FD4\u56DE\u9519\u8BEF");
+  if (message.type === "error") throw Error(formatAnthropicErrorPayload(message.error, "Anthropic \u8FD4\u56DE\u9519\u8BEF"));
   if (message.type !== "message" || !Array.isArray(message.content)) throw Error("Anthropic \u8FD4\u56DE\u4E86\u65E0\u6548 Messages \u54CD\u5E94");
   const text5 = message.content.filter((b) => b.type === "text").map((b) => b.text).join("");
   const thinking = message.content.filter((b) => b.type === "thinking" || b.type === "redacted_thinking");
@@ -10193,7 +11962,12 @@ function convertAnthropicStream(response) {
     if (!eventData.length) return;
     const event = JSON.parse(eventData.join("\n"));
     eventData = [];
-    if (event.type === "error") throw Error(event.error?.message || "Anthropic \u6D41\u5F0F\u9519\u8BEF");
+    if (event.type === "error") {
+      throw Object.assign(
+        Error(`API Error: ${formatAnthropicErrorPayload(event.error, "Anthropic \u6D41\u5F0F\u9519\u8BEF")}`),
+        { __sullyUpstreamStreamError: true }
+      );
+    }
     let delta = {}, end = null;
     if (event.type === "message_start") {
       id = event.message.id;
@@ -10331,7 +12105,26 @@ async function fetchLlm(resource, init, transport = globalThis.fetch, browser = 
     if (!response.body) throw Error("Anthropic \u8FD4\u56DE\u4E86\u7A7A\u6D41");
     return convertAnthropicStream(response);
   }
-  const message = info ? JSON.parse(await readLlmResponseText(response, info)) : await response.json();
+  const rawText = await readLlmResponseText(response, info);
+  let message;
+  try {
+    message = JSON.parse(rawText);
+  } catch {
+    return new Response(rawText, {
+      status: response.status,
+      statusText: response.statusText,
+      headers: response.headers
+    });
+  }
+  if (message?.type === "error" || message?.error && !message?.content) {
+    const syntheticStatus = 502;
+    if (info) info.status = syntheticStatus;
+    return new Response(rawText, {
+      status: syntheticStatus,
+      statusText: "Anthropic Upstream Error",
+      headers: { "content-type": "application/json" }
+    });
+  }
   return new Response(JSON.stringify(fromAnthropicMessage(message)), { status: response.status, statusText: response.statusText, headers: { "content-type": "application/json" } });
 }
 function installAnthropicFetch(browser = false) {
@@ -10410,17 +12203,61 @@ function diagnosticRunId(metadata) {
 }
 function safeDiagnosticError(error) {
   const e = error;
-  const names = ["Error", "TypeError", "AbortError", "TimeoutError", "NotAllowedError", "InvalidStateError", "QuotaExceededError", "VersionError", "DataError", "TransactionInactiveError"];
+  const names = [
+    "Error",
+    "TypeError",
+    "SyntaxError",
+    "AbortError",
+    "TimeoutError",
+    "SecurityError",
+    "NetworkError",
+    "UnknownError",
+    "NotAllowedError",
+    "InvalidStateError",
+    "QuotaExceededError",
+    "VersionError",
+    "DataError",
+    "TransactionInactiveError"
+  ];
+  const allowedCodes = [
+    "LLM_CALL_FAILED",
+    "PUSH_SEND_FAILED",
+    "PUSH_PAYLOAD_TOO_LARGE",
+    "PUSH_SUBSCRIPTION_MISSING",
+    "CREDENTIAL_NOT_FOUND",
+    "CREDENTIAL_MISSING",
+    "STORED_DATA_UNDECRYPTABLE",
+    "AGENTIC_LOOP_EXCEEDED",
+    "INVALID_PARAMETERS",
+    "TASK_NOT_FOUND",
+    "TASK_ALREADY_COMPLETED",
+    "FCM_SEND_FAILED",
+    "WXPUSHER_SEND_FAILED",
+    "BARK_SEND_FAILED",
+    "MEOW_SEND_FAILED"
+  ];
   const status = Number(e?.statusCode ?? e?.status ?? e?.llmStatus ?? e?.cause?.statusCode ?? e?.cause?.status);
   return {
     errorName: typeof e?.name === "string" && names.includes(e.name) ? e.name : "Error",
-    ...typeof e?.code === "string" && ["LLM_CALL_FAILED", "PUSH_PAYLOAD_TOO_LARGE", "PUSH_SUBSCRIPTION_MISSING", "CREDENTIAL_NOT_FOUND", "INVALID_PARAMETERS", "TASK_NOT_FOUND", "TASK_ALREADY_COMPLETED"].includes(e.code) ? { errorCode: e.code } : {},
+    ...typeof e?.code === "string" && allowedCodes.includes(e.code) ? { errorCode: e.code } : {},
     ...Number.isInteger(status) && status >= 100 && status <= 599 ? { httpStatus: status } : {}
   };
 }
 
 // worker/amsg/src/cloudDataOwnership.ts
 init_amsgToolPack();
+
+// utils/characterApi.ts
+init_llmEndpoint();
+
+// utils/apiConfigNormalize.ts
+init_llmEndpoint();
+
+// utils/apiPresetSwitch.ts
+init_llmEndpoint();
+
+// utils/apiSlots.ts
+init_llmEndpoint();
 
 // utils/amsg2ExpireGuard.ts
 var FIRE_GRACE_MS = 9e4;
@@ -10429,61 +12266,7 @@ var recurrencePeriodMs = (recurrenceType) => recurrenceType === "daily" ? DAY_MS
 
 // utils/amsgFireScene.ts
 init_localDate();
-
-// utils/voyage/lifeClock.ts
-var calendars = /* @__PURE__ */ new Map();
-function voyageLocalDate(timeZone, at) {
-  let calendar = calendars.get(timeZone);
-  if (!calendar) {
-    calendar = new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" });
-    calendars.set(timeZone, calendar);
-  }
-  const parts = calendar.formatToParts(at);
-  const field = (name) => parts.find((part) => part.type === name)?.value;
-  return [field("year"), field("month"), field("day")].join("-");
-}
-
-// utils/timezone.ts
-var nowInTimeZone = (tz, base2 = /* @__PURE__ */ new Date()) => {
-  if (!tz) return base2;
-  try {
-    const parts = new Intl.DateTimeFormat("en-US", {
-      timeZone: tz,
-      year: "numeric",
-      month: "2-digit",
-      day: "2-digit",
-      hour: "2-digit",
-      minute: "2-digit",
-      second: "2-digit",
-      hour12: false
-    }).formatToParts(base2);
-    const map = {};
-    for (const p of parts) map[p.type] = p.value;
-    let hour = parseInt(map.hour, 10);
-    if (hour === 24) hour = 0;
-    return new Date(
-      parseInt(map.year, 10),
-      parseInt(map.month, 10) - 1,
-      parseInt(map.day, 10),
-      hour,
-      parseInt(map.minute, 10),
-      parseInt(map.second, 10)
-    );
-  } catch {
-    return base2;
-  }
-};
-var wallClockToTimestamp = (wallClockText, tz) => {
-  const asDeviceLocal = new Date(wallClockText.trim().replace(" ", "T")).getTime();
-  if (!tz || Number.isNaN(asDeviceLocal)) return asDeviceLocal;
-  let t = asDeviceLocal;
-  for (let i = 0; i < 2; i++) {
-    const drift = nowInTimeZone(tz, new Date(t)).getTime() - asDeviceLocal;
-    if (drift === 0) break;
-    t -= drift;
-  }
-  return t;
-};
+init_timezone();
 
 // utils/homeSchedule.ts
 function describeHomeScheduleRooms(rooms) {
@@ -10589,6 +12372,7 @@ init_localDate();
 
 // utils/scheduleTime.ts
 init_localDate();
+init_timezone();
 
 // utils/charMusicSchedule.ts
 var LISTENING_KEYWORDS = [
@@ -11331,9 +13115,23 @@ var buildFireTaskListBlock = (tasks, opts) => {
   ].join("\n");
 };
 
+// utils/dialogueLlmParams.ts
+init_llmEndpoint();
+
 // utils/amsgLlmCredentials.ts
+init_llmEndpoint();
+var ALL_CREDENTIAL_PURPOSES = [
+  "chat",
+  "instant",
+  "emotion",
+  "memory",
+  "gen-schedule",
+  "gen-persona-sim",
+  "gen-dream"
+];
+var CHAR_CRED_ID_PATTERN = new RegExp(`^char:(.+)/(${ALL_CREDENTIAL_PURPOSES.join("|")})$`);
 var parseCharCredId = (credId) => {
-  const m = /^char:(.+)\/(chat|instant|emotion|memory)$/.exec(credId || "");
+  const m = CHAR_CRED_ID_PATTERN.exec(credId || "");
   return m ? { charId: m[1], purpose: m[2] } : null;
 };
 
@@ -12182,6 +13980,84 @@ function voyageEffectiveStopAt(job, i, adjustments, previous, previousIndex = i 
   return due;
 }
 
+// utils/amsgCloudGenJob.ts
+var CLOUD_GEN_KIND = "cloud-gen";
+var CLOUD_GEN_RESULT_KIND = "cloud-gen";
+var CLOUD_GEN_NAMESPACE = "amsg:cloud-gen";
+var CLOUD_GEN_TTL_DAYS = 3;
+var cloudGenJobKey = (jobId) => `gen:${jobId}`;
+var CLOUD_GEN_PURPOSE_META_KEY = "amsgCloudGenPurpose";
+var CLOUD_GEN_TOTAL_TIMEOUT_MS = 6e5;
+var CLOUD_GEN_PURPOSES = ["schedule", "persona-sim", "dream"];
+var isCloudGenPurpose = (value) => typeof value === "string" && CLOUD_GEN_PURPOSES.includes(value);
+var cloudGenSerializeKey = (charId, purpose) => `${charId}#${CLOUD_GEN_KIND}#${purpose}`;
+var isRole = (value) => value === "system" || value === "user" || value === "assistant";
+function parseCloudGenJobInput(raw2) {
+  let obj = raw2;
+  if (typeof raw2 === "string") {
+    try {
+      obj = JSON.parse(raw2);
+    } catch {
+      return null;
+    }
+  }
+  if (!obj || typeof obj !== "object" || Array.isArray(obj)) return null;
+  const o = obj;
+  if (o.v !== 1 || typeof o.jobId !== "string" || !o.jobId) return null;
+  if (!isCloudGenPurpose(o.purpose) || typeof o.charId !== "string" || !o.charId) return null;
+  if (!Array.isArray(o.messages) || o.messages.length === 0) return null;
+  const messages2 = [];
+  for (const m of o.messages) {
+    const row = m;
+    if (!row || !isRole(row.role) || typeof row.content !== "string") return null;
+    messages2.push({ role: row.role, content: row.content });
+  }
+  let notify = null;
+  if (o.notify !== null) {
+    const n = o.notify;
+    if (!n || typeof n.title !== "string" || typeof n.body !== "string") return null;
+    notify = { title: n.title, body: n.body };
+  }
+  return {
+    v: 1,
+    jobId: o.jobId,
+    purpose: o.purpose,
+    charId: o.charId,
+    messages: messages2,
+    notify,
+    ...typeof o.charName === "string" ? { charName: o.charName } : {}
+  };
+}
+var finiteCount = (value) => typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : void 0;
+var normalizeCloudGenUsage = (value) => {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return void 0;
+  const u = value;
+  const out = {};
+  for (const key of ["promptTokens", "completionTokens", "cacheReadTokens", "cacheWriteTokens"]) {
+    const n = finiteCount(u[key]);
+    if (n !== void 0) out[key] = n;
+  }
+  if (typeof u.backendModel === "string" && u.backendModel) out.backendModel = u.backendModel.slice(0, 200);
+  return Object.keys(out).length > 0 ? out : void 0;
+};
+var ERROR_MESSAGE_MAX_CHARS = 300;
+function buildCloudGenResult(args) {
+  const usage = normalizeCloudGenUsage(args.usage);
+  const base2 = {
+    resultKind: CLOUD_GEN_RESULT_KIND,
+    v: 1,
+    jobId: args.jobId,
+    purpose: args.purpose,
+    charId: args.charId,
+    ...usage ? { usage } : {}
+  };
+  return args.ok ? { ...base2, ok: true, attachment: args.attachment } : {
+    ...base2,
+    ok: false,
+    error: { code: args.error.code.slice(0, 64), message: args.error.message.slice(0, ERROR_MESSAGE_MAX_CHARS) }
+  };
+}
+
 // worker/amsg/src/cloudDataOwnership.ts
 var record3 = (value) => value && typeof value === "object" && !Array.isArray(value) ? value : {};
 var text3 = (value) => typeof value === "string" && value.trim() ? value : void 0;
@@ -12252,6 +14128,14 @@ async function resolveSullyCloudOwnership(input) {
         return null;
       }
     }
+    if (input.namespace === CLOUD_GEN_NAMESPACE && typeof input.value === "string") {
+      try {
+        const job = parseCloudGenJobInput(await unpackStateValue(input.value));
+        return job ? character(job.charId, "job-input", job.charName) : null;
+      } catch {
+        return null;
+      }
+    }
   }
   if (input.type === "subscription") return { owner: null, kind: "global-subscription" };
   if (input.type === "credential") {
@@ -12271,6 +14155,7 @@ async function resolveSullyCloudOwnership(input) {
 }
 
 // utils/amsgFireSchedule.ts
+init_timezone();
 var AMSG_FIRE_SCHEDULE_TOOL = "schedule_active_message";
 var AMSG_FIRE_CANCEL_TOOL = "cancel_active_message";
 var AMSG_FIRE_RENEW_TOOL = "renew_active_message";
@@ -12689,6 +14574,7 @@ init_amsgToolPack();
 init_characterWeather();
 
 // utils/realtimeWorldCore.ts
+init_timezone();
 init_weatherSources();
 init_weatherSources();
 var readJson = async (res) => {
@@ -13417,6 +15303,7 @@ var cn_2026_default = {
 };
 
 // utils/userHolidays.ts
+init_timezone();
 init_localDate();
 
 // utils/malaysiaHolidayRegions.ts
@@ -13615,7 +15502,7 @@ var withBudget = async (job, ms, fallback, label) => {
     if (timer !== void 0) clearTimeout(timer);
   }
 };
-var loadWeather = async (cfg, nowMs, globalRows, pendingWrites) => {
+var loadWeather = async (cfg, nowMs, globalRows, pendingWrites2) => {
   const city = cfg.weatherCity?.trim();
   if (!city) return null;
   const freeSource = normalizeFreeWeatherSource(cfg.weatherFreeSource);
@@ -13631,7 +15518,7 @@ var loadWeather = async (cfg, nowMs, globalRows, pendingWrites) => {
   }
   const fresh = await fetchWeatherWithFallback(city, cfg.weatherApiKey, freeSource);
   if (fresh) {
-    pendingWrites.push({
+    pendingWrites2.push({
       key: AMSG_WEATHER_SNAPSHOT_KEY,
       value: JSON.stringify({ city, freeSource, data: fresh, fetchedAt: nowMs })
     });
@@ -13668,7 +15555,7 @@ async function voyageWeatherObservation(cfg, destination, now, rows, namespace, 
     checkedAt: new Date(snapshot.fetchedAt).toISOString()
   };
 }
-var loadHotNews = async (cfg, nowMs, globalRows, pendingWrites) => {
+var loadHotNews = async (cfg, nowMs, globalRows, pendingWrites2) => {
   const platforms = resolveHotNewsPlatforms(cfg.newsPlatforms);
   const slot = getHotNewsSlot({ tz: HOTNEWS_SLOT_TZ, now: new Date(nowMs) });
   const snap = parseSnapshot(
@@ -13682,7 +15569,7 @@ var loadHotNews = async (cfg, nowMs, globalRows, pendingWrites) => {
   }
   const fresh = await fetchHotNews(platforms, 12, HOTNEWS_KEEP);
   if (fresh.length > 0) {
-    pendingWrites.push({
+    pendingWrites2.push({
       key: AMSG_HOTNEWS_SNAPSHOT_KEY,
       value: JSON.stringify({ id: slot.id, platforms, items: fresh, fetchedAt: nowMs })
     });
@@ -13717,19 +15604,19 @@ var buildRealtimeWorldBlock = async (args) => {
   if (!cfg.weatherEnabled && !cfg.newsEnabled) {
     return renderRealtimeWorldBlock({ specialDates });
   }
-  const pendingWrites = [];
+  const pendingWrites2 = [];
   const [weather, news] = await withBudget(
     Promise.all([
-      cfg.weatherEnabled ? loadWeather(cfg, nowMs, globalRows, pendingWrites) : Promise.resolve(null),
-      cfg.newsEnabled ? loadHotNews(cfg, nowMs, globalRows, pendingWrites) : Promise.resolve([])
+      cfg.weatherEnabled ? loadWeather(cfg, nowMs, globalRows, pendingWrites2) : Promise.resolve(null),
+      cfg.newsEnabled ? loadHotNews(cfg, nowMs, globalRows, pendingWrites2) : Promise.resolve([])
     ]),
     FETCH_BUDGET_MS,
     [null, []],
     "\u5B9E\u65F6\u4E16\u754C"
   );
-  if (pendingWrites.length > 0 && typeof args.writeState === "function") {
+  if (pendingWrites2.length > 0 && typeof args.writeState === "function") {
     try {
-      await args.writeState(args.globalNamespace, pendingWrites);
+      await args.writeState(args.globalNamespace, pendingWrites2);
     } catch (e) {
       console.warn("[amsg:world] \u5FEB\u7167\u5199\u56DE\u5931\u8D25\uFF08\u4E0B\u6B21\u89E6\u53D1\u4F1A\u91CD\u62C9\uFF09", e);
     }
@@ -14278,6 +16165,7 @@ function readScheduleWishNote(value) {
 }
 
 // utils/voyage/prices.ts
+init_lifeClock();
 var fractionDigits = (currency) => new Intl.NumberFormat("en", { style: "currency", currency }).resolvedOptions().maximumFractionDigits ?? 2;
 function roundAmount(amount, currency) {
   const factor = 10 ** fractionDigits(currency);
@@ -14635,10 +16523,7 @@ function pickStaleStoppedReplyKeys(rows, nowMs = Date.now(), protectKey) {
   return [...stale];
 }
 
-// worker/amsg/src/index.ts
-import { DurableObject } from "cloudflare:workers";
-
-// node_modules/.pnpm/@rei-standard+amsg-server@3_f2a08373d30841ce79e2e19c7fb88ed9/node_modules/@rei-standard/amsg-server/dist/chunk-R2CRPRKR.mjs
+// node_modules/.pnpm/@rei-standard+amsg-server@4_059af75bf5056a8e485dc2d3044b5791/node_modules/@rei-standard/amsg-server/dist/chunk-R2CRPRKR.mjs
 var CLEANUP_BATCH_LIMIT = 100;
 var UPDATABLE_COLUMNS = /* @__PURE__ */ new Set([
   "user_id",
@@ -14658,7 +16543,7 @@ var UPDATABLE_COLUMNS = /* @__PURE__ */ new Set([
 var TASK_DELIVERY_COLUMNS = "id, user_id, uuid, encrypted_payload, message_type, next_send_at, retry_after, status, retry_count";
 var TASK_DETAIL_COLUMNS = "id, user_id, uuid, encrypted_payload, message_type, next_send_at, status, retry_count, last_error, created_at, updated_at";
 
-// node_modules/.pnpm/@rei-standard+amsg-shared@0.5.0-next.0/node_modules/@rei-standard/amsg-shared/dist/index.mjs
+// node_modules/.pnpm/@rei-standard+amsg-shared@0.5.0-next.1/node_modules/@rei-standard/amsg-shared/dist/index.mjs
 var TEXT_ENCODER = new TextEncoder();
 var TEXT_DECODER = new TextDecoder("utf-8", { fatal: false });
 function toUint8(buf) {
@@ -14798,12 +16683,13 @@ function validateLlmMessagesShape(messages2) {
   }
   return null;
 }
+var DEFAULT_LLM_TIMEOUT_MS = 6e5;
 var UPSTREAM_ERROR_DETAIL_MAX_CHARS = 300;
 var UPSTREAM_ERROR_CODE_MAX_CHARS = 64;
 var UPSTREAM_ERROR_BODY_MAX_BYTES = 16 * 1024;
 async function callLlm(payload, options2 = {}) {
   const requireContent = options2.requireContent !== false;
-  const timeoutMs = typeof options2.timeoutMs === "number" && Number.isFinite(options2.timeoutMs) && options2.timeoutMs > 0 ? options2.timeoutMs : 3e5;
+  const timeoutMs = typeof options2.timeoutMs === "number" && Number.isFinite(options2.timeoutMs) && options2.timeoutMs > 0 ? options2.timeoutMs : DEFAULT_LLM_TIMEOUT_MS;
   const fetchImpl = options2.fetch || globalThis.fetch;
   const normalizedApiUrl = normalizeAiApiUrl(payload.apiUrl);
   const requestBody = buildLlmRequestBody(payload, options2);
@@ -15896,7 +17782,7 @@ function stringifyDecisionForError(value) {
   }
 }
 
-// node_modules/.pnpm/@rei-standard+amsg-server@3_f2a08373d30841ce79e2e19c7fb88ed9/node_modules/@rei-standard/amsg-server/dist/chunk-WFKLHUUE.mjs
+// node_modules/.pnpm/@rei-standard+amsg-server@4_059af75bf5056a8e485dc2d3044b5791/node_modules/@rei-standard/amsg-server/dist/chunk-3XOIP54U.mjs
 var DAY_MS2 = 24 * 60 * 60 * 1e3;
 var MAX_LISTED_SKIPPED_OCCURRENCES = 32;
 var MAX_ADJUST_STEPS = 32;
@@ -16523,7 +18409,7 @@ function validateScheduleMessagePayload(payload) {
   if (immediate && payload.messageType === "instant") {
     return { valid: false, errorCode: "INVALID_PARAMETERS", errorMessage: "messageType 'instant' \u672C\u5C31\u7ACB\u5373\u6295\u9012\uFF0C\u4E0D\u80FD\u518D\u5E26 immediate", details: { invalidFields: ["immediate"] } };
   }
-  if (immediate) {
+  if (immediate || payload.messageType === "instant") {
     if (payload.firstSendTime !== void 0 && payload.firstSendTime !== null && !isValidISO8601(payload.firstSendTime)) {
       return { valid: false, errorCode: "INVALID_TIMESTAMP", errorMessage: "\u65F6\u95F4\u683C\u5F0F\u65E0\u6548", details: { field: "firstSendTime" } };
     }
@@ -18178,7 +20064,7 @@ async function runFireChain({
     const afterMs = readDeferAfterMs(before.defer);
     if (ctx._deferSupported !== true) {
       throw new DeploymentConfigError(
-        "AGENTIC_DEFER_UNSUPPORTED: onBeforeFire \u8FD4\u56DE\u4E86 { defer }\uFF0C\u4F46\u8FD9\u6761\u6295\u9012\u8DEF\u5F84\u4E0D\u652F\u6301\u63A8\u8FDF\u2014\u2014\u53EA\u6709 runScheduledTick / runTask \u4E14\u9002\u914D\u5668\u5B9E\u73B0\u4E86 claimTask\uFF08\u4EFB\u52A1\u8868\u6709 retry_after \u5217\uFF09\u65F6\u53EF\u7528\uFF0C\u8BF7\u6C42\u5185\u5F53\u573A\u6295\u9012\u7684 instant \u4EFB\u52A1\u4E0D\u53EF\u7528",
+        "AGENTIC_DEFER_UNSUPPORTED: onBeforeFire \u8FD4\u56DE\u4E86 { defer }\uFF0C\u4F46\u8FD9\u6761\u6295\u9012\u8DEF\u5F84\u4E0D\u652F\u6301\u63A8\u8FDF\u2014\u2014\u53EA\u6709 runScheduledTick / runTask \u4E14\u9002\u914D\u5668\u5B9E\u73B0\u4E86 claimTask\uFF08\u4EFB\u52A1\u8868\u6709 retry_after \u5217\uFF09\u65F6\u53EF\u7528",
         { code: "AGENTIC_DEFER_UNSUPPORTED" }
       );
     }
@@ -18189,6 +20075,8 @@ async function runFireChain({
         deferred: true,
         // 用真实时钟：这个时刻要落进 retry_after，跟数据库捞取条件里的「现在」比。
         retryAfter: new Date(Date.now() + afterMs).toISOString(),
+        // 宿主要把这次触发整个改到唤醒时刻（一次性任务才生效，见 run-tick 的 handleDeferred）。
+        reschedule: before.defer.reschedule === true,
         messagesSent: 0,
         status: "deferred",
         iterations: 0
@@ -18220,7 +20108,7 @@ async function runFireChain({
       hookController,
       makeError: () => totalTimeoutError(totalTimeoutMs, iteration + 1)
     });
-    const roundTimeoutMs = Math.max(1, Math.min(3e5, deadline - nowFn()));
+    const roundTimeoutMs = Math.max(1, Math.min(DEFAULT_LLM_TIMEOUT_MS, deadline - nowFn()));
     progress.llmCalls++;
     const { response: llmResponse } = await callLlm2(
       {
@@ -19194,376 +21082,8 @@ async function processSingleMessage(task, ctx, providedMasterKey, predecrypted =
     };
   }
 }
-async function processMessagesByUuid(uuid, ctx, maxRetries = 2, userId, providedMasterKey) {
-  let retryCount = 0;
-  const masterKey = providedMasterKey || ctx.masterKey;
-  if (!masterKey) {
-    return {
-      success: false,
-      error: { code: "TENANT_MASTER_KEY_MISSING", message: "\u79DF\u6237\u4E3B\u5BC6\u94A5\u4E0D\u5B58\u5728\u6216\u914D\u7F6E\u5F02\u5E38" }
-    };
-  }
-  while (true) {
-    let task;
-    try {
-      task = userId ? await ctx.db.getTaskByUuid(uuid, userId) : await ctx.db.getTaskByUuidOnly(uuid);
-    } catch (error) {
-      if (retryCount < maxRetries) {
-        retryCount++;
-        await new Promise((resolve) => setTimeout(resolve, 1e3 * retryCount));
-        continue;
-      }
-      return {
-        success: false,
-        error: { code: "INTERNAL_ERROR", message: error.message, retriesAttempted: retryCount }
-      };
-    }
-    if (!task) {
-      return { success: false, error: { code: "TASK_NOT_FOUND", message: "\u4EFB\u52A1\u4E0D\u5B58\u5728\u6216\u5DF2\u5904\u7406" } };
-    }
-    let attemptDb = ctx.db;
-    if (ctx.db.cloudDataManagement) {
-      try {
-        const userKey = await deriveUserEncryptionKey(task.user_id, masterKey);
-        const payload = JSON.parse(await decryptFromStorage(task.encrypted_payload, userKey));
-        const guard = await captureCloudTaskGuard(ctx.db, task.user_id, payload, ctx.cloudData?.resolveOwner, task);
-        if (guard) attemptDb = createCloudGuardedAdapter(ctx.db, { masterKey, resolveOwner: ctx.cloudData?.resolveOwner, guard, userId: task.user_id });
-      } catch (error) {
-        return { success: false, error: { code: error.code || "PROCESSING_ERROR", message: error.message, retriesAttempted: retryCount } };
-      }
-    }
-    const result = await processSingleMessage({ ...task, retry_count: retryCount }, { ...ctx, db: attemptDb, maxDeliveryRetries: maxRetries }, masterKey, null);
-    if (!result.success) {
-      if (result.errorCode === "CLOUD_OWNER_RETIRED") {
-        return { success: false, error: { code: result.errorCode, message: result.error, retriesAttempted: retryCount } };
-      }
-      const permanent = isPermanentDeliveryFailure({
-        permanent: result.permanent,
-        errorCode: result.errorCode,
-        pushStatus: result.pushStatusCode
-      });
-      if (!permanent && result.willRetry !== false && retryCount < (result.retryLimit ?? maxRetries)) {
-        retryCount++;
-        await new Promise((resolve) => setTimeout(resolve, 1e3 * retryCount));
-        continue;
-      }
-      try {
-        await attemptDb.updateTaskById(task.id, {
-          status: "failed",
-          retry_count: retryCount,
-          // 记录的形状跟定时任务那条路一致（同一个 buildErrorExtra）：reason
-          // 是给用户看的人话，errorCode / pushStatus 是给下游判定用的——410 =
-          // 订阅已注销，客户端要据此引导用户重新登记，而不是回去正则匹配
-          // reason 里那句话。
-          last_error: JSON.stringify({
-            at: (/* @__PURE__ */ new Date()).toISOString(),
-            occurrence: task.next_send_at ?? null,
-            reason: sanitizeErrorSummary(result.error),
-            ...buildErrorExtra(result.errorCode, result.pushStatusCode) || {}
-          })
-        });
-      } catch (_updateError) {
-        if (_updateError?.code === "CLOUD_OWNER_RETIRED") {
-          return { success: false, error: { code: _updateError.code, message: _updateError.message, retriesAttempted: retryCount } };
-        }
-        try {
-          await attemptDb.updateTaskById(task.id, { status: "failed", retry_count: retryCount });
-        } catch (_retryError) {
-        }
-      }
-      return {
-        success: false,
-        error: {
-          code: "PROCESSING_ERROR",
-          message: result.error,
-          retriesAttempted: retryCount,
-          ...permanent ? { permanent: true } : {}
-        }
-      };
-    }
-    try {
-      await ctx.db.deleteTaskById(task.id);
-    } catch (error) {
-      try {
-        await attemptDb.updateTaskById(task.id, { status: "sent", retry_count: 0 });
-      } catch (_markSentError) {
-      }
-      return {
-        success: false,
-        error: {
-          code: "POST_SEND_CLEANUP_FAILED",
-          message: "\u6D88\u606F\u5DF2\u53D1\u9001\uFF0C\u4F46\u4EFB\u52A1\u6E05\u7406\u5931\u8D25",
-          details: { error: error.message }
-        }
-      };
-    }
-    return {
-      success: true,
-      messagesSent: result.messagesSent,
-      retriesUsed: retryCount,
-      ...result.reasoningError ? { reasoningError: result.reasoningError } : {}
-    };
-  }
-}
-function createScheduleMessageHandler(ctx) {
-  async function POST(headers, body) {
-    const tenantResult = await ctx.tenantManager.resolveTenant(headers);
-    if (!tenantResult.ok) {
-      return tenantResult.error;
-    }
-    const tenantCtx = tenantResult.context;
-    const db = tenantCtx.db;
-    const masterKey = tenantCtx.masterKey;
-    const isEncrypted = getHeader(headers, "x-payload-encrypted") === "true";
-    const encryptionVersion = getHeader(headers, "x-encryption-version");
-    if (!isEncrypted) {
-      return { status: 400, body: { success: false, error: { code: "ENCRYPTION_REQUIRED", message: "\u8BF7\u6C42\u4F53\u5FC5\u987B\u52A0\u5BC6" } } };
-    }
-    const gate = requireUserId(headers);
-    if (gate.error) return gate.error;
-    const { userId } = gate;
-    if (encryptionVersion !== "1") {
-      return { status: 400, body: { success: false, error: { code: "UNSUPPORTED_ENCRYPTION_VERSION", message: "\u52A0\u5BC6\u7248\u672C\u4E0D\u652F\u6301" } } };
-    }
-    const parsedBody = parseEncryptedBody(body);
-    if (!parsedBody.ok) {
-      return { status: 400, body: { success: false, error: parsedBody.error } };
-    }
-    const encryptedBody = parsedBody.data;
-    const userKey = await deriveUserEncryptionKey(userId, masterKey);
-    let payload;
-    try {
-      payload = await decryptPayload(encryptedBody, userKey);
-    } catch (error) {
-      if (error instanceof SyntaxError) {
-        return { status: 400, body: { success: false, error: { code: "INVALID_PAYLOAD_FORMAT", message: "\u89E3\u5BC6\u540E\u7684\u6570\u636E\u4E0D\u662F\u6709\u6548 JSON" } } };
-      }
-      return { status: 400, body: { success: false, error: { code: "DECRYPTION_FAILED", message: "\u8BF7\u6C42\u4F53\u89E3\u5BC6\u5931\u8D25" } } };
-    }
-    if (!isPlainObject(payload)) {
-      return { status: 400, body: { success: false, error: { code: "INVALID_PAYLOAD_FORMAT", message: "\u89E3\u5BC6\u540E\u7684\u6570\u636E\u5FC5\u987B\u662F JSON \u5BF9\u8C61" } } };
-    }
-    const validationResult = validateScheduleMessagePayload(payload);
-    if (!validationResult.valid) {
-      return { status: 400, body: { success: false, error: { code: validationResult.errorCode, message: validationResult.errorMessage, details: validationResult.details } } };
-    }
-    if (!supportsPushSubscriptionStore(db)) {
-      return { status: 501, body: { success: false, error: { code: "PUSH_SUBSCRIPTION_NOT_SUPPORTED", message: "\u5F53\u524D\u6570\u636E\u5E93\u9002\u914D\u5668\u4E0D\u652F\u6301\u7528\u6237\u7EA7\u63A8\u9001\u8BA2\u9605\u5B58\u50A8" } } };
-    }
-    let subscriptionRow;
-    try {
-      subscriptionRow = await db.getPushSubscription(userId);
-    } catch (_error) {
-      return {
-        status: 503,
-        body: {
-          success: false,
-          error: {
-            code: "PUSH_SUBSCRIPTION_LOOKUP_FAILED",
-            message: "\u63A8\u9001\u8BA2\u9605\u8BFB\u53D6\u5931\u8D25\uFF0C\u8BF7\u7A0D\u540E\u91CD\u8BD5"
-          }
-        }
-      };
-    }
-    if (!subscriptionRow || typeof subscriptionRow.subscription !== "string" || !subscriptionRow.subscription) {
-      return {
-        status: 409,
-        body: {
-          success: false,
-          error: {
-            code: "PUSH_SUBSCRIPTION_MISSING",
-            message: "\u8BE5\u7528\u6237\u8FD8\u6CA1\u6709\u767B\u8BB0\u63A8\u9001\u8BA2\u9605\uFF0C\u8BF7\u5148\u8C03\u7528 PUT /push-subscription"
-          }
-        }
-      };
-    }
-    if (payload.credRefs) {
-      if (!supportsLlmCredentialsStore(db)) {
-        return { status: 501, body: { success: false, error: { code: "LLM_CREDENTIALS_NOT_SUPPORTED", message: "\u5F53\u524D\u6570\u636E\u5E93\u9002\u914D\u5668\u4E0D\u652F\u6301\u7528\u6237\u7EA7 LLM \u51ED\u636E\u5B58\u50A8" } } };
-      }
-      let missingCredIds;
-      try {
-        missingCredIds = await findMissingCredIds({ db, userId, credRefs: payload.credRefs });
-      } catch (_error) {
-        return { status: 503, body: { success: false, error: { code: "LLM_CREDENTIALS_LOOKUP_FAILED", message: "\u51ED\u636E\u8BFB\u53D6\u5931\u8D25\uFF0C\u8BF7\u7A0D\u540E\u91CD\u8BD5" } } };
-      }
-      if (missingCredIds.length > 0) {
-        return {
-          status: 409,
-          body: {
-            success: false,
-            error: {
-              code: "CREDENTIAL_NOT_FOUND",
-              message: `credRefs \u5F15\u7528\u7684\u51ED\u636E\u4E0D\u5B58\u5728\uFF1A${missingCredIds.join(", ")}\uFF08\u5148 PUT /llm-credentials \u767B\u8BB0\uFF09`,
-              details: { missingCredIds }
-            }
-          }
-        };
-      }
-    }
-    const taskUuid = payload.uuid || randomUUID();
-    const effectiveSendTime = payload.immediate === true ? (/* @__PURE__ */ new Date()).toISOString() : payload.firstSendTime;
-    const fullTaskData = {
-      contactName: payload.contactName,
-      avatarUrl: payload.avatarUrl || null,
-      messageType: payload.messageType,
-      messageSubtype: payload.messageSubtype || "chat",
-      userMessage: payload.userMessage || null,
-      firstSendTime: effectiveSendTime,
-      recurrenceType: payload.recurrenceType || "none",
-      // daily / weekly 按这个时区的墙钟推进（同一钟点，日期 +1 天 / +7 天）。
-      // 不传 → null → 按 UTC 推进。
-      tzId: payload.tzId || null,
-      apiUrl: payload.apiUrl || null,
-      apiKey: payload.apiKey || null,
-      primaryModel: payload.primaryModel || null,
-      // 凭据引用（{ <purpose>: <cred_id> }）。带它的任务到点按引用现读
-      // llm_credentials，凭据本体不冻结在行里。
-      credRefs: payload.credRefs || null,
-      // Prompt is one-of: legacy completePrompt (string) OR messages (OpenAI-
-      // style array). Validation has already enforced exactly-one-of, so
-      // exactly one of these will be non-null when an AI config is provided.
-      completePrompt: payload.completePrompt || null,
-      messages: Array.isArray(payload.messages) ? payload.messages : null,
-      maxTokens: payload.maxTokens ?? null,
-      temperature: payload.temperature ?? null,
-      // 0.6.0+: optional caller-provided regex (string or string[]) used by
-      // the message processor to chunk LLM output into individual pushes.
-      // null → processor falls back to the default /([。！？!?]+)/ regex.
-      splitPattern: payload.splitPattern ?? null,
-      // 透传给 LLM 中转的非标准参数（thinking 之类），buildLlmRequestBody 会
-      // 把它展开进请求体（核心字段优先）。
-      llmExtraBody: payload.llmExtraBody ?? null,
-      owner: payload.owner,
-      kind: payload.kind,
-      ownerGeneration: payload.ownerGeneration,
-      // Input is persisted with the task in the same create/supersede transaction.
-      // Shared credentials remain references and continue to resolve at fire time.
-      taskInput: payload.taskInput ?? null,
-      metadata: payload.metadata || {}
-    };
-    const serializedTaskData = JSON.stringify(fullTaskData);
-    const sizeError = validateTaskPayloadSize(serializedTaskData);
-    if (sizeError) {
-      return { status: 400, body: { success: false, error: sizeError } };
-    }
-    const encryptedPayload = await encryptForStorage(serializedTaskData, userKey);
-    if (payload.messageType === "instant") {
-      if (!ctx.vapid.email || !ctx.vapid.publicKey || !ctx.vapid.privateKey) {
-        return {
-          status: 500,
-          body: {
-            success: false,
-            error: {
-              code: "VAPID_CONFIG_ERROR",
-              message: "VAPID \u914D\u7F6E\u7F3A\u5931\uFF0C\u65E0\u6CD5\u53D1\u9001\u5373\u65F6\u6D88\u606F",
-              details: {
-                missingKeys: [
-                  !ctx.vapid.email && "VAPID_EMAIL",
-                  !ctx.vapid.publicKey && "NEXT_PUBLIC_VAPID_PUBLIC_KEY",
-                  !ctx.vapid.privateKey && "VAPID_PRIVATE_KEY"
-                ].filter(Boolean)
-              }
-            }
-          }
-        };
-      }
-    }
-    const createParams = {
-      user_id: userId,
-      uuid: taskUuid,
-      encrypted_payload: encryptedPayload,
-      next_send_at: effectiveSendTime,
-      message_type: payload.messageType
-    };
-    const supersedesUuid = payload.supersedesUuid || null;
-    let superseded = false;
-    let dbResult;
-    try {
-      if (supersedesUuid && typeof db.createTaskSuperseding === "function") {
-        dbResult = await db.createTaskSuperseding(createParams, supersedesUuid);
-        superseded = !!(dbResult && dbResult.superseded);
-      } else {
-        dbResult = await db.createTask(createParams);
-        if (supersedesUuid && dbResult) {
-          superseded = await db.deleteTaskByUuid(supersedesUuid, userId);
-        }
-      }
-    } catch (error) {
-      if (isUniqueViolation(error)) {
-        return {
-          status: 409,
-          body: {
-            success: false,
-            error: {
-              code: "TASK_UUID_CONFLICT",
-              message: "\u4EFB\u52A1 UUID \u5DF2\u5B58\u5728\uFF0C\u8BF7\u4F7F\u7528\u65B0\u7684 uuid \u91CD\u65B0\u63D0\u4EA4"
-            }
-          }
-        };
-      }
-      throw error;
-    }
-    if (!dbResult) {
-      return { status: 500, body: { success: false, error: { code: "TASK_CREATE_FAILED", message: "\u521B\u5EFA\u4EFB\u52A1\u5931\u8D25" } } };
-    }
-    if (superseded) {
-      await discardUndeliveredPushesForTask({ db, userId, taskUuid: supersedesUuid });
-    }
-    if (payload.messageType === "instant") {
-      try {
-        const sendResult = await processMessagesByUuid(taskUuid, {
-          ...ctx,
-          db,
-          masterKey
-        }, 2, userId, masterKey);
-        if (!sendResult.success) {
-          return { status: 500, body: { success: false, error: { code: "MESSAGE_SEND_FAILED", message: "\u6D88\u606F\u53D1\u9001\u5931\u8D25", details: sendResult.error } } };
-        }
-        return {
-          status: 200,
-          body: {
-            success: true,
-            data: {
-              uuid: taskUuid,
-              contactName: payload.contactName,
-              messagesSent: sendResult.messagesSent,
-              sentAt: (/* @__PURE__ */ new Date()).toISOString(),
-              status: "sent",
-              retriesUsed: sendResult.retriesUsed || 0,
-              // 思考过程那条 push 没发出去的原因（有才带上）。正文照发，所以
-              // 这次调用仍是成功的；调用方拿它决定要不要提示 / 重发。
-              ...sendResult.reasoningError ? { reasoningError: sendResult.reasoningError } : {},
-              ...supersedesUuid ? { superseded } : {}
-            }
-          }
-        };
-      } catch (error) {
-        return { status: 500, body: { success: false, error: { code: "MESSAGE_SEND_FAILED", message: "\u6D88\u606F\u53D1\u9001\u5931\u8D25", details: { error: error.message } } } };
-      }
-    }
-    return {
-      status: 201,
-      body: {
-        success: true,
-        data: {
-          id: dbResult.id,
-          uuid: dbResult.uuid,
-          contactName: payload.contactName,
-          nextSendAt: dbResult.next_send_at,
-          status: dbResult.status,
-          createdAt: dbResult.created_at,
-          // supersede 的结果：true = 旧行确实被取消了；false = 旧行本就不存在
-          // （已发出 / 已删除），新任务照常建立。
-          ...supersedesUuid ? { superseded } : {}
-        }
-      }
-    };
-  }
-  return { POST };
-}
-var DEFAULT_CLAIM_LEASE_MS = 10 * 60 * 1e3;
 var CLAIM_LEASE_MARGIN_MS = 2 * 60 * 1e3;
+var DEFAULT_CLAIM_LEASE_MS = DEFAULT_LLM_TIMEOUT_MS + CLAIM_LEASE_MARGIN_MS;
 var DEFAULT_LEASE_HEARTBEAT_MS = 30 * 1e3;
 var DEFAULT_HEARTBEAT_LEASE_TTL_MS = 90 * 1e3;
 var STALE_AFTER_MS = 60 * 60 * 1e3;
@@ -19662,7 +21182,7 @@ async function cleanupExpiredClientState(ctx) {
     console.warn("[amsg-server] cleanupClientState \u5931\u8D25\uFF08\u5DF2\u5FFD\u7565\uFF09:", error && error.message);
   }
 }
-async function runTask(ctx, uuid) {
+async function runTask(ctx, uuid, options2 = {}) {
   if (typeof uuid !== "string" || !uuid.trim()) {
     throw new TypeError("runTask(ctx, uuid) requires a non-empty uuid string");
   }
@@ -19685,9 +21205,10 @@ async function runTask(ctx, uuid) {
   if (Number.isFinite(retryAfterMs) && retryAfterMs > Date.now()) {
     return { ran: false, reason: "retry_pending", retryAfter: task.retry_after };
   }
-  return { ran: true, summary: await deliverTasks(ctx, [task]) };
+  const leaseToken = typeof options2?.leaseToken === "string" && options2.leaseToken ? options2.leaseToken : null;
+  return { ran: true, summary: await deliverTasks(ctx, [task], leaseToken) };
 }
-async function deliverTasks(ctx, tasks) {
+async function deliverTasks(ctx, tasks, fixedLeaseToken = null) {
   const db = ctx.db;
   const masterKey = ctx.masterKey;
   const claimLeaseMs = resolveClaimLeaseMs(ctx);
@@ -20033,7 +21554,7 @@ async function deliverTasks(ctx, tasks) {
     const decryptedPayload = decrypted.ok ? decrypted.payload : null;
     const userKey = decrypted.ok ? decrypted.userKey : null;
     const serializeGroup = serializeKey ? await deriveSerializeGroup(userKey, serializeKey) : null;
-    const leaseToken = supportsClaim ? globalThis.crypto.randomUUID() : null;
+    const leaseToken = supportsClaim ? fixedLeaseToken || globalThis.crypto.randomUUID() : null;
     let claimed;
     try {
       if (decrypted.ok) {
@@ -20154,17 +21675,15 @@ async function deliverTasks(ctx, tasks) {
       await settleAsStale();
       return;
     }
-    const handleDeferred = async (retryAfter2) => {
+    const handleDeferred = async (retryAfter2, reschedule) => {
       const wakeMs = Date.parse(retryAfter2);
-      if (Number.isFinite(occurrenceMs) && wakeMs - occurrenceMs > staleAfterMs) {
+      const moveOccurrence = reschedule === true && !isRecurringType(recurrenceType);
+      if (!moveOccurrence && Number.isFinite(occurrenceMs) && wakeMs - occurrenceMs > staleAfterMs) {
         await settleAsStale();
         return;
       }
       try {
-        const updated = await updateTaskWithLastError(task.id, {
-          retry_after: retryAfter2,
-          lease_until: null
-        });
+        const updated = await updateTaskWithLastError(task.id, moveOccurrence ? { next_send_at: retryAfter2, retry_after: null, lease_until: null } : { retry_after: retryAfter2, lease_until: null });
         if (rowVanished(updated)) {
           await recordLostLease(task, "cancelled_mid_delivery");
           return;
@@ -20214,7 +21733,7 @@ async function deliverTasks(ctx, tasks) {
         await recordLostLease(task, "cancelled_mid_delivery");
         return;
       }
-      await handleDeferred(sendResult.retryAfter);
+      await handleDeferred(sendResult.retryAfter, sendResult.reschedule);
       return;
     }
     if (!sendResult.success) {
@@ -20338,6 +21857,271 @@ async function deliverTasks(ctx, tasks) {
       failedTasks: results.failedTasks
     }
   };
+}
+async function dispatchInstantTask(dispatchInstant, task) {
+  if (typeof dispatchInstant !== "function") return "not_configured";
+  try {
+    await dispatchInstant(task);
+    return "kicked";
+  } catch (error) {
+    console.warn(`[amsg-server] instant \u4EFB\u52A1 ${task.uuid} \u53EB\u9192\u5931\u8D25\uFF0C\u7B49\u4E0B\u4E00\u8DF3 cron:`, error && error.message);
+    return "kick_failed";
+  }
+}
+function createScheduleMessageHandler(ctx) {
+  async function POST(headers, body) {
+    const tenantResult = await ctx.tenantManager.resolveTenant(headers);
+    if (!tenantResult.ok) {
+      return tenantResult.error;
+    }
+    const tenantCtx = tenantResult.context;
+    const db = tenantCtx.db;
+    const masterKey = tenantCtx.masterKey;
+    const isEncrypted = getHeader(headers, "x-payload-encrypted") === "true";
+    const encryptionVersion = getHeader(headers, "x-encryption-version");
+    if (!isEncrypted) {
+      return { status: 400, body: { success: false, error: { code: "ENCRYPTION_REQUIRED", message: "\u8BF7\u6C42\u4F53\u5FC5\u987B\u52A0\u5BC6" } } };
+    }
+    const gate = requireUserId(headers);
+    if (gate.error) return gate.error;
+    const { userId } = gate;
+    if (encryptionVersion !== "1") {
+      return { status: 400, body: { success: false, error: { code: "UNSUPPORTED_ENCRYPTION_VERSION", message: "\u52A0\u5BC6\u7248\u672C\u4E0D\u652F\u6301" } } };
+    }
+    const parsedBody = parseEncryptedBody(body);
+    if (!parsedBody.ok) {
+      return { status: 400, body: { success: false, error: parsedBody.error } };
+    }
+    const encryptedBody = parsedBody.data;
+    const userKey = await deriveUserEncryptionKey(userId, masterKey);
+    let payload;
+    try {
+      payload = await decryptPayload(encryptedBody, userKey);
+    } catch (error) {
+      if (error instanceof SyntaxError) {
+        return { status: 400, body: { success: false, error: { code: "INVALID_PAYLOAD_FORMAT", message: "\u89E3\u5BC6\u540E\u7684\u6570\u636E\u4E0D\u662F\u6709\u6548 JSON" } } };
+      }
+      return { status: 400, body: { success: false, error: { code: "DECRYPTION_FAILED", message: "\u8BF7\u6C42\u4F53\u89E3\u5BC6\u5931\u8D25" } } };
+    }
+    if (!isPlainObject(payload)) {
+      return { status: 400, body: { success: false, error: { code: "INVALID_PAYLOAD_FORMAT", message: "\u89E3\u5BC6\u540E\u7684\u6570\u636E\u5FC5\u987B\u662F JSON \u5BF9\u8C61" } } };
+    }
+    const validationResult = validateScheduleMessagePayload(payload);
+    if (!validationResult.valid) {
+      return { status: 400, body: { success: false, error: { code: validationResult.errorCode, message: validationResult.errorMessage, details: validationResult.details } } };
+    }
+    if (!supportsPushSubscriptionStore(db)) {
+      return { status: 501, body: { success: false, error: { code: "PUSH_SUBSCRIPTION_NOT_SUPPORTED", message: "\u5F53\u524D\u6570\u636E\u5E93\u9002\u914D\u5668\u4E0D\u652F\u6301\u7528\u6237\u7EA7\u63A8\u9001\u8BA2\u9605\u5B58\u50A8" } } };
+    }
+    let subscriptionRow;
+    try {
+      subscriptionRow = await db.getPushSubscription(userId);
+    } catch (_error) {
+      return {
+        status: 503,
+        body: {
+          success: false,
+          error: {
+            code: "PUSH_SUBSCRIPTION_LOOKUP_FAILED",
+            message: "\u63A8\u9001\u8BA2\u9605\u8BFB\u53D6\u5931\u8D25\uFF0C\u8BF7\u7A0D\u540E\u91CD\u8BD5"
+          }
+        }
+      };
+    }
+    if (!subscriptionRow || typeof subscriptionRow.subscription !== "string" || !subscriptionRow.subscription) {
+      return {
+        status: 409,
+        body: {
+          success: false,
+          error: {
+            code: "PUSH_SUBSCRIPTION_MISSING",
+            message: "\u8BE5\u7528\u6237\u8FD8\u6CA1\u6709\u767B\u8BB0\u63A8\u9001\u8BA2\u9605\uFF0C\u8BF7\u5148\u8C03\u7528 PUT /push-subscription"
+          }
+        }
+      };
+    }
+    if (payload.credRefs) {
+      if (!supportsLlmCredentialsStore(db)) {
+        return { status: 501, body: { success: false, error: { code: "LLM_CREDENTIALS_NOT_SUPPORTED", message: "\u5F53\u524D\u6570\u636E\u5E93\u9002\u914D\u5668\u4E0D\u652F\u6301\u7528\u6237\u7EA7 LLM \u51ED\u636E\u5B58\u50A8" } } };
+      }
+      let missingCredIds;
+      try {
+        missingCredIds = await findMissingCredIds({ db, userId, credRefs: payload.credRefs });
+      } catch (_error) {
+        return { status: 503, body: { success: false, error: { code: "LLM_CREDENTIALS_LOOKUP_FAILED", message: "\u51ED\u636E\u8BFB\u53D6\u5931\u8D25\uFF0C\u8BF7\u7A0D\u540E\u91CD\u8BD5" } } };
+      }
+      if (missingCredIds.length > 0) {
+        return {
+          status: 409,
+          body: {
+            success: false,
+            error: {
+              code: "CREDENTIAL_NOT_FOUND",
+              message: `credRefs \u5F15\u7528\u7684\u51ED\u636E\u4E0D\u5B58\u5728\uFF1A${missingCredIds.join(", ")}\uFF08\u5148 PUT /llm-credentials \u767B\u8BB0\uFF09`,
+              details: { missingCredIds }
+            }
+          }
+        };
+      }
+    }
+    const taskUuid = payload.uuid || randomUUID();
+    const isInstant = payload.messageType === "instant";
+    const effectiveSendTime = payload.immediate === true || isInstant ? (/* @__PURE__ */ new Date()).toISOString() : payload.firstSendTime;
+    const fullTaskData = {
+      contactName: payload.contactName,
+      avatarUrl: payload.avatarUrl || null,
+      messageType: payload.messageType,
+      messageSubtype: payload.messageSubtype || "chat",
+      userMessage: payload.userMessage || null,
+      firstSendTime: effectiveSendTime,
+      recurrenceType: payload.recurrenceType || "none",
+      // daily / weekly 按这个时区的墙钟推进（同一钟点，日期 +1 天 / +7 天）。
+      // 不传 → null → 按 UTC 推进。
+      tzId: payload.tzId || null,
+      apiUrl: payload.apiUrl || null,
+      apiKey: payload.apiKey || null,
+      primaryModel: payload.primaryModel || null,
+      // 凭据引用（{ <purpose>: <cred_id> }）。带它的任务到点按引用现读
+      // llm_credentials，凭据本体不冻结在行里。
+      credRefs: payload.credRefs || null,
+      // Prompt is one-of: legacy completePrompt (string) OR messages (OpenAI-
+      // style array). Validation has already enforced exactly-one-of, so
+      // exactly one of these will be non-null when an AI config is provided.
+      completePrompt: payload.completePrompt || null,
+      messages: Array.isArray(payload.messages) ? payload.messages : null,
+      maxTokens: payload.maxTokens ?? null,
+      temperature: payload.temperature ?? null,
+      // 0.6.0+: optional caller-provided regex (string or string[]) used by
+      // the message processor to chunk LLM output into individual pushes.
+      // null → processor falls back to the default /([。！？!?]+)/ regex.
+      splitPattern: payload.splitPattern ?? null,
+      // 透传给 LLM 中转的非标准参数（thinking 之类），buildLlmRequestBody 会
+      // 把它展开进请求体（核心字段优先）。
+      llmExtraBody: payload.llmExtraBody ?? null,
+      owner: payload.owner,
+      kind: payload.kind,
+      ownerGeneration: payload.ownerGeneration,
+      // Input is persisted with the task in the same create/supersede transaction.
+      // Shared credentials remain references and continue to resolve at fire time.
+      taskInput: payload.taskInput ?? null,
+      metadata: payload.metadata || {}
+    };
+    const serializedTaskData = JSON.stringify(fullTaskData);
+    const sizeError = validateTaskPayloadSize(serializedTaskData);
+    if (sizeError) {
+      return { status: 400, body: { success: false, error: sizeError } };
+    }
+    const encryptedPayload = await encryptForStorage(serializedTaskData, userKey);
+    if (isInstant) {
+      if (!ctx.webpush || !ctx.vapid.email || !ctx.vapid.publicKey || !ctx.vapid.privateKey) {
+        return {
+          status: 500,
+          body: {
+            success: false,
+            error: {
+              code: "VAPID_CONFIG_ERROR",
+              message: "VAPID \u914D\u7F6E\u7F3A\u5931\uFF0C\u65E0\u6CD5\u53D1\u9001\u5373\u65F6\u6D88\u606F",
+              details: {
+                missingKeys: [
+                  !ctx.webpush && "webpush",
+                  !ctx.vapid.email && "VAPID_EMAIL",
+                  !ctx.vapid.publicKey && "NEXT_PUBLIC_VAPID_PUBLIC_KEY",
+                  !ctx.vapid.privateKey && "VAPID_PRIVATE_KEY"
+                ].filter(Boolean)
+              }
+            }
+          }
+        };
+      }
+    }
+    const createParams = {
+      user_id: userId,
+      uuid: taskUuid,
+      encrypted_payload: encryptedPayload,
+      next_send_at: effectiveSendTime,
+      message_type: payload.messageType
+    };
+    const supersedesUuid = payload.supersedesUuid || null;
+    let superseded = false;
+    let dbResult;
+    try {
+      if (supersedesUuid && typeof db.createTaskSuperseding === "function") {
+        dbResult = await db.createTaskSuperseding(createParams, supersedesUuid);
+        superseded = !!(dbResult && dbResult.superseded);
+      } else {
+        dbResult = await db.createTask(createParams);
+        if (supersedesUuid && dbResult) {
+          superseded = await db.deleteTaskByUuid(supersedesUuid, userId);
+        }
+      }
+    } catch (error) {
+      if (isUniqueViolation(error)) {
+        return {
+          status: 409,
+          body: {
+            success: false,
+            error: {
+              code: "TASK_UUID_CONFLICT",
+              message: "\u4EFB\u52A1 UUID \u5DF2\u5B58\u5728\uFF0C\u8BF7\u4F7F\u7528\u65B0\u7684 uuid \u91CD\u65B0\u63D0\u4EA4"
+            }
+          }
+        };
+      }
+      throw error;
+    }
+    if (!dbResult) {
+      return { status: 500, body: { success: false, error: { code: "TASK_CREATE_FAILED", message: "\u521B\u5EFA\u4EFB\u52A1\u5931\u8D25" } } };
+    }
+    if (superseded) {
+      await discardUndeliveredPushesForTask({ db, userId, taskUuid: supersedesUuid });
+    }
+    if (isInstant) {
+      const dispatch = await dispatchInstantTask(ctx.dispatchInstant, {
+        uuid: taskUuid,
+        userId,
+        tenantId: tenantCtx.tenantId,
+        // 绑好这个租户的库和主密钥：多租户线上宿主自己拿不到这两样，没有它就
+        // 调不了 runTask。
+        run: () => runTask({ ...ctx, db, masterKey }, taskUuid)
+      });
+      return {
+        status: 202,
+        body: {
+          success: true,
+          data: {
+            id: dbResult.id,
+            uuid: dbResult.uuid,
+            contactName: payload.contactName,
+            nextSendAt: dbResult.next_send_at,
+            status: dbResult.status,
+            createdAt: dbResult.created_at,
+            // 'kicked'：起跳器已叫醒，马上开始生成；'not_configured' / 'kick_failed'：
+            // 等下一跳 cron（最多一分钟）。
+            dispatch,
+            ...supersedesUuid ? { superseded } : {}
+          }
+        }
+      };
+    }
+    return {
+      status: 201,
+      body: {
+        success: true,
+        data: {
+          id: dbResult.id,
+          uuid: dbResult.uuid,
+          contactName: payload.contactName,
+          nextSendAt: dbResult.next_send_at,
+          status: dbResult.status,
+          createdAt: dbResult.created_at,
+          // supersede 的结果：true = 旧行确实被取消了；false = 旧行本就不存在
+          // （已发出 / 已删除），新任务照常建立。
+          ...supersedesUuid ? { superseded } : {}
+        }
+      }
+    };
+  }
+  return { POST };
 }
 var REQUEST_FIELD_BY_COLUMN = { next_send_at: "nextSendAt" };
 function createUpdateMessageHandler(ctx) {
@@ -22170,9 +23954,11 @@ var D1Adapter = class {
     }
     sets.push("updated_at = ?");
     values.push(now);
+    const ownLease = options2?.leaseToken ? " OR lease_token = ?" : "";
     let where = `id = ? AND status = 'pending' AND next_send_at = ?
-          AND (lease_until IS NULL OR lease_until <= ?)`;
+          AND (lease_until IS NULL OR lease_until <= ?${ownLease})`;
     values.push(taskId, expected, now);
+    if (ownLease) values.push(options2.leaseToken);
     if (grouped) {
       where += `
           AND NOT EXISTS (
@@ -23261,7 +25047,7 @@ function createClientStateNamespacesHandler(ctx) {
   }
   return { GET };
 }
-var SERVER_VERSION = true ? "3.2.0-next.2" : "0.0.0-dev";
+var SERVER_VERSION = true ? "4.0.0-next.6" : "0.0.0-dev";
 var SERVER_FEATURES = Object.freeze([
   "client-state",
   "client-state-chunking",
@@ -23376,11 +25162,15 @@ var SERVER_FEATURES = Object.freeze([
   // onBeforeFire 认 { defer: { afterMs } }：这次不生成，过一会儿再来问（不占重试
   // 次数）；onFireSettled 的 status 多一种 'deferred'，带 retryAfter。
   "before-fire-defer",
+  // { defer: { afterMs, reschedule: true } }：一次性任务推迟时把名义时刻一起挪到唤醒时刻。
+  "before-fire-defer-reschedule",
   "task-input",
   "client-state-key",
   "agentic-list-tasks",
   "agentic-tool-allowlist",
-  "attachments"
+  "attachments",
+  // messageType: 'instant' 落库即回 202（带 dispatch），投递在后台跑，客户端不用挂着连接。
+  "instant-background"
 ]);
 function createCapabilitiesHandler(ctx) {
   async function GET(url, headers) {
@@ -24676,9 +26466,11 @@ function createSingleUserServer(config) {
     // 这个 ctx 发，所以它要跟着 handlers 一起进来。
     multipart: config.multipart || null,
     tenantManager,
-    // Fire-time hooks (optional): the in-server instant path fires through
-    // processMessagesByUuid with this ctx, so instant-type tasks can take
-    // the agentic path too.
+    // instant 任务落库后叫醒起跳器的回调（见 handlers/schedule-message.js）。
+    // createSingleUserCloudflareWorker 默认接上 Durable Object 起跳器；不配 =
+    // instant 等下一跳 cron。
+    dispatchInstant: config.dispatchInstant || null,
+    // Fire-time hooks (optional; see lib/agentic-fire.js).
     hooks: config.hooks || null,
     maxToolIterations: config.maxToolIterations,
     totalTimeoutMs: config.totalTimeoutMs,
@@ -24761,6 +26553,66 @@ async function ensureSchema(db) {
   const after = await getSchemaVersion(db);
   return { ...after, migrated: true, schema };
 }
+var INSTANT_TICK_BINDING = "AMSG_INSTANT_TICK";
+var UUID_KEY = "uuid";
+var LEASE_TOKEN_KEY = "leaseToken";
+var MAX_ALARM_RETRIES = 6;
+function isInstantTickNamespace(namespace) {
+  return !!namespace && typeof namespace.get === "function" && typeof namespace.idFromName === "function";
+}
+async function kickInstantTick(namespace, uuid) {
+  const stub = namespace.get(namespace.idFromName(uuid));
+  const res = await stub.fetch("https://amsg-instant-tick/kick", { method: "POST", body: uuid });
+  if (!res.ok) throw new Error(`instant \u8D77\u8DF3\u5668\u56DE\u4E86 HTTP ${res.status}`);
+}
+function createInstantTickClass(runTask2) {
+  return class AmsgInstantTick {
+    /**
+     * @param {{ storage: { get: function, put: function, delete: function, getAlarm: function, setAlarm: function } }} state
+     * @param {Object} env
+     */
+    constructor(state, env) {
+      this.state = state;
+      this.env = env;
+    }
+    /** 叫醒：记下要跑哪条，设一个立刻到期的 alarm，马上返回。 */
+    async fetch(request2) {
+      const uuid = (await request2.text()).trim();
+      if (!uuid) return new Response("missing task uuid", { status: 400 });
+      await this.state.storage.put(UUID_KEY, uuid);
+      if (await this.state.storage.getAlarm() === null) {
+        await this.state.storage.setAlarm(Date.now());
+      }
+      return new Response(null, { status: 204 });
+    }
+    /** @param {{ retryCount?: number }} [alarmInfo] - Cloudflare 传进来的重试信息 */
+    async alarm(alarmInfo) {
+      const uuid = await this.state.storage.get(UUID_KEY);
+      if (!uuid) return;
+      let leaseToken = await this.state.storage.get(LEASE_TOKEN_KEY);
+      if (!leaseToken) {
+        leaseToken = globalThis.crypto.randomUUID();
+        await this.state.storage.put(LEASE_TOKEN_KEY, leaseToken);
+      }
+      let result;
+      try {
+        result = await runTask2(uuid, this.env, { leaseToken });
+      } catch (error) {
+        if (alarmInfo && alarmInfo.retryCount >= MAX_ALARM_RETRIES) {
+          await this.state.storage.deleteAll();
+        }
+        throw error;
+      }
+      await this.state.storage.deleteAll();
+      if (!result.ran && result.reason !== "not_found") {
+        console.warn(`[amsg single-user] instant \u4EFB\u52A1 ${uuid} \u6CA1\u6709\u8DD1\uFF1A${result.reason}`);
+      }
+      if (result.ran && result.summary?.details?.claimSkippedTasks > 0) {
+        console.warn(`[amsg single-user] instant \u4EFB\u52A1 ${uuid} \u6CA1\u9886\u5230\u79DF\u7EA6\uFF0C\u7559\u7ED9 cron`);
+      }
+    }
+  };
+}
 function headersToObject(h) {
   const out = {};
   for (const [k, v] of h) out[k] = v;
@@ -24834,6 +26686,13 @@ function pathOf(request2) {
 }
 function createSingleUserCloudflareWorker(buildConfig, options2 = {}) {
   const onError = typeof options2.onError === "function" ? options2.onError : null;
+  const instantTickBinding = options2.instantTickBinding || INSTANT_TICK_BINDING;
+  function resolveDispatchInstant(cfg, env) {
+    if (typeof cfg.dispatchInstant === "function") return cfg.dispatchInstant;
+    const namespace = env ? env[instantTickBinding] : null;
+    if (!isInstantTickNamespace(namespace)) return null;
+    return ({ uuid }) => kickInstantTick(namespace, uuid);
+  }
   async function resolveConfig(env) {
     const cfg = await buildConfig(env);
     if (!cfg.db) cfg.db = createD1Adapter(env.DB);
@@ -24886,7 +26745,7 @@ function createSingleUserCloudflareWorker(buildConfig, options2 = {}) {
       // 分组串行：(task) => 分组标识 | null。同一分组的任务同时只跑一条，
       // 跨跳也算（见 lib/run-tick.js）。不配 = 全并发，与以前一致。
       serializeBy: cfg.serializeBy,
-      // 任务占位租期（只在心跳关掉时生效；默认 10 分钟，随 totalTimeoutMs 抬高）。
+      // 任务占位租期（只在心跳关掉时生效；默认 12 分钟，随 totalTimeoutMs 抬高）。
       claimLeaseMs: cfg.claimLeaseMs,
       // 租约心跳间隔（默认 30s；0 = 关掉心跳，退回一次性长租约）。
       leaseHeartbeatMs: cfg.leaseHeartbeatMs,
@@ -24927,7 +26786,7 @@ function createSingleUserCloudflareWorker(buildConfig, options2 = {}) {
       if (method === "OPTIONS") {
         return cors ? new Response(null, { status: 204, headers: cors }) : jsonResponse(404, { success: false, error: { code: "NOT_FOUND", message: "Unknown route" } });
       }
-      const server = createSingleUserServer(cfg);
+      const server = createSingleUserServer({ ...cfg, dispatchInstant: resolveDispatchInstant(cfg, env) });
       const url = request2.url;
       const pathname = new URL(url).pathname.replace(/\/+$/, "") || "/";
       const headers = headersToObject(request2.headers);
@@ -25053,7 +26912,28 @@ function createSingleUserCloudflareWorker(buildConfig, options2 = {}) {
     const cfg = await resolveConfig(env);
     return ensureSchema(cfg.db);
   }
-  return { fetch: fetch2, scheduled: scheduled2, runTask: runTask2, getSchemaVersion: getSchemaVersion2, ensureSchema: ensureSchema2 };
+  async function runInstantTask(uuid, env, options22) {
+    let stage = "config";
+    try {
+      const cfg = await resolveConfig(env);
+      if (!pushConfigured(cfg)) {
+        const cause = summarizeErrorCause(
+          { name: "VapidNotConfigured", message: `VAPID / webpush \u672A\u914D\u7F6E\uFF0Cinstant \u4EFB\u52A1 ${uuid} \u6CA1\u6709\u8DD1` },
+          "config"
+        );
+        await reportError({ stage: "config", error: null, cause, path: null });
+        return { ran: false, reason: "not_configured" };
+      }
+      stage = "tick";
+      return await runTask(buildTickContext(cfg), uuid, options22);
+    } catch (error) {
+      console.error(`[amsg single-user] instant \u4EFB\u52A1 ${uuid} \u51FA\u9519:`, error && error.message);
+      await reportError({ stage, error, cause: summarizeErrorCause(error, stage), path: null });
+      throw error;
+    }
+  }
+  const InstantTick = createInstantTickClass(runInstantTask);
+  return { fetch: fetch2, scheduled: scheduled2, runTask: runTask2, getSchemaVersion: getSchemaVersion2, ensureSchema: ensureSchema2, InstantTick };
 }
 
 // utils/voiceTextDedup.ts
@@ -25133,7 +27013,7 @@ function extractFriendFeedReplyTags(raw2, namespace = "FRIEND_FEED_REPLY") {
   return { text: text5 + raw2.slice(cursor), actions };
 }
 
-// node_modules/.pnpm/@rei-standard+amsg-instant@0.12.0-next.0/node_modules/@rei-standard/amsg-instant/dist/index.mjs
+// node_modules/.pnpm/@rei-standard+amsg-instant@0.12.0-next.1/node_modules/@rei-standard/amsg-instant/dist/index.mjs
 var MAX_REQUEST_BODY_BYTES = 32 * 1024 * 1024;
 var WEB_PUSH_MAX_BODY_BYTES2 = 4096;
 var WEB_PUSH_ENCRYPTION_OVERHEAD_BYTES2 = 16 + 4 + 1 + 65 + 1 + 16;
@@ -26345,10 +28225,18 @@ function processLLMRound(state, llmOutputText, build, mcp, schedule2, iteration,
   const hasNativeSchedule = nativeScheduleCalls.some(
     (tc) => tc?.function?.name === AMSG_FIRE_SCHEDULE_TOOL
   );
-  const scheduleTextCalls = schedule2 ? extractFireScheduleTextCalls(roundText) : [];
+  const scheduleTextCalls = extractFireScheduleTextCalls(roundText);
+  if (!schedule2 && scheduleTextCalls.length > 0) {
+    console.warn("[amsg:agentic]", {
+      type: "schedule_text_without_tool",
+      taskId: build.taskId,
+      iteration,
+      count: scheduleTextCalls.length
+    });
+  }
   const scheduleCalls = [
     ...nativeScheduleCalls,
-    ...(hasNativeSchedule ? [] : scheduleTextCalls).map((c) => ({
+    ...(hasNativeSchedule || !schedule2 ? [] : scheduleTextCalls).map((c) => ({
       id: `sched_${state.mcpCallSeq++}`,
       type: "function",
       function: { name: AMSG_FIRE_SCHEDULE_TOOL, arguments: JSON.stringify(c.args) }
@@ -26469,7 +28357,7 @@ function buildScheduledPush(message, build, extraMeta, bannerBody) {
 }
 
 // utils/amsgBundleVersion.ts
-var AMSG_BUNDLE_VERSION = "2026-12-01.2";
+var AMSG_BUNDLE_VERSION = "2026-12-01.3";
 
 // worker/amsg/src/reproduction.ts
 async function writeDiagnosticStage(writeState, runId, event, fields = {}) {
@@ -26580,6 +28468,129 @@ function traceDiagnosticTransport(transport, env) {
       throw error;
     }
   } };
+}
+
+// worker/amsg/src/cloudGenFire.ts
+var EMITTED_SCRATCH_KEY = "cloudGenEmitted";
+var discardJob = async (writeState, jobId) => {
+  if (!writeState) return;
+  try {
+    await writeState(CLOUD_GEN_NAMESPACE, [{ key: cloudGenJobKey(jobId), value: null }]);
+  } catch (error) {
+    console.warn("[amsg:cloud-gen] \u8F93\u5165\u884C\u6CA1\u5220\u6389\uFF08\u7B49 TTL \u515C\u5E95\uFF09", jobId, error);
+  }
+};
+var usageOf = (usage, response) => {
+  const call = makeModelCall({ index: 1, completedAt: Date.now(), causes: [], ok: true, usage: usage ?? void 0, response });
+  const out = {
+    ...call.promptTokens !== void 0 ? { promptTokens: call.promptTokens } : {},
+    ...call.completionTokens !== void 0 ? { completionTokens: call.completionTokens } : {},
+    ...call.cacheReadTokens !== void 0 ? { cacheReadTokens: call.cacheReadTokens } : {},
+    ...call.cacheWriteTokens !== void 0 ? { cacheWriteTokens: call.cacheWriteTokens } : {},
+    ...call.backendModel ? { backendModel: call.backendModel } : {}
+  };
+  return Object.keys(out).length > 0 ? out : void 0;
+};
+var cloudGenHandler = {
+  async beforeFire({ ctx, charId, taskMeta }) {
+    const jobId = taskMeta[AMSG_JOB_ID_KEY];
+    if (typeof jobId !== "string" || !jobId) throw new Error(`\u4EE3\u8DD1\u4EFB\u52A1\u7684 metadata \u91CC\u6CA1\u6709 ${AMSG_JOB_ID_KEY}`);
+    const rows = await ctx.readState(CLOUD_GEN_NAMESPACE);
+    const row = rows.find((r) => r.key === cloudGenJobKey(jobId));
+    if (!row?.value) return { skip: true, reason: `\u4EE3\u8DD1 job ${jobId} \u7684\u8F93\u5165\u5DF2\u4E0D\u5728\uFF08\u8FC7\u671F\u6216\u5DF2\u64A4\u9500\uFF09` };
+    const discardAndFail = async (message) => {
+      await discardJob(ctx.writeState, jobId);
+      throw new Error(message);
+    };
+    let json;
+    try {
+      json = await unpackStateValue(row.value);
+    } catch (error) {
+      return discardAndFail(`\u4EE3\u8DD1 job ${jobId} \u7684\u8F93\u5165\u89E3\u538B\u5931\u8D25\uFF08\u6570\u636E\u635F\u574F\uFF09\uFF1A${String(error)}`);
+    }
+    const job = parseCloudGenJobInput(json);
+    if (!job) return discardAndFail(`\u4EE3\u8DD1 job ${jobId} \u7684\u8F93\u5165\u89E3\u6790\u5931\u8D25\uFF08\u6570\u636E\u635F\u574F\uFF09`);
+    if (job.charId !== charId || job.jobId !== jobId || job.purpose !== taskMeta[CLOUD_GEN_PURPOSE_META_KEY]) {
+      return discardAndFail(`\u4EE3\u8DD1 job ${jobId} \u7684\u8F93\u5165\u4E0E\u4EFB\u52A1\u5BF9\u4E0D\u4E0A`);
+    }
+    return {
+      messages: job.messages,
+      totalTimeoutMs: CLOUD_GEN_TOTAL_TIMEOUT_MS,
+      state: { jobId, job }
+    };
+  },
+  async llmOutput({ ctx, state }) {
+    const { jobId, job } = state;
+    const choice = ctx.llmResponse?.choices?.[0];
+    const message = choice?.message;
+    const { content, reasoning } = message ? readAssistantMessage(message) : { content: ctx.llmOutputText || "", reasoning: "" };
+    const finishReason2 = typeof choice?.finish_reason === "string" ? choice.finish_reason : null;
+    if (typeof ctx.storeAttachment !== "function" || typeof ctx.emitResult !== "function") {
+      throw new Error("CLOUD_GEN_UNSUPPORTED: \u8FD9\u53F0 Worker \u6CA1\u6709\u9644\u4EF6\u6216\u7ED3\u679C\u7BB1\uFF0C\u8BF7\u66F4\u65B0 Worker");
+    }
+    const attachment = await ctx.storeAttachment(
+      JSON.stringify({ v: 1, content, reasoning, finishReason: finishReason2 }),
+      { owner: { type: "character", id: job.charId }, kind: CLOUD_GEN_KIND }
+    );
+    const usage = usageOf(ctx.usage, ctx.llmResponse);
+    await ctx.emitResult({
+      ...buildCloudGenResult({
+        ok: true,
+        jobId,
+        purpose: job.purpose,
+        charId: job.charId,
+        attachment,
+        ...usage ? { usage } : {}
+      }),
+      notification: job.notify ? { show: "always", title: job.notify.title, body: job.notify.body } : { show: false }
+    });
+    if (ctx.scratch) ctx.scratch[EMITTED_SCRATCH_KEY] = true;
+    return { decision: "skip-push", reason: "cloud-gen-result-emitted" };
+  }
+};
+var errorCodeOf = (info) => {
+  const code2 = info.error?.code;
+  if (typeof code2 === "string" && /^[A-Za-z0-9_.-]{1,64}$/.test(code2)) return code2;
+  if (info.error?.name === "TimeoutError") return "llm-timeout";
+  if (info.status === "skipped") return "input-missing";
+  return "generation-failed";
+};
+var errorMessageOf = (info) => {
+  if (info.status === "skipped") return "\u4E91\u7AEF\u6CA1\u627E\u5230\u8FD9\u6B21\u7684\u8F93\u5165\uFF08\u5DF2\u8FC7\u671F\u6216\u5DF2\u64A4\u9500\uFF09";
+  const error = info.error;
+  if (error instanceof Error) return error.message;
+  return typeof error === "string" && error ? error : "\u4E91\u7AEF\u751F\u6210\u5931\u8D25";
+};
+async function settleCloudGenFire(info) {
+  const meta = info.metadata ?? {};
+  if (readTaskKind(meta) !== CLOUD_GEN_KIND) return false;
+  const jobId = typeof meta[AMSG_JOB_ID_KEY] === "string" ? meta[AMSG_JOB_ID_KEY] : "";
+  const charId = typeof meta.charId === "string" ? meta.charId : "";
+  const purpose = meta[CLOUD_GEN_PURPOSE_META_KEY];
+  if (jobId && info.willRetry !== true) await discardJob(info.writeState, jobId);
+  if (info.scratch?.[EMITTED_SCRATCH_KEY] === true) return true;
+  if (info.status !== "failed" && info.status !== "skipped") return true;
+  if (!jobId || !charId || !isCloudGenPurpose(purpose) || typeof info.emitResult !== "function") {
+    console.warn("[amsg:cloud-gen] \u5931\u8D25\u7ED3\u679C\u9001\u4E0D\u56DE\u53BB\uFF08\u4EFB\u52A1\u8EAB\u4EFD\u4E0D\u5168\u6216\u6CA1\u6709\u7ED3\u679C\u7BB1\uFF09", { jobId, status: info.status });
+    return true;
+  }
+  const usage = usageOf(info.usage, null);
+  try {
+    await info.emitResult({
+      ...buildCloudGenResult({
+        ok: false,
+        jobId,
+        purpose,
+        charId,
+        error: { code: errorCodeOf(info), message: errorMessageOf(info) },
+        ...usage ? { usage } : {}
+      }),
+      notification: { show: false }
+    });
+  } catch (error) {
+    console.warn("[amsg:cloud-gen] \u5931\u8D25\u7ED3\u679C\u6CA1\u9001\u8FDB\u7ED3\u679C\u7BB1\uFF08\u5BA2\u6237\u7AEF\u9760\u70B9\u540D\u515C\u5E95\uFF09", jobId, error);
+  }
+  return true;
 }
 
 // worker/amsg/src/skipDiagnostics.ts
@@ -26700,7 +28711,7 @@ var logSkipDiagnostic = (input) => {
 };
 
 // worker/amsg/src/plateFire.ts
-var discardJob = async (writeState, jobId) => {
+var discardJob2 = async (writeState, jobId) => {
   if (!writeState) return;
   try {
     await writeState(AMSG_JOB_NAMESPACE, [{ key: plateJobKey(jobId), value: null }]);
@@ -26720,7 +28731,7 @@ var plateConsolidateHandler = {
       return { skip: true, reason: `\u95E8\u724C\u6574\u7406 job ${jobId} \u7684\u8F93\u5165\u5DF2\u4E0D\u5728\uFF08\u8FC7\u671F\u6216\u5DF2\u64A4\u9500\uFF09` };
     }
     const discardAndFail = async (message) => {
-      await discardJob(ctx.writeState, jobId);
+      await discardJob2(ctx.writeState, jobId);
       throw new Error(message);
     };
     let json;
@@ -26735,7 +28746,7 @@ var plateConsolidateHandler = {
       return discardAndFail(`\u95E8\u724C\u6574\u7406 job ${jobId} \u7684 charId \u4E0E\u4EFB\u52A1\u5BF9\u4E0D\u4E0A`);
     }
     if (job.rooms.length === 0) {
-      await discardJob(ctx.writeState, jobId);
+      await discardJob2(ctx.writeState, jobId);
       return { skip: true, reason: `\u95E8\u724C\u6574\u7406 job ${jobId} \u6CA1\u6709\u8981\u6574\u7406\u7684\u623F\u95F4` };
     }
     return {
@@ -26759,12 +28770,12 @@ var plateConsolidateHandler = {
         llmResponse: ctx.llmResponse,
         llmOutputText: ctx.llmOutputText
       });
-      await discardJob(ctx.writeState, jobId);
+      await discardJob2(ctx.writeState, jobId);
       return { decision: "skip-push", reason: "plate-empty-generation" };
     }
     if (typeof ctx.emitResult !== "function") {
       console.warn("[amsg:plate] \u8FD9\u53F0 worker \u4E0D\u652F\u6301 emitResult\uFF0C\u6574\u7406\u7ED3\u679C\u9001\u4E0D\u56DE\u53BB", jobId);
-      await discardJob(ctx.writeState, jobId);
+      await discardJob2(ctx.writeState, jobId);
       return { decision: "skip-push", reason: "plate-emit-result-unsupported" };
     }
     const rawUsage = ctx.usage ?? ctx.llmResponse?.usage;
@@ -26790,7 +28801,7 @@ var plateConsolidateHandler = {
       });
     } catch (error) {
       console.warn("[amsg:plate] \u6574\u7406\u7ED3\u679C\u9001\u4E0D\u8FDB\u6536\u4EF6\u7BB1\uFF08\u591A\u534A\u662F\u6536\u4EF6\u7BB1\u8868\u6CA1\u5EFA\u5168\uFF0C\u53BB\u8BBE\u7F6E\u9875\u70B9\u4E00\u6B21\u300C\u91CD\u65B0\u8FDE\u63A5\u5E76\u9A8C\u8BC1\u300D\uFF09", jobId, error);
-      await discardJob(ctx.writeState, jobId);
+      await discardJob2(ctx.writeState, jobId);
       return { decision: "skip-push", reason: "plate-emit-result-failed" };
     }
     console.log("[amsg:plate] \u6574\u7406\u7ED3\u679C\u5DF2\u9001\u8FDB\u6536\u4EF6\u7BB1", {
@@ -26799,7 +28810,7 @@ var plateConsolidateHandler = {
       items: items.length,
       resultKind: PLATE_CONSOLIDATE_RESULT_KIND
     });
-    await discardJob(ctx.writeState, jobId);
+    await discardJob2(ctx.writeState, jobId);
     return { decision: "skip-push", reason: "plate-result-emitted" };
   }
 };
@@ -26807,7 +28818,14 @@ var plateConsolidateHandler = {
 // worker/amsg/src/fireKinds.ts
 var FIRE_KIND_HANDLERS = Object.assign(
   /* @__PURE__ */ Object.create(null),
-  { [PLATE_CONSOLIDATE_KIND]: plateConsolidateHandler, [VOYAGE_STOP_KIND]: voyageHandler, [VOYAGE_REVISION_KIND]: voyageRevisionHandler, [VOYAGE_BOOKING_KIND]: voyageBookingHandler, diagnostic: reproductionHandler }
+  {
+    [PLATE_CONSOLIDATE_KIND]: plateConsolidateHandler,
+    [CLOUD_GEN_KIND]: cloudGenHandler,
+    [VOYAGE_STOP_KIND]: voyageHandler,
+    [VOYAGE_REVISION_KIND]: voyageRevisionHandler,
+    [VOYAGE_BOOKING_KIND]: voyageBookingHandler,
+    diagnostic: reproductionHandler
+  }
 );
 var KIND_FIRE_SCRATCH_KEY = "kindFire";
 var putKindFireStash = (scratch, kind, state) => {
@@ -26958,18 +28976,6 @@ var applyInstantNotificationPolicy = (payload, charId, isFirstSegment = false) =
       ...target ? { tag: instantNotificationTag(target), ...isFirstSegment ? { renotify: true } : {} } : {}
     }
   };
-};
-var kickInstantTick = async (env, uuid) => {
-  const namespace = env?.INSTANT_TICK;
-  if (!namespace || typeof namespace.get !== "function" || typeof namespace.idFromName !== "function") {
-    return { ok: false, reason: "missing-binding" };
-  }
-  try {
-    await namespace.get(namespace.idFromName(uuid)).kick(uuid);
-    return { ok: true };
-  } catch (error) {
-    return { ok: false, reason: "kick-failed", error };
-  }
 };
 var UUID_V4_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 var constantTimeEqual2 = async (a, b) => {
@@ -27205,8 +29211,8 @@ var handleInstantChat = async (args) => {
       step: "schedule-message"
     });
   }
-  const kicked = await kickInstantTick(env, uuid);
-  if (!kicked.ok && kicked.reason === "missing-binding") {
+  const dispatch = taskBody?.data?.dispatch;
+  if (dispatch === "not_configured") {
     console.error("[amsg:instant-chat] \u6CA1\u6709 INSTANT_TICK \u7ED1\u5B9A\uFF1A\u8FD9\u53F0 Worker \u662F\u65E7\u7248\u672C\uFF0C\u9700\u8981\u66F4\u65B0");
     return json(503, {
       success: false,
@@ -27218,8 +29224,10 @@ var handleInstantChat = async (args) => {
       }
     });
   }
-  if (!kicked.ok) {
-    console.warn("[amsg:instant-chat] \u53EB\u9192 DO \u5931\u8D25\uFF08\u7B49 cron \u515C\u5E95\uFF09", kicked.error);
+  if (dispatch === "kick_failed") {
+    console.warn("[amsg:instant-chat] \u53EB\u9192\u8D77\u8DF3\u5668\u5931\u8D25\uFF08\u7B49 cron \u515C\u5E95\uFF09", uuid);
+  } else if (dispatch === void 0) {
+    console.warn("[amsg:instant-chat] \u4EFB\u52A1\u4E0D\u662F instant\uFF0C\u6CA1\u6709\u8D77\u8DF3\uFF0C\u7B49 cron \u6361\uFF08\u9875\u9762\u591A\u534A\u8FD8\u662F\u65E7\u7248\u672C\uFF09", uuid);
   }
   return json(202, {
     status: "accepted",
@@ -27403,18 +29411,18 @@ function rebuildBindings(existing, env) {
   if (missing.length) return { ok: false, missing };
   return { ok: true, bindings };
 }
-var INSTANT_TICK_BINDING = "INSTANT_TICK";
+var INSTANT_TICK_BINDING2 = "INSTANT_TICK";
 var INSTANT_TICK_CLASS = "InstantTickDO";
 var INSTANT_TICK_MIGRATION_TAG = "amsg-instant-tick-v1";
 function buildDurableObjectPlan(existing) {
   const already = existing.some(
-    (binding) => binding?.type === "durable_object_namespace" && binding?.name === INSTANT_TICK_BINDING
+    (binding) => binding?.type === "durable_object_namespace" && binding?.name === INSTANT_TICK_BINDING2
   );
   if (already) return { binding: null, migrations: null };
   return {
     binding: {
       type: "durable_object_namespace",
-      name: INSTANT_TICK_BINDING,
+      name: INSTANT_TICK_BINDING2,
       class_name: INSTANT_TICK_CLASS
     },
     migrations: { new_tag: INSTANT_TICK_MIGRATION_TAG, new_sqlite_classes: [INSTANT_TICK_CLASS] }
@@ -27617,7 +29625,7 @@ var isCurrentOccurrence = (error, nextSendAtMs) => {
 var createIdentityReader = (masterKey, serializeKeyOf) => {
   const userKeys = /* @__PURE__ */ new Map();
   return async (row) => {
-    const unknown = { charId: null, contactName: null, kind: null, serializeKey: null };
+    const unknown = { charId: null, contactName: null, kind: null, serializeKey: null, instantChat: false };
     if (!masterKey || !row.user_id || !row.encrypted_payload) return unknown;
     try {
       let userKey = userKeys.get(row.user_id);
@@ -27631,7 +29639,8 @@ var createIdentityReader = (masterKey, serializeKeyOf) => {
         charId: typeof metadata?.charId === "string" ? metadata.charId : null,
         contactName: typeof payload.contactName === "string" && payload.contactName ? payload.contactName : null,
         kind: readTaskKind(metadata),
-        serializeKey: serializeKeyOf({ metadata })
+        serializeKey: serializeKeyOf({ metadata }),
+        instantChat: isInstantChatTask(metadata)
       };
     } catch {
       return unknown;
@@ -27704,17 +29713,17 @@ var readRecentFailures = async (db, options2) => {
          FROM scheduled_messages
         WHERE last_error IS NOT NULL
           AND updated_at >= ?
-          AND message_type != 'instant'
           AND (status = 'failed' OR (status = 'pending' AND next_send_at > ?))
         ORDER BY updated_at DESC
         LIMIT ?`
-  ).bind(new Date(sinceMs).toISOString(), new Date(nowMs).toISOString(), MAX_RECENT_FAILURES).all()).results || [];
+  ).bind(new Date(sinceMs).toISOString(), new Date(nowMs).toISOString(), MAX_RECENT_FAILURES * 3).all()).results || [];
   const readIdentity = createIdentityReader(options2.masterKey, options2.serializeKeyOf);
   const failures = await Promise.all(rows.map(async (row) => {
     const error = parseLastError(row.last_error);
     const atMs = parseMs(error?.at);
     if (!row.uuid || !error || atMs === null || atMs < sinceMs) return null;
     const identity = await readIdentity(row);
+    if (identity.instantChat) return null;
     return {
       uuid: row.uuid,
       charId: identity.charId,
@@ -27725,7 +29734,7 @@ var readRecentFailures = async (db, options2) => {
       error
     };
   }));
-  return failures.filter((item) => item !== null);
+  return failures.filter((item) => item !== null).slice(0, MAX_RECENT_FAILURES);
 };
 var DIAGNOSTICS_TABLE_SQL = `CREATE TABLE IF NOT EXISTS worker_diagnostics (
   key TEXT PRIMARY KEY,
@@ -27838,6 +29847,7 @@ var buildTickReport = async (db, options2) => {
 
 // worker/amsg/src/autoUpdate.ts
 var AUTO_UPDATE_CRON_INTERVAL_MS = 6 * 60 * 6e4;
+var AUTO_UPDATE_CANARY_CRON_INTERVAL_MS = 30 * 6e4;
 var AUTO_UPDATE_CLIENT_INTERVAL_MS = 30 * 6e4;
 async function runScheduledAfterUpdate(update, tick) {
   try {
@@ -27904,7 +29914,9 @@ var runAutoUpdate = async (env, db, options2) => {
   if (!token) return { action: "unsupported" };
   const nowMs = options2.nowMs ?? Date.now();
   const previous = await readSelfUpdateState(db);
-  const minInterval = options2.source === "cron" ? AUTO_UPDATE_CRON_INTERVAL_MS : AUTO_UPDATE_CLIENT_INTERVAL_MS;
+  const channel = await readBundleChannel(db);
+  const cronInterval = channel === "canary" ? AUTO_UPDATE_CANARY_CRON_INTERVAL_MS : AUTO_UPDATE_CRON_INTERVAL_MS;
+  const minInterval = options2.source === "cron" ? cronInterval : AUTO_UPDATE_CLIENT_INTERVAL_MS;
   if (previous && nowMs - Date.parse(previous.lastCheckAt) < minInterval) {
     return { action: "throttled", state: previous };
   }
@@ -27930,7 +29942,7 @@ var runAutoUpdate = async (env, db, options2) => {
       message: "\u8BA4\u4E0D\u51FA\u8FD9\u4E2A Worker \u53EB\u4EC0\u4E48\u3002\u7ED9\u5B83\u52A0\u4E00\u6761 CF_SCRIPT_NAME \u53D8\u91CF\uFF0C\u503C\u586B Worker \u7684\u540D\u5B57\uFF0C\u81EA\u52A8\u66F4\u65B0\u624D\u77E5\u9053\u8BE5\u66F4\u65B0\u8C01\u3002"
     });
   }
-  const fetched = await fetchLatestBundle(env, await readBundleChannel(db));
+  const fetched = await fetchLatestBundle(env, channel);
   if (!fetched.ok) return settle({ ok: false, code: "BUNDLE_INVALID", message: fetched.message });
   const bindingsComplete = Boolean(env.INSTANT_TICK);
   if (previous?.bundleHash === fetched.bundle.hash && bindingsComplete) {
@@ -28078,6 +30090,28 @@ init_mcpFireCore();
 
 // utils/realtimeFetchCore.ts
 init_proxyWorker();
+var summarizeRealtimeHttpError = (rawText) => {
+  const trimmed = (rawText || "").trim();
+  if (!trimmed) return "";
+  if (/^\s*<(?:!doctype|html|head|body)\b/i.test(trimmed)) {
+    const title = trimmed.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1]?.replace(/\s+/g, " ").trim() || "";
+    const h1 = trimmed.match(/<h1[^>]*>([\s\S]*?)<\/h1>/i)?.[1]?.replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim() || "";
+    return [title, h1 && h1 !== title ? h1 : ""].filter(Boolean).join(" \xB7 ").slice(0, 140) || "\u7F51\u5173\u8FD4\u56DE HTML \u9519\u8BEF\u9875";
+  }
+  try {
+    const parsed = JSON.parse(trimmed);
+    const rawErr = parsed?.error ?? parsed?.msg ?? parsed?.message;
+    if (typeof rawErr === "string" && rawErr.trim()) return rawErr.trim().slice(0, 140);
+    if (rawErr && typeof rawErr === "object") {
+      const inner = rawErr.message || rawErr.msg || rawErr.code || rawErr.type;
+      if (typeof inner === "string" || typeof inner === "number") return String(inner).slice(0, 140);
+    }
+    if (typeof parsed?.message === "string" && parsed.message.trim()) return parsed.message.trim().slice(0, 140);
+    if (parsed?.code !== void 0) return `code=${parsed.code}`;
+  } catch {
+  }
+  return trimmed.slice(0, 140);
+};
 var performSearch = async (query, apiKey, signal) => {
   signal?.throwIfAborted();
   if (!query || !apiKey) {
@@ -28095,14 +30129,10 @@ var performSearch = async (query, apiKey, signal) => {
     });
     const text5 = await response.text();
     if (!response.ok) {
-      console.error("Search API error:", response.status, text5);
-      try {
-        const errJson = JSON.parse(text5);
-        return { success: false, results: [], message: `\u641C\u7D22\u5931\u8D25: ${errJson.error || response.status}`, reached: false };
-      } catch {
-        signal?.throwIfAborted();
-        return { success: false, results: [], message: `\u641C\u7D22\u5931\u8D25: ${response.status}`, reached: false };
-      }
+      const detail = summarizeRealtimeHttpError(text5);
+      console.error("[Search] API error:", response.status, detail);
+      signal?.throwIfAborted();
+      return { success: false, results: [], message: `\u641C\u7D22\u5931\u8D25: ${detail || `HTTP ${response.status}`}`, reached: false };
     }
     let data;
     try {
@@ -28157,8 +30187,9 @@ var notionGetDiaryByDate = async (apiKey, databaseId, characterName, date, signa
     });
     const text5 = await response.text();
     if (!response.ok) {
-      console.error("Query diary by date failed:", response.status, text5);
-      return { success: false, entries: [], message: `\u67E5\u8BE2\u5931\u8D25: ${response.status}` };
+      const detail = summarizeRealtimeHttpError(text5);
+      console.error("[Notion] Query diary by date failed:", response.status, detail);
+      return { success: false, entries: [], message: `\u67E5\u8BE2\u5931\u8D25: ${detail || response.status}` };
     }
     const data = JSON.parse(text5);
     if (!data.results || data.results.length === 0) {
@@ -28177,8 +30208,9 @@ var notionGetDiaryByDate = async (apiKey, databaseId, characterName, date, signa
     return { success: true, entries: entries2, message: `\u627E\u5230 ${entries2.length} \u7BC7\u65E5\u8BB0` };
   } catch (e) {
     signal?.throwIfAborted();
-    console.error("Get diary by date failed:", e);
-    return { success: false, entries: [], message: `\u67E5\u8BE2\u5931\u8D25: ${e.message}` };
+    const reason = e instanceof Error ? e.message : String(e || "\u8BF7\u6C42\u5F02\u5E38");
+    console.error("[Notion] Get diary by date failed:", reason);
+    return { success: false, entries: [], message: `\u67E5\u8BE2\u5931\u8D25: ${reason}` };
   }
 };
 var notionReadDiaryContent = async (apiKey, pageId, signal) => {
@@ -28193,8 +30225,9 @@ var notionReadDiaryContent = async (apiKey, pageId, signal) => {
     });
     const text5 = await response.text();
     if (!response.ok) {
-      console.error("Read diary content failed:", response.status, text5);
-      return { success: false, content: "", message: `\u8BFB\u53D6\u5931\u8D25: ${response.status}` };
+      const detail = summarizeRealtimeHttpError(text5);
+      console.error("[Notion] Read diary content failed:", response.status, detail);
+      return { success: false, content: "", message: `\u8BFB\u53D6\u5931\u8D25: ${detail || response.status}` };
     }
     const data = JSON.parse(text5);
     if (!data.results || data.results.length === 0) {
@@ -28250,8 +30283,9 @@ var notionSearchUserNotes = async (apiKey, notesDatabaseId, keyword, limit = 5, 
     return { success: true, entries: entries2, message: `\u627E\u5230 ${entries2.length} \u7BC7\u7B14\u8BB0` };
   } catch (e) {
     signal?.throwIfAborted();
-    console.error("Search user notes failed:", e);
-    return { success: false, entries: [], message: `\u641C\u7D22\u5931\u8D25: ${e.message}` };
+    const reason = e instanceof Error ? e.message : String(e || "\u8BF7\u6C42\u5F02\u5E38");
+    console.error("[Notion] Search user notes failed:", reason);
+    return { success: false, entries: [], message: `\u641C\u7D22\u5931\u8D25: ${reason}` };
   }
 };
 function notionBlocksToText(blocks) {
@@ -28322,13 +30356,9 @@ var feishuGetToken = async (appId, appSecret, signal) => {
     });
     const text5 = await response.text();
     if (!response.ok) {
-      try {
-        const errJson = JSON.parse(text5);
-        return { success: false, token: "", message: `\u83B7\u53D6token\u5931\u8D25: ${errJson.msg || errJson.error || response.status}` };
-      } catch {
-        signal?.throwIfAborted();
-        return { success: false, token: "", message: `\u83B7\u53D6token\u5931\u8D25: ${response.status}` };
-      }
+      signal?.throwIfAborted();
+      const detail = summarizeRealtimeHttpError(text5);
+      return { success: false, token: "", message: `\u83B7\u53D6token\u5931\u8D25: ${detail || response.status}` };
     }
     const data = JSON.parse(text5);
     if (data.code !== 0) {
@@ -28402,47 +30432,9 @@ var feishuGetDiaryByDate = async (appId, appSecret, baseId, tableId, characterNa
   }
 };
 
-// utils/networkRequestSource.ts
-init_appVersion();
-init_proxyWorker();
-
-// utils/networkFailureDiagnosis.ts
-var readError = (error) => {
-  if (error instanceof Error) return { name: error.name || "Error", message: error.message || String(error) };
-  if (error && typeof error === "object") {
-    const anyErr = error;
-    return {
-      name: typeof anyErr.name === "string" ? anyErr.name : "Error",
-      message: typeof anyErr.message === "string" ? anyErr.message : String(error)
-    };
-  }
-  return { name: "Error", message: String(error ?? "") };
-};
-var looksLikeNetworkError = (message) => /failed to fetch/i.test(message) || /load failed/i.test(message) || /networkerror/i.test(message) || /network request failed/i.test(message);
-var parseTargetUrl = (url, base2) => {
-  try {
-    const parsed = new URL(url, base2 || (typeof location !== "undefined" ? location.href : void 0));
-    return { ok: true, origin: parsed.origin, host: parsed.host, protocol: parsed.protocol, href: parsed.href };
-  } catch {
-    return { ok: false, origin: "", host: "", protocol: "", href: url };
-  }
-};
-var isLoopbackHost = (host) => /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/i.test(host);
-var classifyFetchFailure = (ctx) => {
-  const { name, message } = readError(ctx.error);
-  const isTimeout = name === "TimeoutError" || /timed?\s?out|timeout/i.test(message);
-  if (!isTimeout && (name === "AbortError" || /aborted|abort/i.test(message))) return "aborted";
-  if (ctx.responseHeadersReceived) return "stream-interrupted";
-  if (isTimeout) return "timeout";
-  const target = parseTargetUrl(ctx.url);
-  if (!target.ok) return "bad-url";
-  const pageProtocol = ctx.pageProtocol ?? (typeof location !== "undefined" ? location.protocol : "");
-  if (pageProtocol === "https:" && target.protocol === "http:" && !isLoopbackHost(target.host)) return "mixed-content";
-  const online = ctx.online ?? (typeof navigator !== "undefined" ? navigator.onLine : true);
-  if (online === false) return "offline";
-  if (looksLikeNetworkError(message) || name === "TypeError") return "blocked";
-  return "unknown";
-};
+// utils/xhsMcpClient.ts
+init_networkFailureDiagnosis();
+init_errorSelfCheck();
 
 // utils/xhsNoteLink.ts
 function buildXhsNoteLink(note, mobile = false) {
@@ -28643,12 +30635,19 @@ var bridgePost = async (serverUrl, endpoint, body = {}, signal) => {
       return { success: false, error: "\u672A\u767B\u5F55\uFF0C\u8BF7\u5148\u767B\u5F55\u5C0F\u7EA2\u4E66" };
     }
     if (!resp.ok) {
-      const errData = await resp.json().catch(() => ({}));
-      return { success: false, error: errData.error || `HTTP ${resp.status}` };
+      const rawErr = await resp.text().catch(() => "");
+      let errMsg = "";
+      try {
+        const errData = rawErr ? JSON.parse(rawErr) : {};
+        errMsg = formatUnknownError(errData, "");
+      } catch {
+        errMsg = /^\s*<(?:!doctype|html|head|body)\b/i.test(rawErr) ? summarizeHtmlErrorBody(rawErr).headline : rawErr.trim().slice(0, 200);
+      }
+      return { success: false, error: errMsg || `HTTP ${resp.status}` };
     }
     let data = await resp.json();
     if (data.error) {
-      return { success: false, error: data.error };
+      return { success: false, error: formatUnknownError(data.error, "\u5C0F\u7EA2\u4E66\u63A5\u53E3\u62A5\u9519") };
     }
     const detectedPlatform = data?.platform || data?.data?.platform;
     if (detectedPlatform === "xhs" || detectedPlatform === "rednote") {
@@ -28661,7 +30660,7 @@ var bridgePost = async (serverUrl, endpoint, body = {}, signal) => {
     return { success: true, data };
   } catch (e) {
     signal?.throwIfAborted();
-    return { success: false, error: e.message };
+    return { success: false, error: formatUnknownError(e, "\u5C0F\u7EA2\u4E66\u8BF7\u6C42\u5931\u8D25") };
   }
 };
 var mcpRequestIdCounter = 0;
@@ -28736,6 +30735,14 @@ var mcpParseSseResponse = (text5) => {
   }
   return null;
 };
+var summarizeXhsMcpBody = (txt, maxLen) => {
+  const trimmed = (txt || "").trim();
+  if (!trimmed) return "";
+  if (/^\s*<(?:!doctype|html|head|body)\b/i.test(trimmed)) {
+    return summarizeHtmlErrorBody(trimmed).headline.slice(0, maxLen);
+  }
+  return trimmed.slice(0, maxLen);
+};
 var mcpParseResponse = (text5, contentType) => {
   if (contentType.includes("text/event-stream") || text5.trimStart().startsWith("event:") || text5.trimStart().startsWith("data:")) {
     const parsed = mcpParseSseResponse(text5);
@@ -28751,7 +30758,7 @@ var mcpParseResponse = (text5, contentType) => {
       } catch {
       }
     }
-    throw new Error(`MCP: \u65E0\u6CD5\u89E3\u6790\u54CD\u5E94: ${text5.slice(0, 300)}`);
+    throw new Error(`MCP: \u65E0\u6CD5\u89E3\u6790\u54CD\u5E94: ${summarizeXhsMcpBody(text5, 300)}`);
   }
 };
 var mcpPost = async (serverUrl, body, expectResponse = true, signal) => {
@@ -28766,7 +30773,7 @@ var mcpPost = async (serverUrl, body, expectResponse = true, signal) => {
   if (resp.status === 202) return { response: null, sessionId };
   if (!resp.ok) {
     const errText = await resp.text().catch(() => "");
-    throw new Error(`MCP HTTP ${resp.status}: ${errText.slice(0, 200)}`);
+    throw new Error(`MCP HTTP ${resp.status}: ${summarizeXhsMcpBody(errText, 200)}`);
   }
   if (!expectResponse) return { response: null, sessionId };
   const contentType = resp.headers.get("content-type") || "";
@@ -28782,7 +30789,7 @@ var mcpInitialize = async (serverUrl, signal) => {
   });
   const { response, sessionId } = await mcpPost(serverUrl, initReq, void 0, signal);
   if (sessionId) mcpSessionId = sessionId;
-  if (response?.error) throw new Error(`MCP Initialize failed: ${response.error.message}`);
+  if (response?.error) throw new Error(`MCP Initialize failed: ${formatUnknownError(response.error, "\u672A\u77E5\u9519\u8BEF")}`);
   if (!mcpSessionId) {
     console.warn(
       "[MCP] \u26A0\uFE0F \u65E0\u6CD5\u8BFB\u53D6 Mcp-Session-Id \u54CD\u5E94\u5934\uFF08CORS \u9650\u5236\uFF09\u3002\n\u8BF7\u4F7F\u7528 CORS \u4EE3\u7406: node scripts/mcp-proxy.mjs\n\u7136\u540E\u628A MCP URL \u6539\u4E3A http://localhost:18061/mcp"
@@ -28832,12 +30839,14 @@ var mcpCallTool = async (serverUrl, toolName, args = {}, signal) => {
     const resp = await fetch(serverUrl, { signal, method: "POST", headers, body: JSON.stringify(body) });
     if (!resp.ok) {
       const errText = await resp.text().catch(() => "");
-      return { success: false, error: `MCP HTTP ${resp.status}: ${errText.slice(0, 200)}` };
+      return { success: false, error: `MCP HTTP ${resp.status}: ${summarizeXhsMcpBody(errText, 200)}` };
     }
     const contentType = resp.headers.get("content-type") || "";
     const text5 = await resp.text();
     const parsed = mcpParseResponse(text5, contentType);
-    if (parsed.error) return { success: false, error: `MCP Error [${parsed.error.code}]: ${parsed.error.message}` };
+    if (parsed.error) {
+      return { success: false, error: `MCP Error: ${formatUnknownError(parsed.error, "\u672A\u77E5\u9519\u8BEF")}` };
+    }
     const result = parsed.result;
     if (result?.content) {
       const textParts = result.content.filter((c) => c.type === "text").map((c) => c.text);
@@ -29370,6 +31379,12 @@ init_db();
 
 // utils/webpageExtractor.ts
 init_proxyWorker();
+
+// utils/firecrawl.ts
+init_errorSelfCheck();
+
+// utils/webpageExtractor.ts
+init_errorSelfCheck();
 
 // utils/agenticTools.ts
 function resolveXhsConfig(char, realtimeConfig) {
@@ -30190,7 +32205,14 @@ var requestEmotionEval = async (api, promptContent, timeoutMs = EMOTION_EVAL_TIM
       } catch {
       }
       console.warn("[emotion-eval] \u526F API \u62D2\u4E86\u8FD9\u6B21\u8BC4\u4F30\uFF08\u4E3B\u6D41\u7A0B\u4E0D\u53D7\u5F71\u54CD\uFF09", res.status);
-      const snippet = maskAndSnip(body, api.apiKey);
+      const trimmedBody = body.trim();
+      let cleanedBody = body;
+      if (/^(?:<!doctype\s+html|<html\b|<head\b|<body\b|<title\b|<!--)/i.test(trimmedBody)) {
+        const titleMatch = trimmedBody.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
+        const title = titleMatch?.[1]?.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+        cleanedBody = title ? `HTML \u9519\u8BEF\u9875 (${title.slice(0, 80)})` : "HTML \u9519\u8BEF\u9875";
+      }
+      const snippet = maskAndSnip(cleanedBody, api.apiKey);
       return { raw: null, error: `\u526F API HTTP ${res.status}${snippet ? `\uFF1A${snippet}` : ""}` };
     }
     const data = await res.json();
@@ -30451,10 +32473,21 @@ var sendFcmNotification = async (env, token, payload) => {
     }
   );
   if (!response.ok) {
-    const detail = await response.text().catch(() => "");
-    throw new Error(`FCM_SEND_FAILED (${response.status}): ${detail.slice(0, 500)}`);
+    const detail = summarizePushErrorText(await response.text().catch(() => ""));
+    throw createPushChannelError("FCM_SEND_FAILED", response.status, `FCM_SEND_FAILED (${response.status}): ${detail || `HTTP ${response.status}`}`);
   }
 };
+var summarizePushErrorText = (raw2) => {
+  const trimmed = String(raw2 || "").trim();
+  if (!trimmed) return "";
+  if (/^(?:<!doctype\s+html|<html\b|<head\b|<body\b|<title\b|<!--)/i.test(trimmed)) {
+    const titleMatch = trimmed.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
+    const title = titleMatch?.[1]?.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+    return title ? `HTML \u9519\u8BEF\u9875 (${title.slice(0, 80)})` : "HTML \u9519\u8BEF\u9875";
+  }
+  return trimmed.replace(/\s+/g, " ").slice(0, 300);
+};
+var createPushChannelError = (code2, status, message) => Object.assign(new Error(message), { code: code2, statusCode: status });
 var isSilentPushPayload = (payload) => {
   const show = payload.notification?.show;
   if (show === "never" || show === false) return true;
@@ -30549,8 +32582,8 @@ var sendThirdPartyNotification = async (parsed, subscription, rawPayload) => {
     const code2 = typeof json?.code === "number" ? json.code : void 0;
     const ok2 = response.ok && (code2 === void 0 || code2 === 1e3) && json?.success !== false;
     if (!ok2) {
-      const msg = String(json?.msg || text5 || `HTTP ${response.status}`).slice(0, 300);
-      throw new Error(`WXPUSHER_SEND_FAILED (${code2 ?? response.status}): ${msg}`);
+      const msg = summarizePushErrorText(String(json?.msg || text5 || `HTTP ${response.status}`));
+      throw createPushChannelError("WXPUSHER_SEND_FAILED", response.status, `WXPUSHER_SEND_FAILED (${code2 ?? response.status}): ${msg}`);
     }
     return { ok: true, provider: "wxpusher" };
   }
@@ -30558,15 +32591,15 @@ var sendThirdPartyNotification = async (parsed, subscription, rawPayload) => {
     const code2 = typeof json?.code === "number" ? json.code : void 0;
     const ok2 = response.ok && (code2 === void 0 || code2 === 200);
     if (!ok2) {
-      const msg = String(json?.message || text5 || `HTTP ${response.status}`).slice(0, 300);
-      throw new Error(`BARK_SEND_FAILED (${code2 ?? response.status}): ${msg}`);
+      const msg = summarizePushErrorText(String(json?.message || text5 || `HTTP ${response.status}`));
+      throw createPushChannelError("BARK_SEND_FAILED", response.status, `BARK_SEND_FAILED (${code2 ?? response.status}): ${msg}`);
     }
     return { ok: true, provider: "bark" };
   }
   const ok = response.ok && json?.status !== 500 && json?.status !== 400;
   if (!ok) {
-    const msg = String(json?.message || json?.msg || text5 || `HTTP ${response.status}`).slice(0, 300);
-    throw new Error(`MEOW_SEND_FAILED (${response.status}): ${msg}`);
+    const msg = summarizePushErrorText(String(json?.message || json?.msg || text5 || `HTTP ${response.status}`));
+    throw createPushChannelError("MEOW_SEND_FAILED", response.status, `MEOW_SEND_FAILED (${response.status}): ${msg}`);
   }
   return { ok: true, provider: "meow" };
 };
@@ -31517,6 +33550,7 @@ var amsgFireSettled = async (info) => {
     }
     return;
   }
+  if (await settleCloudGenFire(info)) return;
   const stash = getFireStash(info.scratch);
   if (!stash) return;
   const cancelled2 = info.status === "cancelled";
@@ -32209,7 +34243,7 @@ var amsgHooks = {
       const waitMs = Number.isFinite(dueAt) ? dueAt - ctx.now.getTime() : 0;
       if (waitMs > DATE_LEAVE_DUE_TOLERANCE_MS) {
         console.log("[amsg:defer]", { taskId: ctx.task.id, reason: "date-leave-not-due", dueAt });
-        return { defer: { afterMs: Math.min(waitMs, AWAY_MAX_DEFER_MS) } };
+        return { defer: { afterMs: Math.min(waitMs, AWAY_MAX_DEFER_MS), reschedule: true } };
       }
     }
     if (!instant && away) {
@@ -32218,7 +34252,7 @@ var amsgHooks = {
       const waitMs = dueAt == null ? 0 : dueAt - ctx.now.getTime();
       if (waitMs > AWAY_DUE_TOLERANCE_MS) {
         console.log("[amsg:defer]", { taskId: ctx.task.id, reason: "away-not-due", dueAt });
-        return { defer: { afterMs: Math.min(waitMs, AWAY_MAX_DEFER_MS) } };
+        return { defer: { afterMs: Math.min(waitMs, AWAY_MAX_DEFER_MS), reschedule: true } };
       }
     }
     if (!instant && typeof taskMeta.amsgTaskInstruction !== "string") {
@@ -32580,7 +34614,7 @@ ${buildReplyScopeRule(instant ? "user" : "scheduled")}
     const noticeTemplate = renderSentNotices(pack.template, stash.sentNoticeIds ?? []);
     const rolledPack = {
       ...pack,
-      template: Array.isArray(pack.worldbookRolls) ? renderWorldbookRolls(noticeTemplate, pack.worldbookRolls) : noticeTemplate
+      template: Array.isArray(pack.worldbookRolls) ? renderWorldbookRolls(noticeTemplate, pack.worldbookRolls, void 0, proactiveKindOf(stash)) : noticeTemplate
     };
     const prompt = insertUserHolidayInProfile(renderFirePack(rolledPack, ctx.now.getTime(), taskInstruction, {
       maxUnansweredSends,
@@ -33080,7 +35114,12 @@ var buildWorkerConfig = (env) => {
     // 命名空间下超过天数没更新的条目清掉。角色状态那个命名空间（amsg:char:<id>，
     // 装 fire_pack / tool_pack）不配 TTL——那些是要长期留着的，配了就等于定时把
     // 角色的云端状态抹掉。判据是行本来就有的 updated_at 列，不加列、不动表结构。
-    clientStateTtl: { [INSTANT_INPUT_NAMESPACE]: INSTANT_INPUT_TTL_DAYS, [AMSG_JOB_NAMESPACE]: AMSG_JOB_TTL_DAYS, [DIAGNOSTIC_NAMESPACE]: DIAGNOSTIC_RETENTION_DAYS },
+    clientStateTtl: {
+      [INSTANT_INPUT_NAMESPACE]: INSTANT_INPUT_TTL_DAYS,
+      [AMSG_JOB_NAMESPACE]: AMSG_JOB_TTL_DAYS,
+      [CLOUD_GEN_NAMESPACE]: CLOUD_GEN_TTL_DAYS,
+      [DIAGNOSTIC_NAMESPACE]: DIAGNOSTIC_RETENTION_DAYS
+    },
     cloudData: { resolveOwner: resolveSullyCloudOwnership },
     // 满血 fire-time hooks（onBeforeFire 现场填槽 + onLLMOutput 分类 +
     // executeToolCalls 服务端工具循环）；总超时用库默认 240s，轮数由 onBeforeFire 按
@@ -33094,8 +35133,12 @@ var buildWorkerConfig = (env) => {
     },
     leaseHeartbeatMs: 1e3,
     // 用户主动触发的即时对话：生成失败本轮就结束，由用户决定是否重发。
+    // 代跑同理：失败结果当场送回客户端，由用户或下次触发重来，不靠 cron 捞重试。
     // 策略由上游在 onBeforeFire 前解析，读取上下文失败也覆盖；整批入箱后仍可补推原文。
-    maxGenerationRetries: (task) => isInstantChatTask(task.metadata) || readTaskKind(task.metadata) === "diagnostic" ? 0 : void 0,
+    maxGenerationRetries: (task) => {
+      const kind = readTaskKind(task.metadata);
+      return isInstantChatTask(task.metadata) || kind === "diagnostic" || kind === CLOUD_GEN_KIND ? 0 : void 0;
+    },
     // 取消通过租约心跳通知执行中的 Worker；1 秒检测一次，TTL 仍由上游管理。
     // 收尾回执 + 过期跳过回执（config 级 hook）。
     // onFireSettled: 无论这次 fire 是发出去了、跳过了还是抛错了都会调一次，self_log
@@ -33124,6 +35167,7 @@ var amsgSerializeKey = (task) => {
   const charId = typeof task.metadata?.charId === "string" ? task.metadata.charId : null;
   if (!charId) return null;
   const kind = readTaskKind(task.metadata);
+  if (kind === CLOUD_GEN_KIND) return cloudGenSerializeKey(charId, String(task.metadata?.[CLOUD_GEN_PURPOSE_META_KEY] ?? ""));
   return kind ? `${charId}#${kind}` : charId;
 };
 var REQUIRED_ENV = [
@@ -33298,7 +35342,6 @@ var judgeTick = (storage) => {
   if (overdueMinutes === null || overdueMinutes * 6e4 < TICK_STALL_MS) return "healthy";
   return "stalled";
 };
-var INSTANT_TICK_UUID_KEY = "taskUuid";
 var upstream = createSingleUserCloudflareWorker(buildWorkerConfig, {
   /**
    * cron 那条路上没有调用方能看到错误响应——上游把异常 catch 掉之后，整轮就这么无声
@@ -33310,7 +35353,9 @@ var upstream = createSingleUserCloudflareWorker(buildWorkerConfig, {
   onError({ stage, cause, path }) {
     const where = path ? `${stage} ${path}` : stage;
     console.error(`[amsg:upstream-error] ${where} \u2192 ${cause.name}: ${cause.message}`);
-  }
+  },
+  // 沿用部署里已有的 binding 名（上游默认叫 AMSG_INSTANT_TICK），理由见下方 InstantTickDO。
+  instantTickBinding: "INSTANT_TICK"
 });
 var inspectSchema = async (env) => {
   try {
@@ -33321,37 +35366,7 @@ var inspectSchema = async (env) => {
     return { schema: null, error: kind };
   }
 };
-var InstantTickDO = class extends DurableObject {
-  /**
-   * 叫醒：记下要跑哪条、设一个立刻到期的 alarm，然后马上返回——调用方还等着回 202。
-   *
-   * 已经挂着 alarm 就只覆盖 uuid 不重设时间：同一个实例只服务同一条任务，重复叫醒
-   * （客户端重发）应该合并成一次，而不是排成两次生成。
-   */
-  async kick(uuid) {
-    await this.ctx.storage.put(INSTANT_TICK_UUID_KEY, uuid);
-    if (await this.ctx.storage.getAlarm() !== null) return;
-    await this.ctx.storage.setAlarm(Date.now());
-  }
-  /** 独立 invocation，15 分钟墙钟。跑挂了不重设 alarm——下一分钟的 cron 会接着捡。 */
-  async alarm() {
-    const uuid = await this.ctx.storage.get(INSTANT_TICK_UUID_KEY);
-    if (!uuid) {
-      console.error("[amsg:instant-tick] alarm \u9192\u4E86\u5374\u4E0D\u77E5\u9053\u8981\u8DD1\u54EA\u6761\uFF0C\u8DF3\u8FC7\uFF08\u7B49 cron \u515C\u5E95\uFF09");
-      return;
-    }
-    const report = inspectWorkerEnv(this.env);
-    if (!report.ok) {
-      console.error(`[amsg:instant-tick] \u6574\u8F6E\u8DF3\u8FC7\uFF1A${report.message}`);
-      return;
-    }
-    const result = await upstream.runTask(uuid, this.env);
-    await this.ctx.storage.delete(INSTANT_TICK_UUID_KEY);
-    if (!result.ran) {
-      console.warn(`[amsg:instant-tick] ${uuid} \u6CA1\u8DD1\uFF1A${result.reason}`);
-    }
-  }
-};
+var InstantTickDO = upstream.InstantTick;
 var readServerVersion = async (request2, env) => {
   if (!inspectWorkerEnv(env).ok) return null;
   try {
@@ -33391,6 +35406,13 @@ var src_default = {
           voyageExecution: true,
           voyageBranches: true,
           voyageCharacterRevisions: true,
+          // 这份代码的 `messageType: 'instant'` 落库即回 202、生成在起跳器里跑（上游 4.0.0-next.3 起）。
+          // 老 bundle 没有这个字段：它的上游在请求里当场把 instant 任务跑完，前端据此不往那里发
+          // instant 任务（即时对话、后台任务都是）。报的同样是这份代码有没有，不是版本号。
+          instantBackground: true,
+          // 这份代码认不认识代跑任务（amsgKind: 'cloud-gen'，见 cloudGenFire.ts）。前端据此决定
+          // 日程、人格模拟、梦境能不能交云端生成；报的是这份代码有没有，不是版本号。
+          cloudGen: true,
           thirdPartyPush: true,
           diagnosticReproduction: 1,
           workerVersion: AMSG_BUNDLE_VERSION,
@@ -33617,10 +35639,20 @@ var src_default = {
           data: { sent: true }
         });
       } catch (error) {
-        const message = error instanceof Error ? error.message : String(error);
+        const rawMessage = error instanceof Error ? error.message : String(error);
+        const htmlIdx = rawMessage.search(/<!doctype\s+html|<html\b/i);
+        let message = rawMessage;
+        if (htmlIdx >= 0) {
+          const head = rawMessage.slice(0, htmlIdx).replace(/[\s—:-]+$/, "").trim();
+          const htmlPart = rawMessage.slice(htmlIdx);
+          const titleMatch = htmlPart.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
+          const title = titleMatch?.[1]?.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+          const summary = title ? `HTML \u9519\u8BEF\u9875 (${title.slice(0, 80)})` : "HTML \u9519\u8BEF\u9875";
+          message = [head, summary].filter(Boolean).join(" \u2014 ");
+        }
         return jsonWithCors(502, {
           success: false,
-          error: { code: "TEST_PUSH_FAILED", message }
+          error: { code: "TEST_PUSH_FAILED", message: message.slice(0, 280) }
         });
       }
     }

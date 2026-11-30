@@ -47,6 +47,8 @@ describe('private region matching', () => {
         expect(() => userLocationPlaceName({ ...place, lookupSource: 'ipGeolocation' })).toThrow();
         expect(isUserLocationLookupUrl('https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=1')).toBe(true);
         expect(isUserLocationLookupUrl('https://api.bigdatacloud.net.evil.invalid/data/reverse-geocode-client')).toBe(false);
+        expect(isUserLocationLookupUrl('https://restapi.amap.com/v3/geocode/regeo?location=1,2')).toBe(true);
+        expect(isUserLocationLookupUrl('https://restapi.amap.com.evil.invalid/v3/geocode/regeo')).toBe(false);
     });
 });
 

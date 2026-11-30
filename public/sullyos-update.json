@@ -1,15 +1,14 @@
 {
   "schemaVersion": 1,
-  "versionCode": 30522,
-  "versionName": "3.5.22",
-  "apkUrl": "https://github.com/qegj567-cloud/SullyOS/releases/download/android-v3.5.22/SullyOS-Android-v3.5.22.apk",
-  "sha256": "e4b940d900b2b945c1a5c81376411be24bcecb598d0ee3997df76e925f672cf6",
-  "sizeBytes": 103758457,
-  "publishedAt": "2026-11-19T12:45:57Z",
+  "versionCode": 30531,
+  "versionName": "3.5.31",
+  "apkUrl": "https://github.com/qegj567-cloud/SullyOS/releases/download/android-v3.5.31/SullyOS-Android-v3.5.31.apk",
+  "sha256": "bc6f2d9b0d9a8c07732059255e7328039ef7b0b51a18b73499dbdfe32410c03f",
+  "sizeBytes": 111645659,
+  "publishedAt": "2026-11-30T13:06:35Z",
   "releaseNotes": [
-    "同步 master 8d8af4b2，包含主动消息记忆召回、工具续写去重、压缩修复和云端数据救援",
-    "同步 Sully-11 帮助、聊天资料与装扮试用、银晕白框、时间位置、导出和报错脱敏改进",
-    "保留既有通知渠道、图标切换、PDF、相机、前台定位、Umami 和应用内更新；固定签名可覆盖升级保留数据",
-    "主动消息 2.0 用户请在应用设置单独更新后台；APK 不会自动部署 Worker 或开启救援模式"
+    "正式版和金丝雀共用相同的内置资源，安装包从 195.3 MiB 减到 106.5 MiB，两个通道均可离线启动。",
+    "金丝雀包含新版桌面组件库，并支持管理和删除已导入的字体。",
+    "沿用原签名，可在 App 内覆盖升级，无需卸载。"
   ]
 }

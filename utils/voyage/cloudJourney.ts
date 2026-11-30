@@ -58,7 +58,7 @@ export function registerJourney(letter: TravelInvitation, actor: CharacterProfil
         const char = { ...actor };
         await injectMemoryPalace(char, undefined, draft.content.destination, resolveCharacterUser(user,char).name);
         const instructions = saved.proposal ? '这趟旅行由你自己提出、自费出发。你的旅行想法：' + saved.note : companionBrief(saved.companion);
-        const messages = await ContextBuilder.buildCharacterRequest({ char, user, instructions }, []);
+        const messages = await ContextBuilder.buildCharacterRequest({ scene:'apps.voyage', char, user, instructions }, []);
         const identityContext = messages.map(message => message.content).filter((part): part is string => typeof part === 'string').join('\n');
         const deskConnection = saved.sendTravelWishes && readConnection();
         if (saved.sendTravelWishes && !deskConnection) throw new Error('请先连接旅行策划，或收起途中寄心愿的选项。');

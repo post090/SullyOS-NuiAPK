@@ -130,6 +130,7 @@ async function buildGenContext(char: CharacterProfile, theme: 'wallet' | 'home')
         const probe: ContextMessage[] = [{ role: 'user', content: `${char.name} ${themeWords}` }];
         let sectionText = '';
         const rendered = ContextBuilder.buildWorldbookRequest({
+            scene: 'offline.home3d',
             books: char.mountedWorldbooks || [],
             charName: char.name,
             userName,

@@ -12,7 +12,16 @@
 export const Capacitor = {
   isNativePlatform: () => false,
   getPlatform: () => 'web' as const,
+  isPluginAvailable: () => false,
 };
+
+export function registerPlugin(name: string): object {
+  return new Proxy({}, {
+    get() {
+      throw new Error(`Capacitor plugin ${name} is unavailable in workers`);
+    },
+  });
+}
 
 export const CapacitorHttp = {
   request: (): never => {

@@ -70,7 +70,7 @@ export async function inviteVoyageCompanion(source: TravelInvitation, host: Char
             if (!api.baseUrl || !api.model) throw new Error('请先配置' + actor.name + '的对话 API。');
             const char = { ...actor };
             await injectMemoryPalace(char,undefined,outline,resolveCharacterUser(user,char).name);
-            const messages = await ContextBuilder.buildCharacterRequest({char,user,instructions:
+            const messages = await ContextBuilder.buildCharacterRequest({scene:'apps.voyage',char,user,instructions:
                 [question, '共同日期：' + dates.startDate + ' 至 ' + dates.endDate + '（' + dates.timeZone + '）。已同行：' + roster.join('、'),
                     '双方都可自由决定是否同行。只以自己的身份作答。只有愿意和对方结伴，而且同意完整的共同起止日期，才选 accept。暂缓选 later，婉拒选 decline。只返回 JSON，包含 decision 和本人的简短回信 text。接受时必须以 YYYY-MM-DD 在 startDate、endDate 重述并确认共同日期。'].join('\n')},
                 [{role:'user',content:outline}]);

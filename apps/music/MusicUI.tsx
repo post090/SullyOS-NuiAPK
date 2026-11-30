@@ -658,6 +658,8 @@ export const SubActions: React.FC<{
       <Item onClick={likeStatus === 'loading' ? undefined : onLike} active={liked}
         label={likeStatus === 'loading' ? '读取中' : likeStatus === 'error' ? '重试' : 'Like'} icon={heartSvg} />
       {showComments && onComments && <Item onClick={onComments} active label="Talk" icon={commentSvg} />}
+      {onLike && <Item onClick={likeStatus === 'loading' ? undefined : onLike} active={liked}
+        label={likeStatus === 'loading' ? '读取中' : likeStatus === 'error' ? '重试' : 'Like'} icon={heartSvg} />}
       {showSync && onSync && <Item onClick={onSync} active label="Sync" icon={syncSvg} />}
       {showDownload && onDownload && <Item onClick={onDownload} active label="Save" icon={downloadSvg} />}
       {onCyclePlayMode && <Item onClick={onCyclePlayMode} active={playMode !== 'loop'} label={playModeLabel[playMode]} icon={loopSvg} />}

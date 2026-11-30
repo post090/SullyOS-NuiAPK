@@ -4,11 +4,11 @@ import { createPortal } from 'react-dom';
 import { useOS } from '../context/OSContext';
 import { AppID } from '../types';
 import DialogueApiStatus from './settings/DialogueApiStatus';
-import { GUIDE_SULLY_ID, hasGuideApi, setGuideStep, setVectorGuideSkipped, useFirstUseGuideStep, useVectorGuideSkipped } from '../utils/firstUseGuide';
+import { GUIDE_SULLY_ID, hasGuideApi, setGuideStep, setVectorGuideSkipped, useFirstUseGuideStep, useVectorGuideSkipped, hasGuideSecondaryApi, useGuideUseMainApi } from '../utils/firstUseGuide';
 
 const titles = ['为了您的使用体验，请先配置 API 和向量记忆！', '配置向量记忆', '开启 Sully 的全自动记忆', '选择想认识的角色', '了解如何让角色回复', '从桌面进入聊天', '记忆会自动整理'];
 const descriptions = [
-    '先填写聊天服务商提供的地址、API Key 和聊天模型，并保存 API 配置。保存后可以测试连接，也可以直接继续；使用时回复成功会验证当前配置。',
+    '先点「新建预设」，填写预设名称、服务商地址和 API Key，刷新模型列表后下拉选择聊天模型（也可手动输入），再点「创建并选用」。已有预设可直接点选，生效后点下一步。',
     '向量模型负责按含义找回记忆，与聊天模型不同。不熟悉的话，按下方硅基流动预设选择模型、填写 Key 并保存；熟悉 Embedding 的用户也可以填写其他兼容的向量模型。',
     '在 Sully 卡片上先开启「记忆宫殿」，再开启「全自动记忆」。之后达到整理条件时会自动归档和召回，无需每次手动操作。自动整理会使用 API，并按服务商规则计费。',
     '你可以在「神经链接」创建或导入角色，选择自己想聊天的对象，再从角色详情的「发消息」进入对话。完成引导后可以自由选择。神经链接也是查看和修改角色记忆的入口。',
@@ -21,6 +21,8 @@ export default function FirstUseGuide() {
     const step = useFirstUseGuideStep();
     const skippedVector = useVectorGuideSkipped();
     const { apiConfig, memoryPalaceConfig, characters, activeApp, openApp, setActiveCharacterId } = useOS();
+    const useMainApi = useGuideUseMainApi();
+    const secondaryReady = hasGuideSecondaryApi(memoryPalaceConfig.lightLLM, apiConfig, useMainApi);
     const [collapsed, setCollapsed] = useState(false);
     const [targetHint, setTargetHint] = useState<{ text: string; left: number; top: number; below: boolean } | null>(null);
     const sully = characters.find(c => c.id === GUIDE_SULLY_ID);
@@ -64,10 +66,18 @@ export default function FirstUseGuide() {
         };
         const highlight = () => {
             let selector = '';
-            if (step === 0) { selector = '[data-guide="api"] [data-api-field="base-url"]'; hint = '从这里填写主 API 地址'; }
+            if (step === 0) {
+                if (document.querySelector('[data-api-preset-editor]')) {
+                    selector = '[data-api-preset-editor] [data-api-field="base-url"]'; hint = '在新预设里填写服务商地址';
+                } else if (document.querySelector('[data-guide="api-create-preset"]')) {
+                    selector = '[data-guide="api-create-preset"]'; hint = '点击新建预设，开始配置';
+                } else if (document.querySelector('[data-guide="api"] .api-preset-trigger')) {
+                    selector = '[data-guide="api"] .api-preset-trigger'; hint = '选择预设，立即使用';
+                } else { selector = '[data-guide="api"] [data-api-field="base-url"]'; hint = '从这里填写主 API 地址'; }
+            }
             if (step === 1) {
-                selector = hasGuideApi(memoryPalaceConfig.lightLLM) ? '[data-guide="embedding"]' : '[data-guide="use-main-api"]';
-                hint = hasGuideApi(memoryPalaceConfig.lightLLM) ? '配置向量记忆，或选择跳过' : '可点这里，暂时沿用主 API';
+                selector = secondaryReady ? '[data-guide="embedding"]' : '[data-guide="use-main-api"]';
+                hint = secondaryReady ? '配置向量记忆，或选择跳过' : '可点这里，暂时沿用主 API';
             }
             if (step === 2) { selector = '[data-guide="sully-memory"]'; hint = '开启这两个记忆开关'; }
             if (step === 5) { selector = '[data-launcher-item="chat"]'; hint = '点击「聊天」回到对话'; }
@@ -102,9 +112,9 @@ export default function FirstUseGuide() {
             window.removeEventListener('resize', placeHint);
             document.removeEventListener('scroll', placeHint, true);
         };
-    }, [step, activeApp, memoryPalaceConfig.lightLLM, sully?.memoryPalaceEnabled, sully?.autoArchiveEnabled, collapsed]);
+    }, [step, activeApp, secondaryReady, sully?.memoryPalaceEnabled, sully?.autoArchiveEnabled, collapsed]);
     if (step === null) return null;
-    const ready = step === 0 ? hasGuideApi(apiConfig) : step === 1 ? hasGuideApi(memoryPalaceConfig.embedding) && hasGuideApi(memoryPalaceConfig.lightLLM) : step === 2 ? !!(sully?.memoryPalaceEnabled && sully.autoArchiveEnabled) : true;
+    const ready = step === 0 ? hasGuideApi(apiConfig) : step === 1 ? hasGuideApi(memoryPalaceConfig.embedding) && secondaryReady : step === 2 ? !!(sully?.memoryPalaceEnabled && sully.autoArchiveEnabled) : true;
     return <aside aria-label="首次使用引导" className="relative z-[70] shrink-0 bg-white border-b border-violet-200 px-4 py-3 text-slate-700" style={{ maxHeight: '40%', overflowY: 'auto', paddingTop: 'max(12px, var(--safe-top, 0px))' }}>
         <style>{`
             .first-use-highlight { outline: 4px solid #7c3aed !important; outline-offset: 3px; border-radius: 16px; box-shadow: 0 0 0 9px #ede9fe, 0 0 26px 8px #8b5cf670; animation: first-use-beacon 1.8s ease-in-out infinite !important; }

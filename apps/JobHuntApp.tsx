@@ -20,7 +20,7 @@ import { exportSingleNote, exportAllNotes, exportTextEntries } from '../utils/jo
 import { redactPrivacy, codifyCompanies, genCompanyCode, RedactResult, NameRedactMode } from '../utils/privacyRedact';
 import { synthesizeSpeech, characterHasVoice } from '../utils/ttsRouter';
 import { hashTtsParams, getCachedTts, saveCachedTts } from '../utils/ttsCache';
-import { startStt, startCloudStt, isSttSupported, SttSession, SttProviderConfig } from '../utils/speechToText';
+import { startStt, startCloudStt, isAudioRecordingSupported, resolveSttProvider, SttSession, SttProviderConfig } from '../utils/speechToText';
 import {
     ReadCvLogo, PaperPlaneTilt, Microphone, Plus, CaretLeft, Notebook, Briefcase,
     ChatsCircle, FileText, Trash, SpeakerHigh, StopCircle, X, CircleNotch, UploadSimple,
@@ -505,7 +505,7 @@ const JobHuntApp: React.FC = () => {
             model: apiConfig?.sttModel,
         };
     }, [activeSession?.topic, jhSettings.api.stt, apiConfig?.sttCloudMode, (apiConfig as { sttProvider?: string })?.sttProvider, apiConfig?.sttBaseUrl, apiConfig?.sttApiKey, apiConfig?.sttModel]);
-    const sttSupported = useMemo(() => sttCfg.provider === 'cloud' ? true : isSttSupported(apiConfig), [sttCfg, apiConfig]);
+    const sttSupported = useMemo(() => isAudioRecordingSupported() && (sttCfg.provider === 'cloud' || !!resolveSttProvider(apiConfig)), [sttCfg, apiConfig]);
 
     // 返回键：弹窗 → 聊天视图 → 关 App
     useBackGuard([

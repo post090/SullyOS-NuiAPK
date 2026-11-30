@@ -9,6 +9,7 @@ import { putSharedImage, isSharedAssetReferenced } from './spaceAssets';
 import { openCollaborationSpace } from '../features/collaboration/store';
 import type { BackupMissingAsset } from './backupMissingAssets';
 import { HELP_HISTORY_KEY } from './sullyHelpBackup';
+import { DATE_STYLE_PRESETS } from './dateStylePresets';
 
 beforeEach(async () => {
     localStorage.clear();
@@ -17,6 +18,90 @@ beforeEach(async () => {
         const db = await openSpaceDB(id);
         await commitSpaceRows(db, Object.fromEntries(Array.from(db.objectStoreNames).filter(n => n !== 'blob_assets').map(n => [n, []])), true);
     }
+});
+
+describe('companion experience backup round trips', () => {
+    it('合并后的立绘管理仍沿用原数据：整合导出恢复背景、默认立绘、皮肤、自定义情绪和共享图片', async () => {
+        const ref = await putSharedImage(new Blob(['date-artwork-roundtrip'], { type: 'image/png' }));
+        const original = { id: 'date-artwork', name: '立绘备份', memories: [], dateBackground: 'https://example.com/scene.jpg', dateEntryBackground: ref,
+            sprites: { normal: ref, chibi: ref }, customDateSprites: ['excited'], activeSkinSetId: 'winter',
+            dateSkinSets: [{ id: 'winter', name: '冬装', sprites: { excited: ref, happy: 'https://example.com/happy.png' } }] };
+        for (const scope of ['current', 'all'] as const) {
+            await commitSpaceRows(await openSpaceDB('default'), { characters: [original] }, true);
+            const archive = await exportUserSpaces('full', scope);
+            await commitSpaceRows(await openSpaceDB('default'), { characters: [] }, true);
+            const zip = await openBackupZip(archive);
+            try { await importUserSpaces(zip); } finally { await zip.close(); }
+            expect(await DB.getCharacter(original.id)).toMatchObject(original);
+            expect(await (await DB.getBlobAsset(ref.slice(8)))!.text()).toBe('date-artwork-roundtrip');
+        }
+    });
+    it('入口背景的链接随文字迁入，本地上传随媒体包补回匹配角色', async () => {
+        const db = await openSpaceDB('default');
+        const image = await putSharedImage(new Blob(['entry-file'], { type: 'image/png' }));
+        const url = 'https://example.com/entry.jpg';
+        const roles = [{ id: 'local', name: '本地图', dateEntryBackground: image }, { id: 'link', name: '链接图', dateEntryBackground: url }];
+        await commitSpaceRows(db, { characters: roles }, true);
+        const text = await openBackupZip(await exportUserSpaces('text_only', 'current'));
+        try {
+            const [space] = await importUserSpaces(text, false, { asNewUsers: true });
+            const imported = await readSpaceStore(await openSpaceDB(space.id), 'characters');
+            expect(imported.find(row => row.name === '链接图')?.dateEntryBackground).toBe(url);
+            expect(imported.find(row => row.name === '本地图')?.dateEntryBackground).toBe('');
+        } finally { await text.close(); }
+        const media = await openBackupZip(await exportUserSpaces('media_only', 'current'));
+        try {
+            await commitSpaceRows(db, { characters: [{ id: 'local', name: '保留本地名字' }, { id: 'other', name: '其他角色' }] }, true);
+            await DB.deleteBlobAsset(image.slice(8));
+            await importUserSpaces(media);
+            expect(await DB.getCharacter('local')).toMatchObject({ name: '保留本地名字', dateEntryBackground: image });
+            expect(await (await DB.getBlobAsset(image.slice(8)))!.text()).toBe('entry-file');
+            expect(await DB.getCharacter('link')).toBeFalsy();
+            expect((await DB.getCharacter('other'))?.dateEntryBackground).toBeUndefined();
+        } finally { await media.close(); }
+    });
+    const role = {
+        id: 'date-backup', name: '陪伴备份', memories: [],
+        dateActionChoicesEnabled: true,
+        dateStyleConfig: { style: 'lyrical', tone: 'push_pull', pov: 'first-you', sceneSeed: '私人场景', extra: '私人补充', digDeeper: false },
+        dateExtraPresets: [
+            { id: 'legacy', name: '旧预设', content: '旧补充' },
+            { id: 'full', name: '完整预设', content: '新补充', experience: { style: 'plain', tone: 'daily_warm', sceneSeed: '', extra: '新补充', digDeeper: false } },
+            ...DATE_STYLE_PRESETS.map(style => ({ id: `style-${style.id}`, name: style.label, content: '', experience: { style: style.id } })),
+        ],
+    };
+    it.each(['full', 'text_only'] as const)('%s 实际导出再恢复个人和全部用户，完整保留新旧预设', async mode => {
+        for (const scope of ['current', 'all'] as const) {
+            const row = { id: 123, charId: role.id, role: 'assistant', type: 'text', content: '角色正文', timestamp: 1, metadata: { source: 'date', dateActionChoices: [{ kind: 'daily', text: '尚未选择的建议' }] } };
+            await commitSpaceRows(await openSpaceDB('default'), { characters: [role], messages: [row] }, true);
+            const archive = await exportUserSpaces(mode, scope);
+            await commitSpaceRows(await openSpaceDB('default'), { characters: [{ ...role, dateStyleConfig: {}, dateExtraPresets: [] }] }, true);
+            const zip = await openBackupZip(archive);
+            try { await importUserSpaces(zip); } finally { await zip.close(); }
+            const restored = (await readSpaceStore(await openSpaceDB('default'), 'characters'))[0];
+            expect(restored.dateStyleConfig).toEqual(role.dateStyleConfig);
+            expect(restored.dateExtraPresets).toEqual(role.dateExtraPresets);
+            expect(restored.dateActionChoicesEnabled).toBe(true);
+            const restoredRow = (await readSpaceStore(await openSpaceDB('default'), 'messages'))[0];
+            expect(restoredRow.content).toBe('角色正文');
+            expect(restoredRow.metadata.dateActionChoices).toEqual(row.metadata.dateActionChoices);
+        }
+    });
+    it('迁入独立用户保留体验，媒体补图不覆盖目标用户的文字配置', async () => {
+        await commitSpaceRows(await openSpaceDB('default'), { characters: [role] }, true);
+        const text = await JSZip.loadAsync(await (await exportUserSpaces('text_only', 'current')).arrayBuffer());
+        const media = await JSZip.loadAsync(await (await exportUserSpaces('media_only', 'current')).arrayBuffer());
+        const imported = await importUserSpaces(text, false, { asNewUsers: true });
+        expect(imported).toHaveLength(1);
+        const copy = (await readSpaceStore(await openSpaceDB(imported[0].id), 'characters'))[0];
+        expect(copy.dateExtraPresets).toEqual(role.dateExtraPresets);
+        expect(copy.dateStyleConfig).toEqual(role.dateStyleConfig);
+        expect(copy.dateActionChoicesEnabled).toBe(true);
+        const changed = { ...role, dateStyleConfig: { ...role.dateStyleConfig, sceneSeed: '目标用户的新场景' } };
+        await commitSpaceRows(await openSpaceDB('default'), { characters: [changed] }, true);
+        await importUserSpaces(media);
+        expect((await readSpaceStore(await openSpaceDB('default'), 'characters'))[0].dateStyleConfig.sceneSeed).toBe('目标用户的新场景');
+    });
 });
 
 describe('space backup and asset ownership', () => {
@@ -397,4 +482,83 @@ it('inherits voice bytes by reference without losing the original voice', async 
     expect(copiedId).not.toBe(voiceId); expect(original.blob).toBeUndefined();
     expect(inherited.blobRef).toBe(original.blobRef);
     expect(await (await DB.getBlobAsset(inherited.blobRef.slice(8)))!.text()).toBe('voice-bytes');
+});
+
+
+it('restores inherited chat, memory and voice configuration from an actual full export', async () => {
+    localStorage.setItem('chat_original_photo_notice_dismissed', '1');
+    const source = await openSpaceDB('u_backup');
+    await commitSpaceRows(source, { characters: [{ id: 'transfer-role', name: 'Transfer', memories: [{ palaceMemoryId: 'transfer-memory', summary: 'remember' }], voiceId: 'voice-setting' }], messages: [{ id: 3, charId: 'transfer-role', role: 'user', type: 'text', content: 'history', timestamp: 123 }], memory_nodes: [{ id: 'transfer-memory', charId: 'transfer-role', content: 'remember' }] });
+    const [copy] = await inheritSpaceCharacters('u_backup', ['transfer-role'], { chat: true, memory: true });
+    const zip = await JSZip.loadAsync(await (await exportUserSpaces('full', 'current')).arrayBuffer());
+    const db = await openSpaceDB('default');
+    await commitSpaceRows(db, { characters: [], messages: [], memory_nodes: [] }, true);
+    await importUserSpaces(zip);
+    expect(localStorage.getItem('chat_original_photo_notice_dismissed')).toBe('1');
+    expect((await readSpaceStore(db, 'characters')).find(c => c.id === copy.id).voiceId).toBe('voice-setting');
+    expect((await readSpaceStore(db, 'messages')).find(m => m.charId === copy.id).content).toBe('history');
+    expect((await readSpaceStore(db, 'memory_nodes')).find(m => m.charId === copy.id).content).toBe('remember');
+});
+
+it.each(['full', 'text_only'] as const)('restores calendar dates, completed tasks and shared appearance from %s export', async mode => {
+    const db = await openSpaceDB('default');
+    const task = { id: 'calendar-task', title: '生活待办', deadline: '2026-11-27', isCompleted: true, supervisorId: '', tone: 'gentle', createdAt: 1 };
+    const anniversary = { id: 'calendar-anniversary', title: '纪念日', date: '2026-11-27', charId: '' };
+    await commitSpaceRows(db, { tasks: [task], anniversaries: [anniversary] });
+    localStorage.setItem('os_theme', JSON.stringify({ scheduleAppTheme: 'soft' }));
+    const zip = await JSZip.loadAsync(await (await exportUserSpaces(mode, 'current')).arrayBuffer());
+    await commitSpaceRows(db, { tasks: [], anniversaries: [] }, true);
+    localStorage.setItem('os_theme', JSON.stringify({ scheduleAppTheme: 'cyber' }));
+    await importUserSpaces(zip);
+    expect(await readSpaceStore(db, 'tasks')).toEqual([task]);
+    expect(await readSpaceStore(db, 'anniversaries')).toEqual([anniversary]);
+    expect(JSON.parse(localStorage.getItem('os_theme')!).scheduleAppTheme).toBe('soft');
+});
+
+it('restores manually edited emotion input and preserves a later explicit deletion in backup', async () => {
+    const { editCharacterEmotion } = await import('./emotionEditing');
+    const buff = { id: 'manual-emotion', name: 'old', label: '旧情绪', intensity: 1 as const };
+    await DB.saveCharacter({ id: 'emotion-backup', name: '情绪备份', activeBuffs: [buff], buffInjection: '旧情绪' } as any);
+    await editCharacterEmotion('emotion-backup', buff, { label: '期待', description: '约好见面', intensity: 2 });
+    for (const remove of [false, true]) {
+        if (remove) await editCharacterEmotion('emotion-backup', (await DB.getCharacter('emotion-backup'))!.activeBuffs![0], null);
+        const expected = await DB.getCharacter('emotion-backup');
+        const zip = await JSZip.loadAsync(await (await exportUserSpaces('text_only', 'current')).arrayBuffer());
+        await commitSpaceRows(await openSpaceDB('default'), { characters: [] }, true);
+        await importUserSpaces(zip);
+        const restored = (await DB.getCharacter('emotion-backup'))!;
+        expect(restored.activeBuffs).toEqual(expected!.activeBuffs);
+        expect(restored.buffInjection).toBe(expected!.buffInjection);
+        if (remove) expect(restored.buffInjection).toBe('');
+    }
+});
+
+it('keeps text-only decoration backups readable and allows new imports after restore', async () => {
+    const { DECORATION_STORE, readLibraryDecorations, saveLibraryDecoration } = await import('./decorationLibrary');
+    const old = { format: 'sullyos-chat-decoration', version: 1, name: '旧装扮', _libraryId: 'old-outfit', parts: {
+        background: {image: 'data:image/png;base64,YQ==', style: 'plain'}, sound: {src:'data:audio/wav;base64,YQ==',volume:0.5}, css: '.sully-chat-root{color:red}'
+    }};
+    await DB.saveAsset(DECORATION_STORE, JSON.stringify([old]));
+    const zip = await openBackupZip(await exportUserSpaces('text_only','current'));
+    await DB.saveAsset(DECORATION_STORE, '[]');
+    await importUserSpaces(zip);
+    const list = await readLibraryDecorations();
+    expect(list[0]).toMatchObject({_libraryId:'old-outfit',parts:{background:{image:null},sound:null,css:old.parts.css}});
+    await saveLibraryDecoration({format:'sullyos-chat-decoration',version:1,name:'新装扮',parts:{css:'.sully-chat-root{color:blue}'}},{kind:'imported'});
+    expect((await readLibraryDecorations()).map(p=>p.name)).toEqual(['新装扮','旧装扮']);
+    await zip.close();
+});
+
+it('exports and restores around malformed inline images, reports damage and preserves the source', async () => {
+    const bad = 'data:image/png;base64,%%%';
+    await DB.saveAsset('appearance_preset_broken', JSON.stringify({name:'旧外观',image:bad,text:'保留文字'}));
+    let missing: BackupMissingAsset[] = [];
+    const blob = await exportUserSpaces('full','current',undefined,false,items=>{missing=items;});
+    expect(missing).toEqual([expect.objectContaining({reason:'damaged'})]);
+    expect(JSON.stringify(missing)).not.toContain(bad);
+    expect(JSON.parse((await DB.getAsset('appearance_preset_broken'))!).image).toBe(bad);
+    const zip = await openBackupZip(blob);
+    await importUserSpaces(zip);
+    expect(JSON.parse((await DB.getAsset('appearance_preset_broken'))!)).toMatchObject({text:'保留文字',image:''});
+    await zip.close();
 });

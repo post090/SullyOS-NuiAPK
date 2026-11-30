@@ -10,7 +10,14 @@
  *   - 飞书多维表格集成                        → /feishu/*
  *   - 麦当劳 / 瑞幸 点单 MCP                   → /mcp/mcd /mcp/luckin
  *   - Cloudflare API 中转（一键部署后端用）    → /cf-api
- *   - 好友圈微博扫码和只读同步                → /weibo
+ *   - 主动消息 2.0 部署代码包代拉              → /amsg-bundle
+ *   - 好友圈微博扫码和只读同步、微博图片      → /weibo /weibo-image
+ *   - 语音合成（ElevenLabs / Fish Audio）     → /elevenlabs/tts /fishaudio/tts
+ *   - 付费语音识别                            → /minimax/stt /fishaudio/stt /elevenlabs/stt
+ *   - 作曲（Replicate）                       → /replicate/*
+ *   - 网易云音乐                              → /netease/*
+ *   - 聊天链接展开与网页正文抓取              → /expand-url /fetch-webpage
+ *   - 小红书 Lite（旧版接口另在 /xhs/*）       → /api/*
  *
  * 默认指向作者部署的公共实例。如果作者哪天不再维护、或你想完全自托管，
  * 把自己部署的 worker 地址填进「设置 → 网络代理 (Worker)」即可，
@@ -23,6 +30,8 @@
  * Fork 特化：本 Fork 允许通过环境变量 VITE_PROXY_WORKER / VITE_DEFAULT_WORKER 覆盖默认地址，
  * 自用时可在 .env.local 或构建时注入自己的 Worker，避免把个人地址硬编码进代码。
  * 例：VITE_PROXY_WORKER=https://your-worker.your-subdomain.workers.dev
+ * 填了则只有音乐走那个地址。小红书设置里另存一份 serverUrl，默认是这里的 `/api`
+ * （Lite 已内嵌在主代理里），用户也可以改成自己部署的服务。
  */
 
 export const DEFAULT_PROXY_WORKER =

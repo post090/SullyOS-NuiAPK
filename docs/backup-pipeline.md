@@ -202,6 +202,7 @@ Blob 是否真的占内存，取决于浏览器引擎，而且两家的行为都
 - **数据库表分类表**登记主库和协同库里的每一张表：怎么备份（全量；仅媒体时保留哪些字段；仅文字时怎么处理），或者为什么不备份（例如 `blob_assets` 走共享图片，`api_call_log` 是本机调用记录）。
   - 导出遍历数据库里实际存在的表，查这张表决定怎么处理。遇到没登记的表，照常全量备份并打警告。
   - 测试从建表定义里取出所有表名，断言每一张都已登记。
+  - 主库和协同库之外的独立库不进备份。音乐 App 的本地曲库 `sully-local-music` 放的是用户导入的音频文件，可以重新导入，放进备份会让体积膨胀几百 MB，所以单独建库、不进备份，见 [`local-music.md`](./local-music.md)。
 - **本地设置分类表**登记每一个要带走的键，或者带走规则（前缀、正则），并标出它属于哪一类：
   - 普通设置：随备份走；
   - 凭据：受「带走后端连接」偏好控制；
@@ -213,6 +214,13 @@ Blob 是否真的占内存，取决于浏览器引擎，而且两家的行为都
   - 这次改造新增的本机状态键 `sullyos_notice_restore_damaged_assets_v1`（恢复时跳过的坏图清单，重启后提示一次就清掉）属于设备状态。
   - 导出中断留痕 `sullyos_notice_export_progress_v1`（见第四期）属于设备状态：它描述的是这台设备上一次没走完的导出。
   - 主动消息 2.0 救援模式警告的本机副本 `amsg2_rescue_alert_v1`（Worker 报过的救援留痕和已确认记录，见 `utils/amsgRescueAlert.ts`）属于设备状态：恢复到新设备后，新设备会自己去问 Worker；跟着备份走反而会把旧设备的「已确认」带过去，让新设备少弹一次警告。
+  - 云端生成的在飞登记表 `amsg2_cloud_gen_jobs_v1` 和已落地底账 `amsg2_cloud_gen_done_v1`（见 `utils/cloudGen/registry.ts`）属于设备状态：它们描述的是这台设备交出去、还没收尾的任务，恢复到新设备上只会挡住新任务或让结果对不上号。现在由 `userSpaceBackup.ts` 的 `privateLocalExcluded` 排除，`userSpaceExportStreaming.test.ts` 钉住。
+  - 本机生成的在飞标记 `sullyos_notice_local_gen_inflight_v1`（页面进后台时还没回来的本机模型请求的用途，下次启动补报使用统计后清掉，见 `utils/localGenInterruption.ts`）属于设备状态：它只对这台设备上一次页面生命有意义。`sullyos_notice_` 前缀让它成为各用户空间共用的键，重开后进哪个空间都读得到、不随迁入独立用户带走；多用户导出由 `privateLocalExcluded` 排除，单用户导出本来就只带白名单。`localGenInterruption.test.ts` 钉住这三点。
+  - 使用统计告知弹窗的状态 `sullyos_notice_analytics_v1`（见 `utils/analytics.ts`）属于设备状态：它记的是这台设备弹没弹过，带到另一台设备会让那边不告知就开始上报。`analytics.test.ts` 钉住。
+  - 调试面板换假模型前的 API 备份 `sullyos_dev_fake_llm_v1`（见 [`fake-llm.md`](./fake-llm.md)）属于设备状态：里面是真 Key，只对这台设备上那次切换有意义。
+  - 「减弱模糊」开关 `sullyos_reduced_blur_v1`（见 `utils/blurPolicy.ts`）属于设备状态：它是针对这台设备性能做的选择，各用户空间共用，但恢复到另一台设备时不带过去。`blurPolicy.test.ts` 钉住这两点。
+  - canary 通道系列状态键（`sullyos_release_channel`、`sullyos_channel_arrival` 及 `sullyos_canary_*`，见 `utils/releaseChannel.ts` 的 `isCanaryDeviceStorageKey`）属于设备状态：各用户空间共用，但不进备份、恢复时也不改写当前设备的通道选择。备份包头用 `releaseChannel` / `canaryOnly` 记录来源通道，正式版恢复时在写库前执行二次确认或破坏性改动拦截（`utils/backupImportPolicy.ts`），由 `canaryBackupGate.test.ts` 钉住。
+  - 记忆向量开机扫描的完成记录 `mp_vector_compact_scan_v1`（见 `utils/memoryPalace/db.ts`）属于设备状态：它只说明这台设备上这个用户空间的向量表近期完整扫过一遍。恢复或导入开始写库时所有空间的记录一并作废，7 天后也会自动过期。`vectorCompactScan.test.ts` 钉住。
   - 测试枚举代码里出现过的 localStorage 键名（常量和前缀），断言每一个都能归到某一类。
 
 ### 临时文件
@@ -476,3 +484,24 @@ Blob 是否真的占内存，取决于浏览器引擎，而且两家的行为都
 ### 之后
 
 增量云备份、备份引擎搬进 Worker、后台备份。后台备份依赖第四期。
+
+## 损坏库抢救导出与角色档案多槽安全快照
+
+Chromium 将部分较大的 IndexedDB 值存成外部文件；文件缺失时会抛 `NotReadableError: Data lost due to missing file`，整表或整页读取可能随之失败。此错误无法证明具体诱因或其他数据完整性（[Chromium 错误分类说明](https://groups.google.com/a/chromium.org/g/blink-dev/c/JmDqNNWGm20)）。针对局部文件缺失，系统分两层处理：
+
+### 1. 角色档案三槽错峰安全快照（`utils/characterSafetySnapshots.ts`）
+
+- **独立数据库 `SullyOS_CharacterSafety`**：不修改主库 `AetherOS_Data` 的版本号，故障抢救连接不指定主库版本，避免因抢救而触发 schema 升级事务；本机存储统计将其归入「神经链接（角色资料）」，普通备份导出不重复携带这份本机冗余副本。
+- **三槽按分钟轮换（`0 / 1 / 2`）**：首次写入 `0` 号槽并将后续活动槽设为 `1`，之后每满 60 秒轮换一格，优先使用 `durability: strict` 提交。错开覆盖时间以保留较早副本，不能保证闪存落盘或抵御设备、磁盘和整个站点数据受损；不替代外部备份。
+- **启动空闲补齐与读取自愈**：启动读出角色列表后，在空闲时为尚无快照的存量角色补齐基线；`DB.getCharacter` 与 `DB.getAllCharacters` 遇到 `NotReadableError` 时，按单键隔离只读事务逐槽读取完好快照、取保存时间最新的一份写回主库并继续启动。仅当本机尚无任何可读快照时才原样抛出错误，交由 `DatabaseGuard` 暂停主界面。删除角色、删除用户空间、整表覆盖导入或重置全部数据时同步清理对应快照。
+
+### 2. 数据库故障页紧急抢救导出（`utils/databaseRescueExport.ts`、`components/DatabaseGuard.tsx`）
+
+- **常驻逃生入口**：「暂时无法读取本地数据」故障页提供「紧急抢救导出备份」，不修改或清空本机原库，产出标准的 `sully-user-spaces` 归档包，可直接用于「导入备份」或「迁入独立用户」。
+- **两步保存交接**：抢救扫描与压缩耗时较长，完成后由用户再次点击「保存抢救备份 (.zip)」在新鲜手势下调用 `shareOrDownloadBlob`（原生壳启用 `nativeChunked` 分块写缓存并拉起系统分享），区分已分享、已下载、取消与失败。
+- **只读连接**：抢救主库、协同库和共享素材时使用不带版本号的连接，不触发旧主库迁移，不写回占位角色；临时文件写满等导出失败直接报告，不当作损坏记录静默跳过。
+- **逐键降级读取**：正常页沿用 `readStorePage` 游标；某页读取报错时自动切换为 `openKeyCursor`（仅扫描 LevelDB 键索引）配合单键独立只读事务 `get(key)`，并捕获单行内嵌二进制或共享素材读取异常，仅跳过物理损坏的条目，其余数据照常入包。
+- **同编号占位角色壳**：若 `characters` 表某条记录无法读取且无安全快照，`openKeyCursor` 仍能拿到原角色主键。导出器会从动态、攻略本、日记等幸存记录尽力找回角色名字与头像，按原主键写入占位角色档案，使幸存的全部聊天记录与记忆宫殿在导回后仍归属在该角色名下，并在包内附带 `抢救导出报告.txt` 与 `diagnostics/rescue-report.json`。
+
+### 导出中的旧空素材
+单用户旧格式导出遇到协同附件 Blob 为空时跳过该二进制文件并写入缺失素材清单，不改原记录；清单与其他缺图记录合并。多用户导出遇到格式损坏的内嵌图片时记录损坏位置、在导出副本中置空，其余记录继续；非图片二进制及内存、磁盘错误仍报错，不静默丢弃。

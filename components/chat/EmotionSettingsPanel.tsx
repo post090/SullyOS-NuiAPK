@@ -1,7 +1,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { CharacterProfile, ApiPreset, APIConfig, CharacterBuff, PromptTemplate } from '../../types';
-import ApiConnectionPicker, { ApiTriple } from '../os/ApiConnectionPicker';
+import { useOS } from '../../context/OSContext';
 import { isScheduleFeatureOn } from '../../utils/scheduleGenerator';
 import {
     EMOTION_PROMPT_PLACEHOLDERS,
@@ -9,12 +9,13 @@ import {
     EMOTION_PROMPT_RULES_SUMMARY,
     SCHEDULE_PROMPT_RULES_SUMMARY,
 } from './ChatConstants';
+import ApiSlotEditor from '../settings/ApiSlotEditor';
 
 interface EmotionSettingsPanelProps {
     char: CharacterProfile;
-    apiPresets: ApiPreset[];
-    addApiPreset: (name: string, config: APIConfig) => void;
-    onSave: (config: NonNullable<CharacterProfile['emotionConfig']>) => void;
+    apiPresets?: ApiPreset[];
+    addApiPreset?: (name: string, config: APIConfig, group?: string) => void;
+    onSave?: (config: NonNullable<CharacterProfile['emotionConfig']>) => void;
     onClearBuffs: () => void;
     /** 保存角色字段（用于 prompt 自定义） */
     onUpdateCharacter?: (patch: Partial<CharacterProfile>) => void;
@@ -54,9 +55,7 @@ function deleteTemplate(id: string) {
 const EmotionSettingsPanel: React.FC<EmotionSettingsPanelProps> = ({
     char, apiPresets, addApiPreset, onSave, onClearBuffs, onUpdateCharacter
 }) => {
-    // 副 API 连接（站点+模型选择器；null = 跟随主 API；旧手填值原样带入）
-    const [emoApi, setEmoApi] = useState<ApiTriple | null>(null);
-    const [dirty, setDirty] = useState(false);
+    const { apiConfig, updateApiConfig } = useOS();
 
     // ── Prompt 自定义 state ──
     const [promptTab, setPromptTab] = useState<'emotion' | 'schedule'>('emotion');
@@ -72,9 +71,6 @@ const EmotionSettingsPanel: React.FC<EmotionSettingsPanelProps> = ({
 
     // Sync form state from character
     useEffect(() => {
-        const s = char.emotionConfig;
-        setEmoApi(s?.api?.baseUrl ? { baseUrl: s.api.baseUrl, apiKey: s.api.apiKey, model: s.api.model } : null);
-        setDirty(false);
         setEmotionMode(char.emotionPromptMode || 'append');
         setEmotionText(char.emotionPromptCustom || '');
         setScheduleMode(char.schedulePromptMode || 'append');
@@ -83,14 +79,6 @@ const EmotionSettingsPanel: React.FC<EmotionSettingsPanelProps> = ({
 
     // 加载模板列表
     useEffect(() => { setTemplates(loadTemplates()); }, [showPromptEditor]);
-
-    const handleSave = () => {
-        const api = emoApi?.baseUrl ? emoApi : undefined;
-        // 与日程强制同步：日程/情绪总开关开启时情绪必跑。
-        // 注意 scheduleFeatureEnabled=true 时即使还没选 scheduleStyle，也应保持情绪开启。
-        onSave({ enabled: isScheduleFeatureOn(char), api });
-        setDirty(false);
-    };
 
     // ── Prompt 自定义操作 ──
     const isEmotionTab = promptTab === 'emotion';
@@ -104,7 +92,7 @@ const EmotionSettingsPanel: React.FC<EmotionSettingsPanelProps> = ({
     const handleSavePrompt = () => {
         if (!onUpdateCharacter) return;
         if (isEmotionTab) {
-            onUpdateCharacter({
+            onUpdateCharacter?.({
                 emotionPromptMode: emotionMode,
                 emotionPromptCustom: emotionText.trim() || undefined,
             });
@@ -305,14 +293,6 @@ const EmotionSettingsPanel: React.FC<EmotionSettingsPanelProps> = ({
             {/* ── 原 API 设置 ── */}
             <div>
                 <div className="text-xs font-bold text-slate-700 mb-1">🎭 情绪 / 意识流 API</div>
-                <div className="text-[11px] text-slate-500 leading-relaxed space-y-1">
-                    <p>
-                        原版情绪 buff 就在这里。与日程<b>强制同步</b>：日程开 → 自动启用；日程关 → 一起停。
-                    </p>
-                    <p className="text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-2 py-1.5">
-                        ⚙️ 下方不填 = 自动用主 API。想细腻点就填个 <b>Claude 系列</b>模型。
-                    </p>
-                </div>
             </div>
 
             {!scheduleOn && (
@@ -321,34 +301,28 @@ const EmotionSettingsPanel: React.FC<EmotionSettingsPanelProps> = ({
                 </div>
             )}
 
-            {/* API 连接：站点+模型选择器（站点管理在 系统设置 → API 配置） */}
-            <div className="space-y-3">
-                <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest pl-1 block">副 API 配置</label>
-                <ApiConnectionPicker
-                    value={emoApi}
-                    onChange={cfg => { setEmoApi(cfg); setDirty(true); }}
-                    followLabel="跟随主 API"
-                />
-
-                <button
-                    onClick={handleSave}
-                    disabled={!dirty}
-                    className={`w-full py-2.5 rounded-xl text-xs font-bold transition-all ${
-                        dirty
-                            ? 'bg-pink-500 text-white shadow-md active:scale-95'
-                            : 'bg-slate-100 text-slate-400 cursor-not-allowed'
-                    }`}
-                >
-                    {dirty ? '保存副 API 配置' : '✓ 已保存'}
-                </button>
-            </div>
+            <ApiSlotEditor
+                slotName="情绪副API"
+                value={apiConfig.emotionApi ?? char.emotionConfig?.api}
+                onCommit={(next) => {
+                    updateApiConfig({ emotionApi: next });
+                    onSave?.({
+                        enabled: isScheduleFeatureOn(char),
+                        api: next ? { baseUrl: next.baseUrl, apiKey: next.apiKey, model: next.model } : undefined,
+                    });
+                }}
+                followButtonLabel="清空并回退主 API"
+                globalScopeNotice="全局共用 · 修改后对所有角色的情绪与意识流评估生效"
+                helperText="与日程开关联动：日程开启时自动启用情绪评估。留空时自动使用主对话 API。"
+                meta={{ appId: 'chat', appName: '消息', charId: char.id, charName: char.name }}
+            />
 
             {/* Current buffs */}
             {buffs.length > 0 ? (
                 <div>
                     <div className="flex items-center justify-between mb-2">
                         <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest pl-1">当前情绪状态</label>
-                        <button onClick={onClearBuffs} className="text-xs text-slate-400 hover:text-red-400 transition-colors">清除</button>
+                        <button type="button" onClick={onClearBuffs} className="text-xs text-slate-400 hover:text-red-400 transition-colors">清除</button>
                     </div>
                     <div className="flex flex-wrap gap-2">
                         {buffs.map(buff => (
@@ -358,7 +332,7 @@ const EmotionSettingsPanel: React.FC<EmotionSettingsPanelProps> = ({
                                 style={{
                                     backgroundColor: buff.color ? buff.color + '22' : '#fdf2f8',
                                     color: buff.color || '#db2777',
-                                    border: `1px solid ${buff.color ? buff.color + '55' : '#fbcfe8'}`
+                                    border: `1px solid ${buff.color ? buff.color + '55' : '#fbcfe8'}`,
                                 }}
                             >
                                 {buff.emoji && <span>{buff.emoji}</span>}
