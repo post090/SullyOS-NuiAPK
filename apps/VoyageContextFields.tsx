@@ -1,5 +1,5 @@
-import React, { useEffect, useId, useMemo, useState } from 'react';
-import { Books, CaretDown, Check, Eye, FloppyDisk, PencilSimpleLine } from '@phosphor-icons/react';
+import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { Books, CaretDown, Check, Eye, PencilSimpleLine } from '@phosphor-icons/react';
 import type { CharacterProfile } from '../types';
 import { DB } from '../utils/db';
 import { availableVoyageBooks, buildVoyageReference, readContextChoice, restrictVoyageChoice, saveContextChoice, type VoyageContextChoice } from '../utils/voyage/characterContext';
@@ -9,8 +9,7 @@ type Actor = Pick<CharacterProfile, 'id' | 'systemPrompt' | 'mountedWorldbooks'>
 export function useVoyageContext(actor: Actor) {
     const [selection, setChoice] = useState<VoyageContextChoice | null>(null);
     const [refreshed, setRefreshed] = useState<{ from: Actor; current: Actor } | null>(null);
-    const [saved, setSaved] = useState(false);
-    const [saving, setSaving] = useState(false);
+    const lastEdit = useRef(0);
     const [error, setError] = useState('');
     const profile = refreshed?.from === actor ? refreshed.current : actor;
     const books = useMemo(() => availableVoyageBooks(profile.mountedWorldbooks), [profile.mountedWorldbooks]);
@@ -22,7 +21,14 @@ export function useVoyageContext(actor: Actor) {
             .catch(() => { if (active) setError('未能读取此角色的资料选择。'); });
         return () => { active = false; };
     }, [actor.id]);
-    function onChange(value: VoyageContextChoice) { setChoice(value); setSaved(false); setError(''); }
+    function onChange(value: VoyageContextChoice) {
+        setChoice(value);
+        setError('');
+        const edit = ++lastEdit.current;
+        void saveContextChoice(actor.id, value).catch(() => {
+            if (edit === lastEdit.current) setError('这次修改未保存，请重试。');
+        });
+    }
     async function referenceForSubmission() {
         if (!choice) throw new Error('请稍候，正在读取此角色的资料。');
         const current = await DB.getCharacter(actor.id);
@@ -38,14 +44,7 @@ export function useVoyageContext(actor: Actor) {
         await saveContextChoice(actor.id, verified);
         return text;
     }
-    return { choice, books, reference, saved, saving, error, onChange, referenceForSubmission,
-        onSave: async () => {
-            if (!choice) return;
-            setSaving(true);
-            try { await saveContextChoice(actor.id, choice); setSaved(true); setError(''); }
-            catch { setError('资料选择保存失败，请重试。'); }
-            finally { setSaving(false); }
-        } };
+    return { choice, books, reference, error, onChange, referenceForSubmission };
 }
 export function VoyageCharacterSettings({ actor }: { actor: Actor }) {
     const context = useVoyageContext(actor);
@@ -81,11 +80,11 @@ const promptSources = [
     { mode: 'none', title: '不附带' },
 ] as const;
 
-export default function VoyageContextFields({ context, busy }: { context: ReturnType<typeof useVoyageContext>; busy?: boolean }) {
-    const { choice, books, reference, saved, saving, error, onChange, onSave } = context;
+export default function VoyageContextFields({ context, busy, brief }: { context: ReturnType<typeof useVoyageContext>; busy?: boolean; brief?: string }) {
+    const { choice, books, reference, error, onChange } = context;
     const sourceGroup = useId();
     if (!choice) return <p role={error ? 'alert' : 'status'} className={error ? 'voyage-error' : 'voyage-muted'}>{error || '正在读取角色资料…'}</p>;
-    return <fieldset className="voyage-reference" disabled={busy || saving} aria-label="随简报发送的角色资料">
+    return <fieldset className="voyage-reference" disabled={busy} aria-label="寄给策划的角色资料">
         <fieldset className="voyage-source"><legend>提示词来源</legend>
             <div className="voyage-switch voyage-source-tabs">{promptSources.map(({ mode, title }) =>
                 <label key={mode}><input type="radio" name={sourceGroup} value={mode} checked={choice.mode === mode}
@@ -115,13 +114,9 @@ export default function VoyageContextFields({ context, busy }: { context: Return
             </details>
             <details><summary><Eye className="voyage-index-icon" size={32} aria-hidden="true"/><span>发送前预览</span>
                 <CaretDown className="voyage-disclosure" size={16} aria-hidden="true"/></summary>
-                <pre>{reference || '只发送旅行简报'}</pre>
+                <pre>{[brief, reference].filter(Boolean).join('\n\n') || '不附带角色资料'}</pre>
             </details>
         </div>
-        <button type="button" className="voyage-primary" disabled={saved || saving} onClick={() => void onSave()}>
-            {saved ? <Check size={19} weight="bold" aria-hidden="true"/> : <FloppyDisk size={19} aria-hidden="true"/>}
-            <span aria-live="polite">{saving ? '正在保存…' : saved ? '已保存' : '保存资料'}</span>
-        </button>
-        {error && <p role="alert" className="voyage-error">{error}</p>}
+        {error && <p role="alert" className="voyage-error">{error} <button type="button" onClick={() => onChange(choice)}>重试</button></p>}
     </fieldset>;
 }

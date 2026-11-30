@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { test, onTestFinished, vi } from 'vitest';
 import { createRequest, digest, enableCharacterReview, enableChatReview, getRequest, review, reviewCharacter, submitDraft, supplementPhotos } from './plans.mjs';
 import { deliverPending, subscription, subscribedGrants } from './events.mjs';
-import { recordChatReview, referencePage } from './chat-review.mjs';
+import { recordChatReview, referencePage, reviewCard } from './chat-review.mjs';
+import { cardUri, cardMime } from './review-card.mjs';
 import { issueWishPass, deliverWish, reviewWish, getRevisionContext } from './wishes.mjs';
 import voyageWorker from './index.mjs';
 import { fixture } from './testDatabase.mjs';
@@ -37,6 +38,10 @@ test('Dot round trips the full reviewed branches, validates every station and pr
     branches:[{atStop:0,rejoinAt:2,defaultLabel:'午后去船坞',defaultCondition:'当天能够乘车往返',options:[variant]}]}});
   for (const omitted of [{visuals:undefined}, {effort:undefined}, {sourceNumbers:[4]}]) {
     await assert.rejects(submitDraft(db,owner,id,0,makeDraft({...option,stops:[{...option.stops[0],...omitted}]})));
+  }
+  for (const preview of [{label:'拆开蓝信封'}, {condition:'蓝信封到了'}, {impact:'留下蓝信封'}]) {
+    const early = {...makeDraft({...option,...preview}),arrivalOnly:['蓝信封']};
+    await assert.rejects(submitDraft(db,owner,id,0,early), /到站才揭晓/);
   }
   const plan=makeDraft(option);
   const receipt=await submitDraft(db,owner,id,0,plan);
@@ -672,8 +677,16 @@ test('real OAuth PKCE keeps legacy approvals on the device and permits chat revi
   assert.match(instructions.submissionNotes, /行程节奏：轻松 \/ 自由 30 分钟/);
   assert.match(instructions.submissionNotes, /限定到访日/);
   const dual = await readResult('submit_draft', { requestId: dualId, baseVersion: 0, draft: oldToolDraft });
-  const ownerVote = await readResult('record_chat_review', { requestId: dualId, ...dual, decision: 'approve', ownerReply: '通过' });
+  const shown = await callTool('show_draft_review',{requestId:dualId,version:dual.version,digest:dual.digest});
+  const card = shown.structuredContent;
+  assert.equal(card.version,dual.version);
+  assert.equal(card.digest,dual.digest);
+  const {result:resource} = await rpc('resources/read',{uri:cardUri});
+  assert.equal(resource.contents[0].mimeType,cardMime);
+  assert.match(resource.contents[0].text,/提修改意见/);
+  const ownerVote = await readResult('record_chat_review', { requestId: card.requestId, ...dual, decision: 'approve', ownerReply: '通过' });
   assert.equal(ownerVote.state, 'character_review');
+  assert.equal(ownerVote.reviewStatus, '已通过，待旅行者审阅');
   const actorPath = dualPath + '/character-review';
   const actorVote = { ...dual, decision: 'approve', feedback: '元旦去走走。', startDate: '2027-01-01', endDate: '2027-01-01' };
   assert.equal((await api(actorPath, token, actorVote)).status, 401);
@@ -708,6 +721,39 @@ test('pins the owner, grant, reply and shown version across revisions and concur
   await assert.rejects(createRequest(db, owner, id, '散步', '换了资料'), /其他内容/);
   assert.equal((await getRequest(db, owner, id)).referenceText, '  主设原文\n');
 });
+test.each(['通过','嗯','OK','第6版 海岛 通过'])('binds an owner reply “%s” to the displayed edition among multiple trips', async ownerReply => {
+  const {DB:db}=fixture();
+  const grant='my-reviewer';
+  const simple={...draft,itinerary:{...draft.itinerary,stops:draft.itinerary.stops.map(stop=>({...stop,effort:'gentle',flexibleMinutes:5}))}};
+  await createRequest(db,owner,id,'去海岛','',grant,true);
+  let edition, oldCard;
+  for (let n=1; n<=6; n++) {
+    edition=await submitDraft(db,owner,id,n-1,{...simple,destination:'海岛',outline:'看港口 '+n});
+    if (n===5) oldCard=await reviewCard(db,owner,grant,await getRequest(db,owner,id));
+    if (n<6) await review(db,owner,id,{...edition,decision:'return',feedback:'调整一下'});
+  }
+  const other='lakeside-trip';
+  await createRequest(db,owner,other,'去湖边','',grant,true);
+  await submitDraft(db,owner,other,0,{...simple,destination:'湖畔'});
+  const card=await reviewCard(db,owner,grant,await getRequest(db,owner,id));
+  assert.deepEqual(await reviewCard(db,owner,grant,await getRequest(db,owner,id)),card);
+  const vote=(requestId,reply,version=card.version,digest=card.digest)=>
+    recordChatReview(db,owner,grant,{requestId,version,digest,ownerReply:reply,decision:'approve'});
+  await assert.rejects(vote(id,'通过'),/海岛（第 6 版）.*湖畔（第 1 版）/);
+  await assert.rejects(vote(card.requestId,'好哦'),/明确回复/);
+  await assert.rejects(vote(id,'嗯'),/明确回复/);
+  await assert.rejects(vote(oldCard.requestId,'嗯',oldCard.version,oldCard.digest),/第 5 版.*第 6 版.*看港口 6/);
+  await assert.rejects(vote(oldCard.requestId,'通过'),/绑定了另一版/);
+  await assert.rejects(recordChatReview(db,owner,'another-grant',{...card,ownerReply:'嗯',decision:'approve'}),/授权/);
+  const ref=ownerReply.includes('海岛') ? id : card.requestId;
+  assert.equal((await vote(ref,ownerReply)).state,'character_review');
+  assert.equal((await vote(ref,ownerReply)).state,'character_review');
+  assert.equal((await getRequest(db,owner,other)).state,'draft');
+  assert.equal((await getRequest(db,owner,id)).approvedDraft,null);
+  const receipt=await db.prepare('SELECT owner_reply FROM owner_review_cards WHERE owner=? AND id=? AND version=6').bind(owner,id).all();
+  assert.deepEqual(receipt.results.map(row=>row.owner_reply),[ownerReply]);
+});
+
 test('long character reference pages round-trip intact, including supplementary characters', () => {
   const text = 'a'.repeat(5999) + '🎒后续';
   const first = referencePage(text);

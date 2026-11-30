@@ -8,10 +8,10 @@ export function JourneyVision({ name, checked, disabled, onChange }: { name?:str
 }
 
 export default function JourneyConsent({ name, checked, disabled, onChange, vision, onVision }: { name?: string; checked: boolean; disabled: boolean; onChange: (checked: boolean) => void; vision:boolean; onVision:(value:boolean)=>void }) {
-    return <div><label className="voyage-journey-consent">
+    return <div className="voyage-consents"><label className="voyage-journey-consent">
         <input type="checkbox" checked={checked} disabled={disabled} onChange={event => onChange(event.target.checked)}/>
         <span><strong>{name ? '让' + name + '按约出发' : '按约出发'}</strong>
-            <small>把本次行程、角色资料和对话 API 配置交给自己的主动消息服务。角色确认日期后，云端会按站使用你的 API 额度，锁屏也能旅行。</small></span>
+            <small>将行程、角色资料和对话 API 配置交给你的主动消息服务。确认日期后，锁屏也能按站出发，使用你的 API 额度。</small></span>
     </label>
     <JourneyVision name={name} checked={vision} disabled={disabled} onChange={onVision}/></div>;
 }

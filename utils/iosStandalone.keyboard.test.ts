@@ -245,4 +245,19 @@ describe('iOS 全屏 PWA 键盘态', () => {
         expect(inKeyboardMode()).toBe(false);
         expect(appHeight()).toBe(`${SCREEN_H}px`);
     });
+
+    it('restores the Android shell when pairing removes the input before the last viewport resize', async () => {
+        Object.defineProperty(navigator, 'userAgent', {value:'Android WebView',configurable:true});
+        await install();
+        const field = focusTextarea();
+        emitViewportResize(SCREEN_H - KEYBOARD_H);
+        expect(visibleAppHeight()).toBe(`${SCREEN_H - KEYBOARD_H}px`);
+        field.remove();
+        window.dispatchEvent(new Event('keyboardDidHide'));
+        expect(visibleAppHeight()).toBe(`${SCREEN_H}px`);
+        expect(inKeyboardMode()).toBe(false);
+        window.dispatchEvent(new Event('keyboardWillShow'));
+        emitViewportResize(SCREEN_H - KEYBOARD_H);
+        expect(visibleAppHeight()).toBe(`${SCREEN_H - KEYBOARD_H}px`);
+    });
 });

@@ -209,7 +209,7 @@ function messages(s:Station,imageUrl?:string,weather?:Awaited<ReturnType<typeof 
     const system = s.job.identityContext+'\n\n你正在'+s.job.destination+'旅行。'+(s.job.companions?'同行安排：'+s.job.companions+'。':'')
         +(s.job.funding?'自费旅行，只能从已预留的 '+s.job.funding.budget+' '+s.job.funding.currency+' 中选择已核实单价的商品。':'这趟旅行属于赠礼，旅费全免。')
         +'由你自己决定行动，用自己的第一人称原话回应眼前这一幕。'
-        +'资料是虚拟现场，参考照片有真实作者。你可以只写给自己，也可以单独写一张给对方的明信片。'
+        +'你可以只写给自己，也可以挑一张沿途的参考照片，或写一张给对方的明信片。引用照片时保留摄影者的署名。'
         +'只返回 JSON。reply 是留在私人旅行手账里的当场回答（1 至 2000 字）。';
     if (!stop) return [{role:'system' as const,content:system},{role:'user' as const,content:JSON.stringify({
         task:'这趟旅行结束了。只回顾你实际作出的选择，可以写一句返程感想。输出 {"action":"return","reply":"你的原话"}。',

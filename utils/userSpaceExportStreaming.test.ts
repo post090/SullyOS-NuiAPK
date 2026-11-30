@@ -65,7 +65,7 @@ vi.mock('./backupArchiveWriter', async importOriginal => {
 });
 
 import { openSpaceDB } from './db';
-import { saveUserSpaces, writeSpaceLocal } from './userSpaces';
+import { readSpaceLocal, saveUserSpaces, writeSpaceLocal } from './userSpaces';
 import { commitSpaceRows, readSpaceStore } from './userSpaceData';
 import { exportUserSpaces, importUserSpaces, lastUserSpaceExport } from './userSpaceBackup';
 import { PAGE_BYTE_BUDGET } from './backupPageReader';
@@ -73,6 +73,7 @@ import { EXPORT_TRACE_KEY, type ExportTrace } from './backupExportTrace';
 import { TASK_TRACE_KINDS } from './taskTraceReport';
 import { canMigrateLocalKey } from './independentUserRemap';
 import { VOYAGE_PHOTO_RETRY_KEY } from './voyage/journalPhotos';
+import { VOYAGE_PAIRING_KEY } from './voyage/letter';
 
 const messages = (count: number, content = (i: number) => `第 ${i} 句`) =>
     Array.from({ length: count }, (_, i) => ({ id: i + 1, charId: 'c', role: 'user', type: 'text', timestamp: 1_700_000_000_000 + i, content: content(i) }));
@@ -170,6 +171,7 @@ it('restores a streamed archive written to disk row for row, multi-page tables, 
     };
     await commitSpaceRows(db, rows);
     const before = await snapshot(db, Object.keys(rows));
+    writeSpaceLocal('default',{[VOYAGE_PAIRING_KEY]:'paired-on-original-device'});
 
     const archive = await exportUserSpaces('full', 'current');
     // 交回的是磁盘文件的切片（WebKit 319985 的绕法），带压缩包类型。
@@ -179,9 +181,12 @@ it('restores a streamed archive written to disk row for row, multi-page tables, 
     expect(archive.size).toBe(temp.files[0].chunks.reduce((sum, chunk) => sum + chunk.byteLength, 0));
     const zip = await JSZip.loadAsync(await archive.arrayBuffer());
     expect((await manifestOf(zip)).spaces[0].stores.messages).toHaveLength(3);
+    expect((await manifestOf(zip)).spaces[0].local).not.toHaveProperty(VOYAGE_PAIRING_KEY);
+    writeSpaceLocal('default',{[VOYAGE_PAIRING_KEY]:'paired-on-receiving-device'});
 
     await commitSpaceRows(db, Object.fromEntries(Object.keys(rows).map(store => [store, []])), true);
     await importUserSpaces(zip);
+    expect(readSpaceLocal('default')[VOYAGE_PAIRING_KEY]).toBe('paired-on-receiving-device');
     expect(await snapshot(db, Object.keys(rows))).toEqual(before);
 });
 
@@ -308,7 +313,7 @@ it('leaves a readable trace behind when the export disappears midway without rea
 
 it('keeps the trace out of every space-local and shared setting in the archive, and out of migration', async () => {
     saveUserSpaces([{ id: 'default', name: '小明' }, { id: 'u_second', name: '小明二号' }]);
-    writeSpaceLocal('u_second', { chat_bg: 'blue', [VOYAGE_PHOTO_RETRY_KEY]:'[]' });
+    writeSpaceLocal('u_second', { chat_bg: 'blue', [VOYAGE_PHOTO_RETRY_KEY]:'[]', [VOYAGE_PAIRING_KEY]:'private-device-pair' });
     // 其余长任务的留痕和这份一样是本机状态：假装它们也还在，同样不能进包。
     const otherKeys = TASK_TRACE_KINDS.map(kind => kind.key).filter(key => key !== EXPORT_TRACE_KEY);
     for (const key of otherKeys) localStorage.setItem(key, '{"version":1,"step":"测试"}');
@@ -319,7 +324,7 @@ it('keeps the trace out of every space-local and shared setting in the archive, 
     expect(presentDuringExport).toBe(true);
     const manifest = await manifestOf(zip);
     expect(manifest.spaces).toHaveLength(2);
-    for (const key of [EXPORT_TRACE_KEY, VOYAGE_PHOTO_RETRY_KEY, ...otherKeys]) {
+    for (const key of [EXPORT_TRACE_KEY, VOYAGE_PHOTO_RETRY_KEY, VOYAGE_PAIRING_KEY, ...otherKeys]) {
         expect(Object.keys(manifest.settings)).not.toContain(key);
         for (const space of manifest.spaces) expect(Object.keys(space.local)).not.toContain(key);
     }
@@ -327,6 +332,7 @@ it('keeps the trace out of every space-local and shared setting in the archive, 
     expect(text).not.toContain('_progress_v1');
     expect(canMigrateLocalKey(EXPORT_TRACE_KEY)).toBe(false);
     expect(canMigrateLocalKey(VOYAGE_PHOTO_RETRY_KEY)).toBe(false);
+    expect(canMigrateLocalKey(VOYAGE_PAIRING_KEY)).toBe(false);
 });
 
 it.each([

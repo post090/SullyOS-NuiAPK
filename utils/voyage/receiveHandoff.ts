@@ -71,7 +71,7 @@ export async function receiveHandoff(parent:TravelInvitation,raw:string) {
             return child;
         } catch(e) {try {tx.abort();} catch {/* already finished */} await finished.catch(()=>undefined); throw e;}
     });
-    await saveVoyageReviewEvent(child,draft,'received','收到后续行程。',{roleText:handoff.roleText,replayed:true,recordedAt:handoff.at});
+    if (handoff.roleText) await saveVoyageReviewEvent(child,draft,'received','收到后续行程。',{roleText:handoff.roleText,replayed:true,recordedAt:handoff.at});
     await saveVoyageReviewEvent(child,draft,'approve',handoff.feedback,{...draft.travelDates,roleText:handoff.roleText,replayed:true,recordedAt:handoff.at});
     if (typeof window!=='undefined') window.dispatchEvent(new CustomEvent(INVITATIONS_CHANGED,{detail:{charId:child.charId}}));
     return child;

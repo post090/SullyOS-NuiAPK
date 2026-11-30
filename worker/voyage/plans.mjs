@@ -1,6 +1,7 @@
 import { MAX_VOYAGE_REFERENCE_BYTES } from '../../utils/voyage/referenceLimits.js';
 import { allVoyageStops, itinerarySchema, MAX_VOYAGE_SOURCES, readItinerary } from '../../utils/voyage/itinerary.ts';
 import { readTravelDates } from '../../utils/voyage/reviewDates.ts';
+import { travelerLetterText } from '../../utils/voyage/reviewProtocol.ts';
 import { voyageStopAt } from '../../utils/voyage/execution.ts';
 import { hasSubmissionNotes, restoreSubmissionNotes } from './submission-notes.mjs';
 import { restoreLegacyRoute } from './legacy-route.mjs';
@@ -31,7 +32,8 @@ export const draftSchema = {
   required: [...Object.keys(fields), 'sources', 'itinerary'],
   properties: {
     ...Object.fromEntries(Object.entries(fields).map(([k, maxLength]) => [k, { type: 'string', maxLength }])),
-    outline: { type: 'string', maxLength: fields.outline, description: '供出发前了解的大概安排和节奏；分站时间、在地资料与探索选择单独放在 itinerary。' },
+    outline: { type: 'string', minLength: 1, maxLength: fields.outline, description: '直接写给旅行者的完整信件正文，每版必填。原文分段寄出。自然写出风光、节奏和可选安排，现场惊喜仅写入 scene，班次与时长存入 itinerary。' },
+    arrivalOnly: {type:'array',maxItems:48,items:{type:'string',minLength:1,maxLength:100},description:'到站才可揭晓的礼物或情景关键词。服务用来检查标题、信件和分支预览。'},
     revisionBrief: { type: 'string', minLength: 1, maxLength: 1000, description: '途中改稿必填。给角色看的变化说明：回应原愿望、实际改动的时间和接驳、天气依据及可保留或跳过的安排。只写作决定所需的内容，将惊喜留在现场。' },
     sources: { type: 'array', minItems: 1, maxItems: MAX_VOYAGE_SOURCES, items: { type: 'string', format: 'uri' } },
     itinerary: itinerarySchema,
@@ -40,10 +42,17 @@ export const draftSchema = {
 function validateDraft(value) {
   if (!value || !Array.isArray(value.sources) || !value.sources.length || value.sources.length > MAX_VOYAGE_SOURCES)
     throw new InputError('请列出资料来源');
+  let outline;
+  try { outline = travelerLetterText(value.outline); }
+  catch (error) { throw new InputError(error.message); }
   const draft = Object.fromEntries(
-    Object.entries(fields).map(([key, max]) => [key, cleanText(value[key], max)]),
+    Object.entries(fields).map(([key, max]) => [key, key === 'outline' ? outline : cleanText(value[key], max)]),
   );
   if (value.revisionBrief !== undefined) draft.revisionBrief = cleanText(value.revisionBrief, 1000);
+  if (value.arrivalOnly !== undefined) {
+    if (!Array.isArray(value.arrivalOnly) || value.arrivalOnly.length > 48) throw new InputError('到站才揭晓的词条格式有误。');
+    draft.arrivalOnly = value.arrivalOnly.map(term => cleanText(term,100));
+  }
   draft.sources = value.sources.map((source) => {
     const url = URL.parse(cleanText(source, 500));
     if (!url || url.protocol !== 'https:' || url.username || url.password)
@@ -53,6 +62,15 @@ function validateDraft(value) {
   if (value.itinerary !== undefined) {
     try { draft.itinerary = readItinerary(value.itinerary, draft.sources.length); }
     catch (error) { throw new InputError(error.message); }
+  }
+  if (draft.arrivalOnly?.length) {
+    const visible = [draft.destination, draft.outline, draft.revisionBrief,
+      ...(draft.itinerary ? allVoyageStops(draft.itinerary).map(stop => stop.reviewLabel ?? stop.place) : []),
+      ...(draft.itinerary?.branches ?? []).flatMap(branch => [branch.defaultLabel, branch.defaultCondition,
+        ...branch.options.flatMap(option => [option.label, option.condition, option.impact])])];
+    const fold = text => text.normalize('NFKC').toLowerCase().replace(/\s+/gu,'');
+    if (visible.filter(Boolean).map(fold).some(text=>draft.arrivalOnly.some(term=>text.includes(fold(term)))))
+      throw new InputError('提前可见的文字透露了到站才揭晓的内容。请策划修改这一版的正文、标题或选项后再提交。');
   }
   return draft;
 }
@@ -283,6 +301,12 @@ export async function review(db, owner, id, input, reviewerGrant = null) {
     )
     .bind(state, feedback, state, owner, id, version, Number(Boolean(policy)), owner, id, version, hash, reviewerGrant, reviewerGrant);
   const statements = [change];
+  if (reviewerGrant && typeof input.ownerReply === 'string') {
+    statements.push(db.prepare(`INSERT INTO owner_review_cards(owner,id,version,reviewer_grant,handle,decision,owner_reply)
+      SELECT ?,?,?,?,?,?,? WHERE changes()=1
+      ON CONFLICT(owner,id,version,reviewer_grant) DO UPDATE SET decision=excluded.decision,owner_reply=excluded.owner_reply`)
+      .bind(owner,id,version,reviewerGrant,'card_' + crypto.randomUUID(),decision,input.ownerReply));
+  }
   if (state === 'returned')
     statements.push(
       db

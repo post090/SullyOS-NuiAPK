@@ -32,8 +32,10 @@ function StopReferences({ stop }: { stop: VoyageStop }) {
 function PlanStop({ stop, sources }: { stop: VoyageStop; sources: string[] }) {
     const [open, setOpen] = useState(false);
     return <details onToggle={event => setOpen(event.currentTarget.open)}>
-        <summary><span className="voyage-meta"><span>第 {stop.day} 天</span><time>{stop.startLocal}</time><span>{stop.durationMinutes} 分钟</span></span><strong>{stop.place}</strong></summary>
+        <summary><span className="voyage-meta"><span>第 {stop.day} 天</span></span><strong>{stop.reviewLabel ?? stop.place}</strong></summary>
         <dl>
+            <dt>当地安排</dt><dd><time>{stop.startLocal}</time> 起，约 {stop.durationMinutes} 分钟</dd>
+            {stop.reviewLabel && stop.place !== stop.reviewLabel && <><dt>地点</dt><dd>{stop.place}</dd></>}
             {open && <StopReferences stop={stop}/>}
             {stop.effort && <><dt>活动强度</dt><dd>{travelEffortLabels[stop.effort]}</dd></>}
             {stop.flexibleMinutes !== undefined && <><dt>可自由安排</dt><dd>{stop.flexibleMinutes} 分钟</dd></>}
@@ -43,7 +45,7 @@ function PlanStop({ stop, sources }: { stop: VoyageStop; sources: string[] }) {
             {!!stop.offers?.length && <><dt>可选择的消费</dt><dd><ul>{stop.offers.map(item => <li key={item.label}>{item.label}　{item.currency} {item.amount}</li>)}</ul></dd></>}
             <dt>天气与备选</dt><dd>{stop.weatherPlan}</dd>
             <dt>地点与故事</dt><dd>{stop.placeNotes}</dd>
-            <dt>到站现场（虚拟）</dt><dd>{stop.scene}</dd>
+            <dt>到站现场</dt><dd>{stop.scene}</dd>
             <dt>可以怎么选</dt><dd><ul>{stop.choices.map(choice => <li key={choice}>{choice}</li>)}</ul></dd>
             <dt>本站来源</dt><dd>{stop.sourceNumbers.map(n => {
                 const url = sources[n - 1];
@@ -64,7 +66,7 @@ export default function VoyagePlanPaper({ draft, approved, archive=false }: { dr
         {draft.travelDates && <p className="voyage-meta"><time>{draft.travelDates.startDate}</time> 至 <time>{draft.travelDates.endDate}</time><span>{draft.travelDates.timeZone}</span></p>}
         {draft.characterFeedback && <section><h3>角色的回信</h3><p className="voyage-letter-text">{draft.characterFeedback}</p></section>}
         {draft.content.revisionBrief && <section><h3>这次怎么改</h3><p>{draft.content.revisionBrief}</p></section>}
-        <p>{outline}</p>
+        <p className="voyage-letter-text">{outline}</p>
         {itinerary && <section className="voyage-stops">
             <h3>分站行程</h3><small className="voyage-meta"><span>当地时间</span><span>{itinerary.timeZone}</span></small>
             {itinerary.stops.map((stop, index) => {

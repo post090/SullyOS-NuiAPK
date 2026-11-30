@@ -9,7 +9,7 @@ export interface VoyageHandoff {
     jobId:string;
     at:number;
     draft:TripDraft;
-    roleText:string;
+    roleText?:string;
     feedback:string;
     funding?:{budget:number;currency:string};
 }
@@ -20,19 +20,12 @@ export async function continuationIds(charId:string, parentId:string, parentJob:
         jobId:await plannerHash(JSON.stringify(['continuation',parentJob,index,digest]))};
 }
 
-export function amendmentReading(draft:TripDraft,wish:string,previous:string) {
-    const itinerary = draft.content.itinerary!;
-    return [wish, '新安排：'+draft.content.destination, draft.content.revisionBrief,previous && '上一封修改意见：'+previous,
-        ...itinerary.stops.map(stop=>'第 '+stop.day+' 天　'+(stop.reviewLabel ?? stop.place)+'　'+stop.startLocal+'，约 '+stop.durationMinutes+' 分钟'
-            +(stop.availableOn?.length?'　限 '+stop.availableOn.join('、'):''))].filter(Boolean).join('\n');
-}
-
 export async function readHandoff(raw:string, parent:{charId:string;id:string;jobId:string;digest:string}):Promise<VoyageHandoff> {
     const parsed = JSON.parse(raw);
     const draft = parseDraft(parsed.draft);
     if (!draft?.travelDates || !await matchesTripDigest(draft) || !Number.isSafeInteger(parsed.stopIndex) || parsed.stopIndex < -1 ||
         !Number.isSafeInteger(parsed.at) || parsed.at<=0 || !/^[a-f0-9]{64}$/.test(parsed.requestId) ||
-        typeof parsed.roleText !== 'string' || typeof parsed.feedback !== 'string' || !parsed.feedback.trim())
+        (parsed.roleText !== undefined && typeof parsed.roleText !== 'string') || typeof parsed.feedback !== 'string' || !parsed.feedback.trim())
         throw new Error('后续行程的回执不完整。');
     const ids = await continuationIds(parent.charId,parent.id,parent.jobId,parent.digest,parsed.stopIndex,draft.digest);
     if (ids.jobId!==parsed.jobId || ids.letterId!==parsed.letterId) throw new Error('后续行程与原手帐不匹配。');

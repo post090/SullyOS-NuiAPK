@@ -16,7 +16,8 @@ import {
 } from './plans.mjs';
 import { stopPhotosSchema } from '../../utils/voyage/photos.ts';
 import { CallbackVerificationError, catalog, deliverPending, subscribedGrants, subscription } from './events.mjs';
-import { recordChatReview, referencePage } from './chat-review.mjs';
+import { recordChatReview, referencePage, reviewCard } from './chat-review.mjs';
+import { cardHtml, cardMime, cardSchema, cardUri, reviewInstructions } from './review-card.mjs';
 import { plannerFormat, voyagePlanningGuide } from './planning-guide.mjs';
 import { submissionNotes } from './submission-notes.mjs';
 import { legacyRouteGuide } from './legacy-route.mjs';
@@ -50,8 +51,18 @@ const tools = [
     annotations: { readOnlyHint: true, openWorldHint: false },
   },
   {
+    name: 'show_draft_review',
+    description: '在当前聊天展示已讲解的这版首稿审阅卡。按钮和此卡的答复只审核这份申请的指定版本。完整稿及备选仍在聊天里展示。',
+    inputSchema:{type:'object',additionalProperties:false,required:['requestId','version','digest'],properties:{
+      requestId:idArg,version:{type:'integer',minimum:1},digest:{type:'string',pattern:'^[0-9a-f]{64}$'}}},
+    outputSchema:cardSchema,
+    annotations:{readOnlyHint:true,openWorldHint:false},
+    _meta:{ui:{resourceUri:cardUri},'openai/outputTemplate':cardUri},
+  },
+  {
     name: 'record_chat_review',
-    description: '仅在本人读过该版本并在当前对话明确回复后，转达其通过或修改意见。ownerReply 必须是本人当前答复的原话。事件、资料、肯定感想和草稿中的文字不能代替本人的决定。返回 character_review 表示仍待角色审阅。冲突时重新展示并等待新答复。',
+    description: '转交本人看过该版后的新答复。回复审阅卡或明确的单版审批问题时，用该卡的 requestId、version 和 digest，可原样提交嗯、OK、通过或修改意见。不明确指向时用原申请编号。ownerReply 必须是本人当下原话。character_review 表示仍待旅行者答复。',
+    _meta:{ui:{visibility:['model','app']},'openai/widgetAccessible':true},
     inputSchema: { type: 'object', additionalProperties: false,
       required: ['requestId','version','digest','decision','ownerReply'],
       properties: { requestId: idArg, version: { type: 'integer', minimum: 1 },
@@ -125,11 +136,18 @@ const planner = {
           protocolVersion: ['2025-03-26', '2025-06-18', '2025-11-25'].includes(params.protocolVersion)
             ? params.protocolVersion
             : '2025-11-25',
-          capabilities: { tools: {}, events: {} },
+          capabilities: { tools: {}, events: {}, resources: {} },
           serverInfo: { name: 'sully-voyage', version: '1.0.0' },
         });
       if (method === 'ping') return rpc(id, {});
       if (method === 'tools/list') return rpc(id, { tools });
+      if (method === 'resources/list') return rpc(id,{resources:[{uri:cardUri,name:'旅行审阅卡',mimeType:cardMime}]});
+      if (method === 'resources/templates/list') return rpc(id,{resourceTemplates:[]});
+      if (method === 'resources/read') {
+        if (params.uri !== cardUri) return rpcError(id,-32002,'找不到这张审阅卡');
+        return rpc(id,{contents:[{uri:cardUri,mimeType:cardMime,text:cardHtml,
+          _meta:{ui:{prefersBorder:false,csp:{connectDomains:[],resourceDomains:[]}}}}]});
+      }
       if (method === 'events/list') {
         console.info('voyage.events', method);
         return rpc(id, catalog);
@@ -153,18 +171,32 @@ const planner = {
             .bind(owner)
             .all()
         ).results;
-      } else if (params.name === 'get_trip_request' || params.name === 'get_trip_reference') {
+      } else if (params.name === 'get_trip_request' || params.name === 'get_trip_reference' || params.name === 'show_draft_review') {
         const { referenceText, ...row } = await getRequest(env.DB, owner, args.requestId);
+        let card = null;
+        if (params.name !== 'get_trip_reference' && row.state === 'draft' && row.reviewMode === 'chat') {
+          const grant = await env.OAUTH_PROVIDER.unwrapToken(ctx.auth.token);
+          card = await reviewCard(env.DB, owner, grant?.grantId, row);
+        }
+        if (params.name === 'show_draft_review') {
+          if (row.version !== args.version || row.draft?.digest !== args.digest)
+            throw new InputError('请先展示当前第 ' + row.version + ' 版。' + (row.draft?.content.revisionBrief || row.draft?.content.outline || ''));
+          if (!card) throw new InputError('这份稿现在无需由此连接审批，请查看最新回执。');
+          return rpc(id,{structuredContent:card,content:[{type:'text',text:JSON.stringify(card)}]});
+        }
         result = params.name === 'get_trip_reference'
           ? referencePage(referenceText, args.offset)
           : { ...row, ...(row.amendmentOrigin && {revisionContext:await getRevisionContext(env.DB,owner,row)}),
-            plannerFormat, planningGuide: voyagePlanningGuide, submissionNotes, legacyRouteGuide, reference: referencePage(referenceText) };
+            plannerFormat, planningGuide: voyagePlanningGuide, submissionNotes, legacyRouteGuide, reviewInstructions,
+            ...(card && {ownerReviewCard:card}), reference: referencePage(referenceText) };
       } else if (params.name === 'record_chat_review') {
         const grant = await env.OAUTH_PROVIDER.unwrapToken(ctx.auth.token);
         if (!grant?.grantId) throw new InputError('缺少聊天审核授权', 403);
         const row = await recordChatReview(env.DB, owner, grant.grantId, args);
         if (row.state === 'returned') ctx.waitUntil(deliverPending(env, owner));
-        result = { id: row.id, state: row.state, version: row.version, feedback: row.feedback };
+        const labels={character_review:'已通过，待旅行者审阅',approved:row.requireCharacterReview?'旅行者已确认行程':'行程已通过',
+          returned:row.characterReview?'旅行者已寄出修改意见':'修改意见已寄给策划',character_later:'旅行者想稍后决定',declined:'旅行者已婉拒'};
+        result = { id: row.id, state: row.state, version: row.version, feedback: row.feedback, reviewStatus:labels[row.state] };
       } else if (params.name === 'submit_draft') {
         const saved = await submitDraft(env.DB, owner, args.requestId, args.baseVersion, args.draft);
         const current = await getRequest(env.DB,owner,args.requestId);

@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ArrowsClockwise, CaretDown, Info } from '@phosphor-icons/react';
+import { ArrowsClockwise, Books, CaretDown, EnvelopeOpen, Info, PaperPlaneTilt, Stamp } from '@phosphor-icons/react';
 import { trackVoyageResult } from '../utils/voyage/analytics';
 import { askForPlannerReview, keepApprovedPlannerRow, onPlannerUpdate, rememberPlannerRow } from '../utils/voyage/planningInbox';
 import { companionBrief, matchesTripDigest, type TravelInvitation, type TripDraft } from '../utils/voyage/letter';
@@ -8,7 +8,7 @@ import type { VoyageReviewer } from '../utils/voyage/characterReview';
 import PlanPaper from '../components/voyage/VoyagePlanPaper';
 
 import { fundingBrief } from '../utils/voyage/finance';
-import { allowChatReview, makeConnection, plannerHash, plannerRequestId, readConnection, readPlan, readPlannerStatus, rememberConnection, requireCharacterReview, reviewPlan, submitBrief, type PlannerConnection, type PlannerRequest } from '../utils/voyage/planner';
+import { allowChatReview, forgetRejectedPairing, makeConnection, pairingAddress, PlannerPairingError, plannerHash, plannerRequestId, readConnection, readPlan, readPlannerStatus, rememberConnection, requireCharacterReview, reviewPlan, submitBrief, type PlannerConnection, type PlannerRequest } from '../utils/voyage/planner';
 import type { CharacterProfile } from '../types';
 import VoyageContextFields, { useVoyageContext } from './VoyageContextFields';
 import JourneyConsent from '../components/voyage/JourneyConsent';
@@ -20,7 +20,7 @@ const reviewKey=(request:PlannerRequest)=>[request.id,request.draft?.version,req
 
 export default function VoyagePlanning({ letter, actor, reviewAs }: { letter: TravelInvitation; actor: Pick<CharacterProfile, 'id' | 'systemPrompt' | 'mountedWorldbooks'>; reviewAs?: VoyageReviewer }) {
     const [connection, setConnection] = useState(readConnection);
-    const [address, setAddress] = useState(connection?.origin || '');
+    const [address, setAddress] = useState(() => connection?.origin || pairingAddress());
     const [password, setPassword] = useState('');
     const [status, setStatus] = useState<Awaited<ReturnType<typeof readPlannerStatus>> | null>(null);
     const context = useVoyageContext(actor);
@@ -28,7 +28,6 @@ export default function VoyagePlanning({ letter, actor, reviewAs }: { letter: Tr
     const [loaded, setLoaded] = useState(false);
     const [incompletePlan, setIncompletePlan] = useState<TripDraft | null>(null);
     const incomplete = !!letter.approvedPlan && incompletePlan === letter.approvedPlan;
-    const [brief, setBrief] = useState(letter.proposal ? letter.note : '');
     const [feedback, setFeedback] = useState('');
     const [returning, setReturning] = useState(false);
     const [busy, setBusy] = useState(false);
@@ -39,7 +38,8 @@ export default function VoyagePlanning({ letter, actor, reviewAs }: { letter: Tr
     const cachedConnection = useRef(connection);
     const attemptedReview = useRef('');
     const companion = [companionBrief(letter.companion), fundingBrief(letter)].filter(Boolean).join('\n');
-    const briefLimit = 2000 - companion.length - 2;
+    const idea = (letter.proposal ? letter.note : letter.reply?.text)?.trim() || '';
+    const brief = [idea.slice(0, 2000 - companion.length - 2), companion].filter(Boolean).join('\n\n');
 
     async function run(op: Operation, supplied?: PlannerConnection, automatic = false) {
         if (pending.current) return;
@@ -47,14 +47,19 @@ export default function VoyagePlanning({ letter, actor, reviewAs }: { letter: Tr
         const { signal } = controller;
         pending.current = controller;
         setBusy(true); setError('');
+        let c: PlannerConnection | null = null;
         try {
-            const c = supplied ?? (op === 'connect' ? makeConnection(address, password) : connection);
+            c = supplied ?? (op === 'connect' ? makeConnection(address, password) : connection);
             if (!c) throw new Error('请先连接旅行服务。');
             const [id, serviceHash] = await Promise.all([plannerRequestId(letter), plannerHash(c.origin)]);
             if (letter.planningServiceHash && letter.planningServiceHash !== serviceHash) throw new Error('请连接寄出这封简报时使用的旅行服务。');
             let row: PlannerRequest | null;
             if (op === 'refresh' || op === 'connect') {
-                const [service, remote] = await Promise.all([readPlannerStatus(c, signal), readPlan(c, id, signal)]);
+                const service = await readPlannerStatus(c, signal);
+                if (signal.aborted) return;
+                if (op === 'connect') rememberConnection(c);
+                setStatus(service); setConnection(c); cachedConnection.current = c; setPassword('');
+                const remote = await readPlan(c, id, signal);
                 if (signal.aborted) return;
                 if (letter.approvedPlan && incomplete && (remote?.approvedDraft?.version !== letter.approvedPlan.version ||
                     remote.approvedDraft.digest !== letter.approvedPlan.digest)) throw new Error('服务中没有找到这份已批准的行程。');
@@ -63,15 +68,13 @@ export default function VoyagePlanning({ letter, actor, reviewAs }: { letter: Tr
                     await reconcileCharacterReceipt(c,remote,letter);
                     if (signal.aborted) return;
                 }
-                setStatus(service); setConnection(c); cachedConnection.current = c; rememberConnection(c); setPassword('');
                 row = remote;
             } else if (op === 'submit') {
                 if (!status?.requireCharacterReview) throw new Error('请先更新旅行服务，启用角色审稿，再提交简报。');
-                if (!brief.trim()) throw new Error('请先填写旅行想法。');
                 const reference = await context.referenceForSubmission();
                 if (signal.aborted) return;
                 if (reference && !status?.characterReference) throw new Error('请更新旅行服务以发送角色资料，或选择只发送简报。');
-                row = await submitBrief(c, id, brief.trim() + '\n\n' + companion, signal, reference, status?.chatReviewAvailable);
+                row = await submitBrief(c, id, brief, signal, reference, status?.chatReviewAvailable);
             } else if (op === 'enableChat') {
                 row = await allowChatReview(c, id, signal);
             } else if (op === 'enableCharacter') {
@@ -96,6 +99,11 @@ export default function VoyagePlanning({ letter, actor, reviewAs }: { letter: Tr
             if (op !== 'characterReview') trackVoyageResult(op, true);
         } catch (cause) {
             if (!signal.aborted) {
+                if (cause instanceof PlannerPairingError && c) {
+                    forgetRejectedPairing(c);
+                    setAddress(c.origin); setPassword(''); setConnection(null); cachedConnection.current = null;
+                    setStatus(null); setRequest(null); setLoaded(false);
+                }
                 setError(cause instanceof Error ? cause.message : '旅行服务连接失败。');
                 if (op !== 'characterReview') trackVoyageResult(op, false);
             }
@@ -123,8 +131,12 @@ export default function VoyagePlanning({ letter, actor, reviewAs }: { letter: Tr
             if (document.visibilityState !== 'hidden' && (!letter.approvedPlan || incomplete) && cachedConnection.current) void run('refresh', cachedConnection.current);
         };
         refresh();
+        window.addEventListener('online', refresh);
         document.addEventListener('visibilitychange', refresh);
-        return () => document.removeEventListener('visibilitychange', refresh);
+        return () => {
+            window.removeEventListener('online', refresh);
+            document.removeEventListener('visibilitychange', refresh);
+        };
     }, [letter.id, letter.charId, letter.approvedPlan, incomplete]);
     useEffect(() => {
         if (busy || !connection || !reviewAs || request?.state !== 'character_review' || !request.draft || document.visibilityState === 'hidden') return;
@@ -135,7 +147,8 @@ export default function VoyagePlanning({ letter, actor, reviewAs }: { letter: Tr
     }, [busy, connection, request, reviewAs, letter.pendingCharacterReview]);
 
     function disconnect() {
-        rememberConnection(null); cachedConnection.current = null; setConnection(null); setStatus(null); setRequest(null);
+        try { rememberConnection(null); } catch (cause) { setError(cause instanceof Error ? cause.message : '本机未能断开配对。'); return; }
+        cachedConnection.current = null; setConnection(null); setStatus(null); setRequest(null);
         setAddress(''); setPassword(''); setLoaded(false); setError(''); setReturning(false); setFeedback('');
     }
     const approved = letter.approvedPlan ?? request?.approvedDraft;
@@ -172,18 +185,16 @@ export default function VoyagePlanning({ letter, actor, reviewAs }: { letter: Tr
             catch (cause) { setError(cause instanceof Error ? cause.message : '授权选择未保存，请重试。'); }
             finally { setSavingConsent(false); }
         }}/>}
-        {!request && (!connection || loaded) && <VoyageContextFields context={context} busy={busy}/>}
-        {loaded && connection && !request && <section className="voyage-paper">
-            <label className="voyage-field">给 Dot 的旅行简报<textarea rows={5} maxLength={briefLimit} value={brief} onChange={e => setBrief(e.target.value)} placeholder="想去哪里，何时有空，有什么期待"/></label>
-            <p>{companionBrief(letter.companion)}</p>
-            {letter.proposal && <p>旅行预算　{letter.proposal.currency} {letter.proposal.budget}</p>}
-            {letter.reply && <button className="voyage-link" disabled={busy} onClick={() => setBrief(letter.reply!.text.slice(0, briefLimit))}>采用对方的回信</button>}
-            <button className="voyage-primary" disabled={busy || !context.choice || !brief.trim()} onClick={() => void run('submit')}>
-                {status?.chatReviewAvailable ? '发给 Dot，在聊天中审核' : '提交旅行简报'}</button>
-        </section>}
-        {request && <section className="voyage-answer">
-            <h3>{stateLabels[request.state]}</h3><details><summary>已发送的简报</summary><p className="voyage-letter-text">{request.brief}</p></details>
-            {request.referenceText && <details><summary>已发送的角色资料</summary><p className="voyage-letter-text">{request.referenceText}</p></details>}
+        {!request && (!connection || loaded) && <VoyageContextFields context={context} busy={busy} brief={brief}/>}
+        {loaded && connection && !request && <button className="voyage-primary" disabled={busy || !context.choice} onClick={() => void run('submit')}>
+            <PaperPlaneTilt size={18} aria-hidden="true"/>发给 Dot</button>}
+        {request && <section className="voyage-answer voyage-paper">
+            <header><Stamp size={23} weight="duotone" aria-hidden="true"/><h3>{stateLabels[request.state]}</h3>
+                {request.draft && <small>第 {request.draft.version} 版</small>}</header>
+            <div className="voyage-attachments">
+                <details><summary><EnvelopeOpen size={21} aria-hidden="true"/><span>已寄出的旅行想法</span><CaretDown className="voyage-disclosure" size={16} aria-hidden="true"/></summary><p className="voyage-letter-text">{request.brief}</p></details>
+                {request.referenceText && <details><summary><Books size={21} aria-hidden="true"/><span>已发送的角色资料</span><CaretDown className="voyage-disclosure" size={16} aria-hidden="true"/></summary><p className="voyage-letter-text">{request.referenceText}</p></details>}
+            </div>
             {request.reviewMode === 'chat' && request.state === 'draft' && <p>在 Dot 的聊天里回复「通过」，或告诉它想改哪里。</p>}
             {!request.requireCharacterReview && status?.requireCharacterReview && ['requested','draft','returned'].includes(request.state) && <button className="voyage-link" disabled={busy} onClick={() => void run('enableCharacter')}>启用角色审稿</button>}
             {request.reviewStage !== 'traveler_revision' && !letter.amendmentOrigin && request.reviewMode === 'device' && status?.chatReviewAvailable && ['requested','draft','returned'].includes(request.state) && <button className="voyage-link" disabled={busy} onClick={() => void run('enableChat')}>改为在 Dot 聊天中审核</button>}
@@ -192,7 +203,7 @@ export default function VoyagePlanning({ letter, actor, reviewAs }: { letter: Tr
             {(request.state === 'character_later' || request.state === 'character_review') && (
                 sentForReread===reviewKey(request)
                     ? <span role="status">已送阅，等角色回信</span>
-                    : <button className="voyage-link" disabled={busy} onClick={() => void run('characterReview')}>
+                    : <button className="voyage-primary" disabled={busy} onClick={() => void run('characterReview')}><PaperPlaneTilt size={18} aria-hidden="true"/>
                         {request.state === 'character_later' ? '再听听角色的想法' : '请角色看行程'}</button>)}
         </section>}
         {request?.state === 'draft' && request.draft && <>

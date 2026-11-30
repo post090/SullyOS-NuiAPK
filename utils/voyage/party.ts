@@ -10,6 +10,7 @@ import { voyageRunNamespace, voyageStopAt } from './execution';
 import { listInvitations, writeLetter } from './invitations';
 import { parseInvitationReply, type TravelInvitation } from './letter';
 import { plannerHash } from './planner';
+import { travelerLetterText } from './reviewProtocol';
 
 function acceptedGroup(letter: TravelInvitation, letters: TravelInvitation[]) {
     const origin = letter.partyOrigin;
@@ -61,20 +62,18 @@ export async function inviteVoyageCompanion(source: TravelInvitation, host: Char
         return { letters, saved, ...checkOpenParty(saved) };
     }
     async function run() {
-        const { saved, dates, plan, stops, letters } = await reload();
+        const { saved, dates, plan, letters } = await reload();
         const roster = [host.name, ...publicVoyageCompanions(saved,letters)];
-        const outline = [plan.content.destination, dates.startDate + ' 至 ' + dates.endDate + '（' + dates.timeZone + '）',
-            ...stops.map(s => '第 ' + s.day + ' 天，' + (s.reviewLabel ?? s.place) + '，约 ' + s.durationMinutes + ' 分钟'),
-            '已同意这套日期的旅行者：' + roster.join('、')].join('\n');
+        const outline = travelerLetterText(plan.content.outline);
         async function ask(actor: CharacterProfile, question: string) {
             const api = resolveDialogueApi(config,actor);
             if (!api.baseUrl || !api.model) throw new Error('请先配置' + actor.name + '的对话 API。');
             const char = { ...actor };
-            const prompt = question + '\n' + outline;
-            await injectMemoryPalace(char,undefined,prompt,resolveCharacterUser(user,char).name);
+            await injectMemoryPalace(char,undefined,outline,resolveCharacterUser(user,char).name);
             const messages = await ContextBuilder.buildCharacterRequest({char,user,instructions:
-                '双方都可自由决定是否同行。这是尚未出发的一趟虚拟赠礼旅行。只以自己的身份作答。只有愿意和对方结伴，而且同意完整的共同起止日期，才选 accept。暂缓选 later，婉拒选 decline。只返回 JSON，包含 decision 和本人的简短回信 text。接受时必须以 YYYY-MM-DD 在 startDate、endDate 重述并确认共同日期。'},
-                [{role:'user',content:prompt}]);
+                [question, '共同日期：' + dates.startDate + ' 至 ' + dates.endDate + '（' + dates.timeZone + '）。已同行：' + roster.join('、'),
+                    '双方都可自由决定是否同行。只以自己的身份作答。只有愿意和对方结伴，而且同意完整的共同起止日期，才选 accept。暂缓选 later，婉拒选 decline。只返回 JSON，包含 decision 和本人的简短回信 text。接受时必须以 YYYY-MM-DD 在 startDate、endDate 重述并确认共同日期。'].join('\n')},
+                [{role:'user',content:outline}]);
             signal.throwIfAborted();
             const data = await safeFetchJson(normalizeLlmBaseUrl(api.baseUrl,api.apiType) + '/chat/completions',{
                 method:'POST', signal, headers:{'Content-Type':'application/json',Authorization:'Bearer ' + (api.apiKey || 'sk-none')},

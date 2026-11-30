@@ -5,7 +5,8 @@ import type {VoyageApiAttempt} from '../../../utils/voyage/execution';
 import {readAssistantMessage,splitInlineThinking} from '../../../utils/assistantThinking';
 import {isVoyageJobId,parseVoyageExecutionJob,parseVoyageExperience,readVoyageChangeDesk,voyageRunNamespace,voyageStopAt,
     type VoyageExecutionJob,type VoyageExperience} from '../../../utils/voyage/execution';
-import {amendmentReading,continuationIds,type RevisionReply,type VoyageHandoff} from '../../../utils/voyage/handoff';
+import {continuationIds,type RevisionReply,type VoyageHandoff} from '../../../utils/voyage/handoff';
+import {reviewCalendarContext} from '../../../utils/voyage/reviewDates';
 import {matchesTripDigest,type TripDraft} from '../../../utils/voyage/letter';
 import {readScheduleWishNote} from '../../../utils/voyage/journalTypes';
 import {parseDraft,readCharacterDecision,type CharacterReviewBody} from '../../../utils/voyage/reviewProtocol';
@@ -18,7 +19,7 @@ interface Inbox {
     ns:string; job:VoyageExecutionJob; index:number; desk:NonNullable<VoyageExecutionJob['changeDesk']>;
     history:VoyageExperience[]; wish:string; values:Map<string,string>;
 }
-interface ReviewTurn {charId:string;jobId:string;index:number;draft:TripDraft;roleText:string;attemptKey:string;previousFeedback?:string;manualNonce?:string;apiAttempt?:VoyageApiAttempt}
+interface ReviewTurn {charId:string;jobId:string;index:number;draft:TripDraft;roleText:string;requestId:string;attemptKey:string;previousFeedback?:string;manualNonce?:string;apiAttempt?:VoyageApiAttempt}
 const done = {decision:'skip-push' as const,reason:'voyage-revision'};
 const quiet = (reason:string) => ({skip:true as const,reason});
 const livedStops = (history:VoyageExperience[]) => history.filter(e=>!e.origin && !!e.reply && ['visit','stay','rest'].includes(e.action)).length;
@@ -69,7 +70,7 @@ async function startContinuation(ctx:KindTransport, box:Inbox, handoff:VoyageHan
     await ctx.writeState!(ns,[{key:'plan',value:await packStateValue(JSON.stringify(next))}]);
     await bookStations(ctx,next,0);
 }
-async function receive(ctx:KindTransport,box:Inbox,row:Record<string,unknown>,draft:TripDraft,roleText:string) {
+async function receive(ctx:KindTransport,box:Inbox,row:Record<string,unknown>,draft:TripDraft,roleText?:string) {
     if (row.requestId!==box.values.get('wish:'+box.index) || !isVoyageJobId(row.requestId) || !draft.travelDates) return;
     const answer=readCharacterDecision(row.characterReview,draft);
     if (answer.decision!=='approve' || answer.startDate!==draft.travelDates.startDate || answer.endDate!==draft.travelDates.endDate) return;
@@ -135,14 +136,14 @@ export const voyageRevisionHandler:FireKindHandler={
         const manual=rawManual ? JSON.parse(rawManual) : undefined;
         const manualNonce=manual && typeof manual.nonce==='string' && /^[a-f\d-]{36}$/i.test(manual.nonce) &&
             manual.feedback===deferredReply?.feedback && box.values.get('reread-used:'+suffix)!==manual.nonce ? manual.nonce as string : undefined;
-        const roleText=amendmentReading(draft,box.wish,deferredReply?.feedback ?? (typeof row.previousCharacterFeedback==='string'?row.previousCharacterFeedback:''));
+        const roleText=draft.content.outline;
         const receiptKey=(deferred?'reread:':'review:')+suffix;
         const rawPrevious=box.values.get(receiptKey);
         const previous=rawPrevious ? JSON.parse(rawPrevious) as RevisionReply : undefined;
         const saved=previous?.decision.version===draft.version ? previous : undefined;
         if (row.state==='approved') {
             const reread=box.values.get('reread:'+suffix);
-            await receive(ctx,box,row,draft,reread?(JSON.parse(reread) as RevisionReply).roleText:saved?.roleText ?? roleText);
+            await receive(ctx,box,row,draft,reread?(JSON.parse(reread) as RevisionReply).roleText:saved?.roleText);
             return quiet('voyage-revision-confirmed');
         }
         if (saved && !(deferred && manualNonce && saved.decision.decision==='later')) {
@@ -159,24 +160,21 @@ export const voyageRevisionHandler:FireKindHandler={
         }
         const latest=box.history.filter(e=>e.reply && e.action!=='return').sort((a,b)=>a.timestamp-b.timestamp).slice(-5)
             .map(e=>e.reply.slice(0,320)).join('\n');
-        const reading=[roleText,'目的地当地日期时间：'+new Intl.DateTimeFormat('zh-CN',{timeZone:draft.content.itinerary.timeZone,dateStyle:'full',timeStyle:'short'}).format(ctx.now),
-            latest && '已经发生：\n'+latest].filter(Boolean).join('\n');
         let cost='';
         try {budget(box,draft);} catch(e) {cost=e instanceof Error?e.message:'旅费尚待核对';}
-        const content=reading+(cost?'\n旅费需调整：'+cost:'');
-        const copyKey=(deferred?'reread-copy:':'review-copy:')+suffix;
+        const constraints=[reviewCalendarContext(draft.content.itinerary), '目的地当地日期时间：'+new Intl.DateTimeFormat('zh-CN',{timeZone:draft.content.itinerary.timeZone,dateStyle:'full',timeStyle:'short'}).format(ctx.now),
+            '你提出的愿望：'+box.wish, deferredReply?.feedback ?? row.previousCharacterFeedback,
+            latest && '最近的经历：\n'+latest, cost && '旅费需调整：'+cost].filter(Boolean).join('\n');
         const attemptsKey='attempts:'+receiptKey;
         const calls=Number(box.values.get(attemptsKey) ?? 0);
         // A broken model response or unavailable provider must not spend a new model
         // turn on every inbox poll. A new version can still be reviewed normally.
         if (calls>=(deferred?1:2) && !manualNonce) return quiet('voyage-revision-awaiting-reread');
-        if (!calls || manualNonce) await ctx.writeState!(box.ns,[{key:copyKey,
-            value:await packStateValue(JSON.stringify({draft,roleText:content,at:Date.now(),requestId:row.requestId}))}]);
         await ctx.writeState!(box.ns,[{key:attemptsKey,value:String(calls+1)},
             ...(manualNonce?[{key:'reread-used:'+suffix,value:manualNonce}]:[])]);
-        return {messages:[{role:'system',content:box.job.identityContext+'\n这是旅行策划按你的愿望寄回的后续安排。原行程仍可继续。由你确认日期和接驳，可退回、稍候或婉拒。天气不合适可以改期或跳过。只输出 JSON：decision 为 approve/return/later/decline，feedback 是你给策划的简短原话，同意时填写目的地当地 startDate、endDate（YYYY-MM-DD）。'},
-            {role:'user',content}],
-            state:{charId,jobId:box.job.jobId,index:box.index,draft,roleText:content,attemptKey:crypto.randomUUID(),
+        return {messages:[{role:'system',content:box.job.identityContext+'\n这是旅行策划按你的愿望寄回的后续安排。原行程仍可继续。由你确认日期和接驳，可退回、稍候或婉拒。天气不合适可以改期或跳过。只输出 JSON：decision 为 approve/return/later/decline，feedback 是你给策划的简短原话，同意时填写目的地当地 startDate、endDate（YYYY-MM-DD）。\n'+constraints},
+            {role:'user',content:roleText}],
+            state:{charId,jobId:box.job.jobId,index:box.index,draft,roleText,requestId:String(row.requestId),attemptKey:crypto.randomUUID(),
                 ...(deferredReply && {previousFeedback:deferredReply.feedback}),...(manualNonce && {manualNonce})} satisfies ReviewTurn};
     },
     async llmOutput({ctx,state}) {
@@ -184,11 +182,14 @@ export const voyageRevisionHandler:FireKindHandler={
         turn.apiAttempt={key:turn.attemptKey,call:makeModelCall({index:1,causes:[],ok:true,completedAt:Date.now(),response:ctx.llmResponse})};
         const box=await load(ctx,turn.charId,turn.jobId,turn.index);
         if (!box || [...box.values.keys()].some(k=>k.startsWith('handoff:'))) return done;
+        const suffix=box.index+':'+turn.draft.version+':'+turn.draft.digest;
+        const copyKey=(turn.previousFeedback?'reread-copy:':'review-copy:')+suffix;
+        if (!box.values.has(copyKey) || turn.manualNonce) await ctx.writeState!(box.ns,[{key:copyKey,
+            value:await packStateValue(JSON.stringify({draft:turn.draft,roleText:turn.roleText,at:Date.now(),requestId:turn.requestId}))}]);
         const msg=(ctx.llmResponse as {choices?:{message?:Record<string,unknown>}[]}|undefined)?.choices?.[0]?.message;
         const visible=msg && 'content' in msg?readAssistantMessage(msg).content:ctx.llmOutputText;
         const raw=splitInlineThinking(visible || '').content.trim().replace(/^\x60{3}(?:json)?\s*|\s*\x60{3}$/gi,'');
         const decision:CharacterReviewBody=readCharacterDecision(JSON.parse(raw),turn.draft);
-        const suffix=box.index+':'+turn.draft.version+':'+turn.draft.digest;
         if (turn.previousFeedback) decision.previousFeedback=turn.previousFeedback;
         const key=(turn.previousFeedback?'reread:':'review:')+suffix;
         const prior=box.values.get(key);

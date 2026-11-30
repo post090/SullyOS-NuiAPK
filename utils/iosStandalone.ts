@@ -3,6 +3,7 @@ let stableStandaloneHeight = 0;
 // 这台设备要不要做键盘避让（iOS 全屏 PWA / 安卓浏览器）。装载时定下，
 // setViewportVars 靠它决定要不要碰 body 上的键盘态标记——普通桌面浏览器一律不碰。
 let keyboardFixesEnabled = false;
+let androidImeHidden = false;
 // 安全区只在旋转 / 窗口尺寸变化时才变，缓存探测结果，避免 visualViewport 滚动、聚焦时反复同步重排。
 // 上下各自独立缓存：某边读到非 0 才锁定；iOS 启动早期某边可能瞬时为 0，此时该边不锁、下次继续探测，
 // 避免「一边真值、一边瞬时 0」被整体锁死（否则 home 条避让会失效，直到旋转/尺寸变化才恢复）。
@@ -105,8 +106,8 @@ const setViewportVars = () => {
     if (typeof document === 'undefined') return;
     const shouldStabilizeHeight = isIOSStandaloneWebApp();
     const innerHeight = Math.round(window.innerHeight);
-    const viewportHeight = Math.round(window.visualViewport?.height || innerHeight);
-    const viewportOffsetTop = Math.round(window.visualViewport?.offsetTop || 0);
+    const viewportHeight = androidImeHidden ? innerHeight : Math.round(window.visualViewport?.height || innerHeight);
+    const viewportOffsetTop = androidImeHidden ? 0 : Math.round(window.visualViewport?.offsetTop || 0);
     const containedStatusBar = document.documentElement.hasAttribute('data-ios-status-bar-contained');
     // iOS can settle viewport-fit with only a visualViewport resize, not window.resize.
     // Discard cover's cached 62/34px insets before measuring the contained viewport.
@@ -269,6 +270,17 @@ export const installIOSStandaloneWorkaround = () => {
 
     window.addEventListener('resize', handleSafeAreaChange);
     window.addEventListener('orientationchange', handleSafeAreaChange);
+    if (isAndroidDevice()) {
+        // Native IME events can precede WebView's last (occasionally missing) viewport resize.
+        window.addEventListener('keyboardDidHide', () => {
+            androidImeHidden = true;
+            setViewportVars();
+            window.requestAnimationFrame(setViewportVars);
+        });
+        window.addEventListener('keyboardWillShow', () => { androidImeHidden = false; setViewportVars(); });
+        window.addEventListener('pageshow', handleViewportChange);
+        document.addEventListener('visibilitychange', () => { if (!document.hidden) setViewportVars(); });
+    }
     window.visualViewport?.addEventListener('resize', handleViewportChange);
     window.visualViewport?.addEventListener('scroll', handleViewportChange);
     if (useKeyboardFixes) {

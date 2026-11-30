@@ -47,7 +47,8 @@ it('confirms identical dates with both people using separate profiles and only p
     expect(requests.map(call => call[0].char.id)).toEqual([host.id,guest.id]);
     for (const request of requests) {
         const prompt = JSON.stringify(request[1]);
-        expect(prompt).toContain(day); expect(prompt).toContain('旧港');
+        expect(request[0].instructions).toContain(day); expect(prompt).toContain('去散步');
+        expect(prompt).not.toContain('旧港'); expect(prompt).not.toContain('30 分钟');
         expect(prompt).not.toContain('抵达时才看到的猫'); expect(prompt).not.toContain('私人回信');
     }
     const rows = await listInvitations(), parent = rows.find(row => row.id === source.id)!, child = rows.find(row => row.charId === guest.id)!;

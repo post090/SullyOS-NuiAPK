@@ -10,7 +10,10 @@ export interface VoyageContextChoice {
 }
 export const defaultContextChoice = (): VoyageContextChoice => ({ mode: 'main', prompt: '', extraNote: '', worldbookIds: [] });
 
+const pendingSaves = new Map<string, Promise<void>>();
+
 export async function readContextChoice(charId: string): Promise<VoyageContextChoice> {
+    await pendingSaves.get(charId);
     const raw = await DB.getAsset(VOYAGE_CONTEXT_PREFIX + charId);
     if (!raw) return defaultContextChoice();
     const data: unknown = JSON.parse(raw);
@@ -23,8 +26,15 @@ export async function readContextChoice(charId: string): Promise<VoyageContextCh
     return { mode: data.mode, prompt: data.prompt, extraNote,
         worldbookIds: [...new Set<string>(data.worldbookIds)] };
 }
-export const saveContextChoice = (charId: string, choice: VoyageContextChoice) =>
-    DB.saveAsset(VOYAGE_CONTEXT_PREFIX + charId, JSON.stringify(choice));
+export function saveContextChoice(charId: string, choice: VoyageContextChoice): Promise<void> {
+    const previous = pendingSaves.get(charId);
+    const write = () => DB.saveAsset(VOYAGE_CONTEXT_PREFIX + charId, JSON.stringify(choice));
+    const queued = (previous ? previous.then(write, write) : write()).finally(() => {
+        if (pendingSaves.get(charId) === queued) pendingSaves.delete(charId);
+    });
+    pendingSaves.set(charId, queued);
+    return queued;
+}
 
 export function availableVoyageBooks(mounted: CharacterProfile['mountedWorldbooks']) {
     return new Map((mounted ?? []).filter(book => !book.disable).map(book => [book.id, book]));

@@ -1,4 +1,5 @@
 import { SESSION_SPACE_ID } from '../userSpaces';
+import { VOYAGE_PAIRING_KEY } from './letter';
 import type { TravelInvitation, TripDraft, VoyageTransferReceipt } from './letter';
 import { MAX_VOYAGE_REFERENCE_BYTES } from './referenceLimits.js';
 import { plannerHash, readCharacterDecision, parseDraft, type CharacterReviewBody } from './reviewProtocol';
@@ -24,6 +25,7 @@ export interface PlannerRequest {
 }
 const sessionKey = 'voyage/planner/' + SESSION_SPACE_ID;
 export const PLANNER_CONNECTION_CHANGED = 'sully-voyage-planner-connection';
+export class PlannerPairingError extends Error {}
 
 export function makeConnection(address: string, password: string): PlannerConnection {
     let url: URL;
@@ -34,19 +36,40 @@ export function makeConnection(address: string, password: string): PlannerConnec
     return { origin: url.origin, token: password.trim() };
 }
 export function rememberConnection(connection: PlannerConnection | null) {
+    const previous = readConnection();
     try {
-        const previous = readConnection();
-        if (connection) sessionStorage.setItem(sessionKey, JSON.stringify(connection));
-        else sessionStorage.removeItem(sessionKey);
-        if (previous?.origin !== connection?.origin || previous?.token !== connection?.token)
-            window.dispatchEvent(new Event(PLANNER_CONNECTION_CHANGED));
-    } catch { /* The current screen can still connect with session storage disabled. */ }
+        if (connection) localStorage.setItem(VOYAGE_PAIRING_KEY, JSON.stringify(connection));
+        else localStorage.removeItem(VOYAGE_PAIRING_KEY);
+    } catch { throw new Error('本机未能保存配对设置，请检查存储空间后重试。'); }
+    try { sessionStorage.removeItem(sessionKey); } catch { /* Legacy session storage can be unavailable. */ }
+    if (previous?.origin !== connection?.origin || previous?.token !== connection?.token)
+        window.dispatchEvent(new Event(PLANNER_CONNECTION_CHANGED));
 }
 export function readConnection(): PlannerConnection | null {
     try {
-        const saved = JSON.parse(sessionStorage.getItem(sessionKey) || 'null');
-        return saved ? makeConnection(saved.origin, saved.token) : null;
+        const stored = localStorage.getItem(VOYAGE_PAIRING_KEY);
+        if (stored) {
+            const saved = JSON.parse(stored);
+            return makeConnection(saved.origin, saved.token);
+        }
+        const old = sessionStorage.getItem(sessionKey);
+        if (!old) return null;
+        const saved = JSON.parse(old);
+        const paired = makeConnection(saved.origin, saved.token);
+        localStorage.setItem(VOYAGE_PAIRING_KEY, JSON.stringify(paired));
+        sessionStorage.removeItem(sessionKey);
+        return paired;
     } catch { return null; }
+}
+export function pairingAddress(): string {
+    try { return JSON.parse(localStorage.getItem(VOYAGE_PAIRING_KEY) || 'null')?.origin || ''; }
+    catch { return ''; }
+}
+export function forgetRejectedPairing(rejected: PlannerConnection) {
+    const current = readConnection();
+    if (current?.origin !== rejected.origin || current.token !== rejected.token) return;
+    localStorage.setItem(VOYAGE_PAIRING_KEY, JSON.stringify({ origin: rejected.origin }));
+    window.dispatchEvent(new Event(PLANNER_CONNECTION_CHANGED));
 }
 
 // Copies imported as new characters get new request IDs. Neither local ID travels to the planner.
@@ -103,7 +126,14 @@ async function deviceFetch(connection: PlannerConnection, path: string, signal: 
         });
         if (allowMissing && response.status === 404) return null;
         if (!response.ok) {
-            if (response.status === 401 || response.status === 403) throw new Error('设备配对码无效，请重新连接。');
+            if (response.status === 401 || response.status === 403) {
+                if (path === 'status') {
+                    const problem: unknown = await response.json().catch(() => null);
+                    if (isRecord(problem) && problem.error === '设备配对码无效')
+                        throw new PlannerPairingError('设备配对已失效，请重新填写配对码。');
+                }
+                throw new Error('服务未授权这次操作，请刷新连接。');
+            }
             if (response.status === 413) throw new Error('角色资料过长，请减少所选条目再提交。');
             if (response.status === 409) throw new Error('云端版本已改变，请刷新后再操作。');
             throw new Error('旅行服务暂时无法处理，请稍后刷新。');

@@ -2,13 +2,13 @@ import { createLocalId } from './localId';
 import { collectBlobRefs } from './backupBlobs';
 import { VOYAGE_PHOTO_RETRY_KEY } from './voyage/journalPhotos';
 import { isSharedSpaceKey } from './userSpaces';
-import { VOYAGE_EDITION_PREFIX, VOYAGE_INVITE_PREFIX, type TravelInvitation } from './voyage/letter';
+import { VOYAGE_EDITION_PREFIX, VOYAGE_INVITE_PREFIX, VOYAGE_PAIRING_KEY, type TravelInvitation } from './voyage/letter';
 
 // 「迁入为新用户」改编号规则的唯一一份。整份数据一次改完的 remapIndependentUser（independentUserImport.ts）也调用这里。
 export const newImportedBlobId = () => `b_${Date.now().toString(36)}_${createLocalId().replace(/-/g, '')}`;
 
 /** Connections and pending deliveries belong to the original installation, not the copied history. */
-export const canMigrateLocalKey = (key: string) => key !== VOYAGE_PHOTO_RETRY_KEY && !isSharedSpaceKey(key)
+export const canMigrateLocalKey = (key: string) => key !== VOYAGE_PAIRING_KEY && key !== VOYAGE_PHOTO_RETRY_KEY && !isSharedSpaceKey(key)
     && !/location|geolocation|latitude|longitude|privacy|user_spaces_catalog|import.*progress|^sully_(?:user_spaces|active_user_space|space_)|amsg|active.?msg|push_|notification_target|pending.*(?:job|result)/i.test(key);
 
 const referenceField = (key: string) => /(?:Ids?|_ids?)$/.test(key)

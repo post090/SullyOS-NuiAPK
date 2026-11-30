@@ -76,10 +76,10 @@ it.each([false, true])('keeps each traveller’s settings on the same stationery
         expect(host.textContent).not.toContain('·');
         expect(host.querySelector('.voyage-app')?.classList.contains('voyage-dark')).toBe(darkMode);
         const paper = fill('.voyage-ticket');
-        const save = fill('.voyage-reference button');
         const selected = fill('input[type=radio]:checked + span');
         expect(fill('.voyage-note')).toBe(paper);
-        expect(save).not.toBe(paper);
+        expect(selected).not.toBe(paper);
+        expect(host.querySelector('.voyage-reference button')).toBeNull();
         const icons = host.querySelectorAll('.voyage-index-icon');
         expect(icons).toHaveLength(2);
         for (const icon of icons) {
@@ -91,7 +91,7 @@ it.each([false, true])('keeps each traveller’s settings on the same stationery
         await act(async () => host.querySelector<HTMLButtonElement>('button[aria-label="写旅行邀请"]')!.click());
         expect(fill('.voyage-invite-panel')).toBe(paper);
         expect(fill('.voyage-switch [aria-pressed="true"]')).toBe(selected);
-        expect(fill('main > button')).toBe(save);
+        expect(fill('main > button')).toBe(selected);
         expect(host.querySelector('.voyage-invite-letter')?.getAttribute('data-occasion')).toBe('gift');
         const companions = host.querySelector('.voyage-companions')!;
         expect(companions.querySelector('[aria-pressed=true]')?.textContent).toBe('让你决定');

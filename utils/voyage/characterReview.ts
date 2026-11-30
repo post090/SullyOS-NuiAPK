@@ -12,8 +12,8 @@ import { SESSION_SPACE_ID } from '../userSpaces';
 import { clearCharacterReview, listInvitations, rememberCharacterReview } from './invitations';
 import { companionBrief, type TravelInvitation, type TripDraft } from './letter';
 import { plannerHash, plannerRequestId, readCharacterDecision, readPlan, submitCharacterReview, type PlannerConnection, type PlannerRequest } from './planner';
-import { itineraryCalendarDays } from './reviewDates';
-import { travelEffortLabels } from './itinerary';
+import { reviewCalendarContext } from './reviewDates';
+import { travelerLetterText } from './reviewProtocol';
 import { saveVoyageReviewEvent } from './reviewHistory';
 import { DB } from '../db';
 import { checkAmendmentFunding, planSelfFunding, walletCurrency } from './finance';
@@ -37,24 +37,15 @@ export function itineraryForCharacter(letter: TravelInvitation, draft: TripDraft
     const itinerary = draft.content.itinerary;
     if (!itinerary) throw new Error('请策划先补充分站行程和目的地时区。');
     const todayAtDestination = getLocalDateKey(nowInTimeZone(itinerary.timeZone, now));
-    // Only project fields that the traveler may know before departure. Even the free-text outline may contain spoilers.
-    const stops = itinerary.stops.map(stop => [
-        '第 ' + stop.day + ' 天', stop.reviewLabel ?? stop.place, '约 ' + stop.durationMinutes + ' 分钟',
-        stop.effort ? '强度' + travelEffortLabels[stop.effort] : '强度未注明',
-        stop.flexibleMinutes === undefined ? '自由时间未注明' : '其中可自由安排 ' + stop.flexibleMinutes + ' 分钟',
-        stop.availableOn?.length && '须在这些当地日期之一到访：' + stop.availableOn.join('、'),
-    ].filter(Boolean).join('　'));
-    const prompt = [
-        '你收到一份待你审阅的虚拟旅行提案。行程尚未发生。',
-        '目的地：' + draft.content.destination, '行程版本：' + draft.version, draft.content.revisionBrief, ...stops,
-        '行程至少占 ' + itineraryCalendarDays(itinerary) + ' 个当地日历日。',
+    const prompt = travelerLetterText(draft.content.outline);
+    const context = [
+        reviewCalendarContext(itinerary),
         '你所在地今天是 ' + getScheduleDateKey(actor, now) + '；目的地 ' + itinerary.timeZone + ' 今天是 ' + todayAtDestination + '。',
         letter.proposal ? '自费申请，预算 ' + letter.proposal.budget + ' ' + letter.proposal.currency
             + '。全程费用估计：' + (itinerary.estimatedBudget ? itinerary.estimatedBudget.amount + ' ' + itinerary.estimatedBudget.currency : '尚未核实，应退回补充') : companionBrief(letter.companion),
-        letter.note && (letter.proposal ? '你提交的旅行想法：' : '邀请人给你的原信：') + letter.note,
         letter.reply && '你之前的回信：' + letter.reply.text,
     ].filter(Boolean).join('\n');
-    return { prompt, todayAtDestination };
+    return { prompt, context, todayAtDestination };
 }
 
 async function askReviewer(letter: TravelInvitation, draft: TripDraft, reviewer: VoyageReviewer, row: PlannerRequest, signal: AbortSignal) {
@@ -62,7 +53,7 @@ async function askReviewer(letter: TravelInvitation, draft: TripDraft, reviewer:
     const api = resolveDialogueApi(config, actor);
     if (!api.baseUrl || !api.model) throw new Error('请先配置角色或全局对话 API，再请角色看行程。');
     const char = { ...actor };
-    const { prompt, todayAtDestination } = itineraryForCharacter(letter, draft, actor);
+    const { prompt: content, context, todayAtDestination } = itineraryForCharacter(letter, draft, actor);
     let balanceNote = '';
     let budgetIssue = '';
     if (letter.proposal) {
@@ -80,8 +71,8 @@ async function askReviewer(letter: TravelInvitation, draft: TripDraft, reviewer:
             + '，每月房租、月供及贷款 ' + (rent+loans) + '。还要留出平时生活费。回复策划只说明是否负担得起或想怎样改，无须透露账目。'
             + (budgetIssue ? '预算核对：' + budgetIssue + '。请选择退回、稍后或婉拒。' : '');
     }
-    const content = [
-        prompt,
+    const reviewContext = [
+        context,
         balanceNote,
         row.previousCharacterFeedback && '你对之前版本提出过的修改：' + row.previousCharacterFeedback,
         row.characterReview && '你上一次看本版时说：' + row.characterReview.feedback,
@@ -91,7 +82,7 @@ async function askReviewer(letter: TravelInvitation, draft: TripDraft, reviewer:
         '你是收信的旅行者。首版由邀请人审阅过，后续修改由你和策划商定。以自己的意愿、作息和同行安排决定是否接受，没想好可以缓一缓，也可以婉拒。'
         + '只输出 JSON。decision 填 approve、return、later 或 decline。feedback 是以你的口吻写给旅行策划、也可以给邀请人看的短笺，1 至 1000 字；需要修改时写清想改的地方，只分享与旅程有关的意见。'
         + '同意时必须自己明确确定出发与结束两个日期，在 startDate 与 endDate 填目的地当地的 YYYY-MM-DD；用现在或将来的日期，覆盖全部行程。标明可到访日期的站点必须在旅程对应那天能参加，排不开可换日期或退回请策划调整。时间或请假还没定时选 later 或 return。'
-        + '你还没出发，抵达时才会知道现场的人和事。'
+        + '\n' + reviewContext
     }, [{ role:'user', content }]);
     signal.throwIfAborted();
     const data = await safeFetchJson(normalizeLlmBaseUrl(api.baseUrl,api.apiType) + '/chat/completions', {

@@ -1368,7 +1368,7 @@ var init_buildInfo = __esm({
   "utils/buildInfo.ts"() {
     "use strict";
     init_appVersion();
-    BUILD_LABEL = `${"main"}@${"d9453172"}`;
+    BUILD_LABEL = `${"main"}@${"dbfba61c"}`;
   }
 });
 
@@ -11711,6 +11711,14 @@ function calendarDay(value) {
   const midnight = Date.parse(value + "T00:00:00Z");
   return Number.isFinite(midnight) && new Date(midnight).toISOString().slice(0, 10) === value ? midnight / 864e5 : NaN;
 }
+function reviewCalendarContext(itinerary) {
+  const restricted = itinerary.stops.filter((stop) => stop.availableOn?.length);
+  const span = "\u8986\u76D6 " + itineraryCalendarDays(itinerary) + " \u4E2A\u5F53\u5730\u65E5\u5386\u65E5\u3002";
+  if (!restricted.length) return span;
+  const starts = restricted.map((stop) => new Set(stop.availableOn.map((date) => calendarDay(date) - stop.day + 1)));
+  const common = [...starts[0]].filter((day) => starts.every((window2) => window2.has(day))).sort((a, b) => a - b);
+  return span + (common.length ? "\u53EF\u9009\u51FA\u53D1\u65E5\uFF1A" + common.map((day) => new Date(day * 864e5).toISOString().slice(0, 10)).join("\u3001") + "\u3002" : "\u76EE\u524D\u6CA1\u6709\u540C\u65F6\u7B26\u5408\u5F00\u653E\u65E5\u7684\u65E5\u671F\uFF0C\u8BF7\u5411\u7B56\u5212\u63D0\u51FA\u8C03\u6574\u3002");
+}
 function readTravelDates(startDate, endDate, itinerary) {
   const firstDay = calendarDay(startDate);
   const days = calendarDay(endDate) - firstDay + 1;
@@ -11718,7 +11726,7 @@ function readTravelDates(startDate, endDate, itinerary) {
     throw new Error("\u8BF7\u89D2\u8272\u786E\u8BA4\u6709\u6548\u7684\u51FA\u53D1\u548C\u7ED3\u675F\u65E5\u671F\uFF0C\u8986\u76D6\u5B8C\u6574\u884C\u7A0B\u3002");
   for (const stop of itinerary.stops) {
     if (stop.availableOn && !stop.availableOn.some((date) => calendarDay(date) === firstDay + stop.day - 1))
-      throw new Error((stop.reviewLabel ?? stop.place) + " \u7684\u5230\u8BBF\u65E5\u6CA1\u6709\u5DF2\u6838\u5B9E\u7684\u573A\u6B21\uFF0C\u8BF7\u53E6\u9009\u65E5\u671F\u6216\u63D0\u51FA\u4FEE\u6539\u3002");
+      throw new Error("\u7B2C " + stop.day + " \u5929\u7684\u5230\u8BBF\u65E5\u6CA1\u6709\u5DF2\u6838\u5B9E\u7684\u573A\u6B21\uFF0C\u8BF7\u53E6\u9009\u65E5\u671F\u6216\u63D0\u51FA\u4FEE\u6539\u3002");
   }
   return { startDate, endDate, timeZone: itinerary.timeZone };
 }
@@ -13946,7 +13954,7 @@ function messages(s, imageUrl, weather) {
     reply: e.reply.slice(0, 420)
   }));
   const stop = s.stop;
-  const system = s.job.identityContext + "\n\n\u4F60\u6B63\u5728" + s.job.destination + "\u65C5\u884C\u3002" + (s.job.companions ? "\u540C\u884C\u5B89\u6392\uFF1A" + s.job.companions + "\u3002" : "") + (s.job.funding ? "\u81EA\u8D39\u65C5\u884C\uFF0C\u53EA\u80FD\u4ECE\u5DF2\u9884\u7559\u7684 " + s.job.funding.budget + " " + s.job.funding.currency + " \u4E2D\u9009\u62E9\u5DF2\u6838\u5B9E\u5355\u4EF7\u7684\u5546\u54C1\u3002" : "\u8FD9\u8D9F\u65C5\u884C\u5C5E\u4E8E\u8D60\u793C\uFF0C\u65C5\u8D39\u5168\u514D\u3002") + "\u7531\u4F60\u81EA\u5DF1\u51B3\u5B9A\u884C\u52A8\uFF0C\u7528\u81EA\u5DF1\u7684\u7B2C\u4E00\u4EBA\u79F0\u539F\u8BDD\u56DE\u5E94\u773C\u524D\u8FD9\u4E00\u5E55\u3002\u8D44\u6599\u662F\u865A\u62DF\u73B0\u573A\uFF0C\u53C2\u8003\u7167\u7247\u6709\u771F\u5B9E\u4F5C\u8005\u3002\u4F60\u53EF\u4EE5\u53EA\u5199\u7ED9\u81EA\u5DF1\uFF0C\u4E5F\u53EF\u4EE5\u5355\u72EC\u5199\u4E00\u5F20\u7ED9\u5BF9\u65B9\u7684\u660E\u4FE1\u7247\u3002\u53EA\u8FD4\u56DE JSON\u3002reply \u662F\u7559\u5728\u79C1\u4EBA\u65C5\u884C\u624B\u8D26\u91CC\u7684\u5F53\u573A\u56DE\u7B54\uFF081 \u81F3 2000 \u5B57\uFF09\u3002";
+  const system = s.job.identityContext + "\n\n\u4F60\u6B63\u5728" + s.job.destination + "\u65C5\u884C\u3002" + (s.job.companions ? "\u540C\u884C\u5B89\u6392\uFF1A" + s.job.companions + "\u3002" : "") + (s.job.funding ? "\u81EA\u8D39\u65C5\u884C\uFF0C\u53EA\u80FD\u4ECE\u5DF2\u9884\u7559\u7684 " + s.job.funding.budget + " " + s.job.funding.currency + " \u4E2D\u9009\u62E9\u5DF2\u6838\u5B9E\u5355\u4EF7\u7684\u5546\u54C1\u3002" : "\u8FD9\u8D9F\u65C5\u884C\u5C5E\u4E8E\u8D60\u793C\uFF0C\u65C5\u8D39\u5168\u514D\u3002") + "\u7531\u4F60\u81EA\u5DF1\u51B3\u5B9A\u884C\u52A8\uFF0C\u7528\u81EA\u5DF1\u7684\u7B2C\u4E00\u4EBA\u79F0\u539F\u8BDD\u56DE\u5E94\u773C\u524D\u8FD9\u4E00\u5E55\u3002\u4F60\u53EF\u4EE5\u53EA\u5199\u7ED9\u81EA\u5DF1\uFF0C\u4E5F\u53EF\u4EE5\u6311\u4E00\u5F20\u6CBF\u9014\u7684\u53C2\u8003\u7167\u7247\uFF0C\u6216\u5199\u4E00\u5F20\u7ED9\u5BF9\u65B9\u7684\u660E\u4FE1\u7247\u3002\u5F15\u7528\u7167\u7247\u65F6\u4FDD\u7559\u6444\u5F71\u8005\u7684\u7F72\u540D\u3002\u53EA\u8FD4\u56DE JSON\u3002reply \u662F\u7559\u5728\u79C1\u4EBA\u65C5\u884C\u624B\u8D26\u91CC\u7684\u5F53\u573A\u56DE\u7B54\uFF081 \u81F3 2000 \u5B57\uFF09\u3002";
   if (!stop) return [{ role: "system", content: system }, { role: "user", content: JSON.stringify({
     task: '\u8FD9\u8D9F\u65C5\u884C\u7ED3\u675F\u4E86\u3002\u53EA\u56DE\u987E\u4F60\u5B9E\u9645\u4F5C\u51FA\u7684\u9009\u62E9\uFF0C\u53EF\u4EE5\u5199\u4E00\u53E5\u8FD4\u7A0B\u611F\u60F3\u3002\u8F93\u51FA {"action":"return","reply":"\u4F60\u7684\u539F\u8BDD"}\u3002',
     destination: s.job.destination,
@@ -14201,14 +14209,22 @@ async function plannerHash(text5) {
   return Array.from(hash, (byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 var isRecord = (value) => value !== null && typeof value === "object";
+function travelerLetterText(value) {
+  if (typeof value !== "string" || !value.trim()) throw new Error("\u8BF7\u7B56\u5212\u8865\u5199\u7ED9\u65C5\u884C\u8005\u7684\u884C\u7A0B\u6B63\u6587\uFF0C\u518D\u63D0\u4EA4\u8FD9\u4E00\u7248\u3002");
+  if (value.length > 7e3) throw new Error("\u7ED9\u65C5\u884C\u8005\u7684\u884C\u7A0B\u6B63\u6587\u6700\u591A 7000 \u5B57\u3002");
+  return value;
+}
 function parseDraft(value) {
   if (value === null) return null;
   const error = () => new Error("\u670D\u52A1\u8FD4\u56DE\u7684\u8349\u7A3F\u683C\u5F0F\u65E0\u6548\u3002");
   if (!isRecord(value) || !isRecord(value.content) || typeof value.digest !== "string" || !/^[\da-f]{64}$/.test(value.digest) || typeof value.version !== "number" || !Number.isSafeInteger(value.version) || value.version < 1) throw error();
   const { destination, outline, weather, alternatives: alternatives2, sources } = value.content;
-  if (typeof destination !== "string" || typeof outline !== "string" || typeof weather !== "string" || typeof alternatives2 !== "string" || !Array.isArray(sources) || !sources.length || sources.length > MAX_VOYAGE_SOURCES) throw error();
+  const letter = travelerLetterText(outline);
+  if (typeof destination !== "string" || typeof weather !== "string" || typeof alternatives2 !== "string" || !Array.isArray(sources) || !sources.length || sources.length > MAX_VOYAGE_SOURCES) throw error();
   const revisionBrief = value.content.revisionBrief;
   if (revisionBrief !== void 0 && (typeof revisionBrief !== "string" || revisionBrief.length > 1e3 || !revisionBrief.trim())) throw error();
+  const arrivalOnly = value.content.arrivalOnly;
+  if (arrivalOnly !== void 0 && (!Array.isArray(arrivalOnly) || arrivalOnly.length > 48 || !arrivalOnly.every((term) => typeof term === "string" && term.trim() && term.length <= 100))) throw error();
   const links = sources.map((source) => {
     if (typeof source !== "string") throw error();
     let url;
@@ -14226,7 +14242,7 @@ function parseDraft(value) {
     if (!itinerary || !isRecord(value.travelDates) || value.travelDates.timeZone !== itinerary.timeZone) throw error();
     travelDates = readTravelDates(value.travelDates.startDate, value.travelDates.endDate, itinerary);
   }
-  return { version: value.version, digest: value.digest, ...travelDates && { travelDates }, content: { destination, outline, weather, alternatives: alternatives2, ...revisionBrief && { revisionBrief }, sources: links, ...itinerary && { itinerary } } };
+  return { version: value.version, digest: value.digest, ...travelDates && { travelDates }, content: { destination, outline: letter, weather, alternatives: alternatives2, ...revisionBrief && { revisionBrief }, ...arrivalOnly && { arrivalOnly }, sources: links, ...itinerary && { itinerary } } };
 }
 var isDecision = (v) => v === "approve" || v === "return" || v === "later" || v === "decline";
 function readCharacterDecision(value, draft) {
@@ -14247,16 +14263,6 @@ async function continuationIds(charId, parentId, parentJob, parentDigest, index2
     letterId: await plannerHash(JSON.stringify(["voyage-wish", charId, origin])),
     jobId: await plannerHash(JSON.stringify(["continuation", parentJob, index2, digest]))
   };
-}
-function amendmentReading(draft, wish, previous) {
-  const itinerary = draft.content.itinerary;
-  return [
-    wish,
-    "\u65B0\u5B89\u6392\uFF1A" + draft.content.destination,
-    draft.content.revisionBrief,
-    previous && "\u4E0A\u4E00\u5C01\u4FEE\u6539\u610F\u89C1\uFF1A" + previous,
-    ...itinerary.stops.map((stop) => "\u7B2C " + stop.day + " \u5929\u3000" + (stop.reviewLabel ?? stop.place) + "\u3000" + stop.startLocal + "\uFF0C\u7EA6 " + stop.durationMinutes + " \u5206\u949F" + (stop.availableOn?.length ? "\u3000\u9650 " + stop.availableOn.join("\u3001") : ""))
-  ].filter(Boolean).join("\n");
 }
 
 // worker/amsg/src/voyageRevision.ts
@@ -14456,14 +14462,14 @@ var voyageRevisionHandler = {
     const rawManual = box.values.get("reread-wish:" + suffix);
     const manual = rawManual ? JSON.parse(rawManual) : void 0;
     const manualNonce = manual && typeof manual.nonce === "string" && /^[a-f\d-]{36}$/i.test(manual.nonce) && manual.feedback === deferredReply?.feedback && box.values.get("reread-used:" + suffix) !== manual.nonce ? manual.nonce : void 0;
-    const roleText = amendmentReading(draft, box.wish, deferredReply?.feedback ?? (typeof row.previousCharacterFeedback === "string" ? row.previousCharacterFeedback : ""));
+    const roleText = draft.content.outline;
     const receiptKey = (deferred ? "reread:" : "review:") + suffix;
     const rawPrevious = box.values.get(receiptKey);
     const previous = rawPrevious ? JSON.parse(rawPrevious) : void 0;
     const saved = previous?.decision.version === draft.version ? previous : void 0;
     if (row.state === "approved") {
       const reread = box.values.get("reread:" + suffix);
-      await receive(ctx, box, row, draft, reread ? JSON.parse(reread).roleText : saved?.roleText ?? roleText);
+      await receive(ctx, box, row, draft, reread ? JSON.parse(reread).roleText : saved?.roleText);
       return quiet("voyage-revision-confirmed");
     }
     if (saved && !(deferred && manualNonce && saved.decision.decision === "later")) {
@@ -14478,41 +14484,39 @@ var voyageRevisionHandler = {
       if (heard === void 0 || livedStops(box.history) <= Number(heard)) return quiet("voyage-revision-thinking");
     }
     const latest = box.history.filter((e) => e.reply && e.action !== "return").sort((a, b) => a.timestamp - b.timestamp).slice(-5).map((e) => e.reply.slice(0, 320)).join("\n");
-    const reading = [
-      roleText,
-      "\u76EE\u7684\u5730\u5F53\u5730\u65E5\u671F\u65F6\u95F4\uFF1A" + new Intl.DateTimeFormat("zh-CN", { timeZone: draft.content.itinerary.timeZone, dateStyle: "full", timeStyle: "short" }).format(ctx.now),
-      latest && "\u5DF2\u7ECF\u53D1\u751F\uFF1A\n" + latest
-    ].filter(Boolean).join("\n");
     let cost = "";
     try {
       budget(box, draft);
     } catch (e) {
       cost = e instanceof Error ? e.message : "\u65C5\u8D39\u5C1A\u5F85\u6838\u5BF9";
     }
-    const content = reading + (cost ? "\n\u65C5\u8D39\u9700\u8C03\u6574\uFF1A" + cost : "");
-    const copyKey = (deferred ? "reread-copy:" : "review-copy:") + suffix;
+    const constraints = [
+      reviewCalendarContext(draft.content.itinerary),
+      "\u76EE\u7684\u5730\u5F53\u5730\u65E5\u671F\u65F6\u95F4\uFF1A" + new Intl.DateTimeFormat("zh-CN", { timeZone: draft.content.itinerary.timeZone, dateStyle: "full", timeStyle: "short" }).format(ctx.now),
+      "\u4F60\u63D0\u51FA\u7684\u613F\u671B\uFF1A" + box.wish,
+      deferredReply?.feedback ?? row.previousCharacterFeedback,
+      latest && "\u6700\u8FD1\u7684\u7ECF\u5386\uFF1A\n" + latest,
+      cost && "\u65C5\u8D39\u9700\u8C03\u6574\uFF1A" + cost
+    ].filter(Boolean).join("\n");
     const attemptsKey = "attempts:" + receiptKey;
     const calls = Number(box.values.get(attemptsKey) ?? 0);
     if (calls >= (deferred ? 1 : 2) && !manualNonce) return quiet("voyage-revision-awaiting-reread");
-    if (!calls || manualNonce) await ctx.writeState(box.ns, [{
-      key: copyKey,
-      value: await packStateValue(JSON.stringify({ draft, roleText: content, at: Date.now(), requestId: row.requestId }))
-    }]);
     await ctx.writeState(box.ns, [
       { key: attemptsKey, value: String(calls + 1) },
       ...manualNonce ? [{ key: "reread-used:" + suffix, value: manualNonce }] : []
     ]);
     return {
       messages: [
-        { role: "system", content: box.job.identityContext + "\n\u8FD9\u662F\u65C5\u884C\u7B56\u5212\u6309\u4F60\u7684\u613F\u671B\u5BC4\u56DE\u7684\u540E\u7EED\u5B89\u6392\u3002\u539F\u884C\u7A0B\u4ECD\u53EF\u7EE7\u7EED\u3002\u7531\u4F60\u786E\u8BA4\u65E5\u671F\u548C\u63A5\u9A73\uFF0C\u53EF\u9000\u56DE\u3001\u7A0D\u5019\u6216\u5A49\u62D2\u3002\u5929\u6C14\u4E0D\u5408\u9002\u53EF\u4EE5\u6539\u671F\u6216\u8DF3\u8FC7\u3002\u53EA\u8F93\u51FA JSON\uFF1Adecision \u4E3A approve/return/later/decline\uFF0Cfeedback \u662F\u4F60\u7ED9\u7B56\u5212\u7684\u7B80\u77ED\u539F\u8BDD\uFF0C\u540C\u610F\u65F6\u586B\u5199\u76EE\u7684\u5730\u5F53\u5730 startDate\u3001endDate\uFF08YYYY-MM-DD\uFF09\u3002" },
-        { role: "user", content }
+        { role: "system", content: box.job.identityContext + "\n\u8FD9\u662F\u65C5\u884C\u7B56\u5212\u6309\u4F60\u7684\u613F\u671B\u5BC4\u56DE\u7684\u540E\u7EED\u5B89\u6392\u3002\u539F\u884C\u7A0B\u4ECD\u53EF\u7EE7\u7EED\u3002\u7531\u4F60\u786E\u8BA4\u65E5\u671F\u548C\u63A5\u9A73\uFF0C\u53EF\u9000\u56DE\u3001\u7A0D\u5019\u6216\u5A49\u62D2\u3002\u5929\u6C14\u4E0D\u5408\u9002\u53EF\u4EE5\u6539\u671F\u6216\u8DF3\u8FC7\u3002\u53EA\u8F93\u51FA JSON\uFF1Adecision \u4E3A approve/return/later/decline\uFF0Cfeedback \u662F\u4F60\u7ED9\u7B56\u5212\u7684\u7B80\u77ED\u539F\u8BDD\uFF0C\u540C\u610F\u65F6\u586B\u5199\u76EE\u7684\u5730\u5F53\u5730 startDate\u3001endDate\uFF08YYYY-MM-DD\uFF09\u3002\n" + constraints },
+        { role: "user", content: roleText }
       ],
       state: {
         charId,
         jobId: box.job.jobId,
         index: box.index,
         draft,
-        roleText: content,
+        roleText,
+        requestId: String(row.requestId),
         attemptKey: crypto.randomUUID(),
         ...deferredReply && { previousFeedback: deferredReply.feedback },
         ...manualNonce && { manualNonce }
@@ -14524,11 +14528,16 @@ var voyageRevisionHandler = {
     turn.apiAttempt = { key: turn.attemptKey, call: makeModelCall({ index: 1, causes: [], ok: true, completedAt: Date.now(), response: ctx.llmResponse }) };
     const box = await load(ctx, turn.charId, turn.jobId, turn.index);
     if (!box || [...box.values.keys()].some((k) => k.startsWith("handoff:"))) return done;
+    const suffix = box.index + ":" + turn.draft.version + ":" + turn.draft.digest;
+    const copyKey = (turn.previousFeedback ? "reread-copy:" : "review-copy:") + suffix;
+    if (!box.values.has(copyKey) || turn.manualNonce) await ctx.writeState(box.ns, [{
+      key: copyKey,
+      value: await packStateValue(JSON.stringify({ draft: turn.draft, roleText: turn.roleText, at: Date.now(), requestId: turn.requestId }))
+    }]);
     const msg = ctx.llmResponse?.choices?.[0]?.message;
     const visible = msg && "content" in msg ? readAssistantMessage(msg).content : ctx.llmOutputText;
     const raw2 = splitInlineThinking(visible || "").content.trim().replace(/^\x60{3}(?:json)?\s*|\s*\x60{3}$/gi, "");
     const decision = readCharacterDecision(JSON.parse(raw2), turn.draft);
-    const suffix = box.index + ":" + turn.draft.version + ":" + turn.draft.digest;
     if (turn.previousFeedback) decision.previousFeedback = turn.previousFeedback;
     const key = (turn.previousFeedback ? "reread:" : "review:") + suffix;
     const prior = box.values.get(key);
@@ -26460,7 +26469,7 @@ function buildScheduledPush(message, build, extraMeta, bannerBody) {
 }
 
 // utils/amsgBundleVersion.ts
-var AMSG_BUNDLE_VERSION = "2026-12-01.1";
+var AMSG_BUNDLE_VERSION = "2026-12-01.2";
 
 // worker/amsg/src/reproduction.ts
 async function writeDiagnosticStage(writeState, runId, event, fields = {}) {

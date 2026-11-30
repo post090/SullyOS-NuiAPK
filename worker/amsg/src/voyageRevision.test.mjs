@@ -19,7 +19,7 @@ const stop={day:1,startLocal:'09:00',durationMinutes:40,effort:'gentle',flexible
     visuals:{photos:[],unavailableReason:'授权未明确'}};
 const initial={destination:'沿海小城',outline:'看展和散步',weather:'出发前核对',alternatives:'长廊休息',
     sources:['https://example.org/port'],itinerary:{timeZone:'Asia/Shanghai',stops:[stop,{...stop,startLocal:'10:00',place:'旧灯塔'}]}};
-const amended={...initial,destination:'山间小镇',revisionBrief:'下午巴士换到图书馆，午后可以留在阅览室。',
+const amended={...initial,destination:'山间小镇',outline:'下午搭车去图书馆吧。\n\n窗边的位子，可以慢慢坐。',revisionBrief:'下午巴士换到图书馆，午后可以留在阅览室。',
     itinerary:{...initial.itinerary,stops:[{...stop,startLocal:'14:00',place:'山间图书馆'}]}};
 const stationMeta=(i)=>({amsgKind:'voyage-stop',amsgJobId:jobId,voyageStopIndex:i});
 const revisionMeta=(attempt=0)=>({amsgKind:'voyage-revision',amsgJobId:jobId,voyageStopIndex:0,attempt});
@@ -100,7 +100,8 @@ it('第一站前可按角色的新念头重排，交棒后没有凭空新增的�
     expect([...r.jobs.keys()].every(k=>/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(k))).toBe(true);
     await r.propose(amended);
     const turn=await r.check(1);
-    expect(turn.messages[1].content).toContain('出发前想把车次换到下午');
+    expect(turn.messages[0].content).toContain('出发前想把车次换到下午');
+    expect(turn.messages[1].content).toBe(amended.outline);
     await turn.reply(approved);
     expect(r.parent.has('handoff:0')).toBe(true);
     expect(r.parent.get('handoff-sent')).toMatch(/^[a-f0-9]{64}$/);
@@ -116,16 +117,18 @@ it('等待策划时原行程可休息，退回改稿再确认后自动去新目�
     const oldReceipt=r.parent.get('experience:1');
     await r.propose(amended);
     const v1=await r.check(1);
-    expect(v1.messages[1].content).toContain('在长廊休息');
-    expect(v1.messages[1].content).not.toContain(stop.scene);
+    expect(v1.messages[0].content).toContain('在长廊休息');
+    expect(v1.messages[1].content).toBe(amended.outline);
+    expect(JSON.stringify(v1.messages)).not.toContain(stop.scene);
+    expect([...r.parent.keys()].some(k=>k.startsWith('review-copy:'))).toBe(false);
     await v1.reply({decision:'return',feedback:'想坐更晚的一班。'});
     expect((await r.get()).state).toBe('returned');
     expect([...r.parent.keys()].some(k=>k.startsWith('handoff:'))).toBe(false);
-    const later={...amended,revisionBrief:'改坐晚一班车。',itinerary:{...amended.itinerary,
+    const later={...amended,outline:'那就多留一会儿，搭四点那班车。\n\n图书馆的傍晚也很安静。',revisionBrief:'改坐晚一班车。',itinerary:{...amended.itinerary,
         stops:amended.itinerary.stops.map(s=>({...s,startLocal:'16:00'}))}};
     await r.propose(later,1);
     const v2=await r.check(2);
-    expect(v2.messages[1].content).toContain('16:00');
+    expect(v2.messages[1].content).toBe(later.outline);
     await v2.reply(approved);
     expect((await r.get()).state).toBe('approved');
     const childId=r.parent.get('handoff-sent');
@@ -133,6 +136,8 @@ it('等待策划时原行程可休息，退回改稿再确认后自动去新目�
     const child=JSON.parse(await unpackStateValue(r.states.get(voyageRunNamespace(charId,childId)).get('plan')));
     expect(child.destination).toBe('山间小镇');
     expect(child.stops[0]).toMatchObject({place:'山间图书馆',startLocal:'16:00'});
+    const handoff=JSON.parse(await unpackStateValue([...r.parent].find(([key])=>key.startsWith('handoff:'))[1]));
+    expect(handoff.roleText).toBe(v2.messages[1].content);
     expect(r.parent.get('experience:1')).toEqual(oldReceipt);
     expect((await r.fire(voyageHandler,stationMeta(2))).skip).toBe(true);
     const count=r.jobs.size;
@@ -194,7 +199,8 @@ it.each(['到下一站','手动再问'])('角色想晚些决定，%s 之后才�
         r.parent.set('reread-wish:'+suffix,JSON.stringify({nonce:crypto.randomUUID(),feedback:'让我想一会。'}));
     }
     const next=await r.check(3);
-    expect(next.messages[1].content).toContain('让我想一会');
+    expect(next.messages[0].content).toContain('让我想一会');
+    expect(next.messages[1].content).toBe(amended.outline);
     await next.reply({decision:'later',feedback:'我想继续原计划。'});
     expect((await r.get()).characterReview.feedback).toBe('我想继续原计划。');
     expect((await r.check(4)).skip).toBe(true);

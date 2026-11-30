@@ -89,7 +89,10 @@ it('delivers the human-approved version outside Voyage, leaves one consistent re
     const [saved] = await listInvitations();
     expect(saved.reviewHistory?.map(e=>e.kind)).toEqual(['received','later']);
     const snapshot = await readVoyageReviewSnapshot(letter.id,letter.charId,1,draft.digest);
-    expect(snapshot?.roleText).toContain('约 45 分钟'); expect(snapshot?.roleText).not.toContain(draft.content.itinerary!.stops[0].scene);
+    expect(snapshot?.roleText).toBe(draft.content.outline);
+    expect(snapshot?.draft.content.itinerary?.stops[0].durationMinutes).toBe(45);
+    expect(snapshot?.roleText).not.toContain('约 45 分钟');
+    expect(snapshot?.roleText).not.toContain(draft.content.itinerary!.stops[0].scene);
     const messages = await DB.getMessagesByCharId(letter.charId);
     expect(messages.map(m=>m.content)).toEqual(saved.reviewHistory?.map(e=>e.text));
     expect(messages.map(m=>m.metadata?.voyageReviewCard)).toEqual(['received','later'].map(kind=>({kind,letterId:letter.id,version:1,digest:draft.digest})));

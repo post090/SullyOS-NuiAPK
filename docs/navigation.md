@@ -48,6 +48,8 @@
 
 iOS 私聊和群聊输入时，系统键盘上沿下方的网页底色取自输入栏和聊天舞台。半透明颜色叠在实色上，避免键盘工具栏透出写在 html、body 上的桌面壁纸。页面仍按实际可视高度避让键盘。
 
+Android 通过窗口 IME insets 调整 WebView 可用高度。输入控件在同步中卸载、键盘收起或重新进入前台时，窗口恢复可用高度。
+
 主屏幕模式的根页面使用 `--app-visible-height` 裁住安全区溢出；body 的 `--app-height` 仍保留 home 安全区绘制空间，外层不允许回弹。`--app-visible-height` 来自已有的高度脏值保护，不能直接用动画期异常的 visualViewport 高度裁页面。见 `docs/ios-status-bar-edge.md`。
 
 回归：`utils/chatInputInteraction.test.ts`、`utils/useChatViewportAnchor.test.ts`、`utils/iosStandalone.keyboard.test.ts`。模拟视口和 DOM 交互不等同于 iPhone 主屏幕模式实机验收。

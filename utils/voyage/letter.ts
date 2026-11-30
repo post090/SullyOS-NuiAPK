@@ -16,6 +16,7 @@ export interface VoyageReviewEvent {
     endDate?: string;
 }
 export const VOYAGE_CONTEXT_PREFIX = 'voyage_context_v1/';
+export const VOYAGE_PAIRING_KEY = 'voyage_planner_pairing_v1';
 export const INVITATIONS_CHANGED = 'sully-voyage-invitations-changed';
 export const PLANNER_INBOX_CHANGED = 'sully-voyage-planner-inbox';
 export type TripDraft = {
@@ -23,7 +24,7 @@ export type TripDraft = {
     digest: string;
     travelDates?: { startDate: string; endDate: string; timeZone: string };
     characterFeedback?: string;
-    content: { destination: string; outline: string; revisionBrief?:string; weather: string; alternatives: string; sources: string[]; itinerary?: VoyageItinerary };
+    content: { destination: string; outline: string; revisionBrief?:string; arrivalOnly?:string[]; weather: string; alternatives: string; sources: string[]; itinerary?: VoyageItinerary };
 };
 /** The worker hashes its normalized content before versioning. Older clients may have projected away newer fields. */
 export async function matchesTripDigest(draft: TripDraft): Promise<boolean | undefined> {

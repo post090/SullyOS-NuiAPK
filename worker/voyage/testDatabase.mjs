@@ -1,12 +1,13 @@
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
+import { URL as FileURL } from 'node:url';
 import { onTestFinished } from 'vitest';
 const { DatabaseSync } = createRequire(import.meta.url)('node:sqlite');
 
 export function fixture() {
   const sql = new DatabaseSync(':memory:');
   onTestFinished(() => sql.close());
-  const applySchema = () => sql.exec(readFileSync(new URL('./schema.sql', import.meta.url), 'utf8'));
+  const applySchema = () => sql.exec(readFileSync(new FileURL('./schema.sql', import.meta.url), 'utf8'));
   applySchema();
   const db = {
     prepare(query) {

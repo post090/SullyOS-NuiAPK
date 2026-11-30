@@ -29,6 +29,7 @@ it('sends only the confirmed brief and an opaque ID; repeat submissions address 
 });
 it('distinguishes missing, failed and approved requests and refuses mismatched or unsafe content', async () => {
     const send = vi.fn().mockResolvedValueOnce(new Response(null,{status:404}))
+        .mockResolvedValueOnce(Response.json({error:'设备配对码无效'},{status:401}))
         .mockResolvedValueOnce(new Response(null,{status:401}))
         .mockResolvedValueOnce(Response.json({...row,id:'wrong'}))
         .mockResolvedValueOnce(Response.json({...row,state:'approved'}))
@@ -37,6 +38,7 @@ it('distinguishes missing, failed and approved requests and refuses mismatched o
     vi.stubGlobal('fetch',send);
     expect(await readPlan(c,id,signal())).toBeNull();
     await expect(readPlannerStatus(c,signal())).rejects.toThrow(/配对码/);
+    await expect(readPlannerStatus(c,signal())).rejects.toThrow(/服务未授权/);
     await expect(readPlan(c,id,signal())).rejects.toThrow(/不匹配/);
     await expect(readPlan(c,id,signal())).rejects.toThrow(/审批版本/);
     await expect(readPlan(c,id,signal())).rejects.toThrow(/格式无效/);

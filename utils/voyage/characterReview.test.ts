@@ -19,7 +19,7 @@ const actor: CharacterProfile = {id:'traveler', name:'旅客', avatar:'', descri
     customTimezoneEnabled:true, customTimezone:'America/Los_Angeles'};
 const invitation: TravelInvitation = {id:'example-letter', charId:actor.id, note:'慢慢走', occasion:'gift', companion:'offer',
     sentAt:1, reply:{decision:'accept', text:'我想散步', at:2}};
-const draft: TripDraft = {version:1, digest:'4'.repeat(64), content:{destination:'东京', outline:'不能给角色看的剧透大纲', weather:'天气预报',
+const draft: TripDraft = {version:1, digest:'4'.repeat(64), content:{destination:'东京', outline:'我们沿海边走一段吧。\n\n晚一些，还来得及听潮。', weather:'天气预报',
     alternatives:'秘密备选', sources:['https://example.com/guide'], itinerary:{timeZone:'Asia/Tokyo',stops:[
         {day:1,startLocal:'23:40',place:'海边',durationMinutes:45,effort:'gentle',flexibleMinutes:20,availableOn:['2096-11-30','2096-12-01'],route:'秘密路线',cost:'未知',weatherPlan:'雨天留在室内',placeNotes:'地点资料',
             scene:'店主在门口煎饼',choices:['第一项','第二项'],sourceNumbers:[1]}
@@ -29,12 +29,13 @@ const c = makeConnection('https://planner.example.org', 'w'.repeat(43));
 const signal = () => new AbortController().signal;
 const approval = {decision:'approve',feedback:'想留两个晚上。',startDate:'2096-11-30',endDate:'2096-12-02'};
 
-it('gives the traveler the days, stop names and durations without disclosing scenes, exact clocks or private planning material', () => {
-    const {prompt,todayAtDestination} = itineraryForCharacter(invitation,draft,actor,new Date('2026-11-30T06:30:00Z'));
+it('delivers the exact authored letter and keeps date, funding and companion decisions outside it', () => {
+    const {prompt,context,todayAtDestination} = itineraryForCharacter(invitation,draft,actor,new Date('2026-11-30T06:30:00Z'));
     expect(todayAtDestination).toBe('2026-11-30');
-    for (const visible of ['第 1 天','海边','45 分钟','强度轻松','可自由安排 20 分钟','2 个当地日历日','2026-11-29','2026-11-30','我想散步','想与收件人同行']) expect(prompt).toContain(visible);
-    expect(prompt).toContain('2096-11-30、2096-12-01');
-    for (const privateText of ['23:40',draft.content.outline,'店主','秘密','example.com','第一项','地点资料','天气预报']) expect(prompt).not.toContain(privateText);
+    expect(prompt).toBe(draft.content.outline);
+    for (const visible of ['2 个当地日历日','2026-11-29','2026-11-30','我想散步','想与收件人同行','2096-11-30、2096-12-01']) expect(context).toContain(visible);
+    for (const hidden of ['45 分钟','强度轻松','20 分钟','23:40','店主','秘密','example.com','第一项','地点资料','天气预报']) expect(prompt+context).not.toContain(hidden);
+    expect(draft.content.itinerary?.stops[0]).toMatchObject({durationMinutes:45,effort:'gentle',flexibleMinutes:20});
 });
 
 it('accepts explicit calendar dates only if they cover every stop, including a stop ending the next day', () => {

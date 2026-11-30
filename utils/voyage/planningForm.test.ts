@@ -6,7 +6,8 @@ import { createHash, webcrypto } from 'node:crypto';
 import { expect, it, vi } from 'vitest';
 import VoyagePlanning from '../../apps/VoyagePlanning';
 import { VoyageCharacterSettings } from '../../apps/VoyageContextFields';
-import { makeConnection, rememberConnection } from './planner';
+import { makeConnection, readConnection, rememberConnection } from './planner';
+import { SESSION_SPACE_ID } from '../userSpaces';
 import { DB, openDB } from '../db';
 import { companionBrief, VOYAGE_CONTEXT_PREFIX, type TravelInvitation, type TripDraft } from './letter';
 import type { CharacterProfile } from '../../types';
@@ -24,6 +25,48 @@ async function storeAcceptedLetter(letter:TravelInvitation) {
     });
     await invitations.writeLetter(letter.id,letter.charId,() => ({letter}));
 }
+
+it('keeps a verified pairing through a cold session and a failed sync, and only asks again after an authentication rejection', async () => {
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+    vi.stubGlobal('crypto', webcrypto);
+    const actor = { id:'pairing-reader',systemPrompt:'' };
+    const letter:TravelInvitation = { id:'pairing-invite',charId:actor.id,occasion:'gift',note:'',sentAt:1,reply:{decision:'accept',text:'沿海散步',at:2} };
+    const paired = makeConnection('https://planner.example.org','s'.repeat(44));
+    rememberConnection(null);
+    const legacyKey = 'voyage/planner/' + SESSION_SPACE_ID;
+    sessionStorage.setItem(legacyKey,JSON.stringify(paired));
+    expect(readConnection()).toEqual(paired);
+    expect(sessionStorage.getItem(legacyKey)).toBeNull();
+    sessionStorage.clear();
+    expect(readConnection()).toEqual(paired);
+    let status = 503, serviceRejection = false;
+    const fetcher = vi.fn(async (url:string) => url.endsWith('/status')
+        ? Response.json(status === 200 ? {subscriptions:1,requireCharacterReview:true} : {error:serviceRejection ? '设备配对码无效' : 'gateway unavailable'}, {status})
+        : new Response(null,{status:503}));
+    vi.stubGlobal('fetch',fetcher);
+    const host = document.createElement('div'), root = createRoot(host);
+    const refresh = () => Array.from(host.querySelectorAll('button')).find(b => b.textContent === '刷新')!;
+    try {
+        await act(async () => root.render(React.createElement(VoyagePlanning,{actor,letter})));
+        await vi.waitFor(() => expect(host.querySelector('[role=alert]')).not.toBeNull());
+        expect(host.querySelector('input[type=password]')).toBeNull();
+        expect(readConnection()).toEqual(paired);
+        status=200;
+        await act(async () => refresh().click());
+        expect(readConnection()).toEqual(paired);
+        expect(host.querySelector('input[type=password]')).toBeNull();
+        status=401;
+        await act(async () => refresh().click());
+        expect(readConnection()).toEqual(paired);
+        expect(host.querySelector('input[type=password]')).toBeNull();
+        serviceRejection=true;
+        await act(async () => refresh().click());
+        await vi.waitFor(() => expect(host.querySelector('input[type=password]')).not.toBeNull());
+        expect(host.querySelector<HTMLInputElement>('input[type=url]')?.value).toBe(paired.origin);
+        expect(readConnection()).toBeNull();
+        expect(host.querySelector('[role=alert]')?.textContent).toContain('配对已失效');
+    } finally { await act(async () => root.unmount()); rememberConnection(null); vi.restoreAllMocks(); vi.unstubAllGlobals(); }
+});
 
 it('keeps notes with their recipient and sends exactly the preview only on submission', async () => {
     vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
@@ -95,8 +138,8 @@ it('keeps notes with their recipient and sends exactly the preview only on submi
         await act(async () => mode('main').click());
         expect(host.querySelector('textarea')?.value).toBe(note);
         expect(host.querySelector('pre')?.textContent).toBe(preview);
-        await act(async () => button('保存资料')!.click());
-        await vi.waitFor(() => expect(button('已保存')).toBeDefined());
+        expect(button('保存资料')).toBeUndefined();
+        await vi.waitFor(() => expect(JSON.parse(settings.get(VOYAGE_CONTEXT_PREFIX + one.id)!).extraNote).toBe(note));
         expect(JSON.parse(settings.get(VOYAGE_CONTEXT_PREFIX + one.id)!).worldbookIds).toEqual([attached.id]);
         await render(setting(two));
         expect(host.querySelector('textarea')!.value).toBe('');
@@ -121,27 +164,27 @@ it('keeps notes with their recipient and sends exactly the preview only on submi
         }
         expect(fetcher).not.toHaveBeenCalled();
         await act(async () => button('连接')!.click());
-        await vi.waitFor(() => expect(button('采用对方的回信')).toBeDefined());
+        await vi.waitFor(() => expect(button('发给 Dot')?.disabled).toBe(false));
         expect(fetcher.mock.calls[0][0]).toBe(connection.origin + '/device/status');
-        expect(host.querySelector('pre')?.textContent).toBe(preview);
-        await act(async () => button('采用对方的回信')!.click());
+        const brief = letter.reply!.text + '\n\n' + companionBrief();
+        expect(host.querySelector('pre')?.textContent).toBe(brief + '\n\n' + preview);
+        expect(host.querySelectorAll('textarea')).toHaveLength(1);
         expect(submissions).toHaveLength(0);
-        await act(async () => button('发给 Dot，在聊天中审核')!.click());
+        await act(async () => button('发给 Dot')!.click());
         await vi.waitFor(() => expect(submissions).toHaveLength(1));
         expect(JSON.parse(submissions[0])).toEqual({ brief: letter.reply!.text + '\n\n' + companionBrief(), referenceText: preview, reviewMode:'chat', requireCharacterReview:true });
         await vi.waitFor(() => expect(host.textContent).toContain('已发送的角色资料'));
 
         await render(React.createElement(VoyagePlanning, { key: 'next-letter', letter: { ...letter, id: 'next-letter' }, actor: one }));
-        expect(host.querySelector('pre')?.textContent).toBe(preview);
-        await act(async () => button('采用对方的回信')!.click());
+        expect(host.querySelector('pre')?.textContent).toBe(brief + '\n\n' + preview);
         current = { ...one, mountedWorldbooks: [] };
-        await act(async () => button('发给 Dot，在聊天中审核')!.click());
+        await act(async () => button('发给 Dot')!.click());
         await vi.waitFor(() => expect(host.querySelector('[role=alert]')?.textContent).toContain('核对预览'));
         expect(submissions).toHaveLength(1);
         expect(host.querySelectorAll('input[type=checkbox]')).toHaveLength(0);
         expect(host.querySelector('.voyage-attachments summary')?.textContent).toContain('暂无可选');
-        expect(host.querySelector('pre')?.textContent).toBe(withoutBook);
-        await act(async () => button('发给 Dot，在聊天中审核')!.click());
+        expect(host.querySelector('pre')?.textContent).toBe(brief + '\n\n' + withoutBook);
+        await act(async () => button('发给 Dot')!.click());
         await vi.waitFor(() => expect(submissions).toHaveLength(2));
         expect(JSON.parse(submissions[1])).toEqual({ brief: letter.reply!.text + '\n\n' + companionBrief(), referenceText: withoutBook, reviewMode: 'chat', requireCharacterReview:true });
         expect(JSON.parse(settings.get(VOYAGE_CONTEXT_PREFIX + one.id)!).worldbookIds).toEqual([]);
