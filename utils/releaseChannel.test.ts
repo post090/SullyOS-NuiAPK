@@ -16,11 +16,11 @@ import { APP_VERSION_TAG } from './buildInfo';
 const gateSource = readFileSync(new URL('../public/release-channel-gate.js', import.meta.url), 'utf8');
 
 /** 在假的页面环境里跑一遍跳转脚本，返回跳去了哪、localStorage 剩下什么。 */
-const runGate = (build: ReleaseChannel, href: string, saved: Record<string, string> = {}) => {
+const runGate = (build: ReleaseChannel, href: string, saved: Record<string, string> = {}, host = CANARY_HOST) => {
   const store = new Map(Object.entries(saved));
   const replace = vi.fn();
   const style: Record<string, string> = {};
-  const attrs: Record<string, string> = { 'data-channel': build, 'data-canary-host': CANARY_HOST };
+  const attrs: Record<string, string> = { 'data-channel': build, 'data-canary-host': host };
   runInNewContext(gateSource, {
     URL,
     Number,
@@ -39,6 +39,29 @@ const runGate = (build: ReleaseChannel, href: string, saved: Record<string, stri
 const HOME = `https://${CANARY_HOST}/`;
 
 describe('release-channel-gate.js', () => {
+  it('counts native entries once, including direct reloads, and recovers on cold start', () => {
+    const origin = 'https://localhost';
+    const saved = { [RELEASE_CHANNEL_STORAGE_KEY]: 'canary', voyage_planner_pairing_v1: 'fixture' };
+    const redirect = runGate('stable', origin + '/?x=1#chat', saved, 'localhost');
+    expect(redirect.to).toBe('/canary/index.html?x=1#chat');
+    expect(redirect.store[CANARY_BOOT_ATTEMPTS_KEY]).toBeUndefined();
+    const first = runGate('canary', origin + redirect.to, redirect.store, 'localhost');
+    expect(first.to).toBeUndefined();
+    expect(first.store[CANARY_BOOT_ATTEMPTS_KEY]).toBe('1');
+    const second = runGate('canary', origin + redirect.to, first.store, 'localhost');
+    expect(second.store[CANARY_BOOT_ATTEMPTS_KEY]).toBe('2');
+    for (const build of ['stable', 'canary'] as const) {
+      const recovered = runGate(build, origin + (build === 'stable' ? '/' : '/canary/index.html'), second.store, 'localhost');
+      expect(recovered.to).toBe(build === 'stable' ? undefined : '/');
+      expect(recovered.store).toMatchObject({ [RELEASE_CHANNEL_STORAGE_KEY]: 'stable', [CANARY_FALLBACK_NOTICE_KEY]: '1', voyage_planner_pairing_v1: 'fixture' });
+    }
+  });
+
+  it('recovers if the native shell returns the stable HTML for the canary entry', () => {
+    const run = runGate('stable', 'https://localhost/canary/index.html', { [RELEASE_CHANNEL_STORAGE_KEY]: 'canary' }, 'localhost');
+    expect(run.to).toBe('/');
+    expect(run.store[RELEASE_CHANNEL_STORAGE_KEY]).toBe('stable');
+  });
   it('uses the same storage keys as utils/releaseChannel.ts', () => {
     for (const key of [RELEASE_CHANNEL_STORAGE_KEY, CANARY_BOOT_ATTEMPTS_KEY, CANARY_FALLBACK_NOTICE_KEY, CHANNEL_ARRIVAL_KEY]) {
       expect(gateSource).toContain(`'${key}'`);

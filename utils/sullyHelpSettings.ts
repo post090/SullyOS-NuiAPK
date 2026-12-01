@@ -1,4 +1,5 @@
 import { resolveTimeContractTheme } from './timeContract';
+import { BUNDLED_ANDROID_CHANNELS, RELEASE_CHANNEL } from './releaseChannel';
 import type { useOS } from '../context/OSContext';
 import type { CharacterProfile } from '../types';
 import { getThinkingChainSettings } from './thinkingChainPrompt';
@@ -78,6 +79,7 @@ export async function readHelpDeskSettings(os: SettingsSource, char?: CharacterP
                 })),
             },
         } : '未能读取',
+        版本通道: { 当前: RELEASE_CHANNEL === 'canary' ? 'canary' : '正式版', 安装包内可切换: BUNDLED_ANDROID_CHANNELS },
         指定角色设置: char ? {
             对话来源: char.dialogueApi ? '角色独立 API' : '跟随全局',
             对话配置: { ...endpointFields(chatApi), 接口: llmApiType(chatApi), 流式: !!chatApi.stream, 输出上限: dialogueMaxTokens(chatApi) },

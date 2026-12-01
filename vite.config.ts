@@ -78,6 +78,7 @@ if (process.env.RELEASE_CHANNEL === 'canary') showBuildBadge = false;
 
 // canary 通道：canary 分支以 RELEASE_CHANNEL=canary 构建，挂在 friedsully.com/canary/（docs/canary-channel.md）。
 const releaseChannel = process.env.RELEASE_CHANNEL === 'canary' ? 'canary' : 'stable';
+const bundledAndroid = process.env.BUNDLED_ANDROID_CHANNELS === '1';
 
 export default defineConfig({
   resolve: {
@@ -94,10 +95,10 @@ export default defineConfig({
   },
   plugins: [
     homeResourcePacksPlugin(),
-    startupRecoveryPlugin(appBuildId, releaseChannel, CANARY_HOST),
+    startupRecoveryPlugin(appBuildId, releaseChannel, bundledAndroid ? 'localhost' : CANARY_HOST),
     pageBuildMetadataPlugin({ buildId: appBuildId, branch: gitInfo.branch, commit: gitInfo.commit, time: buildTime }),
     react(),
-    staticCachePlugin({ buildId: appBuildId, appVersion: releaseUpdateVersion(APP_VERSION_TAG, releaseChannel, appBuildId) }),
+    !bundledAndroid && staticCachePlugin({ buildId: appBuildId, appVersion: releaseUpdateVersion(APP_VERSION_TAG, releaseChannel, appBuildId) }),
     {
       name: 'bake-voice-middleware',
       configureServer(server) {
@@ -110,6 +111,7 @@ export default defineConfig({
     // Keep feature gating compile-time; only descriptive release metadata moves to HTML.
     __BUILD_BADGE_VISIBLE__: JSON.stringify(showBuildBadge),
     __RELEASE_CHANNEL__: JSON.stringify(releaseChannel),
+    __BUNDLED_ANDROID_CHANNELS__: JSON.stringify(bundledAndroid),
   },
   // GitHub Pages 发布时使用相对路径，避免仓库子路径导致资源 404
   base: releaseChannel === 'canary' ? CANARY_BASE : process.env.GITHUB_PAGES ? './' : '/',

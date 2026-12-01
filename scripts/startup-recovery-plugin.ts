@@ -13,7 +13,7 @@ export function startupRecoveryPlugin(buildId:string,releaseChannel:'stable'|'ca
    return [
     // canary 通道跳转排最前：要跳走的页面不该再跑别的启动逻辑（docs/canary-channel.md）。
     {tag:'script',attrs:{'data-channel':releaseChannel,'data-canary-host':canaryHost},children:readFileSync(resolve(config.root,'public/release-channel-gate.js'),'utf8'),injectTo:'head-prepend'},
-    {tag:'script',attrs:{'data-base':config.base,'data-build':buildId},children:readFileSync(resolve(config.root,'public/startup-recovery.js'),'utf8'),injectTo:'head-prepend'},
+    {tag:'script',attrs:{'data-base':config.base,'data-build':buildId,'data-bundled-android':canaryHost==='localhost'?'1':'0'},children:readFileSync(resolve(config.root,'public/startup-recovery.js'),'utf8'),injectTo:'head-prepend'},
     {tag:'script',children:readFileSync(resolve(config.root,'public/user-space-transition.js'),'utf8'),injectTo:'head-prepend'},
    ];
   }},

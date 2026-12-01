@@ -16,6 +16,10 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+    env:
+      BUNDLED_ANDROID_CHANNELS: '1'
+      VITE_HIDE_BUILD_BADGE: '1'
+      VITE_AMSG_NATIVE_PUSH: 'true'
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
@@ -45,11 +49,36 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Build web (dist)
+      - name: Prepare the reviewed Canary changes on this build
+        shell: bash
+        run: |
+          preview=$(cat native/android/channel-assets/preview-commit)
+          [[ "$preview" =~ ^[0-9a-f]{40}$ ]]
+          git fetch --no-tags --depth=2 origin "$preview"
+          target="$RUNNER_TEMP/apk-canary"
+          git worktree add --detach "$target" "$GITHUB_SHA"
+          git -C "$target" -c user.name=build -c user.email=build@localhost cherry-pick --no-commit -m 1 "$preview"
+          echo "APK_CANARY_DIR=$target" >> "$GITHUB_ENV"
+          echo "APK_CANARY_REV=$preview" >> "$GITHUB_ENV"
+
+      - name: Install Canary dependencies
+        run: pnpm --dir "$APK_CANARY_DIR" install --frozen-lockfile
+      - name: Type-check both packaged frontends
+        run: |
+          pnpm exec tsc --noEmit --incremental false --pretty false
+          pnpm --dir "$APK_CANARY_DIR" exec tsc --noEmit --incremental false --pretty false
+      - name: Check shared storage across both frontends
+        run: pnpm exec vitest run utils/androidChannelStorage.test.ts --minWorkers=1 --maxWorkers=1
+      - name: Build stable web assets
         run: pnpm run build
-        env:
-          VITE_HIDE_BUILD_BADGE: '1'
-          VITE_AMSG_NATIVE_PUSH: 'true'
+      - name: Build and stage Canary web assets
+        shell: bash
+        run: |
+          RELEASE_CHANNEL=canary GITHUB_SHA="$APK_CANARY_REV" GITHUB_REF_NAME=apk-canary pnpm --dir "$APK_CANARY_DIR" run build
+          test ! -e dist/canary
+          mv "$APK_CANARY_DIR/dist" dist/canary
+          # Vite copies nested Git metadata from public; Android drops these before packaging.
+          find dist -type f -name .gitattributes -delete
 
       - name: Add Android platform
         run: pnpm exec cap add android
@@ -58,7 +87,11 @@ jobs:
       - name: Apply Android startup window
         run: |
           install -m 0644 scripts/android/MainActivity.java android/app/src/main/java/com/aetheros/simulator/MainActivity.java
+          install -m 0644 native/android/channel-assets/main/java/com/aetheros/simulator/ChannelAssetRoutes.java android/app/src/main/java/com/aetheros/simulator/
+          install -m 0644 native/android/channel-assets/channel-assets.gradle android/app/
+          echo "apply from: 'channel-assets.gradle'" >> android/app/build.gradle
           node scripts/sync-native-system-alarm.mjs "$GITHUB_WORKSPACE"
+          pwsh -NoProfile -File "$APK_CANARY_DIR/scripts/sync-android-microphone.ps1" -WrapperRoot "$GITHUB_WORKSPACE"
       - name: Install fixed Android debug signing key
         shell: bash
         env:
@@ -116,6 +149,9 @@ jobs:
           "$ANDROID_SDK_ROOT/build-tools/34.0.0/apksigner" verify --verbose --print-certs "$APK"
           rm -f "$UNSIGNED_COPY"
 
+
+      - name: Verify both complete frontends inside the signed APK
+        run: python3 scripts/android/verify-channel-assets.py dist android/app/build/outputs/apk/debug/app-debug.apk "$GITHUB_SHA" "$APK_CANARY_REV"
 
       - name: Generate build tag
         id: date

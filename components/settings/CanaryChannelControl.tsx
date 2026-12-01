@@ -10,7 +10,7 @@ import {
   readCanaryDotHidden,
   writeCanaryDotHidden,
 } from '../../utils/releaseChannel';
-import { joinCanary, leaveCanary, loadCanaryJoinContext, type LeaveStage } from '../../utils/releaseChannelSwitch';
+import { hasBundledAndroidChannels, joinCanary, leaveCanary, loadCanaryJoinContext, type LeaveStage } from '../../utils/releaseChannelSwitch';
 
 /** canary 经典黄。 */
 const CANARY_YELLOW = '#FACC15';
@@ -98,11 +98,12 @@ const CanaryChannelControl: React.FC<{ unlocked: boolean }> = ({ unlocked }) => 
     const [note, setNote] = useState<string | null>(null);
     const [dotHidden, setDotHidden] = useState(readCanaryDotHidden);
     const inCanary = RELEASE_CHANNEL === 'canary';
+    const bundledAndroid = hasBundledAndroidChannels();
 
     const leave = async () => {
         const confirmed = await requestConfirm({
             title: '回到正式版',
-            message: '会切回正式版并刷新页面。开着主动消息 2.0 的话，Worker 也会一起换回正式版。',
+            message: bundledAndroid ? '重新打开正式版，继续使用这台设备上的聊天和存档。' : '会切回正式版并刷新页面。开着主动消息 2.0 的话，Worker 也会一起换回正式版。',
             confirmText: '回到正式版',
             variant: 'info',
         });
@@ -132,7 +133,7 @@ const CanaryChannelControl: React.FC<{ unlocked: boolean }> = ({ unlocked }) => 
             if (blocker) { setNote(blocker); return; }
             const confirmed = await requestConfirm({
                 title: '加入 canary',
-                message: 'canary 类似测试版。通常情况下加入不会导致数据损坏，但仍然推荐勤备份。此版本能给我们对新功能的开发带来更宝贵的真实测试反馈。开着主动消息 2.0 的话，Worker 会先换成 canary 版本。',
+                message: bundledAndroid ? '体验随安装包提供的新功能。两个版本共用本机存档，建议先备份。你随时可以在这里切回正式版。' : 'canary 类似测试版。通常情况下加入不会导致数据损坏，但仍然推荐勤备份。此版本能给我们对新功能的开发带来更宝贵的真实测试反馈。开着主动消息 2.0 的话，Worker 会先换成 canary 版本。',
                 confirmText: '加入',
                 variant: 'warning',
                 confirmDelaySeconds: 3,
@@ -150,7 +151,7 @@ const CanaryChannelControl: React.FC<{ unlocked: boolean }> = ({ unlocked }) => 
         }
     };
 
-    if (!inCanary && (!unlocked || Capacitor.isNativePlatform())) return null;
+    if (!inCanary && !bundledAndroid && (!unlocked || Capacitor.isNativePlatform())) return null;
 
     const tab = (channel: 'stable' | 'canary', label: React.ReactNode) => {
         const active = (channel === 'canary') === inCanary;

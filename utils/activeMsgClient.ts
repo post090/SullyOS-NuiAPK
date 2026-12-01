@@ -50,7 +50,7 @@ import { AMSG_BUNDLE_VERSION, compareBundleVersions } from './amsgBundleVersion'
 import { recordRescueFromConfigCheck } from './amsgRescueAlert';
 import { describeD1LimitCode } from './amsgD1Limits';
 import { explainCfTokenRejection, parseAmsgBundleChannel, parseAmsgSelfUpdateState, type AmsgBundleChannel, type AmsgSelfUpdateReport } from './amsgSelfUpdateState';
-import { RELEASE_CHANNEL } from './releaseChannel';
+import { BUNDLED_ANDROID_CHANNELS, RELEASE_CHANNEL } from './releaseChannel';
 import { AMSG_AWAY_DELAY_META, AMSG_AWAY_MESSAGE_META, AMSG_DATE_LEAVE_META, AMSG_DATE_LEAVE_DELAY_META, buildAwayTaskInstruction, buildDateLeaveInstruction, buildTaskInstruction, resolveSendAtMs } from './amsgFireSchedule';
 import {
   getPendingTasks, isAmsg2EnabledForChar,
@@ -4461,7 +4461,7 @@ export const ActiveMsgClient = {
    * 一律带上通道（默认是这份前端自己的）：Worker 跟着正在用的前端走，前后端才配得上对
    * （docs/canary-channel.md）。不认通道的老 Worker 会忽略它，照旧装正式版。
    */
-  async selfUpdateWorker(channel: AmsgBundleChannel = RELEASE_CHANNEL): Promise<AmsgSelfUpdateResult> {
+  async selfUpdateWorker(channel: AmsgBundleChannel | undefined = BUNDLED_ANDROID_CHANNELS ? undefined : RELEASE_CHANNEL): Promise<AmsgSelfUpdateResult> {
     const config = await ensureWorkerReady();
     const { status, body } = await fetchWithAuthRaw('self-update', config, {
       method: 'POST',

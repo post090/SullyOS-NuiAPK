@@ -20,7 +20,7 @@ import { ActiveMsgClient, type AmsgWorkerVersionProbe } from './activeMsgClient'
 import { ActiveMsgStore } from './activeMsgStore';
 import { isAmsg2WorkerActive } from './amsgGlobalGate';
 import { BUILD_LABEL } from './buildInfo';
-import { consumeChannelArrival, isChannelChoiceSettled, RELEASE_CHANNEL, type ReleaseChannel } from './releaseChannel';
+import { BUNDLED_ANDROID_CHANNELS, consumeChannelArrival, isChannelChoiceSettled, RELEASE_CHANNEL, type ReleaseChannel } from './releaseChannel';
 
 /** 同一个构建下，两次敲门至少隔这么久。 */
 export const STARTUP_UPDATE_CHECK_MIN_INTERVAL_MS = 6 * 60 * 60_000;
@@ -118,12 +118,13 @@ export const requestStartupUpdateCheck = async (
   if (!isChannelChoiceSettled()) return 'skipped';
   // 刚切过通道：两个前端的 SW 各有一份推送订阅，把这一边的登记上去，主动消息才推得到这里。
   const justSwitched = consumeChannelArrival();
+  if (BUNDLED_ANDROID_CHANNELS && justSwitched) return 'skipped';
   if (justSwitched) void reregisterPushAfterChannelSwitch();
   if (!justSwitched && !shouldRequestStartupUpdateCheck(readStartupUpdateCheckMarker(), buildLabel, nowMs)) return 'throttled';
   writeStartupUpdateCheckMarker({ buildLabel, atMs: nowMs });
 
   const probe = await ActiveMsgClient.probeWorkerVersion();
-  const action = pickStartupUpdateAction(probe);
+  const action = pickStartupUpdateAction(probe, BUNDLED_ANDROID_CHANNELS ? probe.channel ?? 'stable' : RELEASE_CHANNEL);
   if (action === 'self-update') {
     // 跟设置页那颗按钮走的是同一个端点。这里不弹提示、不接着重连：换上的新代码下一跳会
     // 自己把表补齐（见 worker 的 ensureSchemaOnce）；selfUpdateWorker 会自动复查能力。

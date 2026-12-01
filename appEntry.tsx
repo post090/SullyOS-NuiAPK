@@ -90,4 +90,8 @@ root.render(
   </React.StrictMode>
 );
 // canary 挂载稳住了就清掉启动计数，否则正式版会以为它打不开而自动退回（docs/canary-channel.md）。
-watchCanaryBootHealth(rootElement);
+if (databaseReady && RELEASE_CHANNEL === 'canary') {
+  void databaseReady.then(() => watchCanaryBootHealth(rootElement), () => {
+    // DatabaseGuard offers recovery. Leave the failed boot counted for the next launch.
+  });
+}

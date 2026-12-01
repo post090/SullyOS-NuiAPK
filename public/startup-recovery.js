@@ -3,6 +3,7 @@
   'use strict';
   var script = document.currentScript;
   var standalone = script && script.getAttribute('data-mode') === 'recovery';
+  var bundledAndroid = script && script.getAttribute('data-bundled-android') === '1';
   var base = new URL((script && script.getAttribute('data-base')) || './', document.baseURI);
   var build = (script && script.getAttribute('data-build')) || 'recovery';
   var panel, status, detail, updateButton, observer, lastError = '', busy = false;
@@ -215,7 +216,7 @@
     var card = document.createElement('div'); card.style.cssText = 'max-width:480px;margin:8vh auto'; panel.appendChild(card);
     var title = document.createElement('h1'); title.textContent = standalone ? '网页启动修复' : lastError ? '启动遇到问题' : '启动尚未完成';
     title.style.cssText = 'font-size:24px;font-weight:600;margin:0 0 16px'; card.appendChild(title);
-    var ios = iosApp();
+    var ios = iosApp() || bundledAndroid;
     status = document.createElement('p'); status.textContent = (ios ? '可以重新打开后重试' : '可以检查网页更新后重试') + '，不会清除聊天或存档。最近的启动异常会自动保留在本机；恢复后也可在设置底部复制，不会自动上传。'; card.appendChild(status);
     function button(label, action) {
       var el = document.createElement('button'); el.type = 'button'; el.textContent = label;
@@ -223,6 +224,9 @@
       el.onclick = action; card.appendChild(el); return el;
     }
     if (!ios) updateButton = button('检查更新并重试', update);
+    if (bundledAndroid && base.pathname === '/canary/') {
+      button('回到正式版', function () { saveTrace(); location.replace('/?channel=stable'); });
+    }
     button('重新打开', navigate);
     var details = document.createElement('details'), summary = document.createElement('summary');
     summary.textContent = '启动诊断（可复制给开发者）'; details.appendChild(summary);

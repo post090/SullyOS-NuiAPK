@@ -1,5 +1,6 @@
 package com.aetheros.simulator;
 
+import android.os.Bundle;
 import android.view.View;
 import android.view.ViewGroup;
 import androidx.core.view.ViewCompat;
@@ -8,6 +9,12 @@ import com.capacitorjs.plugins.statusbar.StatusBar;
 import com.getcapacitor.BridgeActivity;
 
 public class MainActivity extends BridgeActivity {
+    @Override
+    public void onCreate(Bundle savedInstanceState) {
+        bridgeBuilder.setRouteProcessor(new ChannelAssetRoutes(getAssets()));
+        super.onCreate(savedInstanceState);
+    }
+
     @Override
     protected void load() {
         // BridgeActivity has installed its layout. Set the final window insets

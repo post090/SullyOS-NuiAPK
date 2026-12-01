@@ -1,5 +1,5 @@
 import { APP_VERSION_TAG } from './appVersion';
-import { RELEASE_CHANNEL, releaseUpdateVersion } from './releaseChannel';
+import { BUNDLED_ANDROID_CHANNELS, RELEASE_CHANNEL, releaseUpdateVersion } from './releaseChannel';
 
 export interface ResourceCacheStats {
   buildId: string;
@@ -250,7 +250,7 @@ export const webUpdateSession = createWebUpdateSession({
 
 export function watchWebUpdates(registration: ServiceWorkerRegistration) {
   // The dev server and the native app (built with `--mode capacitor`) run the push-only worker.
-  if (import.meta.env.DEV || import.meta.env.MODE === 'capacitor') return;
+  if (BUNDLED_ANDROID_CHANNELS || import.meta.env.DEV || import.meta.env.MODE === 'capacitor') return;
   void webUpdateSession.attach(registration);
   if (watchingUpdates) return;
   watchingUpdates = true;

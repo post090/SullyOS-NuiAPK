@@ -52,7 +52,7 @@ canary 前端挂在 `friedsully.com/canary/`，和正式版同一个网址。浏
 
 代价写在加入确认框里：canary 的 bug 会直接碰到真数据，加入前先导出备份。canary 升级过的数据库，回到正式版也能打开（`utils/db.ts` 遇到库版本比代码新时不带版本号重开），但 canary 新加的字段正式版不认识。
 
-只在 `friedsully.com` 上提供 canary。github.io、Vercel 上的数据存在各自的网址下，去不了 `friedsully.com/canary/`，那些站点上的加入按钮置灰并说明原因。原生 App 也不提供。
+网页版只在 `friedsully.com` 上提供 canary。github.io、Vercel 上的数据存在各自的网址下，去不了 `friedsully.com/canary/`，那些站点上的加入按钮置灰并说明原因。双通道安卓安装包使用下面的本机入口。
 
 正式版 Service Worker 的作用域是整个站点，但它只接管自己清单里的文件和 `assets/build/` 下的哈希文件，`/canary/` 下的请求一律放行给网络。canary 构建以 `/canary/` 为部署路径，注册自己的 SW，作用域是 `/canary/`，更窄的作用域优先。两个 SW 互不接管。
 
@@ -96,18 +96,26 @@ canary 的版本主题色是金黄配白，只替换系统默认配色，用户�
 - **系统界面里写死的紫色系**：`index.html` 的 Tailwind 配置把 violet / indigo / purple 每一档改成先读 `--sully-system-tint-*`、读不到用原色。canary 里只在带 `sully-system-ui` 类的容器内设这组变量，换成一套金色。目前标了设置页根节点（设置里的二级弹窗渲染在里面，跟着变）、系统确认框、报错弹窗。聊天、见面等 App 自己的紫色是它们的设计，不在范围内；新加系统界面想跟着换，给根节点加 `sully-system-ui` 即可。确认框的删除（红）、警告（橙）不受影响。
 - 通道写在 `<html data-release-channel>` 上（`appEntry.tsx` 渲染前设置），以上 CSS 都按它生效。
 
-以下情况不能加入，按钮置灰并写明原因：
+网页通道的加入限制如下。双通道安卓安装包使用本机资源。
 
 | 情况 | 原因 |
 |---|---|
 | 不在 `friedsully.com` 上 | 数据在别的网址，canary 读不到 |
-| 原生 App | 只做网页版 |
+| 未内置双通道的安装包 | 缺少本机 Canary 前端 |
 | 开着主动消息 2.0，但 Worker 没有自更新能力 | Worker 换不成 canary 包，会变成新前端配旧 Worker |
 | 开着 2.0，Worker 还不认通道（`/config-check` 没有 `bundleChannel`） | 先更新 Worker；开了自动更新的 Worker 会自己跟上 |
 
 **加入时先换 Worker，再换前端**。Worker 换成 canary 包成功了，才写本地记录并跳过去；Worker 换失败就不加入。中间那一瞬间是新 Worker 配旧前端，这正是总纲「Worker 先部署」允许的方向。
 
 **退出时 Worker 降级失败也照样退出**。旧前端配新 Worker 同样是允许的方向，下次冷启动还会自动重试降级（见下文「冷启动对齐」）。
+
+### 安卓安装包内切换
+
+在设置最底部直接选「canary」或「正式版」。两个前端都随 APK 安装，切换只重新打开本机页面，可在断网时进行。两个版本沿用同一应用签名、`https://localhost`、用户空间、IndexedDB 和推送注册；旅迹配对与后台服务继续使用原配置。新组件只在支持它们的通道显示，建议体验前留一份完整备份。新版 Canary 随下一个 APK 交付。
+
+APK 从当前正式版提交构建两次。第二次叠加 `native/android/channel-assets/preview-commit` 指定的双亲合并相对第一父提交的差异。更新该指针前要合并最新 fork 和上游 Canary，检查同一份数据在两个方向都能读写。`CANARY_BREAKING_BACKUP` 启用时不可在此 APK 中共享存档。构建对比独立前端的每个文件与签名 APK 中的实际字节，确认去重索引以及两个入口均正确后才上传。
+
+WebView 使用 `/canary/index.html`。每次进入只计数一次，数据库可读且页面挂载稳定后清零。连续两次未完成启动，下次打开自动退回。启动恢复页也可直接选「回到正式版」。
 
 ### 打不开时自动退回
 

@@ -9,12 +9,16 @@ import { ActiveMsgClient } from './activeMsgClient';
 import { ActiveMsgStore } from './activeMsgStore';
 import { isAmsg2WorkerActive } from './amsgGlobalGate';
 import {
+  BUNDLED_ANDROID_CHANNELS,
   channelHomeUrl,
   describeCanaryJoinBlocker,
   writeChosenChannel,
   type CanaryJoinContext,
   type ReleaseChannel,
 } from './releaseChannel';
+
+export const hasBundledAndroidChannels = (): boolean =>
+  BUNDLED_ANDROID_CHANNELS && Capacitor.getPlatform() === 'android' && globalThis.location?.origin === 'https://localhost';
 
 /** 开着主动消息 2.0 且已经连上过 Worker 吗。 */
 const isAmsgInUse = async (): Promise<boolean> => {
@@ -29,6 +33,7 @@ const isAmsgInUse = async (): Promise<boolean> => {
 /** 收集判断「能不能加入」要的信息。开着 2.0 时会探一次 Worker。 */
 export const loadCanaryJoinContext = async (): Promise<CanaryJoinContext> => {
   const base = { hostname: globalThis.location?.hostname ?? '', native: Capacitor.isNativePlatform() };
+  if (hasBundledAndroidChannels()) return { ...base, bundledAndroid: true, amsg: null };
   if (!await isAmsgInUse()) return { ...base, amsg: null };
   const probe = await ActiveMsgClient.probeWorkerVersion({ timeoutMs: 8000 });
   return {
@@ -41,7 +46,7 @@ export type ChannelSwitchResult = { ok: true } | { ok: false; message: string };
 
 const goTo = (channel: ReleaseChannel): void => {
   writeChosenChannel(channel);
-  globalThis.location.replace(channelHomeUrl(channel));
+  globalThis.location.replace(hasBundledAndroidChannels() && channel === 'canary' ? '/canary/index.html' : channelHomeUrl(channel));
 };
 
 /**
@@ -59,7 +64,11 @@ export const joinCanary = async (beforeRedirect?: () => void | Promise<void>): P
     if (!result.ok) return { ok: false, message: `Worker 没能换成 canary 版本，这次没有加入：${result.message}` };
   }
   await beforeRedirect?.();
-  goTo('canary');
+  try {
+    goTo('canary');
+  } catch {
+    return { ok: false, message: '没能保存通道选择或打开 canary，请重试。' };
+  }
   return { ok: true };
 };
 
@@ -75,7 +84,7 @@ export const leaveCanary = async (onStage: (stage: LeaveStage) => void, skipWait
   if (skipWait.aborted) skip();
   try {
     const sync = async () => {
-      if (skipWait.aborted || !await isAmsgInUse() || skipWait.aborted) return;
+      if (hasBundledAndroidChannels() || skipWait.aborted || !await isAmsgInUse() || skipWait.aborted) return;
       onStage('worker');
       const result = await ActiveMsgClient.selfUpdateWorker('stable').catch(() => null);
       if (!result?.ok) console.warn('[canary] Worker 这次没能换回正式版，正式版冷启动时会再试', result?.message);

@@ -12,6 +12,7 @@
 
 import { changeWebUpdateActivity, watchWebUpdates } from './webUpdateSession';
 import { recordDatabaseOpen } from './databaseOpenDiagnostics';
+import { BUNDLED_ANDROID_CHANNELS } from './releaseChannel';
 
 let registered = false;
 let registering: Promise<void> | null = null;
@@ -26,7 +27,7 @@ function ensureRegistered(): Promise<void> {
 async function register(): Promise<void> {
   recordDatabaseOpen('sw-requested');
   try {
-    const base = import.meta.env.BASE_URL || '/';
+    const base = BUNDLED_ANDROID_CHANNELS ? '/' : import.meta.env.BASE_URL || '/';
     const scriptUrl = base + 'sw-keep-alive.js';
     const reg = await navigator.serviceWorker.register(scriptUrl, { scope: base, updateViaCache: 'none' });
     watchWebUpdates(reg);
