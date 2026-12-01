@@ -6,15 +6,17 @@ import Launcher from '../../apps/Launcher';
 import Voyage from '../../apps/VoyageApp';
 import AppIcon from '../../components/os/AppIcon';
 import { INSTALLED_APPS } from '../../constants';
-import { OSPreviewProvider } from '../../context/OSContext';
 import { AppID, type CharacterProfile, type OSTheme } from '../../types';
 import { DB } from '../db';
 import { sendInvitation } from './invitations';
 
+const fixtureContext = await vi.hoisted(async () => {
+    const { createContext } = await import('react');
+    return createContext<object>({});
+});
 vi.mock('../../context/OSContext', async () => {
-    const { createContext, useContext } = await import('react');
-    const context = createContext<unknown>(null);
-    return { OSPreviewProvider: context.Provider, useOS: () => useContext(context), useOSOptional: () => useContext(context), isPaperWallpaper: () => false };
+    const { useContext } = await import('react');
+    return { useOS: () => useContext(fixtureContext), useOSOptional: () => useContext(fixtureContext), isPaperWallpaper: () => false };
 });
 
 function clickFromTouch(element: HTMLElement) {
@@ -46,7 +48,7 @@ it('opens the desktop Voyage icon and renders saved letters after a previous des
     function TestPhone() {
         const [activeApp, openApp] = useState(AppID.Launcher);
         const value = { ...context, activeApp, openApp, closeApp: () => openApp(AppID.Launcher) };
-        return createElement(OSPreviewProvider, { value: value as React.ComponentProps<typeof OSPreviewProvider>['value'] },
+        return createElement(fixtureContext.Provider, { value },
             activeApp === AppID.Launcher ? createElement(Launcher) : createElement(Voyage));
     }
     const host = document.createElement('div');
@@ -82,8 +84,8 @@ it('uses the current icon action after leaving desktop editing', async () => {
     const app = INSTALLED_APPS.find(item => item.id === AppID.Voyage)!;
     const open = vi.fn();
     // The same context value lets AppIcon use its memo comparison, as in a layout-only update.
-    const value = { customIcons: {}, theme: {} } as React.ComponentProps<typeof OSPreviewProvider>['value'];
-    const render = (editing: boolean) => createElement(OSPreviewProvider, { value },
+    const value = { customIcons: {}, theme: {} };
+    const render = (editing: boolean) => createElement(fixtureContext.Provider, { value },
         createElement(AppIcon, { app, onClick: editing ? () => {} : open }));
     try {
         await act(async () => root.render(render(true)));
