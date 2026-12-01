@@ -43,6 +43,7 @@ import { createFishingMarketState, FISHING_MARKET_STORAGE_KEY } from './vrWorld/
 import { freshFamiliarity } from './vrWorld/sarFamiliarity/storageTypes';
 import { USER_LOCATION_STORAGE_KEY } from './userLocationPrivacy';
 import { REDUCED_BLUR_PREF_KEY } from './blurPolicy';
+import { APP_LOCK_SETTINGS_KEY } from './appLock';
 
 /**
  * 毒药串：每一条都放进某个用户可填字段里。它们只要出现在上报里就是泄漏。
@@ -232,6 +233,21 @@ describe('当前功能启用 · 不泄漏配置内容', () => {
         const flags = collectFeatureFlags(poisonedSources());
         expect(flags.真实定位).toBe('读取失败'); expectNoLeak(flags);
     });
+    it('应用锁报配置漏斗走到哪一步，不带名单里的 App 和角色', () => {
+        const stage = (characters: CharacterProfile[]) => collectFeatureFlags(poisonedSources({ characters })).应用锁;
+        const enabledChar = { ...untouchedChar('lock-a'), appLockEnabled: true } as CharacterProfile;
+        // 主动开关单独开着、总开关关着时不起作用，不算开了角色
+        const proactiveOnly = { ...untouchedChar('lock-b'), appLockProactive: true } as CharacterProfile;
+        expect(stage([proactiveOnly])).toBe('没配');
+        expect(stage([enabledChar])).toBe('开了角色名单空');
+        localStorage.setItem(APP_LOCK_SETTINGS_KEY, JSON.stringify({ apps: [POISON.myName], chat: false }));
+        expect(stage([proactiveOnly])).toBe('有名单没开角色');
+        expect(stage([enabledChar, proactiveOnly])).toBe('仅应要求');
+        localStorage.setItem(APP_LOCK_SETTINGS_KEY, JSON.stringify({ apps: [], chat: true }));
+        expect(stage([{ ...enabledChar, appLockProactive: true } as CharacterProfile])).toBe('可主动上锁');
+        localStorage.setItem(APP_LOCK_SETTINGS_KEY, JSON.stringify({ apps: [POISON.url, POISON.token], chat: true }));
+        expectNoLeak(collectFeatureFlags(poisonedSources({ characters: [enabledChar] })));
+    });
     it('所有配置塞满密钥地址名字，上报里一个片段都不出现', () => {
         localStorage.setItem('aetheros.mcp.servers', JSON.stringify([
             { id: 'a', name: POISON.myName, url: POISON.url, enabled: true, tools: [{ name: 'x' }] },
@@ -259,6 +275,11 @@ describe('当前功能启用 · 不泄漏配置内容', () => {
         }));
         expect(flags.云端备份服务商).toBe('custom');
         expect(flags.语音合成).toBe('custom');
+        expect(flags.同行短接话).toBe('关');
+        expect(flags.同行保持亮屏).toBe('开');
+        expect(flags.同行暂离继续).toBe('开');
+        expect(flags.同行独立接话线路).toBe('关');
+        expect(flags.同行插话打断).toBe('开');
     });
 
     it('ElevenLabs 是受支持的语音服务商枚举', () => {
@@ -268,10 +289,22 @@ describe('当前功能启用 · 不泄漏配置内容', () => {
                 apiKey: '',
                 model: '',
                 ttsProvider: 'elevenlabs',
+                companionQuickReply: true, companionKeepAwake: false, companionContinueAway: false,
+                companionQuickApi: { baseUrl: 'https://invalid.test', model: 'quick-model', apiKey: POISON.key },
+                companionBargeIn: false,
+                sttProvider: 'doubao',
+                companionStt: { provider: 'doubao', apiKey: POISON.key, resourceId: 'volc.seedasr.sauc.duration' },
                 elevenLabsApiKey: POISON.key,
             } as APIConfig,
         }));
         expect(flags.语音合成).toBe('elevenlabs');
+        expect(flags.同行短接话).toBe('开');
+        expect(flags.同行保持亮屏).toBe('关'); expect(flags.同行暂离继续).toBe('关');
+        expect(flags.同行独立接话线路).toBe('开'); expectNoLeak(flags);
+        expect(flags.同行插话打断).toBe('关');
+        const input = collectSARFeatureFlags({ sttProvider: 'doubao', companionStt: { provider: 'doubao', apiKey: POISON.key, resourceId: 'volc.seedasr.sauc.duration' } });
+        expect(input.豆包连续听).toBe('开'); expect(input.豆包电话听写).toBe('开');
+        expectNoLeak(input);
     });
 });
 
@@ -459,6 +492,34 @@ describe('当前外观 · 不泄漏用户自己捏的东西', () => {
         expectNoLeak(flags);
     });
 
+    it('桌面组件库只报个数档位和有没有，模板、CSS、角色 id、图片令牌、实例 id 都不出去', () => {
+        const theme = {
+            launcherWidgetInstances: {
+                [`widget:photo#${POISON.dbId}`]: { config: { image: `blobref:${POISON.token}` } },
+                [`widget:custom:${POISON.key}#a1`]: { config: { charId: POISON.myName } },
+                'widget:character': { config: { charId: POISON.myName } },
+            },
+            launcherCustomWidgets: [{ id: POISON.key, name: POISON.myName, sizes: ['2x2'], html: `<div>${POISON.token}</div>`, css: POISON.css }],
+            launcherWidgetCss: POISON.css,
+            launcherRemovedWidgets: [POISON.url],
+        } as unknown as OSTheme;
+        const flags = collectAppearance(theme, undefined);
+        expectNoLeak(flags);
+        // 默认实例的设置（不带 #）不算加出来的组件
+        expect(flags.桌面加的组件).toBe('2-3');
+        expect(flags.桌面自制模板).toBe('1');
+        expect(flags.桌面组件样式).toBe('用了');
+        expect(flags.移除过默认组件).toBe('是');
+
+        const untouched = collectAppearance({} as OSTheme, undefined);
+        expect(untouched).toMatchObject({ 桌面加的组件: '0', 桌面自制模板: '0', 桌面组件样式: '没用', 移除过默认组件: '否' });
+        expect(collectAppearance({ launcherMusicVisible: false } as OSTheme, undefined).移除过默认组件).toBe('是');
+        // 形状不对的值不抛错，也不原样带出去
+        const dirty = collectAppearance({ launcherWidgetInstances: POISON.url, launcherCustomWidgets: POISON.url, launcherWidgetCss: 42 } as unknown as OSTheme, undefined);
+        expectNoLeak(dirty);
+        expect(dirty).toMatchObject({ 桌面加的组件: '0', 桌面自制模板: '0', 桌面组件样式: '没用' });
+    });
+
     it('没设过的项报默认值，不缺席也不报 undefined', () => {
         const flags = collectAppearance({} as OSTheme, undefined);
         expect(flags.桌面皮肤).toBe('default');
@@ -572,6 +633,15 @@ describe('当前角色设置 · 桌面陪伴与通话形象', () => {
     } as unknown as CharacterProfile);
 
     const plainChar = (id: string) => ({ id, name: POISON.myName } as unknown as CharacterProfile);
+
+    it('通话构图只报是否改过，不发送角度、坐标或角色信息', () => {
+        const char = plainChar('a');
+        expect(collectAppearance({} as OSTheme, char).通话角色构图).toBe('默认');
+        char.companionAvatar = { version: 1, source: 'date', callPlacements: { companion: { scale: 1, x: 43.789, y: 0, angle: 22.456 } } };
+        const snapshot = collectAppearance({} as OSTheme, char);
+        expect(snapshot.通话角色构图).toBe('调过');
+        expect(JSON.stringify(snapshot)).not.toMatch(/43\.789|22\.456/);
+    });
 
     it('内置 Sully 不算「自己导入」——它是开箱就绑着的，数进去人人至少 1', () => {
         const flags = collectCharSettings([builtinSullyChar(), plainChar('b')], 'sully');
@@ -704,7 +774,8 @@ describe('快照事件的属性宽度', () => {
     const plainChar = (id: string) => ({ id, name: '小明' } as unknown as CharacterProfile);
 
     it('当前外观', () => {
-        expect(Object.keys(collectAppearance({} as OSTheme, undefined)).length).toBeLessThanOrEqual(40);
+        // 45：桌面组件库的四项（加的组件、自制模板、组件样式、移除过默认组件），加上 canary 上已有的那一项。这一组没有留余量，再加先腾格子。
+        expect(Object.keys(collectAppearance({} as OSTheme, undefined)).length).toBeLessThanOrEqual(45);
     });
 
     it('当前角色设置', () => {
@@ -715,11 +786,11 @@ describe('快照事件的属性宽度', () => {
     });
 
     it('SAR 发布功能保持小快照', () => {
-        expect(Object.keys(collectSARFeatureFlags()).length).toBeLessThanOrEqual(10);
+        expect(Object.keys(collectSARFeatureFlags()).length).toBeLessThanOrEqual(12);
     });
 
     it('当前功能启用', () => {
-        expect(Object.keys(collectFeatureFlags(poisonedSources())).length).toBeLessThanOrEqual(38);
+        expect(Object.keys(collectFeatureFlags(poisonedSources())).length).toBeLessThanOrEqual(43);
     });
 });
 

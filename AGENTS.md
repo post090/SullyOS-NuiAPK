@@ -17,6 +17,8 @@
 
 ## 文档地图
 
+同行独立 App、轻量接话 / 完整上下文续答、持续看听和打断：先读 [`docs/companion-demo.md`](./docs/companion-demo.md)。不接入 CallApp 管线；长回复复用 ChatApp 组装器与公共上下文范围。
+
 使用帮助里的 Sully-11 使用[操作手册](./docs/sully-11-handbook.md)和[Discord 社区规则](./docs/sully-11-discord.md)。改用户操作时同步对应功能区：二级标题列 App / 系统与别名，首行「能力」供检索，「核对」链接到实现，三级标题直接构成可查阅目录。社区规则每个二级标题为一区。每轮提供短目录，按需读区；应用和系统的实时设置由 `utils/sullyHelpSettings.ts` 投影。本机按用户空间保留完整咨询记录，每段仅最近 200 条可参与本轮上下文。20 分钟无互动或手动新建后归档，历史可续聊。
 
 有改动绕过 canary 直接合进 master（外部 PR、热修）后，顺手把 master 同步到 canary：照 [`docs/canary-channel.md`](./docs/canary-channel.md#master-改动同步到-canary) 走完，直到 `deploy-canary.yml` 部署成功、`origin/canary..origin/master` 为空。说「同步 canary」也是走这一套。
@@ -28,7 +30,10 @@
 | **用户空间 / 角色继承 / 共享素材** | [`docs/user-spaces.md`](./docs/user-spaces.md) | 改用户切换、角色专属用户资料、跨空间继承、备份范围或素材删除前必读；会话固定所属空间、配置独立文件共用、继承不带经历；定位隐私仅留本机，不进备份 |
 | **备份与恢复 · 内存有界链路** | [`docs/backup-pipeline.md`](./docs/backup-pipeline.md) | 改备份导出/恢复、云端上传下载、备份格式、角色安全快照或故障页抢救导出，或往数据库加新表、新增 localStorage 键前必读；整份备份只以磁盘文件存在，内存只放一片（按字节封页），读包按需随机读，恢复逐页写库，上传一律分片加完成清单并以远端实际大小为准；新表默认进备份、新设置键默认不进，两张分类表都有覆盖测试；新加会跑很久的任务照「中断留痕」接 `utils/taskTrace.ts` |
 | **本机存储用量 · 分类登记** | [`docs/storage-usage.md`](./docs/storage-usage.md) | 往数据库加新表、往 `assets` 表存大块数据、新开独立的库，或改设置里的存储用量面板与清理入口前必读；明细一个 App 一行，主库每张表都要登记类别（有覆盖测试），图片池不带归属只有总数，已删除角色留下的数据由用户亲手清理 |
+| **字体库 · 外观与字幕共用的导入字体** | [`docs/font-library.md`](./docs/font-library.md) | 改外观字体、字幕字体、外观预设里的字体，或改字体的备份与删除前必读；文件按内容哈希只存一份，各处只记编号，单文件分享时再内嵌；字体算媒体，不进纯文字备份；列表以实际文件对账，删除后引用退回默认 |
 | **悬浮球、全局返回与聊天输入栏收起** | [`docs/navigation.md`](./docs/navigation.md) | 改快捷导航开关、拖动安全区、浏览器／Android 返回、美化子页退出、聊天工具栏外部收起或选图挂载前必读 |
+| **默认桌面布局 · 坐标网格与整理模式** | [`docs/launcher-layout.md`](./docs/launcher-layout.md) | 改桌面排布、拖动整理、`launcherLayouts` 存储或桌面 DOM 前必读；横竖屏各存一份，组件尺寸等于默认时不写进数据，没整理过不写入，保存时原样带回看不见的条目，竖屏保存顺带写旧图标顺序，网格列行数改动须配迁移 |
+| **桌面组件库 · 组件、模板组件与组件样式** | [`docs/launcher-widgets.md`](./docs/launcher-widgets.md) | 加内置组件、改组件取数、实例设置、模板组件的校验与渲染、组件样式或照片组件前必读；新组件在种类表和注册表各登记一行，模板只能经 `TemplateWidgetFrame` 显示，它的沙盒永远不开脚本权限、CSP 禁联网，照片的图存在实例设置里、不进 `launcherWidgets` 槽位表 |
 | **iOS 27 主屏幕顶部白雾 / 状态栏底色** | [`docs/ios-status-bar-edge.md`](./docs/ios-status-bar-edge.md) | 改顶部取色、viewport 或 iOS 门禁前必读；manifest standalone 使用 contain，零安全区不回退 44px，异步高度收缩要重建基线；纯色接合不等于壁纸贯穿 |
 | **3D 小屋 · 布局与功能分区** | [`docs/room3d-layout.md`](./docs/room3d-layout.md) | 设计或重排任何房间/样板房、自动摆家具前必读；先划功能区，再按家具组合摆放，保留连续动线，不能逐件随机找空位；本轮统一黑 × 绿 × 白 |
 | **美化分享码与人工审核** | [`docs/beauty-share.md`](./docs/beauty-share.md) | 改美化投稿、作者身份、分享码领取或 `worker/beauty-share` 前必读；未审文件保持私有，更新通过后才替换已发布指针，仅作者明确授权且已审作品进入公开静态装扮库，未授权旧作不公开 |
@@ -48,15 +53,17 @@
 | **协同工作私聊衔接与转发** | [`docs/collaboration-chat-bridge.md`](./docs/collaboration-chat-bridge.md) | 改协同读取 ChatApp 范围或转发消息前必读；每轮读 DB，空范围不回退，多选只发当前窗口 |
 | **canary 版本通道** | [`docs/canary-channel.md`](./docs/canary-channel.md) | 改 canary 加入退出、`/canary/` 跳转脚本、通道配对、`deploy-canary.yml` 或 Worker 的 `bundle_channel` 前必读；dev 合并进 canary 分支发布，master 直接合入的改动要同步过去，同网址子路径共用数据，加入先换 Worker 再换前端，冷启动按通道对齐且跳转未生效时不动 Worker，连续两次启动失败自动退回 |
 | **iOS 安装包（TestFlight 内测）** | [`docs/ios-package.md`](./docs/ios-package.md) | 改 iOS 构建、给 iOS 包增减功能、新增运行时加载的第三方脚本或提审前必读；与网页同一分支，安装包不加载包外代码，不带的功能逐项登记了原因，官方包按团队编号识别 |
+| **iOS 屏幕使用时间与健康数据** | [`docs/ios-screen-time-health.md`](./docs/ios-screen-time-health.md) | 做系统锁机、读取健康数据或申请相关权限前必读（应用内锁见 [`docs/app-lock.md`](./docs/app-lock.md)）；系统锁机与应用内锁共用标签和按角色的开关，看不到具体 App 和时长，云端锁机走可见推送、由通知服务扩展执行，主 App 和每个扩展分开申请权限；健康数据只读、不存本机库，发给模型与随云端快照上传各有开关 |
+| **应用内锁** | [`docs/app-lock.md`](./docs/app-lock.md) | 改角色上锁/解锁标签、遮罩页拦截点、可锁名单、未读判断或一键解除前必读；拦截放在渲染入口不放在打开 App 的函数上，被锁时聊天组件不挂载，设置始终可用，开关按角色默认关，教学只进私聊场景，锁的状态不进备份 |
 | **首次启动确认页与协议正文** | [`docs/legal-consent.md`](./docs/legal-consent.md) | 改首次启动确认页、老用户判定、协议阅读页及其入口，或修改 `legal/` 下的隐私政策与用户协议前必读；确认前应用不挂载，确认记录不进备份、不埋点，正文只用登记过的几种 Markdown 写法 |
 | **使用过程中的提示** | [`docs/in-use-notices.md`](./docs/in-use-notices.md) | 改聊天输入框的 AI 标识、自伤求助卡片的匹配与内容、连续使用提醒的计时或开关前必读；三项只在 iOS 安装包里生效；求助匹配只在本机做窄匹配，卡片不进记录、不发给模型、不埋点，提醒只在内存里计时 |
 | **出站数据流盘点** | [`docs/data-flows.md`](./docs/data-flows.md) | 新增后端、出站请求或代理路由，改变某条请求带的内容或留存方式，或修改隐私政策（`legal/privacy-policy.md`）前必读；按官方后端、用户自部署后端、第三方三类列出每条数据流带了什么、存不存、iOS 包是否保留 |
 | **本地音乐** | [`docs/local-music.md`](./docs/local-music.md) | 改音乐 App 的本地曲库、导入、播放或存储前必读；文件原样存独立的库、不进备份，iOS 包只有这一个音源 |
-| **假模型（端到端调试 / 回归）** | [`docs/fake-llm.md`](./docs/fake-llm.md) | 用不花钱、可重复的假回复测私聊、即时对话、定时主动消息和云端代跑前看；场景按模型名 `fake/<场景>` 选，辅助请求自动给空操作回复；先查「每条链路读哪个 API 槽位」，调试面板一键换过去要能一键换回 |
+| **假模型（端到端调试 / 回归）** | [`docs/fake-llm.md`](./docs/fake-llm.md) | 用不花钱、可重复的假回复测私聊、即时对话、定时主动消息和云端代跑前看；场景按模型名 `fake/<场景>` 选，辅助请求自动给空操作回复；先查「每条链路读哪个 API 槽位」，调试面板一键换过去要能一键换回；iOS 安装包设置里的「演示模式」也是它，在本机作答、不联网 |
 | **开发调试面板 / 状态栏报错诊断** | [`docs/dev-debug.md`](./docs/dev-debug.md) | 加 dev-only 开关、加捕获日志，或改顶部「查看报错」日志归属、流式断连分类与 URL 脱敏前必读 |
 | **彼方 · 书库分类与阅读偏好** | [`docs/kanata-library.md`](./docs/kanata-library.md) | 改书籍归类、批量整理、角色选书轮换、页边批注编辑删除、动态联动或书库备份前必读；按分类模式不得回退全书库，书内改删批注与删动态双向同步，仅未继续往后读时回退书签 |
 | **彼方 · 活动选择与自动范围** | [`docs/kanata-activities.md`](./docs/kanata-activities.md) | 改房间/SAR 随机选取、手动子玩法路由或高级排除设置前必读；自动全禁用不得回退，手动可绕过 |
-| **记忆系统** | [`docs/memory-system-overview.md`](./docs/memory-system-overview.md) | 涉及长期记忆、月度总结、向量化记忆宫殿、情感空间。改记忆相关逻辑前必读；新增拼角色上下文的入口（含云端快照）要在请求副本上自备召回，召回与门牌不落库 |
+| **记忆系统** | [`docs/memory-system-overview.md`](./docs/memory-system-overview.md) | 涉及长期记忆、月度总结、向量化记忆宫殿、情感空间、剧情事件盒转化与拆盒回退。改记忆相关逻辑前必读；新增拼角色上下文的入口（含云端快照）要在请求副本上自备召回，召回与门牌不落库 |
 | **查手机 · 人际关系系统** | [`docs/relationship-system.md`](./docs/relationship-system.md) | 改「查手机」聊天/通讯录、角色联系人/好感、真假甄别、真角色双向对话、虚构 NPC 约束前必读 |
 | **好友圈 · 独立 App 与家园手机** | [`docs/friend-feed.md`](./docs/friend-feed.md)、[`docs/friend-feed-weibo.md`](./docs/friend-feed-weibo.md) | 改好友圈入口、生活圈、动态评论、微博或备份前必读；双入口共用数据，角色按 ID 分圈；绑定微博按 RP 身份混排，同步不写记忆；通知提供文本操作格式，微博复用设置代理 |
 | **查手机 · 人格模拟与生活记录** | [`docs/persona-sim.md`](./docs/persona-sim.md) | 改「用 TA 的手机活一次」生成、保存、断点续播或完成效果前必读；生成即归档，通知不是唯一剧本，首次到结尾才加情绪效果 |

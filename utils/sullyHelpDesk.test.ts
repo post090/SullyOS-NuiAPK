@@ -139,7 +139,7 @@ it.each([
     ['共写的小说要怎么把几个章节发给另一个人', '笔友会', '历史章节多选'],
     ['歌词已经写完了，怎么变成音频放到音乐专辑', '写歌', '成功后自动加入音乐 App'],
     ['移除书籍分类会把书和批注一起删了吗', '彼方', '书移回未分类、批注保留'],
-    ['已经完成的待办没看到监督人的评价', '时光契约', '完成履历'],
+    ['已经完成的待办没看到监督人的评价', '时光契约', '进入本页的「已完成」'],
     ['调插入深度，为什么关键词还是没触发', '世界书', '不会增加关键词扫描范围'],
     ['热榜能看新闻原文吗', '热点', '带原文链接'],
     ['怎么找客服查另一个角色的设置', '使用帮助', '「指定角色」→ 从名单里选一个角色'],
@@ -166,6 +166,10 @@ it.each([
     ['哪里可以手动安排明天的主动消息', '主动消息 2.0', '新建定时任务'],
     ['从其他网址迁入能单独放一个用户吗', '设置', '从其他网址 / App 迁入独立用户'],
     ['怎么把悬浮球找回来', '桌面', '悬浮球复位抢救'],
+    ['桌面上怎么加小组件', '桌面', '点提示条上的「组件」打开组件库'],
+    ['照片组件怎么换一张图', '桌面', '「移除图片」'],
+    ['自己写的组件模板 JSON 在哪导入', '桌面', '管理自制模板'],
+    ['桌面组件的样式 CSS 怎么改', '桌面', '.sully-widget'],
     ['我怎么把小说上传给彼方里的角色读', '彼方', '书库 → 上架'],
     ['群聊手动整理话题盒要点哪个按钮', '群聊', '立即整理当前可归档内容'],
     ['怎么把世界书挂到角色身上', '世界书', '扩展设定 (Worldbooks)'],
@@ -457,4 +461,23 @@ it('offers a usable referral if the model repeats a lookup after its last turn',
     expect(answer).toContain('「Bug反馈与疑问咨询」');
     expect(answer).toContain('糯糯糯糯五');
     expect(answer).not.toContain('[[查手册');
+});
+
+it('tells the model how to use the current platform only when the settings summary is attached', async () => {
+    const transport = vi.mocked(safeFetchJson);
+    transport.mockClear();
+    transport.mockResolvedValue({ choices: [{ message: { content: '这个安装包里没有邮局。' } }] });
+    const ask = (settings: any, scope = automaticScope) => askSullyHelpDesk(
+        { baseUrl: 'https://example.test/v1', model: 'test-model', apiKey: '' },
+        buildHelpDeskKnowledge([], []), [{ role: 'user', content: '邮局在哪？' }],
+        settings, new AbortController().signal, scope,
+    );
+    const sent = (call: number) => JSON.parse(transport.mock.calls[call][1]!.body as string).messages[0].content as string;
+    await ask({ 当前平台: 'iOS 安装包' });
+    expect(sent(0)).toContain('用户在 iOS 安装包时，手册写着「iOS 安装包里没有」的功能，直接说明这个安装包里没有');
+    expect(sent(0)).toContain('在网页版或安卓安装包时照常回答，不提 iOS 的差异');
+    expect(sent(0)).toContain('"当前平台":"iOS 安装包"');
+    await ask(null);
+    expect(sent(1)).not.toContain('「当前平台」');
+    transport.mockReset();
 });

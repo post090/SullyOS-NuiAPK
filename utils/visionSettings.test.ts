@@ -19,6 +19,7 @@ let context: any;
 let saved: APIConfig;
 let presets: any[] = [];
 const container = document.createElement('div');
+document.body.append(container); // 挂进文档才能聚焦输入框
 const root = createRoot(container);
 function Harness() {
     const [apiConfig, setApiConfig] = useState(saved);
@@ -44,7 +45,7 @@ async function openVision() {
     const tab = Array.from(visionSection().querySelectorAll<HTMLButtonElement>('[role="tab"]')).find(node => node.textContent?.startsWith('识图'))!;
     await act(async () => { tab.click(); });
 }
-afterEach(async () => { await act(async () => { root.render(null); }); vi.restoreAllMocks(); });
+afterEach(async () => { await act(async () => { root.render(null); }); presets = []; vi.restoreAllMocks(); });
 
 describe('识图设置开关', () => {
     it('defaults to original and saves quality independently of the vision API connection', async () => {
@@ -64,6 +65,7 @@ describe('识图设置开关', () => {
     });
 
     it('keeps the chosen quality and credentials when saving or disabling a connected vision API', async () => {
+        presets = [{ id: 'vision-preset', name: '视觉站', config: { baseUrl: 'https://saved.test/v1', apiKey: 'saved-key', model: 'new-vl' } }];
         saved = { baseUrl: '', apiKey: '', model: '', visionApi: { enabled: true, baseUrl: 'https://vision.test/v1', apiKey: 'vision-key', model: 'vl' } };
         await act(async () => root.render(createElement(Harness)));
         await openVision();
@@ -71,33 +73,33 @@ describe('识图设置开关', () => {
         await act(async () => { select.value = 'high'; select.dispatchEvent(new Event('change', { bubbles: true })); });
         const expected = { enabled: true, baseUrl: 'https://vision.test/v1', apiKey: 'vision-key', model: 'vl', imageQuality: 'high' };
         expect(saved.visionApi).toEqual(expected);
-        const save = [...visionSection().querySelectorAll('button')].find(button => button.textContent?.trim() === '保存识图 API')!;
-        await act(async () => save.click());
-        expect(saved.visionApi).toEqual(expected);
-        await act(async () => visionSection().querySelector<HTMLButtonElement>('[role="switch"]')!.click());
-        expect(saved.visionApi).toEqual({ ...expected, enabled: false });
+        const area = visionSection().querySelector('[data-vision-settings]')!;
+        await act(async () => area.querySelector<HTMLButtonElement>('.api-preset-trigger')!.click());
+        const choose = document.querySelector<HTMLButtonElement>('dialog .api-preset-option')!;
+        await act(async () => choose.click());
+        const bound = { ...presets[0].config, enabled: true, imageQuality: 'high', presetId: 'vision-preset' };
+        expect(saved.visionApi).toMatchObject(bound);
+        await act(async () => area.querySelector<HTMLButtonElement>('[role="switch"]')!.click());
+        expect(saved.visionApi).toMatchObject({ ...bound, enabled: false });
     });
 
-    it('首次配置未填完整时不接入，关闭也保留尚未保存的选择', async () => {
+    it('首次配置未填完整时不接入，关闭也保留尚未保存的输入', async () => {
         saved = { baseUrl: 'https://main.test/v1', apiKey: 'main-key', model: 'main' };
-        presets = [{ id: 'p-vision', name: '视觉站（看图）', config: { baseUrl: 'https://draft.test/v1', apiKey: 'draft-key', model: 'draft-vl' } }];
         await act(async () => { root.render(createElement(Harness)); });
         await openVision();
         await act(async () => { visionSection().querySelector<HTMLButtonElement>('[role="switch"]')!.click(); });
         expect(saved.visionApi?.enabled).not.toBe(true);
         expect(visionSection().textContent).toContain('未接入');
-        // 识图 API 和其它副 API 一样走「API 站 → 模型」两个下拉
-        const stationButton = Array.from(visionSection().querySelectorAll<HTMLButtonElement>('button'))
-            .find(button => button.textContent?.includes('选择站点'))!;
-        await act(async () => { stationButton.click(); });
-        const option = Array.from(document.body.querySelectorAll<HTMLButtonElement>('button'))
-            .find(button => button.textContent?.includes('视觉站'))!;
-        await act(async () => { option.click(); });
-        expect(visionSection().textContent).toContain('看图');
+        const urlInput = visionSection().querySelector<HTMLInputElement>('input[type="text"]')!;
+        await act(async () => {
+            // ApiInput 只接受聚焦状态下的输入（挡浏览器自动填充），先像用户一样点进输入框
+            urlInput.focus();
+            Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(urlInput, 'https://draft.test/v1');
+            urlInput.dispatchEvent(new Event('input', { bubbles: true }));
+        });
         await act(async () => { visionSection().querySelector<HTMLButtonElement>('[role="switch"]')!.click(); });
         expect(saved.visionApi?.enabled).toBe(false);
-        expect(visionSection().textContent).toContain('看图');
-        presets = [];
+        expect(urlInput.value).toBe('https://draft.test/v1');
     });
 
     it('关掉立即改变徽标并落盘，重新打开设置保持关闭，凭据保留', async () => {

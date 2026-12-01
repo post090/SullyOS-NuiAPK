@@ -32,6 +32,7 @@ import type { MusicCfg, Song, LyricLine, MusicPlaybackSnapshot, RecentTrackChang
 import { isPromptBuildSkipped, isSystemMessageMergeEnabled } from './devDebug';
 import { mergeSystemMessages } from './systemMessageMerge';
 import { cleanApiMessages, flattenImageContentParts } from './promptMessageCleanup';
+import { fitChatImagesToBudget } from './chatImageBudget';
 import { materializeVisionDescriptions } from './visionApi';
 import { isAudioApiReady, materializeAudioDescriptions } from './audioApi';
 import { buildListenSongGuide, buildRecentListenBlock, collectListenCandidates, isListenSongEnabled } from './songListening';
@@ -60,7 +61,14 @@ export interface BuildChatPayloadInput {
     /** Local phase timings only; no request content or telemetry. */
     onPreparationStage?: (event:ChatPreparationEvent)=>void;
     /** Replace ChatApp output/tool rules, retaining the same context pipeline and ordering. */
-    appPrompt?: { rules: string; scene: string; messages?: Array<{role: 'user' | 'assistant'; content: string}> };
+    appPrompt?: {
+        rules: string;
+        scene: string;
+        messages?: Array<{role: 'user' | 'assistant'; content: string}>;
+        /** A live companion can recall while its first reply is being generated.
+         * Resolve the planned utterance AFTER recall, BEFORE worldbook scanning/depth placement. */
+        prepareMessages?: () => Promise<Array<{role: 'user' | 'assistant'; content: string}>>;
+    };
     /** Present only while ChatApp is embedded in the home phone; never persisted. */
     homePhoneContext?: string;
     char: CharacterProfile;
@@ -282,6 +290,8 @@ export async function buildChatRequestPayload(input: BuildChatPayloadInput): Pro
         for (const message of selectedHistory) uniqueMessages.set(message.id, message);
         const visionAppMeta = input.recallEntryPoint === 'home_3d'
             ? { appId: 'room3d', appName: '3D家园' }
+            : input.recallEntryPoint === 'companion'
+                ? { appId: 'companion', appName: '同行' }
             : input.recallEntryPoint === 'collaboration'
                 ? { appId: 'collaboration', appName: '协同工作' }
                 : input.recallEntryPoint === 'vr_world'
@@ -322,7 +332,7 @@ export async function buildChatRequestPayload(input: BuildChatPayloadInput): Pro
             undefined,
             { useVisionDescriptions, stickerVision, contextHighWaterMark, protectPendingChatTurn: true },
         );
-        const cleanedApiMessages = cleanApiMessages(input.stripImages ? flattenImageContentParts(apiMessages) : apiMessages);
+        const cleanedApiMessages = cleanApiMessages(input.stripImages ? flattenImageContentParts(apiMessages) : await fitChatImagesToBudget(apiMessages));
         console.warn('[DevDebug] Prompt Build skipped: sending chat history without system prompt injection.');
         return {
             systemPrompt: '',
@@ -389,10 +399,15 @@ export async function buildChatRequestPayload(input: BuildChatPayloadInput): Pro
         { useVisionDescriptions, stickerVision, contextHighWaterMark, protectPendingChatTurn: true },
     );
 
-    // ── 8. 剥离历史里旧的双语标签（stripImages 时先压平 image_url → 纯文本占位） ──
-    const cleanedApiMessages = cleanApiMessages(input.stripImages ? flattenImageContentParts(apiMessages) : apiMessages);
+    // ── 8. 剥离历史里旧的双语标签（stripImages 时先压平 image_url → 纯文本占位；
+    //       否则图片超预算时从最早的开始换成文字占位，最后一轮不动，见 chatImageBudget.ts） ──
+    const cleanedApiMessages = cleanApiMessages(input.stripImages ? flattenImageContentParts(apiMessages) : await fitChatImagesToBudget(apiMessages));
     // Scene materials participate in keyword/depth handling, without fake private-message IDs.
     if (input.appPrompt?.messages) cleanedApiMessages.push(...input.appPrompt.messages);
+    if (input.appPrompt?.prepareMessages) {
+        cleanedApiMessages.push(...await input.appPrompt.prepareMessages());
+        input.signal?.throwIfAborted();
+    }
 
     const parts = await prepare('prompt',()=>ChatPrompts.buildSystemPromptParts(
         char, userProfile, groups, emojis, categories, recentMsgsHint,

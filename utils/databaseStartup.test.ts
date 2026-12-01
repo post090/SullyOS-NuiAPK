@@ -23,6 +23,16 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+// Several promise hops sit between the readiness checks and the gated work.
+const settle = () => new Promise(resolve => setTimeout(resolve, 0));
+
+/** The readiness promise handed to DatabaseGuard, wherever the guard sits in the startup tree. */
+function guardReadiness(): Promise<unknown> {
+  let element = mocks.render.mock.calls[0][0];
+  while (element && !('readiness' in element.props)) element = element.props.children;
+  return element?.props.readiness;
+}
+
 async function boot() {
   vi.resetModules();
   document.body.innerHTML = '<div id="root"></div>';
@@ -39,12 +49,13 @@ it.each(['database', 'SW'])('prepares in parallel when %s is slow, renders immed
   expect(mocks.register).toHaveBeenCalledOnce();
   expect(mocks.render).toHaveBeenCalledOnce();
   // Guard readiness includes catalog restoration, independently of the SW.
-  const guardReady: Promise<unknown> = mocks.render.mock.calls[0][0].props.children.props.readiness;
+  const guardReady = guardReadiness();
   let guardSettled = false;
   void guardReady.then(() => { guardSettled = true; });
   expect(guardSettled).toBe(false);
   if (slow === 'database') registered(); else readable();
-  await Promise.resolve();
+  await settle();
+  expect(guardSettled).toBe(slow === 'SW');
   expect(mocks.scheduler).not.toHaveBeenCalled();
   if (slow === 'database') readable(); else registered();
   await guardReady;
@@ -82,7 +93,7 @@ it('keeps the guard and background writers waiting until the user-space catalog 
   mocks.restore.mockReturnValue(new Promise<void>(resolve => { restore = resolve; }));
   await boot();
   expect(mocks.render).toHaveBeenCalledOnce();
-  const guardReady: Promise<unknown> = mocks.render.mock.calls[0][0].props.children.props.readiness;
+  const guardReady = guardReadiness();
   let settled = false;
   void guardReady.then(() => { settled = true; });
   await Promise.resolve();
