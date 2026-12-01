@@ -60,6 +60,8 @@ it('opens the desktop Voyage icon and renders saved letters after a previous des
         expect(icon).toBeDefined();
         const pages = host.querySelector('.launcher-pages');
         expect(pages).not.toBeNull();
+        // jsdom does not track pointer capture for synthetic pointer events.
+        Object.defineProperty(host.querySelector('.launcher-desktop'), 'hasPointerCapture', { value: () => false });
         await act(async () => {
             pages!.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, clientX: 20 }));
             pages!.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: 80 }));
