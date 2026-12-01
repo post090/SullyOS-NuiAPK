@@ -84,7 +84,7 @@ export function staticCachePlugin(release: Release): Plugin {
       await build({
         ...workerBundleOptions,
         entryPoints: [resolve(config.root, 'worker/sw-keep-alive.ts')], outfile: resolve(directory, 'sw-keep-alive.js'),
-        define: { __STATIC_CACHE_MANIFEST__: JSON.stringify(manifest) },
+        define: { ...workerBundleOptions.define, __STATIC_CACHE_MANIFEST__: JSON.stringify(manifest) },
       });
       const bytes = manifest.entries.filter(entry => manifest.shell.includes(entry.url)).reduce((sum, entry) => sum + entry.bytes, 0);
       config.logger.info(`Static cache: ${manifest.shell.length} shell files (${(bytes / 1024 / 1024).toFixed(1)} MiB), ${manifest.entries.length} versioned resources`);

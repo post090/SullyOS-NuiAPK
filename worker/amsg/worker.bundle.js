@@ -9,6 +9,14 @@ var __export = (target, all) => {
     __defProp(target, name, { get: all[name], enumerable: true });
 };
 
+// <define:import.meta.env>
+var define_import_meta_env_default;
+var init_define_import_meta_env = __esm({
+  "<define:import.meta.env>"() {
+    define_import_meta_env_default = {};
+  }
+});
+
 // utils/llmEndpoint.ts
 async function readLlmResponseText(response, info) {
   if (info) {
@@ -34,6 +42,7 @@ function nativeRequestUrl(value) {
 var init_llmEndpoint = __esm({
   "utils/llmEndpoint.ts"() {
     "use strict";
+    init_define_import_meta_env();
   }
 });
 
@@ -49,6 +58,7 @@ function weatherForCharacter(config, charId) {
 var init_characterWeather = __esm({
   "utils/characterWeather.ts"() {
     "use strict";
+    init_define_import_meta_env();
   }
 });
 
@@ -57,6 +67,7 @@ var normalizeFreeWeatherSource, WEATHER_SOURCE_LABELS;
 var init_weatherSources = __esm({
   "utils/weatherSources.ts"() {
     "use strict";
+    init_define_import_meta_env();
     normalizeFreeWeatherSource = (value) => value === "open-meteo" ? "open-meteo" : "wttr";
     WEATHER_SOURCE_LABELS = {
       "open-meteo": "\u514D\u8D39\u6E90 1 \xB7 Open-Meteo",
@@ -71,7 +82,8 @@ var DEFAULT_PROXY_WORKER, LS_KEY, STALE_HOSTS, isLegacyProxyWorkerUrl, normalize
 var init_proxyWorker = __esm({
   "utils/proxyWorker.ts"() {
     "use strict";
-    DEFAULT_PROXY_WORKER = typeof import.meta !== "undefined" && import.meta.env?.VITE_PROXY_WORKER || typeof import.meta !== "undefined" && import.meta.env?.VITE_DEFAULT_WORKER || "https://proxy.friedsully.com";
+    init_define_import_meta_env();
+    DEFAULT_PROXY_WORKER = typeof import.meta !== "undefined" && define_import_meta_env_default?.VITE_PROXY_WORKER || typeof import.meta !== "undefined" && define_import_meta_env_default?.VITE_DEFAULT_WORKER || "https://proxy.friedsully.com";
     LS_KEY = "sully_proxy_worker_url_v1";
     STALE_HOSTS = /* @__PURE__ */ new Set(["sully-n.qegj567.workers.dev", "sullymeow.ccwu213.cc", "sullymeow.ccwu.cc"]);
     isLegacyProxyWorkerUrl = (url) => {
@@ -108,6 +120,7 @@ var AMSG_TOOL_PACK_KEY, AMSG_GLOBAL_NAMESPACE, AMSG_TOOL_CONFIG_KEY, parseToolPa
 var init_amsgToolPack = __esm({
   "utils/amsgToolPack.ts"() {
     "use strict";
+    init_define_import_meta_env();
     init_characterWeather();
     init_weatherSources();
     init_proxyWorker();
@@ -163,6 +176,7 @@ function getLocalDateKey(date = /* @__PURE__ */ new Date()) {
 var init_localDate = __esm({
   "utils/localDate.ts"() {
     "use strict";
+    init_define_import_meta_env();
   }
 });
 
@@ -181,6 +195,7 @@ var calendars;
 var init_lifeClock = __esm({
   "utils/voyage/lifeClock.ts"() {
     "use strict";
+    init_define_import_meta_env();
     calendars = /* @__PURE__ */ new Map();
   }
 });
@@ -190,6 +205,7 @@ var nowInTimeZone, wallClockToTimestamp;
 var init_timezone = __esm({
   "utils/timezone.ts"() {
     "use strict";
+    init_define_import_meta_env();
     init_lifeClock();
     nowInTimeZone = (tz, base2 = /* @__PURE__ */ new Date()) => {
       if (!tz) return base2;
@@ -244,6 +260,7 @@ var VOYAGE_INVITE_PREFIX, VOYAGE_EDITION_PREFIX, VOYAGE_CONTEXT_PREFIX;
 var init_letter = __esm({
   "utils/voyage/letter.ts"() {
     "use strict";
+    init_define_import_meta_env();
     VOYAGE_INVITE_PREFIX = "voyage_invitation_v1/";
     VOYAGE_EDITION_PREFIX = "voyage_review_edition_v1/";
     VOYAGE_CONTEXT_PREFIX = "voyage_context_v1/";
@@ -255,6 +272,7 @@ var DEFAULT_MAX_TOOL_NAME_LEN, MCP_FIRE_NAME_PREFIX, MCP_FIRE_NAME_BUDGET, sanit
 var init_mcpFireCore = __esm({
   "utils/mcpFireCore.ts"() {
     "use strict";
+    init_define_import_meta_env();
     DEFAULT_MAX_TOOL_NAME_LEN = 64;
     MCP_FIRE_NAME_PREFIX = "mcp__";
     MCP_FIRE_NAME_BUDGET = DEFAULT_MAX_TOOL_NAME_LEN - MCP_FIRE_NAME_PREFIX.length;
@@ -877,6 +895,7 @@ var WORLDBOOK_SCENE_CATEGORIES, CATEGORIES, CATEGORY_BY_ID, SUB_BY_ID;
 var init_worldbookScenes = __esm({
   "utils/worldbookScenes.ts"() {
     "use strict";
+    init_define_import_meta_env();
     WORLDBOOK_SCENE_CATEGORIES = [
       {
         id: "chat",
@@ -974,6 +993,7 @@ var normalizeWorldbookGroup, toMountedWorldbook, rollWorldbookProbability, ROLL_
 var init_worldbook = __esm({
   "utils/worldbook.ts"() {
     "use strict";
+    init_define_import_meta_env();
     init_worldbookScenes();
     normalizeWorldbookGroup = (value) => typeof value === "string" && value.trim() ? value.trim() : void 0;
     toMountedWorldbook = (book) => ({
@@ -1044,6 +1064,7 @@ var APP_VERSION, APP_VERSION_TAG;
 var init_appVersion = __esm({
   "utils/appVersion.ts"() {
     "use strict";
+    init_define_import_meta_env();
     APP_VERSION = "v3.17 (Mainland Relay)";
     APP_VERSION_TAG = APP_VERSION.split(" ")[0];
   }
@@ -1053,6 +1074,7 @@ var init_appVersion = __esm({
 var init_networkRequestSource = __esm({
   "utils/networkRequestSource.ts"() {
     "use strict";
+    init_define_import_meta_env();
     init_appVersion();
     init_llmEndpoint();
     init_proxyWorker();
@@ -1189,6 +1211,7 @@ var MEDIA_ERROR_LABELS;
 var init_errorSelfCheck = __esm({
   "utils/errorSelfCheck.ts"() {
     "use strict";
+    init_define_import_meta_env();
     init_networkRequestSource();
     MEDIA_ERROR_LABELS = {
       1: "\u97F3\u9891\u52A0\u8F7D\u88AB\u4E2D\u6B62 (MEDIA_ERR_ABORTED)",
@@ -1204,6 +1227,7 @@ var readError, looksLikeNetworkError, parseTargetUrl, isLoopbackHost, classifyFe
 var init_networkFailureDiagnosis = __esm({
   "utils/networkFailureDiagnosis.ts"() {
     "use strict";
+    init_define_import_meta_env();
     init_errorSelfCheck();
     init_networkRequestSource();
     readError = (error) => {
@@ -1377,6 +1401,7 @@ var isAudioKey, refPrefix, voiceId;
 var init_messageVoiceStorage = __esm({
   "utils/messageVoiceStorage.ts"() {
     "use strict";
+    init_define_import_meta_env();
     isAudioKey = (key) => typeof key === "string" && /^tts_(?:[a-f0-9]{16}|legacy_[a-f0-9]{32})$/.test(key);
     refPrefix = (key) => `tts_ref_${key}_`;
     voiceId = (id) => `voice_msg_${id}`;
@@ -1489,6 +1514,7 @@ var DEFAULT_SPACE_ID, CATALOG_KEY, ACTIVE_KEY, PREFIX, SPACE_DELETIONS_KEY, raw,
 var init_userSpaces = __esm({
   "utils/userSpaces.ts"() {
     "use strict";
+    init_define_import_meta_env();
     DEFAULT_SPACE_ID = "default";
     CATALOG_KEY = "sully_user_spaces_v1";
     ACTIVE_KEY = "sully_active_user_space_v1";
@@ -1604,6 +1630,7 @@ var emojiCacheName, isRemoteEmoji;
 var init_emojiOriginals = __esm({
   "utils/emojiOriginals.ts"() {
     "use strict";
+    init_define_import_meta_env();
     init_userSpaces();
     emojiCacheName = (spaceId) => spaceDatabaseName("sully-emoji-originals-v1", spaceId);
     isRemoteEmoji = (url) => /^https?:\/\//i.test(url);
@@ -1637,6 +1664,7 @@ var HELP_HISTORY_KEY;
 var init_sullyHelpBackup = __esm({
   "utils/sullyHelpBackup.ts"() {
     "use strict";
+    init_define_import_meta_env();
     HELP_HISTORY_KEY = "sully-11-history-v1";
   }
 });
@@ -1657,6 +1685,7 @@ function patchSentSticker(current, incoming) {
 var init_emojiBackup = __esm({
   "utils/emojiBackup.ts"() {
     "use strict";
+    init_define_import_meta_env();
     init_emojiOriginals();
     init_sullyHelpBackup();
   }
@@ -1673,6 +1702,7 @@ var LOCK, tail, canCoordinateAssetDeletion;
 var init_sharedAssetLock = __esm({
   "utils/sharedAssetLock.ts"() {
     "use strict";
+    init_define_import_meta_env();
     LOCK = "sully-shared-asset-references-v1";
     tail = Promise.resolve();
     canCoordinateAssetDeletion = () => typeof window === "undefined" || typeof navigator !== "undefined" && !!navigator.locks?.request;
@@ -1730,6 +1760,7 @@ function readLocalCursor(db, storeName, options2 = {}) {
 var init_localRead = __esm({
   "utils/localRead.ts"() {
     "use strict";
+    init_define_import_meta_env();
   }
 });
 
@@ -1748,6 +1779,7 @@ var FRIEND_FEED_EXCERPT_LIMIT, friendFeedExcerpt;
 var init_friendFeedMaterial = __esm({
   "utils/friendFeedMaterial.ts"() {
     "use strict";
+    init_define_import_meta_env();
     FRIEND_FEED_EXCERPT_LIMIT = 1200;
     friendFeedExcerpt = (text5) => text5.length > FRIEND_FEED_EXCERPT_LIMIT ? `${text5.slice(0, FRIEND_FEED_EXCERPT_LIMIT)}\u2026` : text5;
   }
@@ -1777,6 +1809,7 @@ var sourceLabel, sourceContext;
 var init_friendFeedSource = __esm({
   "utils/friendFeedSource.ts"() {
     "use strict";
+    init_define_import_meta_env();
     init_friendFeedMaterial();
     sourceLabel = (source) => source.platform === "weibo" ? "\u5FAE\u535A" : source.platform === "x" ? "X / Twitter" : "\u5C0F\u7EA2\u4E66";
     sourceContext = (source) => ({
@@ -1794,6 +1827,7 @@ var FRIEND_POST_IMAGE_LIMIT, validFriendImageCards, friendImageCardsText, friend
 var init_friendFeedImages = __esm({
   "utils/friendFeedImages.ts"() {
     "use strict";
+    init_define_import_meta_env();
     init_friendFeedSource();
     FRIEND_POST_IMAGE_LIMIT = 9;
     validFriendImageCards = (value) => Array.isArray(value) && value.length <= 3 && value.every((c) => c && typeof c === "object" && !Array.isArray(c) && Object.keys(c).every((k) => k === "caption" || k === "description") && typeof c.caption === "string" && c.caption.trim().length <= 40 && typeof c.description === "string" && !!c.description.trim() && c.description.trim().length <= 600);
@@ -1808,6 +1842,7 @@ var EXPORT_CHUNK_SIZE;
 var init_backupExport = __esm({
   "utils/backupExport.ts"() {
     "use strict";
+    init_define_import_meta_env();
     EXPORT_CHUNK_SIZE = 3 * 1024 * 1024;
   }
 });
@@ -1868,6 +1903,7 @@ var DEFAULT_FRIEND_FEED_PROMPT, DEFAULT_FRIEND_NPC_PROMPT, defaultFriendFeedSett
 var init_friendFeedSettings = __esm({
   "utils/friendFeedSettings.ts"() {
     "use strict";
+    init_define_import_meta_env();
     DEFAULT_FRIEND_FEED_PROMPT = "\u6709\u60F3\u5206\u4EAB\u7684\u65E5\u5E38\u5C31\u53D1\u52A8\u6001\uFF0C\u786E\u5B9E\u60F3\u56DE\u5E94\u65F6\u518D\u5199\u77ED\u8BC4\u3002\u53EF\u4EE5\u63A5\u6897\u3001\u5410\u69FD\u3001\u5173\u5FC3\u3001\u8868\u8FBE\u4E0D\u540C\u610F\u89C1\uFF0C\u4E0D\u5FC5\u8D5E\u7F8E\u6216\u5BF9\u6BCF\u6761\u4E92\u52A8\u3002\u8FD9\u662F\u5F00\u653E\u5E7F\u573A\uFF0C\u4E0D\u540C\u4E16\u754C\u7684\u4EBA\u90FD\u80FD\u5237\u5230\u3002\u8BA4\u8BC6\u7684\u4EBA\u6309\u5DF2\u6709\u5173\u7CFB\u4E92\u52A8\uFF0C\u4E0D\u8BA4\u8BC6\u7684\u5C31\u662F\u964C\u751F\u7F51\u53CB\uFF0C\u4E0D\u51ED\u5237\u5230\u5E16\u5B50\u865A\u6784\u4EA4\u60C5\u3002\u4FDD\u7559\u5404\u81EA\u7684\u6027\u683C\u4E0E\u5173\u7CFB\u5206\u5BF8\u3002";
     DEFAULT_FRIEND_NPC_PROMPT = `\u4F60\u5199\u7684\u662F\u5404\u81EA\u5237\u624B\u673A\u7684\u7F51\u53CB\uFF0C\u4E0D\u662F\u6765\u670D\u52A1\u5E16\u4E3B\u7684\u6367\u573A\u56E2\u3002\u6BCF\u4E2A\u4EBA\u53EA\u6CE8\u610F\u5230\u81EA\u5DF1\u611F\u5174\u8DA3\u7684\u4E00\u5C0F\u70B9\uFF0C\u4E0D\u5FC5\u7406\u89E3\u5168\u6587\uFF0C\u4E5F\u4E0D\u5FC5\u7ED9\u5EFA\u8BAE\u3001\u63D0\u4F9B\u60C5\u7EEA\u4EF7\u503C\u6216\u628A\u8BDD\u8BF4\u5706\u3002
 \u7F51\u53CB\u4E0D\u662F\u627F\u8F7D\u89D2\u8272\u7684\u5206\u8EAB\uFF0C\u4E0D\u628A\u89D2\u8272\u7684\u53E3\u5934\u7985\u3001\u957F\u6BD4\u55BB\u3001\u804C\u4E1A\u672F\u8BED\u4F20\u67D3\u7ED9\u6240\u6709\u4EBA\u3002\u6635\u79F0\u50CF\u666E\u901A\u8D26\u53F7\uFF0C\u4E0D\u8981\u4EBA\u4EBA\u90FD\u8D77\u4E00\u4E2A\u7CBE\u51C6\u8D34\u5408\u672C\u5E16\u8BDD\u9898\u7684\u804C\u4E1A\u540D\u6216\u62DF\u4EBA\u6897\u540D\u3002
@@ -1920,16 +1956,18 @@ function applyFriendFeedMedia(feed, media) {
   const settings = media.coverImages ? { ...feed.settings ?? defaultFriendFeedSettings(), coverImages: { ...feed.settings?.coverImages, ...media.coverImages } } : feed.settings;
   return { ...feed, settings, posts: feed.posts.map((p) => pictures.has(p.id) ? { ...p, images: pictures.get(p.id).map((i) => ({ ...i })) } : p) };
 }
-var isVoyageTextAsset, isActivityTextAsset;
+var isVoyageTextAsset, isTextOnlyActivityAsset, isActivityTextAsset;
 var init_activityBackup = __esm({
   "utils/activityBackup.ts"() {
     "use strict";
+    init_define_import_meta_env();
     init_friendFeedImages();
     init_backupExport();
     init_friendFeedSettings();
     init_letter();
     isVoyageTextAsset = (id) => [VOYAGE_INVITE_PREFIX, VOYAGE_CONTEXT_PREFIX, VOYAGE_EDITION_PREFIX].some((prefix) => id.startsWith(prefix));
-    isActivityTextAsset = (id) => ["friend_feed_v1", "friend_feed_api", "home_visits_v1"].includes(id) || id.startsWith("friend_feed_eval_v1_") || id.startsWith("home_secrets_v1_") || id.startsWith("font_library_") || isVoyageTextAsset(id);
+    isTextOnlyActivityAsset = (id) => ["friend_feed_v1", "friend_feed_api", "home_visits_v1"].includes(id) || id.startsWith("friend_feed_eval_v1_") || id.startsWith("home_secrets_v1_") || isVoyageTextAsset(id);
+    isActivityTextAsset = (id) => isTextOnlyActivityAsset(id) || id.startsWith("font_library_");
   }
 });
 
@@ -1942,6 +1980,7 @@ function compactMemoryLink(link) {
 var init_linkPrecision = __esm({
   "utils/memoryPalace/linkPrecision.ts"() {
     "use strict";
+    init_define_import_meta_env();
   }
 });
 
@@ -1950,8 +1989,9 @@ var BUILD_LABEL;
 var init_buildInfo = __esm({
   "utils/buildInfo.ts"() {
     "use strict";
+    init_define_import_meta_env();
     init_appVersion();
-    BUILD_LABEL = `${"main"}@${"18181621"}`;
+    BUILD_LABEL = `${"main"}@${"53c37cf0"}`;
   }
 });
 
@@ -2074,6 +2114,7 @@ var PREFIX2, CHECKPOINT_PREFIX, LIMIT, SESSION_LIMIT, phases, categories, checkp
 var init_databaseOpenDiagnostics = __esm({
   "utils/databaseOpenDiagnostics.ts"() {
     "use strict";
+    init_define_import_meta_env();
     init_buildInfo();
     PREFIX2 = "sully_db_open_diagnostics_v2_";
     CHECKPOINT_PREFIX = "sully_db_open_checkpoint_v2_";
@@ -2128,6 +2169,7 @@ var listeners;
 var init_databaseHealth = __esm({
   "utils/databaseHealth.ts"() {
     "use strict";
+    init_define_import_meta_env();
     init_databaseOpenDiagnostics();
     listeners = /* @__PURE__ */ new Set();
   }
@@ -2138,6 +2180,7 @@ var Capacitor;
 var init_capacitor_core = __esm({
   "scripts/worker-stubs/capacitor-core.ts"() {
     "use strict";
+    init_define_import_meta_env();
     Capacitor = {
       isNativePlatform: () => false,
       getPlatform: () => "web",
@@ -2150,6 +2193,7 @@ var init_capacitor_core = __esm({
 var init_deploymentSource = __esm({
   "utils/deploymentSource.ts"() {
     "use strict";
+    init_define_import_meta_env();
     init_capacitor_core();
   }
 });
@@ -2159,6 +2203,7 @@ var RELEASE_CHANNEL;
 var init_releaseChannel = __esm({
   "utils/releaseChannel.ts"() {
     "use strict";
+    init_define_import_meta_env();
     RELEASE_CHANNEL = typeof __RELEASE_CHANNEL__ !== "undefined" && __RELEASE_CHANNEL__ === "canary" ? "canary" : "stable";
   }
 });
@@ -2229,13 +2274,14 @@ var analyticsTag, SCRIPT_URL, WEBSITE_ID, SETTINGS_KEY, SEND_URL, directHostname
 var init_analytics = __esm({
   "utils/analytics.ts"() {
     "use strict";
+    init_define_import_meta_env();
     init_capacitor_core();
     init_buildInfo();
     init_deploymentSource();
     init_releaseChannel();
     analyticsTag = (channel = RELEASE_CHANNEL) => channel === "canary" ? `${APP_VERSION_TAG}-canary` : APP_VERSION_TAG;
-    SCRIPT_URL = (import.meta.env.VITE_UMAMI_SCRIPT_URL || "").trim();
-    WEBSITE_ID = (import.meta.env.VITE_UMAMI_WEBSITE_ID || "").trim();
+    SCRIPT_URL = (define_import_meta_env_default.VITE_UMAMI_SCRIPT_URL || "").trim();
+    WEBSITE_ID = (define_import_meta_env_default.VITE_UMAMI_WEBSITE_ID || "").trim();
     SETTINGS_KEY = "os_analytics";
     SEND_URL = `${SCRIPT_URL.split("/").slice(0, -1).join("/")}/api/send`;
     directDisabled = false;
@@ -2519,6 +2565,7 @@ var CHARACTER_SAFETY_DB_NAME, DB_VERSION, STORE_META, STORE_SNAPSHOTS, SAFETY_SL
 var init_characterSafetySnapshots = __esm({
   "utils/characterSafetySnapshots.ts"() {
     "use strict";
+    init_define_import_meta_env();
     CHARACTER_SAFETY_DB_NAME = "SullyOS_CharacterSafety";
     DB_VERSION = 1;
     STORE_META = "meta";
@@ -2548,6 +2595,7 @@ async function migrateLegacyWhiteboxPresets(store) {
 var init_legacyWhiteboxPresets = __esm({
   "utils/legacyWhiteboxPresets.ts"() {
     "use strict";
+    init_define_import_meta_env();
   }
 });
 
@@ -2562,6 +2610,7 @@ var FIELDS;
 var init_decorationMediaBackup = __esm({
   "utils/decorationMediaBackup.ts"() {
     "use strict";
+    init_define_import_meta_env();
     FIELDS = [
       "bubbleStyle",
       "chatAppearance",
@@ -2585,6 +2634,7 @@ var init_decorationMediaBackup = __esm({
 var init_cssRuleSelectors = __esm({
   "utils/cssRuleSelectors.ts"() {
     "use strict";
+    init_define_import_meta_env();
   }
 });
 
@@ -2592,6 +2642,7 @@ var init_cssRuleSelectors = __esm({
 var init_scopedCss = __esm({
   "utils/scopedCss.ts"() {
     "use strict";
+    init_define_import_meta_env();
     init_cssRuleSelectors();
   }
 });
@@ -2600,6 +2651,7 @@ var init_scopedCss = __esm({
 var init_appearance = __esm({
   "features/collaboration/appearance.ts"() {
     "use strict";
+    init_define_import_meta_env();
     init_scopedCss();
     init_cssRuleSelectors();
   }
@@ -2609,6 +2661,7 @@ var init_appearance = __esm({
 var init_meetingAppearance = __esm({
   "utils/meetingAppearance.ts"() {
     "use strict";
+    init_define_import_meta_env();
     init_scopedCss();
   }
 });
@@ -2617,6 +2670,7 @@ var init_meetingAppearance = __esm({
 var init_chatProfileAppearance = __esm({
   "utils/chatProfileAppearance.ts"() {
     "use strict";
+    init_define_import_meta_env();
     init_scopedCss();
   }
 });
@@ -2651,6 +2705,7 @@ var BEAUTY_MAX_BYTES, BEAUTY_PLATFORMS, isRecord3;
 var init_beautyShareContract = __esm({
   "utils/beautyShareContract.ts"() {
     "use strict";
+    init_define_import_meta_env();
     init_appearance();
     init_meetingAppearance();
     init_chatProfileAppearance();
@@ -2709,6 +2764,7 @@ var USAGE, REPO, DEFAULTS, FLAGS, record5, code;
 var init_beautyPreferencesBackup = __esm({
   "utils/beautyPreferencesBackup.ts"() {
     "use strict";
+    init_define_import_meta_env();
     init_beautyShareContract();
     USAGE = "sully-beauty-usage-v1";
     REPO = "sully-beauty-repo-status-v1";
@@ -2724,7 +2780,8 @@ var BEAUTY_SHARE_URL;
 var init_beautyShareConfig = __esm({
   "utils/beautyShareConfig.ts"() {
     "use strict";
-    BEAUTY_SHARE_URL = (import.meta.env?.VITE_BEAUTY_SHARE_URL || "https://beauty.friedsully.com").replace(/\/$/, "");
+    init_define_import_meta_env();
+    BEAUTY_SHARE_URL = (define_import_meta_env_default?.VITE_BEAUTY_SHARE_URL || "https://beauty.friedsully.com").replace(/\/$/, "");
   }
 });
 
@@ -2755,6 +2812,7 @@ var KEY;
 var init_beautyAuthorBackup = __esm({
   "utils/beautyAuthorBackup.ts"() {
     "use strict";
+    init_define_import_meta_env();
     init_beautyShareConfig();
     KEY = "sully-beauty-author-identity-v1";
   }
@@ -2783,6 +2841,7 @@ function assignHomeTurns(records) {
 var init_homeTurns = __esm({
   "utils/homeTurns.ts"() {
     "use strict";
+    init_define_import_meta_env();
   }
 });
 
@@ -2808,6 +2867,7 @@ var sharedHomeEventKey;
 var init_homeSharedEvents = __esm({
   "utils/homeSharedEvents.ts"() {
     "use strict";
+    init_define_import_meta_env();
     sharedHomeEventKey = (record6) => `home-shared:${JSON.stringify([record6.sharedScene.homeOwnerId, record6.id])}`;
   }
 });
@@ -2914,6 +2974,7 @@ var isHomeActionRecord;
 var init_homeContextSegments = __esm({
   "utils/homeContextSegments.ts"() {
     "use strict";
+    init_define_import_meta_env();
     init_homeTurns();
     init_homeSharedEvents();
     isHomeActionRecord = (record6) => record6.kind !== "message" && !record6.initiative;
@@ -2935,6 +2996,7 @@ function createLocalId() {
 var init_localId = __esm({
   "utils/localId.js"() {
     "use strict";
+    init_define_import_meta_env();
   }
 });
 
@@ -2950,6 +3012,7 @@ function isHomeRecord(e) {
 var init_homeRecords = __esm({
   "utils/homeRecords.ts"() {
     "use strict";
+    init_define_import_meta_env();
     init_localId();
   }
 });
@@ -2958,6 +3021,7 @@ var init_homeRecords = __esm({
 var init_homeSecretsPrompt = __esm({
   "utils/homeSecretsPrompt.ts"() {
     "use strict";
+    init_define_import_meta_env();
   }
 });
 
@@ -2979,6 +3043,7 @@ var SECRET_NOTES_UPDATED, HOME_HISTORY_COMMITTED;
 var init_secretNote = __esm({
   "utils/secretNote.ts"() {
     "use strict";
+    init_define_import_meta_env();
     init_homeSecretsPrompt();
     SECRET_NOTES_UPDATED = "home-secrets-updated";
     HOME_HISTORY_COMMITTED = "home-history-committed";
@@ -3028,6 +3093,7 @@ function syncHomeSharedMessages(tx, ownerId, previous, records, onInsert, onChan
 var init_homeSharedMessageBridge = __esm({
   "utils/homeSharedMessageBridge.ts"() {
     "use strict";
+    init_define_import_meta_env();
     init_homeContextSegments();
     init_homeSharedEvents();
     init_secretNote();
@@ -3155,6 +3221,7 @@ function persistCharacterWithHomeMessages(db, input, onInsert) {
 var init_homeMessageBridge = __esm({
   "utils/homeMessageBridge.ts"() {
     "use strict";
+    init_define_import_meta_env();
     init_homeTurns();
     init_homeContextSegments();
     init_homeRecords();
@@ -3205,6 +3272,7 @@ var PHONE_EVIDENCE_SYNCED, phoneEvidenceDeliveryId, renderPhoneField;
 var init_phoneEvidence = __esm({
   "utils/phoneEvidence.ts"() {
     "use strict";
+    init_define_import_meta_env();
     PHONE_EVIDENCE_SYNCED = "phone-evidence-synced";
     phoneEvidenceDeliveryId = (recordId) => `phone-evidence:${recordId}`;
     renderPhoneField = (input, seen) => {
@@ -3268,6 +3336,7 @@ var PHONE_GENERATION_COMMITTED;
 var init_phoneGeneration = __esm({
   "utils/phoneGeneration.ts"() {
     "use strict";
+    init_define_import_meta_env();
     PHONE_GENERATION_COMMITTED = "phone-generation-committed";
   }
 });
@@ -3277,6 +3346,7 @@ var calibratedDeliveryPrefix, calibratedDeliveryKey;
 var init_chatDeliveryReceipts = __esm({
   "utils/chatDeliveryReceipts.ts"() {
     "use strict";
+    init_define_import_meta_env();
     calibratedDeliveryPrefix = "chat_calibrated_delivery:";
     calibratedDeliveryKey = (charId, messageId) => calibratedDeliveryPrefix + JSON.stringify([charId, messageId]);
   }
@@ -3294,8 +3364,9 @@ var IS_IOS_PACKAGE, packageHas;
 var init_iosPackage = __esm({
   "utils/iosPackage.ts"() {
     "use strict";
+    init_define_import_meta_env();
     init_capacitor_core();
-    IS_IOS_PACKAGE = import.meta.env.VITE_NATIVE_TARGET === "ios" || isIosNative();
+    IS_IOS_PACKAGE = define_import_meta_env_default.VITE_NATIVE_TARGET === "ios" || isIosNative();
     packageHas = (_feature) => !IS_IOS_PACKAGE;
   }
 });
@@ -3305,6 +3376,7 @@ var VR_DEFAULT_INTERVAL_MIN;
 var init_constants = __esm({
   "utils/vrWorld/constants.ts"() {
     "use strict";
+    init_define_import_meta_env();
     init_iosPackage();
     VR_DEFAULT_INTERVAL_MIN = 120;
   }
@@ -3314,6 +3386,7 @@ var init_constants = __esm({
 var init_novel = __esm({
   "utils/vrWorld/novel.ts"() {
     "use strict";
+    init_define_import_meta_env();
     init_constants();
   }
 });
@@ -3322,6 +3395,7 @@ var init_novel = __esm({
 var init_sarNpcPreference = __esm({
   "utils/vrWorld/sarNpcPreference.ts"() {
     "use strict";
+    init_define_import_meta_env();
   }
 });
 
@@ -3329,6 +3403,7 @@ var init_sarNpcPreference = __esm({
 var init_kanataTitle = __esm({
   "utils/vrWorld/kanataTitle.ts"() {
     "use strict";
+    init_define_import_meta_env();
     init_sarNpcPreference();
   }
 });
@@ -3347,6 +3422,7 @@ var MUSIC_OUTPUT_FORMAT, LIBRARY_OUTPUT_FORMAT, LEAKED_ATTR_HEAD, GUESTBOOK_OUTP
 var init_prompts = __esm({
   "utils/vrWorld/prompts.ts"() {
     "use strict";
+    init_define_import_meta_env();
     init_timezone();
     init_constants();
     init_novel();
@@ -3653,6 +3729,7 @@ var VR_ANNOTATIONS_UPDATED, VR_BOOKMARKS_UPDATED, LEGACY_CARD_TIME_WINDOW_MS;
 var init_libraryAnnotations = __esm({
   "utils/vrWorld/libraryAnnotations.ts"() {
     "use strict";
+    init_define_import_meta_env();
     init_constants();
     VR_ANNOTATIONS_UPDATED = "vr-annotations-updated";
     VR_BOOKMARKS_UPDATED = "vr-bookmarks-updated";
@@ -3664,6 +3741,7 @@ var init_libraryAnnotations = __esm({
 var init_chatMessageVisibility = __esm({
   "utils/chatMessageVisibility.ts"() {
     "use strict";
+    init_define_import_meta_env();
   }
 });
 
@@ -3672,6 +3750,7 @@ var TIMESTAMP_VERSION, repairs, validTime, hasReliableMessageTimestamp, invalida
 var init_storyTheaterTimeline = __esm({
   "utils/storyTheaterTimeline.ts"() {
     "use strict";
+    init_define_import_meta_env();
     init_chatMessageVisibility();
     TIMESTAMP_VERSION = 1;
     repairs = /* @__PURE__ */ new WeakMap();
@@ -3800,6 +3879,7 @@ function orderWorldEpisodes(episodes) {
 var init_episodeOrder = __esm({
   "utils/worldHome/episodeOrder.ts"() {
     "use strict";
+    init_define_import_meta_env();
     init_localDate();
   }
 });
@@ -3808,6 +3888,7 @@ var init_episodeOrder = __esm({
 var init_bifangConfig = __esm({
   "utils/vrWorld/bifangConfig.ts"() {
     "use strict";
+    init_define_import_meta_env();
   }
 });
 
@@ -3839,6 +3920,7 @@ var BASE_KEY, DEVICE_KEY;
 var init_postOffice = __esm({
   "utils/vrWorld/postOffice.ts"() {
     "use strict";
+    init_define_import_meta_env();
     init_bifangConfig();
     init_errorSelfCheck();
     init_networkFailureDiagnosis();
@@ -3852,6 +3934,7 @@ var init_postOffice = __esm({
 var init_resilientFetch = __esm({
   "utils/resilientFetch.ts"() {
     "use strict";
+    init_define_import_meta_env();
   }
 });
 
@@ -3860,6 +3943,7 @@ var RETRY_MS;
 var init_signalRecovery = __esm({
   "utils/vrWorld/signalRecovery.ts"() {
     "use strict";
+    init_define_import_meta_env();
     init_postOffice();
     init_bifangConfig();
     init_iosPackage();
@@ -3891,6 +3975,7 @@ var AUTHOR_KEY, MY_LINES_KEY, NOTICE_ACK_KEY, BACKUP_KEYS;
 var init_signal = __esm({
   "utils/vrWorld/signal.ts"() {
     "use strict";
+    init_define_import_meta_env();
     init_postOffice();
     init_resilientFetch();
     init_signalRecovery();
@@ -3929,6 +4014,7 @@ var MCP_TOKEN_KEY, MCP_ENABLED_KEY;
 var init_luckinMcpClient = __esm({
   "utils/luckinMcpClient.ts"() {
     "use strict";
+    init_define_import_meta_env();
     init_proxyWorker();
     init_errorSelfCheck();
     init_networkFailureDiagnosis();
@@ -3962,6 +4048,7 @@ var MCP_TOKEN_KEY2, MCP_ENABLED_KEY2;
 var init_mcdMcpClient = __esm({
   "utils/mcdMcpClient.ts"() {
     "use strict";
+    init_define_import_meta_env();
     init_proxyWorker();
     init_errorSelfCheck();
     init_networkFailureDiagnosis();
@@ -3998,6 +4085,7 @@ var MCP_SERVERS_KEY, MCP_USE_NATIVE_TOOLS_KEY, MCP_ALLOW_CLOUD_DESTRUCTIVE_KEY;
 var init_mcpClient = __esm({
   "utils/mcpClient.ts"() {
     "use strict";
+    init_define_import_meta_env();
     init_capacitor_core();
     init_mcpFireCore();
     init_amsgToolPack();
@@ -4055,6 +4143,7 @@ var options, PHOTO_LOOK_KEY, HOME3D_LOCAL_KEYS;
 var init_home3DBackup = __esm({
   "utils/home3DBackup.ts"() {
     "use strict";
+    init_define_import_meta_env();
     options = {
       "sully-home3d-room-scope": ["floor", "room"],
       "sully-home3d-wall-view": ["hidden", "cutaway", "dollhouse"],
@@ -4075,6 +4164,7 @@ var AMSG_GLOBAL_CONFIG_EVENT;
 var init_amsgGlobalGate = __esm({
   "utils/amsgGlobalGate.ts"() {
     "use strict";
+    init_define_import_meta_env();
     AMSG_GLOBAL_CONFIG_EVENT = "amsg2-global-config-changed";
   }
 });
@@ -4120,6 +4210,7 @@ var DB_NAME, DB_VERSION2, STORE_KV, STORE_INBOX, STORE_OUTBOUND_SESSIONS, STORE_
 var init_activeMsgStore = __esm({
   "utils/activeMsgStore.ts"() {
     "use strict";
+    init_define_import_meta_env();
     init_amsgGlobalGate();
     DB_NAME = "ActiveMsg";
     DB_VERSION2 = 2;
@@ -4133,7 +4224,7 @@ var init_activeMsgStore = __esm({
     EXPIRED_NOTICES_PREFIX = "amsg2_expired_notices_";
     EXPIRED_NOTICES_MAX = 10;
     EXPIRED_NOTICES_TTL_MS = 48 * 36e5;
-    capacitorDefaultWorkerUrl = import.meta.env?.VITE_AMSG_NATIVE_PUSH === "true" ? String(import.meta.env?.VITE_AMSG_DEFAULT_WORKER_URL || "").trim() : "";
+    capacitorDefaultWorkerUrl = define_import_meta_env_default?.VITE_AMSG_NATIVE_PUSH === "true" ? String(define_import_meta_env_default?.VITE_AMSG_DEFAULT_WORKER_URL || "").trim() : "";
     defaultGlobalConfig = {
       userId: "",
       workerUrl: capacitorDefaultWorkerUrl
@@ -4575,6 +4666,7 @@ var isSavedFontId, writeQueue;
 var init_fontLibrary = __esm({
   "utils/fontLibrary.ts"() {
     "use strict";
+    init_define_import_meta_env();
     isSavedFontId = (value) => typeof value === "string" && /^font_library_[a-f0-9]{64}$/.test(value);
     writeQueue = Promise.resolve();
   }
@@ -4621,6 +4713,7 @@ var SUBTITLE_FONTS, DEFAULT_SUBTITLE_SETTINGS, SUBTITLE_KEY_PREFIX;
 var init_chatTranslationStyle = __esm({
   "utils/chatTranslationStyle.ts"() {
     "use strict";
+    init_define_import_meta_env();
     init_fontLibrary();
     SUBTITLE_FONTS = {
       rounded: { label: "\u5706\u4F53", family: '"Sully Subtitle Rounded", ui-rounded, "PingFang SC", sans-serif' },
@@ -4658,6 +4751,7 @@ var WORLD_API_KEY, WORLD_CUSTOM_STYLE_KEY;
 var init_localBackup = __esm({
   "utils/worldHome/localBackup.ts"() {
     "use strict";
+    init_define_import_meta_env();
     WORLD_API_KEY = "world_home_api";
     WORLD_CUSTOM_STYLE_KEY = "world_custom_styles";
   }
@@ -5065,6 +5159,7 @@ async function resolveDeep(store, root) {
 var DEFAULT_PREFIX, ID_CHAR, ID_CHARSET, seq2, DEFAULT_MIN_AGE_MS;
 var init_dist = __esm({
   "node_modules/.pnpm/@rei-standard+blob-store@0.1.0_react@18.3.1/node_modules/@rei-standard/blob-store/dist/index.mjs"() {
+    init_define_import_meta_env();
     DEFAULT_PREFIX = "blobref:";
     ID_CHAR = /[A-Za-z0-9_]/;
     ID_CHARSET = new RegExp(`^${ID_CHAR.source}+$`);
@@ -5082,6 +5177,7 @@ var blobStore;
 var init_blobStore = __esm({
   "utils/blobStore.ts"() {
     "use strict";
+    init_define_import_meta_env();
     init_dist();
     init_db();
     blobStore = createBlobStore({
@@ -5100,6 +5196,7 @@ var init_blobStore = __esm({
 var init_maintenanceLock = __esm({
   "utils/maintenanceLock.ts"() {
     "use strict";
+    init_define_import_meta_env();
   }
 });
 
@@ -5108,6 +5205,7 @@ var SESSION_LOCK_PREFIX;
 var init_blobGc = __esm({
   "utils/blobGc.ts"() {
     "use strict";
+    init_define_import_meta_env();
     init_db();
     init_blobStore();
     init_maintenanceLock();
@@ -5120,6 +5218,7 @@ var init_blobGc = __esm({
 var init_roomTemplateAssets = __esm({
   "utils/roomTemplateAssets.ts"() {
     "use strict";
+    init_define_import_meta_env();
   }
 });
 
@@ -5128,6 +5227,7 @@ var EMPTY_COLLABORATION_API_PROFILE, DEFAULT_COLLABORATION_SETTINGS;
 var init_types = __esm({
   "features/collaboration/types.ts"() {
     "use strict";
+    init_define_import_meta_env();
     EMPTY_COLLABORATION_API_PROFILE = {
       baseUrl: "",
       apiKey: "",
@@ -5154,6 +5254,7 @@ var DB_VERSION3, STORE_SESSIONS, STORE_MESSAGES, STORE_CATEGORIES, STORE_SETTING
 var init_store = __esm({
   "features/collaboration/store.ts"() {
     "use strict";
+    init_define_import_meta_env();
     init_userSpaces();
     init_types();
     init_appearance();
@@ -5307,6 +5408,7 @@ var isIdChar, isRunMatchable, SEEN_RUN_MAX_LENGTH;
 var init_spaceAssets = __esm({
   "utils/spaceAssets.ts"() {
     "use strict";
+    init_define_import_meta_env();
     init_dist();
     init_db();
     init_userSpaces();
@@ -5351,6 +5453,7 @@ var isBlobRef, contentMemo;
 var init_blobRef = __esm({
   "utils/blobRef.ts"() {
     "use strict";
+    init_define_import_meta_env();
     init_dist();
     init_db();
     init_blobStore();
@@ -5399,6 +5502,7 @@ var PLAIN_KEYS, BOARD_IMG_KEY;
 var init_desktopSkinBackup = __esm({
   "utils/desktopSkinBackup.ts"() {
     "use strict";
+    init_define_import_meta_env();
     init_blobRef();
     PLAIN_KEYS = [
       "companion_frame_style_v1",
@@ -5427,6 +5531,7 @@ var DEFAULT_SHARD_LIMITS, pendingFields, pendingBackupField;
 var init_backupFormat = __esm({
   "utils/backupFormat.ts"() {
     "use strict";
+    init_define_import_meta_env();
     DEFAULT_SHARD_LIMITS = {
       maxLen: 32 * 1024 * 1024,
       // 32M 码元，远低于 ~512M 上限
@@ -5471,6 +5576,7 @@ var VR_LIBRARY_RECORD;
 var init_library = __esm({
   "utils/vrWorld/library.ts"() {
     "use strict";
+    init_define_import_meta_env();
     VR_LIBRARY_RECORD = "library-categories-v1";
   }
 });
@@ -5500,6 +5606,7 @@ var CONTENT_FAVORITES_INDEX_ASSET_ID, CONTENT_FAVORITES_CHANGED_EVENT, writeQueu
 var init_contentFavorites = __esm({
   "utils/contentFavorites.ts"() {
     "use strict";
+    init_define_import_meta_env();
     init_db();
     init_blobRef();
     CONTENT_FAVORITES_INDEX_ASSET_ID = "content_favorites_index_v1";
@@ -5904,6 +6011,7 @@ async function readSharedBlob(id) {
 var init_sharedBlobPool = __esm({
   "utils/sharedBlobPool.ts"() {
     "use strict";
+    init_define_import_meta_env();
     init_dist();
     init_db();
   }
@@ -5914,6 +6022,7 @@ var FRIEND_POST_TEXT_LIMIT, FRIEND_COMMENT_TEXT_LIMIT;
 var init_friendFeedLimits = __esm({
   "utils/friendFeedLimits.ts"() {
     "use strict";
+    init_define_import_meta_env();
     FRIEND_POST_TEXT_LIMIT = 4e3;
     FRIEND_COMMENT_TEXT_LIMIT = 2e3;
   }
@@ -5997,6 +6106,7 @@ function followsFriendPost(feed, viewerId, post) {
 var init_friendFeedGraph = __esm({
   "utils/friendFeedGraph.ts"() {
     "use strict";
+    init_define_import_meta_env();
     init_localId();
     init_friendFeedSettings();
   }
@@ -6007,6 +6117,7 @@ var normalizeFriendIdentityName;
 var init_friendFeedIdentity = __esm({
   "utils/friendFeedIdentity.ts"() {
     "use strict";
+    init_define_import_meta_env();
     normalizeFriendIdentityName = (name) => name.normalize("NFKC").replace(/[\s\p{Cf}]/gu, "").replace(/^@+/, "").toLowerCase();
   }
 });
@@ -6036,6 +6147,7 @@ var norm, friendCommunityTags;
 var init_friendFeedCommunity = __esm({
   "utils/friendFeedCommunity.ts"() {
     "use strict";
+    init_define_import_meta_env();
     init_friendFeedGraph();
     init_friendFeedSettings();
     norm = (tag2) => tag2.normalize("NFKC").trim().replace(/^#+/, "").trim().toLocaleLowerCase();
@@ -6090,6 +6202,7 @@ var FRIEND_FEED_HISTORY_UPDATED;
 var init_friendFeedNotes = __esm({
   "utils/friendFeedNotes.ts"() {
     "use strict";
+    init_define_import_meta_env();
     init_friendFeedMaterial();
     init_friendFeedSource();
     FRIEND_FEED_HISTORY_UPDATED = "friend-feed-history-updated";
@@ -6112,6 +6225,7 @@ function isFriendSourceReply(value) {
 var init_friendFeedSourceComments = __esm({
   "utils/friendFeedSourceComments.ts"() {
     "use strict";
+    init_define_import_meta_env();
     init_friendFeedMaterial();
   }
 });
@@ -6148,6 +6262,7 @@ function enqueueFriendNotices(feed, post, includeSelf = false) {
 var init_friendFeedActivity = __esm({
   "utils/friendFeedActivity.ts"() {
     "use strict";
+    init_define_import_meta_env();
     init_friendFeedGraph();
     init_iosPackage();
   }
@@ -6566,6 +6681,7 @@ var FRIEND_FEED_KEY, FRIEND_FEED_CHANGED, FRIEND_REPLY_JOB_TTL, PUBLIC_FRIEND_FE
 var init_friendFeed = __esm({
   "utils/friendFeed.ts"() {
     "use strict";
+    init_define_import_meta_env();
     init_friendFeedLimits();
     init_db();
     init_localId();
@@ -7061,6 +7177,7 @@ var DB_NAME2, DB_VERSION4, STORE_CHARACTERS, STORE_CHAR_GROUPS, STORE_MESSAGES2,
 var init_db = __esm({
   "utils/db.ts"() {
     "use strict";
+    init_define_import_meta_env();
     init_messageVoiceStorage();
     init_userSpaces();
     init_letter();
@@ -8476,6 +8593,16 @@ var init_db = __esm({
           transaction.oncomplete = () => resolve();
           transaction.onerror = () => reject(transaction.error);
           transaction.onabort = () => reject(transaction.error || new Error("deleteAsset aborted"));
+        });
+      },
+      /** 只读键名、不读值，按前缀列出 assets 表里的键。字体库对账用：单个字体文件动辄十几 MB，不能为了数个数整条读出来。 */
+      listAssetKeys: async (prefix) => {
+        const db = await openDB2();
+        const upper = prefix.slice(0, -1) + String.fromCharCode(prefix.charCodeAt(prefix.length - 1) + 1);
+        return new Promise((resolve, reject) => {
+          const request2 = db.transaction(STORE_ASSETS2, "readonly").objectStore(STORE_ASSETS2).getAllKeys(IDBKeyRange.bound(prefix, upper, false, true));
+          request2.onsuccess = () => resolve(request2.result.filter((key) => typeof key === "string"));
+          request2.onerror = () => reject(request2.error);
         });
       },
       // ─── Blob 资源（图片二进制，见 utils/blobRef.ts）───────────────
@@ -11369,7 +11496,7 @@ var init_db = __esm({
                 if (current.result) store.put({ id: HELP_HISTORY_KEY, data: restoreHelpMedia(current.result.data, history.data) });
               };
             });
-            await mergeStore(STORE_ASSETS2, (data.assets || []).filter((a) => a.id !== HELP_HISTORY_KEY && !isActivityTextAsset(a.id)), "\u7CFB\u7EDF\u8D44\u6E90", true);
+            await mergeStore(STORE_ASSETS2, (data.assets || []).filter((a) => a.id !== HELP_HISTORY_KEY && !isTextOnlyActivityAsset(a.id)), "\u7CFB\u7EDF\u8D44\u6E90", true);
           } else await clearAndAdd(STORE_ASSETS2, data.assets || [], "\u7CFB\u7EDF\u8D44\u6E90", true);
           data.assets = void 0;
         }, data.assets?.length || 0);
@@ -11384,7 +11511,7 @@ var init_db = __esm({
           await withStore(STORE_ASSETS2, (store) => {
             const keys = store.getAllKeys();
             keys.onsuccess = () => {
-              for (const key of keys.result) if (typeof key === "string" && key !== "friend_feed_v1" && isActivityTextAsset(key)) store.delete(key);
+              for (const key of keys.result) if (typeof key === "string" && key !== "friend_feed_v1" && isTextOnlyActivityAsset(key)) store.delete(key);
               for (const item of records) store.put(item);
             };
           });
@@ -11786,7 +11913,11 @@ var init_db = __esm({
   }
 });
 
+// worker/amsg/src/index.ts
+init_define_import_meta_env();
+
 // worker/amsg/src/instantInput.ts
+init_define_import_meta_env();
 var INSTANT_INPUT_NAMESPACE = "amsg:instant-input";
 var INSTANT_INPUT_TTL_DAYS = 7;
 var parseInstantInputRef = (value) => {
@@ -11804,9 +11935,11 @@ var parseInstantInputEnvelope = (value) => {
 };
 
 // utils/anthropicApi.ts
+init_define_import_meta_env();
 init_llmEndpoint();
 
 // utils/samplingParamCompat.ts
+init_define_import_meta_env();
 function modelRejectsSamplingParams(model) {
   if (typeof model !== "string" || !model) return false;
   const m = model.toLowerCase();
@@ -12136,10 +12269,12 @@ function installAnthropicFetch(browser = false) {
 }
 
 // utils/monthlyRecall.ts
+init_define_import_meta_env();
 var isMonthlyRecallEnabled = (char) => char.monthlyRecallEnabled !== false;
 var stripDisabledMonthlyRecall = (text5, char) => isMonthlyRecallEnabled(char) ? text5 : text5.replace(/\[\[RECALL:[^\]]*\]\]/gi, "").trim();
 
 // utils/amsgApiCallRecords.ts
+init_define_import_meta_env();
 var INSTANT_API_CALLS_RESULT_KIND = "instant-api-calls";
 var CAUSES = ["recall", "schedule", "search", "diary", "notes", "xhs", "mcp", "tools"];
 var count = (value) => typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : void 0;
@@ -12193,7 +12328,11 @@ function parseModelCalls(value) {
   return result;
 }
 
+// worker/amsg/src/cloudDataOwnership.ts
+init_define_import_meta_env();
+
 // utils/amsgReproduction.ts
+init_define_import_meta_env();
 var DIAGNOSTIC_NAMESPACE = "amsg:diagnostic";
 var DIAGNOSTIC_CHAR_ID = "amsg-diagnostic";
 var DIAGNOSTIC_RETENTION_DAYS = 7;
@@ -12247,26 +12386,58 @@ function safeDiagnosticError(error) {
 // worker/amsg/src/cloudDataOwnership.ts
 init_amsgToolPack();
 
+// utils/amsgLlmCredentials.ts
+init_define_import_meta_env();
+
 // utils/characterApi.ts
+init_define_import_meta_env();
 init_llmEndpoint();
 
 // utils/apiConfigNormalize.ts
+init_define_import_meta_env();
 init_llmEndpoint();
 
+// utils/apiSlots.ts
+init_define_import_meta_env();
+
 // utils/apiPresetSwitch.ts
+init_define_import_meta_env();
 init_llmEndpoint();
 
 // utils/apiSlots.ts
 init_llmEndpoint();
 
+// utils/modelList.ts
+init_define_import_meta_env();
+
+// utils/dialogueLlmParams.ts
+init_define_import_meta_env();
+
+// utils/amsg2Tasks.ts
+init_define_import_meta_env();
+
 // utils/amsg2ExpireGuard.ts
+init_define_import_meta_env();
 var FIRE_GRACE_MS = 9e4;
 var DAY_MS = 24 * 36e5;
 var recurrencePeriodMs = (recurrenceType) => recurrenceType === "daily" ? DAY_MS : recurrenceType === "weekly" ? 7 * DAY_MS : null;
 
+// utils/amsgFirePack.ts
+init_define_import_meta_env();
+
 // utils/amsgFireScene.ts
+init_define_import_meta_env();
 init_localDate();
 init_timezone();
+
+// utils/scheduleInjection.ts
+init_define_import_meta_env();
+
+// utils/homeSchedule.ts
+init_define_import_meta_env();
+
+// apps/room3d/starterRooms.js
+init_define_import_meta_env();
 
 // utils/homeSchedule.ts
 function describeHomeScheduleRooms(rooms) {
@@ -12368,9 +12539,11 @@ ${scopeNote}`;
 };
 
 // utils/charMusicSchedule.ts
+init_define_import_meta_env();
 init_localDate();
 
 // utils/scheduleTime.ts
+init_define_import_meta_env();
 init_localDate();
 init_timezone();
 
@@ -12457,6 +12630,7 @@ ${lines.join("\n")}`;
 };
 
 // utils/amsgLimits.ts
+init_define_import_meta_env();
 var DEFAULT_MAX_UNANSWERED_SENDS = 3;
 var DEFAULT_MIN_SEND_GAP_MINUTES = 10;
 var DEFAULT_DAILY_SEND_CAP = 0;
@@ -12622,6 +12796,7 @@ var buildLimitsBrief = (input) => {
 };
 
 // utils/amsgTaskKinds.ts
+init_define_import_meta_env();
 var AMSG_TASK_KIND_KEY = "amsgKind";
 var readTaskKind = (metadata) => {
   const raw2 = metadata?.[AMSG_TASK_KIND_KEY];
@@ -13118,6 +13293,9 @@ var buildFireTaskListBlock = (tasks, opts) => {
 // utils/dialogueLlmParams.ts
 init_llmEndpoint();
 
+// utils/thinkingGate.ts
+init_define_import_meta_env();
+
 // utils/amsgLlmCredentials.ts
 init_llmEndpoint();
 var ALL_CREDENTIAL_PURPOSES = [
@@ -13136,6 +13314,7 @@ var parseCharCredId = (credId) => {
 };
 
 // utils/amsgClientStateDelete.ts
+init_define_import_meta_env();
 var AMSG_SIDECHANNEL_KEY_PREFIXES = [
   "reasoning:",
   "emotion_update:",
@@ -13146,7 +13325,11 @@ var AMSG_SIDECHANNEL_KEY_PREFIXES = [
 ];
 var isSidechannelKey = (key) => AMSG_SIDECHANNEL_KEY_PREFIXES.some((prefix) => key.startsWith(prefix));
 
+// utils/amsgPlateJob.ts
+init_define_import_meta_env();
+
 // utils/memoryPalace/types.ts
+init_define_import_meta_env();
 var PLATE_ROOMS = ["user_room", "self_room", "bedroom", "study"];
 var PLATE_ENTRY_CAPS = {
   user_room: 12,
@@ -13162,7 +13345,11 @@ var PLATE_TITLES = {
   study: "\u6211\u7684\u9886\u57DF"
 };
 
+// utils/memoryPalace/roomPlateCore.ts
+init_define_import_meta_env();
+
 // utils/memoryPalace/jsonUtils.ts
+init_define_import_meta_env();
 function safeParseJsonArray(raw2) {
   if (!raw2 || !raw2.trim()) return [];
   let cleaned = raw2.replace(/```(?:json)?\s*/g, "").replace(/```/g, "").trim();
@@ -13416,7 +13603,14 @@ function buildPlateConsolidateResult(args) {
   };
 }
 
+// utils/voyage/execution.ts
+init_define_import_meta_env();
+
+// utils/voyage/itinerary.ts
+init_define_import_meta_env();
+
 // utils/voyage/photos.ts
+init_define_import_meta_env();
 var photoFields = {
   imageUrl: [2048, "\u5DF2\u6253\u5F00\u9A8C\u8BC1\u7684 HTTPS \u7167\u7247\u76F4\u94FE\uFF0C\u4F18\u5148\u624B\u673A\u7248\u5C3A\u5BF8"],
   sourceUrl: [2048, "\u80FD\u6838\u5BF9\u8FD9\u5F20\u4F5C\u54C1\u548C\u4F5C\u8005\u7684\u539F\u59CB\u4F5C\u54C1\u9875"],
@@ -13493,6 +13687,7 @@ function readStopPhotos(value) {
 }
 
 // utils/voyage/reviewDates.ts
+init_define_import_meta_env();
 function itineraryCalendarDays(itinerary) {
   return Math.max(...allVoyageStops(itinerary).map((stop) => {
     const [hours, minutes] = stop.startLocal.split(":").map(Number);
@@ -13738,6 +13933,7 @@ function readItinerary(value, sourceCount) {
 }
 
 // utils/voyage/route.ts
+init_define_import_meta_env();
 function alternatives(route) {
   let offset = route.stops.length;
   return (route.branches ?? []).flatMap((branch) => branch.options.map((option) => {
@@ -13981,6 +14177,7 @@ function voyageEffectiveStopAt(job, i, adjustments, previous, previousIndex = i 
 }
 
 // utils/amsgCloudGenJob.ts
+init_define_import_meta_env();
 var CLOUD_GEN_KIND = "cloud-gen";
 var CLOUD_GEN_RESULT_KIND = "cloud-gen";
 var CLOUD_GEN_NAMESPACE = "amsg:cloud-gen";
@@ -14154,7 +14351,11 @@ async function resolveSullyCloudOwnership(input) {
   return null;
 }
 
+// worker/amsg/src/voyageFire.ts
+init_define_import_meta_env();
+
 // utils/amsgFireSchedule.ts
+init_define_import_meta_env();
 init_timezone();
 var AMSG_FIRE_SCHEDULE_TOOL = "schedule_active_message";
 var AMSG_FIRE_CANCEL_TOOL = "cancel_active_message";
@@ -14450,6 +14651,7 @@ var extractFireScheduleTextCalls = (content) => {
 };
 
 // utils/assistantThinking.ts
+init_define_import_meta_env();
 var isThinkingPart = (part) => part?.thought === true || ["thinking", "thought", "reasoning", "reasoning.text", "reasoning.summary"].includes(part?.type);
 var isOpaquePart = (part) => ["redacted_thinking", "reasoning.encrypted", "thought_signature"].includes(part?.type);
 function plainText(value) {
@@ -14499,7 +14701,11 @@ function readAssistantThinking(message, override) {
   return [override?.trim() || parts.reasoning.trim(), splitInlineThinking(parts.content).reasoning].filter(Boolean).join("\n\n");
 }
 
+// worker/amsg/src/voyageDesk.ts
+init_define_import_meta_env();
+
 // worker/amsg/src/voyageReviewQueue.ts
+init_define_import_meta_env();
 var VOYAGE_REVISION_KIND = "voyage-revision";
 function travelProgress(history) {
   return history.filter((e) => e.action !== "return").map(({ stopIndex, action, branchChoice }) => ({
@@ -14571,9 +14777,11 @@ async function forwardVoyageWish(ctx, job, result, history) {
 init_amsgToolPack();
 
 // worker/amsg/src/realtimeWorld.ts
+init_define_import_meta_env();
 init_characterWeather();
 
 // utils/realtimeWorldCore.ts
+init_define_import_meta_env();
 init_timezone();
 init_weatherSources();
 init_weatherSources();
@@ -15092,6 +15300,9 @@ var renderRealtimeWorldBlock = (input) => {
   return parts.join("\n");
 };
 
+// utils/userHolidays.ts
+init_define_import_meta_env();
+
 // presets/holidays/countries.json
 var countries_default = [{ countryCode: "AD", name: "Andorra" }, { countryCode: "AG", name: "Antigua and Barbuda" }, { countryCode: "AI", name: "Anguilla" }, { countryCode: "AL", name: "Albania" }, { countryCode: "AM", name: "Armenia" }, { countryCode: "AO", name: "Angola" }, { countryCode: "AR", name: "Argentina" }, { countryCode: "AT", name: "Austria" }, { countryCode: "AU", name: "Australia" }, { countryCode: "AW", name: "Aruba" }, { countryCode: "AX", name: "\xC5land Islands" }, { countryCode: "BA", name: "Bosnia and Herzegovina" }, { countryCode: "BB", name: "Barbados" }, { countryCode: "BD", name: "Bangladesh" }, { countryCode: "BE", name: "Belgium" }, { countryCode: "BF", name: "Burkina Faso" }, { countryCode: "BG", name: "Bulgaria" }, { countryCode: "BH", name: "Bahrain" }, { countryCode: "BI", name: "Burundi" }, { countryCode: "BJ", name: "Benin" }, { countryCode: "BL", name: "Saint Barth\xE9lemy" }, { countryCode: "BM", name: "Bermuda" }, { countryCode: "BO", name: "Bolivia" }, { countryCode: "BQ", name: "Caribbean Netherlands" }, { countryCode: "BR", name: "Brazil" }, { countryCode: "BS", name: "Bahamas" }, { countryCode: "BW", name: "Botswana" }, { countryCode: "BY", name: "Belarus" }, { countryCode: "BZ", name: "Belize" }, { countryCode: "CA", name: "Canada" }, { countryCode: "CC", name: "Cocos (Keeling) Islands" }, { countryCode: "CD", name: "DR Congo" }, { countryCode: "CF", name: "Central African Republic" }, { countryCode: "CG", name: "Congo" }, { countryCode: "CH", name: "Switzerland" }, { countryCode: "CI", name: "Ivory Coast" }, { countryCode: "CK", name: "Cook Islands" }, { countryCode: "CL", name: "Chile" }, { countryCode: "CM", name: "Cameroon" }, { countryCode: "CN", name: "China" }, { countryCode: "CO", name: "Colombia" }, { countryCode: "CR", name: "Costa Rica" }, { countryCode: "CU", name: "Cuba" }, { countryCode: "CV", name: "Cape Verde" }, { countryCode: "CW", name: "Cura\xE7ao" }, { countryCode: "CX", name: "Christmas Island" }, { countryCode: "CY", name: "Cyprus" }, { countryCode: "CZ", name: "Czechia" }, { countryCode: "DE", name: "Germany" }, { countryCode: "DJ", name: "Djibouti" }, { countryCode: "DK", name: "Denmark" }, { countryCode: "DM", name: "Dominica" }, { countryCode: "DO", name: "Dominican Republic" }, { countryCode: "DZ", name: "Algeria" }, { countryCode: "EC", name: "Ecuador" }, { countryCode: "EE", name: "Estonia" }, { countryCode: "EG", name: "Egypt" }, { countryCode: "ER", name: "Eritrea" }, { countryCode: "ES", name: "Spain" }, { countryCode: "ET", name: "Ethiopia" }, { countryCode: "FI", name: "Finland" }, { countryCode: "FK", name: "Falkland Islands" }, { countryCode: "FM", name: "Micronesia" }, { countryCode: "FO", name: "Faroe Islands" }, { countryCode: "FR", name: "France" }, { countryCode: "GA", name: "Gabon" }, { countryCode: "GB", name: "United Kingdom" }, { countryCode: "GD", name: "Grenada" }, { countryCode: "GE", name: "Georgia" }, { countryCode: "GF", name: "French Guiana" }, { countryCode: "GG", name: "Guernsey" }, { countryCode: "GH", name: "Ghana" }, { countryCode: "GI", name: "Gibraltar" }, { countryCode: "GL", name: "Greenland" }, { countryCode: "GM", name: "Gambia" }, { countryCode: "GN", name: "Guinea" }, { countryCode: "GP", name: "Guadeloupe" }, { countryCode: "GQ", name: "Equatorial Guinea" }, { countryCode: "GR", name: "Greece" }, { countryCode: "GT", name: "Guatemala" }, { countryCode: "GW", name: "Guinea-Bissau" }, { countryCode: "GY", name: "Guyana" }, { countryCode: "HK", name: "Hong Kong" }, { countryCode: "HN", name: "Honduras" }, { countryCode: "HR", name: "Croatia" }, { countryCode: "HT", name: "Haiti" }, { countryCode: "HU", name: "Hungary" }, { countryCode: "ID", name: "Indonesia" }, { countryCode: "IE", name: "Ireland" }, { countryCode: "IM", name: "Isle of Man" }, { countryCode: "IQ", name: "Iraq" }, { countryCode: "IS", name: "Iceland" }, { countryCode: "IT", name: "Italy" }, { countryCode: "JE", name: "Jersey" }, { countryCode: "JM", name: "Jamaica" }, { countryCode: "JP", name: "Japan" }, { countryCode: "KE", name: "Kenya" }, { countryCode: "KH", name: "Cambodia" }, { countryCode: "KI", name: "Kiribati" }, { countryCode: "KM", name: "Comoros" }, { countryCode: "KN", name: "Saint Kitts and Nevis" }, { countryCode: "KR", name: "South Korea" }, { countryCode: "KY", name: "Cayman Islands" }, { countryCode: "KZ", name: "Kazakhstan" }, { countryCode: "LC", name: "Saint Lucia" }, { countryCode: "LI", name: "Liechtenstein" }, { countryCode: "LR", name: "Liberia" }, { countryCode: "LS", name: "Lesotho" }, { countryCode: "LT", name: "Lithuania" }, { countryCode: "LU", name: "Luxembourg" }, { countryCode: "LV", name: "Latvia" }, { countryCode: "LY", name: "Libya" }, { countryCode: "MA", name: "Morocco" }, { countryCode: "MC", name: "Monaco" }, { countryCode: "MD", name: "Moldova" }, { countryCode: "ME", name: "Montenegro" }, { countryCode: "MF", name: "Saint Martin" }, { countryCode: "MG", name: "Madagascar" }, { countryCode: "MH", name: "Marshall Islands" }, { countryCode: "MK", name: "North Macedonia" }, { countryCode: "ML", name: "Mali" }, { countryCode: "MN", name: "Mongolia" }, { countryCode: "MP", name: "Northern Mariana Islands" }, { countryCode: "MQ", name: "Martinique" }, { countryCode: "MR", name: "Mauritania" }, { countryCode: "MS", name: "Montserrat" }, { countryCode: "MT", name: "Malta" }, { countryCode: "MW", name: "Malawi" }, { countryCode: "MX", name: "Mexico" }, { countryCode: "MZ", name: "Mozambique" }, { countryCode: "NA", name: "Namibia" }, { countryCode: "NC", name: "New Caledonia" }, { countryCode: "NE", name: "Niger" }, { countryCode: "NF", name: "Norfolk Island" }, { countryCode: "NG", name: "Nigeria" }, { countryCode: "NI", name: "Nicaragua" }, { countryCode: "NL", name: "Netherlands" }, { countryCode: "NO", name: "Norway" }, { countryCode: "NR", name: "Nauru" }, { countryCode: "NU", name: "Niue" }, { countryCode: "NZ", name: "New Zealand" }, { countryCode: "PA", name: "Panama" }, { countryCode: "PE", name: "Peru" }, { countryCode: "PF", name: "French Polynesia" }, { countryCode: "PG", name: "Papua New Guinea" }, { countryCode: "PH", name: "Philippines" }, { countryCode: "PL", name: "Poland" }, { countryCode: "PM", name: "Saint Pierre and Miquelon" }, { countryCode: "PN", name: "Pitcairn Islands" }, { countryCode: "PR", name: "Puerto Rico" }, { countryCode: "PT", name: "Portugal" }, { countryCode: "PW", name: "Palau" }, { countryCode: "PY", name: "Paraguay" }, { countryCode: "RO", name: "Romania" }, { countryCode: "RS", name: "Serbia" }, { countryCode: "RU", name: "Russia" }, { countryCode: "RW", name: "Rwanda" }, { countryCode: "SB", name: "Solomon Islands" }, { countryCode: "SC", name: "Seychelles" }, { countryCode: "SD", name: "Sudan" }, { countryCode: "SE", name: "Sweden" }, { countryCode: "SG", name: "Singapore" }, { countryCode: "SH", name: "Saint Helena, Ascension and Tristan da Cunha" }, { countryCode: "SI", name: "Slovenia" }, { countryCode: "SJ", name: "Svalbard and Jan Mayen" }, { countryCode: "SK", name: "Slovakia" }, { countryCode: "SL", name: "Sierra Leone" }, { countryCode: "SM", name: "San Marino" }, { countryCode: "SN", name: "Senegal" }, { countryCode: "SO", name: "Somalia" }, { countryCode: "SR", name: "Suriname" }, { countryCode: "SS", name: "South Sudan" }, { countryCode: "ST", name: "S\xE3o Tom\xE9 and Pr\xEDncipe" }, { countryCode: "SV", name: "El Salvador" }, { countryCode: "SX", name: "Sint Maarten" }, { countryCode: "SY", name: "Syria" }, { countryCode: "SZ", name: "Eswatini" }, { countryCode: "TC", name: "Turks and Caicos Islands" }, { countryCode: "TD", name: "Chad" }, { countryCode: "TG", name: "Togo" }, { countryCode: "TK", name: "Tokelau" }, { countryCode: "TN", name: "Tunisia" }, { countryCode: "TO", name: "Tonga" }, { countryCode: "TR", name: "T\xFCrkiye" }, { countryCode: "TT", name: "Trinidad and Tobago" }, { countryCode: "TV", name: "Tuvalu" }, { countryCode: "TZ", name: "Tanzania" }, { countryCode: "UA", name: "Ukraine" }, { countryCode: "UG", name: "Uganda" }, { countryCode: "US", name: "United States" }, { countryCode: "UY", name: "Uruguay" }, { countryCode: "VA", name: "Vatican City" }, { countryCode: "VC", name: "Saint Vincent and the Grenadines" }, { countryCode: "VE", name: "Venezuela" }, { countryCode: "VG", name: "British Virgin Islands" }, { countryCode: "VI", name: "United States Virgin Islands" }, { countryCode: "VN", name: "Vietnam" }, { countryCode: "VU", name: "Vanuatu" }, { countryCode: "WF", name: "Wallis and Futuna" }, { countryCode: "WS", name: "Samoa" }, { countryCode: "YE", name: "Yemen" }, { countryCode: "ZA", name: "South Africa" }, { countryCode: "ZM", name: "Zambia" }, { countryCode: "ZW", name: "Zimbabwe" }];
 
@@ -15307,6 +15518,7 @@ init_timezone();
 init_localDate();
 
 // utils/malaysiaHolidayRegions.ts
+init_define_import_meta_env();
 var MALAYSIA_HOLIDAY_REGIONS = [
   { sourceCode: "JHR", code: "MY-01", name: "\u67D4\u4F5B", english: "Johor" },
   { sourceCode: "KDH", code: "MY-02", name: "\u5409\u6253", english: "Kedah" },
@@ -16012,6 +16224,7 @@ async function settleVoyageApiCall(ctx, state) {
 }
 
 // worker/amsg/src/voyageReceiptFence.ts
+init_define_import_meta_env();
 var voyageReceiptFenceSql = `CREATE TRIGGER IF NOT EXISTS sully_voyage_receipt_once
 BEFORE INSERT ON client_state
 WHEN NEW.namespace GLOB 'amsg:voyage:*' AND NEW.key GLOB 'experience:[0-9]*'
@@ -16047,7 +16260,11 @@ async function ensureVoyageReceiptFence(db) {
   await pending;
 }
 
+// worker/amsg/src/voyageRevision.ts
+init_define_import_meta_env();
+
 // worker/amsg/src/voyageBookings.ts
+init_define_import_meta_env();
 var VOYAGE_BOOKING_KIND = "voyage-bookings";
 async function bookStations(ctx, job, cursor) {
   await ctx.scheduleTask({
@@ -16089,7 +16306,11 @@ var voyageBookingHandler = {
   }
 };
 
+// utils/voyage/handoff.ts
+init_define_import_meta_env();
+
 // utils/voyage/reviewProtocol.ts
+init_define_import_meta_env();
 async function plannerHash(text5) {
   const data = new TextEncoder().encode(text5);
   const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", data));
@@ -16156,6 +16377,7 @@ async function continuationIds(charId, parentId, parentJob, parentDigest, index2
 init_letter();
 
 // utils/voyage/journalTypes.ts
+init_define_import_meta_env();
 function readScheduleWishNote(value) {
   try {
     const note = JSON.parse(value);
@@ -16165,6 +16387,7 @@ function readScheduleWishNote(value) {
 }
 
 // utils/voyage/prices.ts
+init_define_import_meta_env();
 init_lifeClock();
 var fractionDigits = (currency) => new Intl.NumberFormat("en", { style: "currency", currency }).resolvedOptions().maximumFractionDigits ?? 2;
 function roundAmount(amount, currency) {
@@ -16467,6 +16690,7 @@ async function settleRevisionCall(ctx, state) {
 }
 
 // utils/amsgStoppedReply.ts
+init_define_import_meta_env();
 var STOPPED_REPLY_KEY_PREFIX = "chat_stop:";
 var stoppedReplyKey = (uuid) => `${STOPPED_REPLY_KEY_PREFIX}${uuid}`;
 var MAX_CLOUD_STOPPED_REPLY_KEYS = 8;
@@ -16523,7 +16747,14 @@ function pickStaleStoppedReplyKeys(rows, nowMs = Date.now(), protectKey) {
   return [...stale];
 }
 
+// node_modules/.pnpm/@rei-standard+amsg-server@4_059af75bf5056a8e485dc2d3044b5791/node_modules/@rei-standard/amsg-server/dist/cloudflare.mjs
+init_define_import_meta_env();
+
+// node_modules/.pnpm/@rei-standard+amsg-server@4_059af75bf5056a8e485dc2d3044b5791/node_modules/@rei-standard/amsg-server/dist/chunk-3XOIP54U.mjs
+init_define_import_meta_env();
+
 // node_modules/.pnpm/@rei-standard+amsg-server@4_059af75bf5056a8e485dc2d3044b5791/node_modules/@rei-standard/amsg-server/dist/chunk-R2CRPRKR.mjs
+init_define_import_meta_env();
 var CLEANUP_BATCH_LIMIT = 100;
 var UPDATABLE_COLUMNS = /* @__PURE__ */ new Set([
   "user_id",
@@ -16544,6 +16775,7 @@ var TASK_DELIVERY_COLUMNS = "id, user_id, uuid, encrypted_payload, message_type,
 var TASK_DETAIL_COLUMNS = "id, user_id, uuid, encrypted_payload, message_type, next_send_at, status, retry_count, last_error, created_at, updated_at";
 
 // node_modules/.pnpm/@rei-standard+amsg-shared@0.5.0-next.1/node_modules/@rei-standard/amsg-shared/dist/index.mjs
+init_define_import_meta_env();
 var TEXT_ENCODER = new TextEncoder();
 var TEXT_DECODER = new TextDecoder("utf-8", { fatal: false });
 function toUint8(buf) {
@@ -26936,7 +27168,20 @@ function createSingleUserCloudflareWorker(buildConfig, options2 = {}) {
   return { fetch: fetch2, scheduled: scheduled2, runTask: runTask2, getSchemaVersion: getSchemaVersion2, ensureSchema: ensureSchema2, InstantTick };
 }
 
+// worker/amsg/src/reproduction.ts
+init_define_import_meta_env();
+
+// worker/amsg/src/agentic.ts
+init_define_import_meta_env();
+
+// worker/amsg/src/classifier.ts
+init_define_import_meta_env();
+
+// utils/sanitize.ts
+init_define_import_meta_env();
+
 // utils/voiceTextDedup.ts
+init_define_import_meta_env();
 function deduplicateVoiceText(text5) {
   if (/\[html\]|<翻[译譯]>|```/i.test(text5)) return text5;
   const normalize2 = (s) => s.replace(/[\s\p{P}\p{S}]/gu, "").toLowerCase();
@@ -26955,6 +27200,7 @@ function deduplicateVoiceText(text5) {
 }
 
 // utils/sullyHelpCommand.ts
+init_define_import_meta_env();
 var SULLY_HELP_PREVIEW = "[\u7CEF\u7C73\u673A\u7B54\u7591 \xB7 Sully-11]";
 var open = /[\[［【]/.source;
 var close = /[\]］】]/.source;
@@ -26974,6 +27220,7 @@ var SULLY_HELP_COMMAND = new RegExp([
 ].join("|"), "gim");
 
 // utils/friendFeedReplyFormat.ts
+init_define_import_meta_env();
 var FRIEND_FEED_MAIN_PROMPT_PREFIX = "\u3010\u987A\u4FBF\u56DE\u597D\u53CB\u5708\u3011";
 function extractFriendFeedReplyTags(raw2, namespace = "FRIEND_FEED_REPLY") {
   const marker = new RegExp("\\[\\[" + namespace + "\\s*:", "gi");
@@ -27014,6 +27261,7 @@ function extractFriendFeedReplyTags(raw2, namespace = "FRIEND_FEED_REPLY") {
 }
 
 // node_modules/.pnpm/@rei-standard+amsg-instant@0.12.0-next.1/node_modules/@rei-standard/amsg-instant/dist/index.mjs
+init_define_import_meta_env();
 var MAX_REQUEST_BODY_BYTES = 32 * 1024 * 1024;
 var WEB_PUSH_MAX_BODY_BYTES2 = 4096;
 var WEB_PUSH_ENCRYPTION_OVERHEAD_BYTES2 = 16 + 4 + 1 + 65 + 1 + 16;
@@ -27400,6 +27648,7 @@ function splitOnSendEmoji(chunk) {
 }
 
 // utils/transferFormat.ts
+init_define_import_meta_env();
 function parseTransferAmount(raw2) {
   if (typeof raw2 === "number") return Number.isFinite(raw2) && raw2 > 0 ? raw2 : null;
   if (typeof raw2 !== "string") return null;
@@ -27508,6 +27757,7 @@ function extractTransferCommands(content) {
 }
 
 // utils/scheduleChangeParse.ts
+init_define_import_meta_env();
 var KEYWORD_RE = /^\s*(?:ACTION\s*[:：]\s*CHANGE_SCHEDULE|change[\s_-]*(?:schedule|schedue)|modify[\s_-]*schedule|修改(?:未来)?日程|更改(?:未来)?日程|改日程)(?=\s|[:：|=→>\-（(]|\d|$)/iu;
 var parseDirectiveBody = (input) => {
   const body = input.replace(/^[\s【\[]+|[\s】\]]+$/gu, "").trim();
@@ -27845,6 +28095,7 @@ function dropCrossRoundRepeats(all, rounds) {
 init_mcpFireCore();
 
 // utils/amsg2ToolLoop.ts
+init_define_import_meta_env();
 var TOOL_ROUND_PLACEHOLDER = "(\u8C03\u7528\u5DE5\u5177\u4E2D)";
 var extractToolRoundLeadIn = (content) => {
   if (typeof content !== "string") return "";
@@ -27915,10 +28166,12 @@ var mergeToolRoundLeadIns = (leadIns, finalContent) => {
 };
 
 // utils/toolLoopFinalRound.ts
+init_define_import_meta_env();
 var buildToolLoopWrapUpPrompt = (reason) => `[\u7CFB\u7EDF\u6D88\u606F\uFF1A${reason}\uFF0C\u8FD9\u4E00\u8F6E\u4E0D\u80FD\u518D\u8C03\u7528\u4EFB\u4F55\u5DE5\u5177\uFF0C\u4E5F\u4E0D\u8981\u5199\u51FA\u5DE5\u5177\u540D\u3001\u53C2\u6570\u6216\u8C03\u7528\u683C\u5F0F\u3002\u524D\u9762\u6B65\u9AA4\u91CC\u5DF2\u7ECF\u8BF4\u51FA\u53BB\u7684\u8BDD\u4E0D\u7528\u91CD\u590D\uFF1B\u8FD8\u6709\u6CA1\u8BF4\u5B8C\u7684\u5C31\u63A5\u7740\u5F80\u4E0B\u8BF4\uFF0C\u5DF2\u7ECF\u8BF4\u5B8C\u4E86\u5C31\u76F4\u63A5\u7559\u7A7A\u7ED3\u675F\u3002\u6CA1\u529E\u6210\u7684\u4E8B\u522B\u8BF4\u6210\u5DF2\u7ECF\u529E\u597D\u4E86\u3002\u4E0D\u8981\u63D0\u53CA\u8FD9\u6761\u7CFB\u7EDF\u6D88\u606F\u3002]`;
 var TOOL_LOOP_FINAL_ROUND_PROMPT = buildToolLoopWrapUpPrompt("\u8FD9\u6B21\u56DE\u590D\u80FD\u7528\u7684\u5DE5\u5177\u6B21\u6570\u5DF2\u7ECF\u7528\u5B8C");
 
 // utils/vrWorld/sarEnvelopeCore.ts
+init_define_import_meta_env();
 var planFromSARModuleSnapshot = (snapshot) => {
   if (!snapshot || !snapshot.character && !snapshot.user) return null;
   const character2 = snapshot.character;
@@ -28038,6 +28291,7 @@ var createSARModuleSurfaceMeta = (state, surface) => {
 };
 
 // worker/amsg/src/sarEnvelope.ts
+init_define_import_meta_env();
 var AMSG_SAR_META_KEY = "amsgSar";
 var amsgSarUserSurfaceKey = (clientTaskId) => `sar_user_surface:${clientTaskId}`;
 var amsgSarSnapshotKey = (clientTaskId) => `sar_snapshot:${clientTaskId}`;
@@ -28357,7 +28611,8 @@ function buildScheduledPush(message, build, extraMeta, bannerBody) {
 }
 
 // utils/amsgBundleVersion.ts
-var AMSG_BUNDLE_VERSION = "2026-12-01.3";
+init_define_import_meta_env();
+var AMSG_BUNDLE_VERSION = "2026-12-01.4";
 
 // worker/amsg/src/reproduction.ts
 async function writeDiagnosticStage(writeState, runId, event, fields = {}) {
@@ -28471,6 +28726,7 @@ function traceDiagnosticTransport(transport, env) {
 }
 
 // worker/amsg/src/cloudGenFire.ts
+init_define_import_meta_env();
 var EMITTED_SCRATCH_KEY = "cloudGenEmitted";
 var discardJob = async (writeState, jobId) => {
   if (!writeState) return;
@@ -28593,7 +28849,14 @@ async function settleCloudGenFire(info) {
   return true;
 }
 
+// worker/amsg/src/fireKinds.ts
+init_define_import_meta_env();
+
+// worker/amsg/src/plateFire.ts
+init_define_import_meta_env();
+
 // worker/amsg/src/skipDiagnostics.ts
+init_define_import_meta_env();
 var BODY_ERROR_MAX_CHARS = 200;
 var CONTENT_EXCERPT_CHARS = 300;
 var REASONING_TAIL_CHARS = 200;
@@ -28839,6 +29102,7 @@ var getKindFireStash = (scratch) => {
 };
 
 // utils/amsgFireSkipResult.ts
+init_define_import_meta_env();
 var FIRE_SKIP_RESULT_KIND = "fire-skipped";
 var SILENT_REASONS = /* @__PURE__ */ new Set(["schedule-off"]);
 var shouldReportFireSkip = (reason) => !SILENT_REASONS.has(reason);
@@ -28876,6 +29140,7 @@ function buildFireSkipResult(args) {
 }
 
 // utils/amsgChatPresence.ts
+init_define_import_meta_env();
 var AMSG_CHAT_PRESENCE_KEY = "chat_presence";
 var CHAT_PRESENCE_TTL_MS = 45e3;
 var parseAmsgChatPresence = (raw2) => {
@@ -28898,7 +29163,11 @@ var chattedDuringFire = (value, charId, nowMs, seenLastUserMessageAt) => {
 // worker/amsg/src/index.ts
 init_amsgToolPack();
 
+// utils/awayMessagePrompt.ts
+init_define_import_meta_env();
+
 // utils/awayMessageCore.ts
+init_define_import_meta_env();
 var AWAY_RENEW_SLACK_MS = 10 * 6e4;
 
 // utils/awayMessagePrompt.ts
@@ -28929,7 +29198,14 @@ var buildAwayFireInstruction = (input) => [
 // worker/amsg/src/index.ts
 init_worldbook();
 
+// worker/amsg/src/selfUpdate.ts
+init_define_import_meta_env();
+
+// worker/amsg/src/instantChat.ts
+init_define_import_meta_env();
+
 // utils/timeFramingNote.ts
+init_define_import_meta_env();
 var TIME_FRAMING_CONVERSATIONAL = "\u65F6\u95F4\u662F\u4F60\u6B64\u523B\u6240\u5904\u7684\u80CC\u666F\uFF1A\u5B83\u4F1A\u6E17\u8FDB\u4F60\u7684\u8BED\u6C14\u3001\u4F60\u7684\u72B6\u6001\u3001\u4F60\u987A\u53E3\u63D0\u8D77\u7684\u4E8B\u3002\u81F3\u4E8E\u8FD9\u6BB5\u8BDD\u804A\u5230\u54EA\u513F\u3001\u8981\u4E0D\u8981\u7EE7\u7EED\uFF0C\u8DDF\u7740\u4F60\u4EEC\u6B63\u5728\u8BF4\u7684\u4E8B\u60C5\u8D70\u2014\u2014\u8BDD\u9898\u81EA\u5DF1\u4F1A\u8D70\u5230\u8BE5\u7ED3\u675F\u7684\u5730\u65B9\u3002\u5BF9\u65B9\u5728\u8FD9\u4E2A\u70B9\u8FD8\u5728\u8DDF\u4F60\u8BF4\u8BDD\uFF0C\u672C\u8EAB\u5C31\u662F ta \u7684\u9009\u62E9\u3002";
 var TIME_AWARENESS_NOTE = "\u8BF7\u636E\u6B64\u81EA\u7136\u5730\u62E5\u6709\u771F\u5B9E\u7684\u65F6\u95F4\u89C2\u5FF5\uFF08\u65E9\u665A\u4F5C\u606F\u3001\u5DE5\u4F5C\u65E5/\u5468\u672B\u3001\u8DDD\u79BB\u4E0A\u6B21\u4E92\u52A8\u591A\u4E45\u7B49\uFF09\uFF0C\u4E0D\u8981\u51ED\u7A7A\u5047\u8BBE\u65F6\u95F4\u3002";
 
@@ -29237,6 +29513,7 @@ var handleInstantChat = async (args) => {
 };
 
 // utils/amsgSelfUpdateState.ts
+init_define_import_meta_env();
 var parseAmsgBundleChannel = (raw2) => raw2 === "stable" || raw2 === "canary" ? raw2 : null;
 var findCfTokenRejection = (text5) => /\d+: invalid (access|api) token/i.exec(text5)?.[0] ?? null;
 var cfTokenRejectedMessage = (detail, hasAccountId) => `Cloudflare \u4E0D\u8BA4\u8FD9\u679A CF_API_TOKEN\uFF08${detail}\uFF09\uFF0C\u591A\u534A\u5DF2\u7ECF\u8FC7\u671F\u6216\u88AB\u5220\u4E86\u3002\u53BB Cloudflare \u65B0\u5EFA\u4E00\u679A\uFF08\u53EA\u7ED9 Workers Scripts \u6743\u9650\uFF0CRead \u548C Edit \u90FD\u52FE\uFF09\uFF0C\u66FF\u6362 Worker \u91CC\u7684 CF_API_TOKEN\u3002` + (hasAccountId ? "" : "\u5982\u679C\u5B83\u662F cfat_ \u5F00\u5934\u7684\u8D26\u53F7\u4EE4\u724C\uFF0C\u6362\u6210\u666E\u901A API Token\uFF0C\u6216\u8005\u7ED9 Worker \u52A0\u4E00\u6761 CF_ACCOUNT_ID\u3002");
@@ -29541,7 +29818,14 @@ async function handleSelfUpdate(request2, env, storedChannel = "stable") {
   return result.ok ? { ...result, channel } : result;
 }
 
+// worker/amsg/src/autoUpdate.ts
+init_define_import_meta_env();
+
+// worker/amsg/src/tickReport.ts
+init_define_import_meta_env();
+
 // utils/amsgTickReport.ts
+init_define_import_meta_env();
 var TICK_STALL_MS = 5 * 6e4;
 var LATE_START_MS = 3 * 6e4;
 var SAME_WRITE_TOLERANCE_MS = 5e3;
@@ -30005,6 +30289,7 @@ var ensureSchemaOnce = async (db, schemaVersion, ensure, nowMs = Date.now()) => 
 };
 
 // worker/amsg/src/cronTrigger.ts
+init_define_import_meta_env();
 var AMSG_CRON_EXPRESSION = "* * * * *";
 var isCronTriggerAuthFailure = (code2) => code2 === "SERVER_TOKEN_REQUIRED" || code2 === "UNAUTHORIZED";
 var fail2 = (code2, message) => ({ code: code2, message });
@@ -30088,7 +30373,11 @@ async function handleCronTriggerWrite(env, request2, enabled) {
 // worker/amsg/src/index.ts
 init_mcpFireCore();
 
+// utils/agenticTools.ts
+init_define_import_meta_env();
+
 // utils/realtimeFetchCore.ts
+init_define_import_meta_env();
 init_proxyWorker();
 var summarizeRealtimeHttpError = (rawText) => {
   const trimmed = (rawText || "").trim();
@@ -30433,10 +30722,12 @@ var feishuGetDiaryByDate = async (appId, appSecret, baseId, tableId, characterNa
 };
 
 // utils/xhsMcpClient.ts
+init_define_import_meta_env();
 init_networkFailureDiagnosis();
 init_errorSelfCheck();
 
 // utils/xhsNoteLink.ts
+init_define_import_meta_env();
 function buildXhsNoteLink(note, mobile = false) {
   const id = note.noteId || note.note_id || note.id;
   if (!id || !/^[a-f\d]{24}$/i.test(id)) return;
@@ -31378,9 +31669,19 @@ init_localDate();
 init_db();
 
 // utils/webpageExtractor.ts
+init_define_import_meta_env();
+
+// utils/htmlPrompt.ts
+init_define_import_meta_env();
+
+// utils/webpageExtractor.ts
 init_proxyWorker();
 
+// utils/videoParser.ts
+init_define_import_meta_env();
+
 // utils/firecrawl.ts
+init_define_import_meta_env();
 init_errorSelfCheck();
 
 // utils/webpageExtractor.ts
@@ -31913,12 +32214,14 @@ async function dispatchAgenticTool(toolName, args, ctx) {
 }
 
 // utils/replyScope.ts
+init_define_import_meta_env();
 var buildReplyScopeRule = (trigger) => {
   const start = trigger === "user" ? "\u4ECE\u7528\u6237\u6700\u65B0\u53D1\u6765\u7684\u90A3\u6761\u6D88\u606F\u5F00\u59CB" : "\u4ECE\u4F60\u6536\u5230\u8FD9\u4EFD\u8BF4\u660E\u5F00\u59CB\uFF08\u4F60\u4E4B\u524D\u5B89\u6392\u7684\u4E3B\u52A8\u6D88\u606F\u5230\u70B9\u4E86\uFF09";
   return `[\u8FD9\u6B21\u56DE\u590D\u7684\u8303\u56F4\uFF1A${start}\uFF0C\u5230\u4F60\u7ED9\u51FA\u4E00\u6761\u4E0D\u518D\u8C03\u7528\u5DE5\u5177\u7684\u6B63\u6587\u4E3A\u6B62\u3002\u8FD9\u671F\u95F4\u4F60\u6BCF\u8C03\u7528\u4E00\u6B21\u5DE5\u5177\u3001\u62FF\u5230\u4E00\u6B21\u7ED3\u679C\uFF0C\u90FD\u53EA\u662F\u8FD9\u6B21\u56DE\u590D\u91CC\u7684\u4E00\u6B65\uFF0C\u4E0D\u662F\u65B0\u7684\u4E00\u6B21\uFF1B\u4F60\u5728\u8FD9\u671F\u95F4\u5199\u4E0B\u7684\u8BDD\u90FD\u7B97\u8FD9\u6B21\u56DE\u590D\u7684\u4E00\u90E8\u5206\uFF0C\u540E\u9762\u4E0D\u5FC5\u91CD\u590D\u3002]`;
 };
 
 // utils/agenticToolFeedback.ts
+init_define_import_meta_env();
 init_mcpFireCore();
 var toolCallFingerprint = (name, args) => {
   const normalize2 = (value) => {
@@ -32140,7 +32443,11 @@ var buildDuplicateToolMessage = (name, opts = {}) => [
 // worker/amsg/src/index.ts
 init_proxyWorker();
 
+// worker/amsg/src/emotionEval.ts
+init_define_import_meta_env();
+
 // utils/emotionEvalCore.ts
+init_define_import_meta_env();
 var EMOTION_EVAL_SYSTEM_SLOT = "__EMOTION_EVAL_SYSTEM_PROMPT__";
 var EMOTION_EVAL_HISTORY_SLOT = "__EMOTION_EVAL_HISTORY__";
 var tagHomeSecretEval = (raw2, requestId2) => requestId2 && /^[\w-]+$/.test(requestId2) ? `HOME_SECRET_REQUEST:${requestId2}
@@ -32294,6 +32601,7 @@ var runAmsgEmotionEval = async (spec, api, chatMessages, charName, timeoutMs = E
 };
 
 // utils/amsgScheduleResult.ts
+init_define_import_meta_env();
 var SCHEDULE_CHANGE_RESULT_KIND = "schedule-change";
 function buildScheduleChangeResult(args) {
   return {
@@ -32305,7 +32613,11 @@ function buildScheduleChangeResult(args) {
   };
 }
 
+// worker/amsg/src/nativeFcm.ts
+init_define_import_meta_env();
+
 // utils/amsgThirdPartyPush.ts
+init_define_import_meta_env();
 var WXPUSHER_SIMPLE_PUSH_URL = "https://wxpusher.zjiecode.com/api/send/message/simple-push";
 function parseThirdPartyPushEndpoint(endpoint) {
   const raw2 = (endpoint || "").trim();
@@ -32618,7 +32930,11 @@ var isFcmConfigured = (env) => Boolean(
   env.FCM_PROJECT_ID?.trim() && env.FCM_SERVICE_ACCOUNT_EMAIL?.trim() && env.FCM_SERVICE_ACCOUNT_PRIVATE_KEY?.trim()
 );
 
+// worker/amsg/src/rescue.ts
+init_define_import_meta_env();
+
 // utils/amsgRescueState.ts
+init_define_import_meta_env();
 var AMSG_RESCUE_TOKEN_MIN_LENGTH = 16;
 var AMSG_RESCUE_ALERT_WINDOW_MS = 7 * 24 * 60 * 60 * 1e3;
 var AMSG_RESCUE_RESULT_KIND = "amsg-rescue-alert";

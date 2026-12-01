@@ -93,6 +93,12 @@ jobs:
           # Vite copies nested Git metadata from public; Android drops these before packaging.
           find dist -type f -name .gitattributes -delete
 
+      - name: Check bundled Worker startup
+        run: |
+          for source in "$GITHUB_WORKSPACE" "$APK_CANARY_DIR"; do
+            pnpm --dir "$source" exec vitest run worker/amsg/src/bundleFreshness.test.ts --minWorkers=1 --maxWorkers=1
+          done
+
       - name: Add Android platform
         run: pnpm exec cap add android
       - name: Sync Capacitor

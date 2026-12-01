@@ -56,6 +56,8 @@ export const workerBundleOptions = {
   // 基类）。它们不在 node_modules 里，不标 external 的话 esbuild 会当成缺失依赖报错。
   external: ['cloudflare:*'],
   define: {
+    // Worker 模块没有 Vite 注入的环境。共用模块只读取默认值，网页统计等配置也不进入 Worker。
+    'import.meta.env': '{}',
     __BUILD_BRANCH__: JSON.stringify(readBranch()),
     __BUILD_COMMIT__: JSON.stringify(readCommit()),
     __BUILD_TIME__: JSON.stringify(formatBuildTimeUtc8()),
