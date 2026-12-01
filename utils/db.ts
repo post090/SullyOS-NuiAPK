@@ -5,7 +5,8 @@ import { clearEmojiOriginals } from './emojiOriginals';
 import { patchEmojiOriginal, patchSentSticker } from './emojiBackup';
 import { withSharedAssetLock, canCoordinateAssetDeletion } from './sharedAssetLock';
 import { readLocalCursor } from './localRead';
-import { applyFriendFeedMedia, collectFriendFeedMedia, isActivityTextAsset, isTextOnlyActivityAsset } from './activityBackup';
+import { applyFriendFeedMedia, collectFriendFeedMedia, isActivityTextAsset } from './activityBackup';
+import { isFontLibraryAsset } from './fontLibrary';
 import { HELP_HISTORY_KEY, helpTextHistory, restoreHelpMedia } from './sullyHelpBackup';
 import { compactMemoryLink } from './memoryPalace/linkPrecision';
 import { reportDatabaseFailure } from './databaseHealth';
@@ -1075,6 +1076,19 @@ export const DB = {
     });
   },
 
+  getCompanionMessages: async (charId: string, sessionId?: string): Promise<Message[]> => {
+    const db = await openDB();
+    const indexed = db.transaction(STORE_MESSAGES).objectStore(STORE_MESSAGES).indexNames.contains('charId_deliveryId');
+    return readLocalCursor<Message>(db, STORE_MESSAGES, {
+      index: indexed ? 'charId_deliveryId' : 'charId',
+      query: indexed ? IDBKeyRange.bound([charId, sessionId ? 'companion:' + sessionId + ':' : 'companion:'],
+        [charId, sessionId ? 'companion:' + sessionId + ';' : 'companion;'], false, true) : IDBKeyRange.only(charId),
+      accept: m => !m.groupId && m.metadata?.source === 'companion' && typeof m.metadata.companionSessionId === 'string'
+        && (!sessionId || m.metadata.companionSessionId === sessionId),
+      map: m => sessionId ? m : { ...m, content: m.content.slice(0, 64) },
+    });
+  },
+
   /** Legacy market deduplication only needs IDs, never retain every card body. */
   getVRMarketEventIds: async (charId: string): Promise<string[]> => {
     const db = await openDB();
@@ -1272,7 +1286,7 @@ export const DB = {
     });
   },
 
-  saveMessage: async (msg: Omit<Message, 'id' | 'timestamp'> & { timestamp?: number }): Promise<number> => {
+  saveMessage: async (msg: Omit<Message, 'id' | 'timestamp'> & { timestamp?: number }, voice?: StoredMessageVoice): Promise<number> => {
     const db = await openDB();
     return new Promise((resolve, reject) => {
         const transaction = db.transaction([STORE_MESSAGES, STORE_ASSETS], 'readwrite');
@@ -1280,7 +1294,11 @@ export const DB = {
         const timestamp = typeof msg.timestamp === 'number' ? msg.timestamp : Date.now();
         const { timestamp: _ignored, ...payload } = msg;
         const request = store.add({ ...payload, timestamp });
-        request.onsuccess = () => clearStaleMemoryMirror(transaction, msg.charId, request.result as number);
+        request.onsuccess = () => {
+            const id = request.result as number;
+            clearStaleMemoryMirror(transaction, msg.charId, id);
+            if (voice) putMessageVoice(transaction.objectStore(STORE_ASSETS), id, voice);
+        };
         // request 成功后事务仍可能回滚。主动消息通知和定时任务销账都必须等提交。
         transaction.oncomplete = () => {
             const newId = request.result as number;
@@ -1442,7 +1460,7 @@ export const DB = {
         };
         req.onerror = () => reject(req.error);
         transaction.oncomplete = () => resolve();
-        transaction.onerror = () => reject(transaction.error);
+        // 不挂 onerror：事务里的子请求报错时 transaction.error 还是 null，等 onabort 拿到真正的原因再 reject。
         transaction.onabort = () => reject(transaction.error || new Error('updateMessage transaction aborted'));
     });
   },
@@ -2090,6 +2108,20 @@ export const DB = {
         .getAllKeys(IDBKeyRange.bound(prefix, upper, false, true));
       request.onsuccess = () => resolve((request.result as IDBValidKey[]).filter((key): key is string => typeof key === 'string'));
       request.onerror = () => reject(request.error);
+    });
+  },
+
+  /** 同一个事务里写入并删除若干 assets 行：删文件和改索引要么一起生效，要么都不生效。 */
+  commitAssetChanges: async (puts: Array<{id: string; data: string}>, deletes: string[]): Promise<void> => {
+    const db = await openDB();
+    return new Promise((resolve, reject) => {
+      const transaction = db.transaction(STORE_ASSETS, 'readwrite');
+      const store = transaction.objectStore(STORE_ASSETS);
+      for (const entry of puts) store.put(entry);
+      for (const id of deletes) store.delete(id);
+      transaction.oncomplete = () => resolve();
+      transaction.onerror = () => reject(transaction.error);
+      transaction.onabort = () => reject(transaction.error || new Error('Asset changes aborted'));
     });
   },
 
@@ -5149,7 +5181,7 @@ export const DB = {
                       if (current.result) store.put({ id: HELP_HISTORY_KEY, data: restoreHelpMedia(current.result.data, history.data) });
                   };
               });
-              await mergeStore(STORE_ASSETS, (data.assets || []).filter(a => a.id !== HELP_HISTORY_KEY && !isTextOnlyActivityAsset(a.id)), '系统资源', true);
+              await mergeStore(STORE_ASSETS, (data.assets || []).filter(a => a.id !== HELP_HISTORY_KEY && !isActivityTextAsset(a.id)), '系统资源', true);
           } else await clearAndAdd(STORE_ASSETS, data.assets || [], '系统资源', true);
           data.assets = undefined as any;
       }, data.assets?.length || 0);
@@ -5158,8 +5190,9 @@ export const DB = {
       });
       await runSection('活动文字记录', data.activityTextAssets !== undefined && !mediaOnly, async () => {
           const records = (await loaded(data.activityTextAssets))!;
+          // 旧版纯文字备份把字体库也放在这一节，照样收下；字体不算这一节的子集，不会因此删掉本机已有的字体。
           if (!Array.isArray(records) || records.some(a => !a || typeof a.id !== 'string'
-              || !isActivityTextAsset(a.id) || a.id === 'friend_feed_v1' || typeof a.data !== 'string')) {
+              || !(isActivityTextAsset(a.id) || isFontLibraryAsset(a.id)) || a.id === 'friend_feed_v1' || typeof a.data !== 'string')) {
               throw new Error('活动文字备份格式不正确');
           }
           // A present section replaces its own subset, including an empty one.
@@ -5167,7 +5200,7 @@ export const DB = {
           await withStore(STORE_ASSETS, store => {
               const keys = store.getAllKeys();
               keys.onsuccess = () => {
-                  for (const key of keys.result) if (typeof key === 'string' && key !== 'friend_feed_v1' && isTextOnlyActivityAsset(key)) store.delete(key);
+                  for (const key of keys.result) if (typeof key === 'string' && key !== 'friend_feed_v1' && isActivityTextAsset(key)) store.delete(key);
                   for (const item of records) store.put(item);
               };
           });

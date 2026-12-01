@@ -30,6 +30,7 @@ export enum AppID {
   XhsFreeRoam = 'xhs_free_roam', // Character autonomous XHS activity
   Songwriting = 'songwriting', // Songwriting / Lyric creation app
   Call = 'call', // 语音电话测试（MiniMax TTS）
+  Companion = 'companion', // 同行：独立的持续看听 demo
   VoiceDesigner = 'voice_designer', // 捏声音 — MiniMax 音色设计器
   Guidebook = 'guidebook', // 攻略本 — 角色攻略用户小游戏
   LifeSim = 'lifesim', // 模拟人生 — 与角色共同经营的小世界
@@ -163,6 +164,39 @@ export interface JournalAppearance {
   customCss?: string;
 }
 
+/** 默认桌面坐标网格里的一个条目。id 是 App 的 AppID 值，或 `widget:` 开头的组件 id；坐标是左上角格子，0 起。 */
+export interface LauncherLayoutItem {
+  id: string;
+  page: number;
+  col: number;
+  row: number;
+  /** 只对组件有意义：这个实例在这个方向上选的宽 / 高（格数）。不写就是该组件在该方向的默认尺寸。 */
+  w?: number;
+  h?: number;
+}
+
+/** 一个桌面组件实例的设置。在 OSTheme.launcherWidgetInstances 里以布局条目 id 为键。 */
+export interface LauncherWidgetInstance {
+  config?: Record<string, string>;
+}
+
+/** 用户自带的模板组件：一段不含脚本的 HTML + CSS，用占位符取数据。 */
+export interface LauncherCustomWidget {
+  id: string;
+  name: string;
+  /** 可选尺寸，写成「宽x高」（如 "2x2"），第一个是默认尺寸。 */
+  sizes: string[];
+  html: string;
+  css: string;
+  /** 点击组件后打开的 App id；不填则点击不打开任何 App。 */
+  open?: string;
+}
+
+/** 默认桌面一个方向（竖屏 / 横屏）的整套摆放。读写规则见 utils/launcherLayout.ts。 */
+export interface LauncherLayout {
+  items: LauncherLayoutItem[];
+}
+
 export interface OSTheme {
   /** 时光契约 App 与桌面月历共用；缺省兼容旧 schedule_app_theme。 */
   scheduleAppTheme?: 'system' | 'cyber' | 'soft' | 'minimal';
@@ -202,9 +236,19 @@ export interface OSTheme {
   launcherAppOrder?: string[];
   launcherDockOrder?: string[];
   launcherPinwheelOrder?: Array<'music' | 'appsA' | 'appsB' | 'image'>;
+  /** 默认桌面按方向保存的坐标网格布局（App 与组件，不含 Dock）；某个方向没存过时由上面几项旧字段实时推出，见 utils/launcherLayout.ts。 */
+  launcherLayouts?: { portrait?: LauncherLayout; landscape?: LauncherLayout };
   /** 默认桌面组件可见性；旧存档未设置时保持显示。随主题备份。 */
   launcherMusicVisible?: boolean;
   launcherImageVisible?: boolean;
+  /** 默认桌面组件实例的设置，键是布局条目 id（`widget:<kind>` 或 `widget:<kind>#<后缀>`）；带 `#` 的键同时表示这个实例在桌面上。 */
+  launcherWidgetInstances?: Record<string, LauncherWidgetInstance>;
+  /** 从桌面移除的默认组件 id（音乐和方图仍用上面两个开关）；布局里的坐标保留，加回时回到原位。 */
+  launcherRemovedWidgets?: string[];
+  /** 用户自带的模板组件定义，种类 id 为 `custom:<模板 id>`。 */
+  launcherCustomWidgets?: LauncherCustomWidget[];
+  /** 默认桌面组件的自定义 CSS，选择器限定在 .sully-widget 作用域内，见 utils/launcherWidgetCss.ts。 */
+  launcherWidgetCss?: string;
   /** 自定义透明图标是否保留原始轮廓并移除系统圆角底框。默认 false。 */
   preserveCustomIconOutlines?: boolean;
   /** 默认皮肤桌面「正在播放」音乐卡片改用浅色系样式（新安装默认 true）。 */
@@ -360,7 +404,26 @@ export interface CallAutoStartConfig {
 }
 
 // 语音转文字与 TTS 独立。旧存档的 browser 值保留在 APIConfig。
-export type SttProvider = 'minimax' | 'fishaudio' | 'elevenlabs';
+// 语音转文字（STT）服务商。电话麦克风收音可选任意已配置 Key 的平台（与 TTS 独立），或浏览器自带免费识别。
+export type SttProvider = 'minimax' | 'fishaudio' | 'elevenlabs' | 'doubao';
+
+/** 同行专用：本地完整 MP4 Base64 直传，与识图/对话配置分开。 */
+export interface CompanionVideoApiConfig {
+  /** Use the shared domestic MiniMax route while keeping these previous video settings available. */
+  preferSharedMiniMax?: true;
+  /** Omitted on older configurations: retain the generic Base64 video protocol. */
+  provider?: 'doubao' | 'minimax' | 'minimax-overseas' | 'zhipu' | 'custom';
+  baseUrl: string;
+  apiKey: string;
+  model: string;
+}
+
+export interface CompanionSttConfig {
+  provider: 'browser' | 'doubao';
+  /** Speech console API Key; not the Ark chat/video credential. */
+  apiKey: string;
+  resourceId: 'volc.seedasr.sauc.duration' | 'volc.seedasr.sauc.concurrent';
+}
 
 export type VisionImageQuality = 'original' | 'high' | 'compressed';
 
@@ -412,6 +475,20 @@ export interface APIConfig {
   // 可选识图中转：给不支持 image_url 的主模型补视觉能力。
   visionApi?: VisionApiConfig;
   audioApi?: AudioApiConfig;
+  companionVideoApi?: CompanionVideoApiConfig;
+  companionVideoProfiles?: Partial<Record<NonNullable<CompanionVideoApiConfig['provider']>, CompanionVideoApiConfig>>;
+  companionVideoProvider?: CompanionVideoApiConfig['provider'];
+  companionDialogueApi?: DialogueApiConfig;
+  companionTtsProvider?: TtsProvider;
+  companionSttProvider?: SttProvider | 'browser' | 'settings';
+  companionStt?: CompanionSttConfig;
+  /** When enabled, generate a short acknowledgement alongside full-context preparation. */
+  companionQuickReply?: boolean;
+  companionKeepAwake?: boolean;
+  companionContinueAway?: boolean;
+  companionQuickApi?: DialogueApiConfig;
+  /** Interrupt the current companion reply on new input. Older configurations default to true. */
+  companionBargeIn?: boolean;
   /** 情绪 / 意识流评估副 API；全局共用，未配置时回退主对话 API。 */
   emotionApi?: DialogueApiConfig;
   /** 心象手动翻译专用；全局共用，未配置时回退主对话 API。 */
@@ -902,12 +979,22 @@ export interface SkinSet {
   sprites: Record<string, string>; // emotion -> image URL or base64
 }
 
+export interface CallRolePlacement {
+  /** Translation in percent of the camera stage, scale multiplier, clockwise degrees. */
+  x: number;
+  y: number;
+  scale: number;
+  angle: number;
+}
+
 export interface CompanionAvatarConfig {
+  videoCallCameraChoice?: 'date' | 'chibi' | 'model';
   version: 1;
   /** Shared desktop/video visual source: model uses VRM/Live2D; upload/date use a flat portrait. */
   source: 'model' | 'upload' | 'date';
   /** Desktop composition is independent for uploaded images and date portraits. */
   portraitConfigs?: Partial<Record<'upload' | 'date', SpriteConfig>>;
+  callPlacements?: Partial<Record<'companion' | 'video', CallRolePlacement>>;
   /** Original PNG / GIF stored in blob_assets. Kept while switching sources. */
   imageRef?: string;
   fileName?: string;
@@ -3328,6 +3415,9 @@ export interface CharacterProfile {
   userPersona?: import('./utils/userPersona').CharacterUserPersona;
   /** Local default for this character's dialogue; absent means follow Settings. Never shared in cards. */
   dialogueApi?: DialogueApiConfig;
+  /** 应用内锁：允许这个角色上锁 / 允许主动上锁（docs/app-lock.md）。分享角色时不带。 */
+  appLockEnabled?: boolean;
+  appLockProactive?: boolean;
   id: string;
   name: string;
   avatar: string;
@@ -4844,6 +4934,7 @@ export interface FullBackupData {
     mcpLocal?: Record<string, string>;         // 通用 MCP：用户自配的服务器列表（存 localStorage）
     chatInputPreferences?: import('./utils/chatInputPreferences').ChatInputPreferences;
     usageReminderEnabled?: boolean;            // 连续使用提醒开关（见 docs/in-use-notices.md）
+    appLockSettings?: import('./utils/appLock').AppLockSettings; // 应用内锁的可锁名单；当前的锁是设备状态，不进备份（见 docs/app-lock.md）
     beautyPreferences?: import('./utils/beautyPreferencesBackup').BeautyPreferencesBackup;
     beautyAuthorLocal?: import('./utils/beautyAuthorBackup').BeautyAuthorBackup; // 仅个人完整备份，公开美化包不携带
     desktopSkinLocal?: Record<string, string>; // 桌面皮肤偏好：电子宠物/手游风的界面配色 + 看板 banner（存 localStorage；看板图令牌导出时解析为 data URL）
