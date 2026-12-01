@@ -3,6 +3,7 @@ import React, { act, createElement, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { expect, it, vi } from 'vitest';
 import Launcher from '../../apps/Launcher';
+import Voyage from '../../apps/VoyageApp';
 import AppIcon from '../../components/os/AppIcon';
 import { INSTALLED_APPS } from '../../constants';
 import { OSPreviewProvider } from '../../context/OSContext';
@@ -15,8 +16,6 @@ vi.mock('../../context/OSContext', async () => {
     const context = createContext<unknown>(null);
     return { OSPreviewProvider: context.Provider, useOS: () => useContext(context), useOSOptional: () => useContext(context), isPaperWallpaper: () => false };
 });
-
-const Voyage = React.lazy(() => import('../../apps/VoyageApp'));
 
 function clickFromTouch(element: HTMLElement) {
     for (const type of ['pointerdown', 'pointerup']) {
@@ -48,8 +47,7 @@ it('opens the desktop Voyage icon and renders saved letters after a previous des
         const [activeApp, openApp] = useState(AppID.Launcher);
         const value = { ...context, activeApp, openApp, closeApp: () => openApp(AppID.Launcher) };
         return createElement(OSPreviewProvider, { value: value as React.ComponentProps<typeof OSPreviewProvider>['value'] },
-            activeApp === AppID.Launcher ? createElement(Launcher) :
-                createElement(React.Suspense, { fallback: null }, createElement(Voyage)));
+            activeApp === AppID.Launcher ? createElement(Launcher) : createElement(Voyage));
     }
     const host = document.createElement('div');
     document.body.append(host);
@@ -68,7 +66,7 @@ it('opens the desktop Voyage icon and renders saved letters after a previous des
             pages!.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, clientX: 80 }));
             clickFromTouch(icon!);
         });
-        await vi.waitFor(() => expect(host.querySelector('h1')?.textContent).toBe('旅迹'));
+        expect(host.querySelector('h1')?.textContent).toBe('旅迹');
         await vi.waitFor(() => expect(host.textContent).toContain('测试旅人'));
     } finally {
         await act(async () => root.unmount());
