@@ -70,6 +70,11 @@ jobs:
           pnpm --dir "$APK_CANARY_DIR" exec tsc --noEmit --incremental false --pretty false
       - name: Check shared storage across both frontends
         run: pnpm exec vitest run utils/androidChannelStorage.test.ts --minWorkers=1 --maxWorkers=1
+      - name: Check font backup compatibility
+        run: |
+          for source in "$GITHUB_WORKSPACE" "$APK_CANARY_DIR"; do
+            pnpm --dir "$source" exec vitest run utils/activityBackup.test.ts utils/fontLibrary.test.ts --minWorkers=1 --maxWorkers=2
+          done
       - name: Check Android keyboard layout
         run: |
           javac -d "$RUNNER_TEMP" scripts/android/KeyboardInsets.java scripts/android/test/KeyboardInsetsTest.java

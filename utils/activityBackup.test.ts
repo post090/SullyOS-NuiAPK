@@ -167,6 +167,8 @@ describe('October release: Settings backup categories', () => {
         expect(source).toContain("friendFeed: mode === 'text_only' ? stripBackupImages(await readFriendFeed())");
         expect(source).toContain("friendFeedMedia: mode === 'media_only' ? collectFriendFeedMedia(await readFriendFeed())");
         expect(source).toContain("if (mode === 'text_only') return exportActivityTextAsset(item)");
-        expect(source).toContain("mode === 'media_only' && typeof id === 'string' && isActivityTextAsset(id)");
+        // Stable's legacy text ZIP carries fonts as activity assets too.
+        const mediaFilter = isActivityTextAsset('font_library_index_v1') ? 'isTextOnlyActivityAsset' : 'isActivityTextAsset';
+        expect(source).toContain(`mode === 'media_only' && typeof id === 'string' && ${mediaFilter}(id)`);
     });
 });
