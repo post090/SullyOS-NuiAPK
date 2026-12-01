@@ -82,6 +82,11 @@ jobs:
           for source in "$GITHUB_WORKSPACE" "$APK_CANARY_DIR"; do
             pnpm --dir "$source" exec vitest run utils/androidKeyboardViewport.test.ts utils/useChatViewportAnchor.test.ts utils/databaseStartup.test.ts --minWorkers=1 --maxWorkers=2
           done
+      - name: Check Voyage desktop launch
+        run: |
+          for source in "$GITHUB_WORKSPACE" "$APK_CANARY_DIR"; do
+            pnpm --dir "$source" exec vitest run utils/voyage/launcher.test.ts --minWorkers=1 --maxWorkers=1
+          done
       - name: Build stable web assets
         run: pnpm run build
       - name: Build and stage Canary web assets
