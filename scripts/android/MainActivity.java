@@ -3,6 +3,8 @@ package com.aetheros.simulator;
 import android.os.Bundle;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.WindowManager;
+import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
 import com.capacitorjs.plugins.statusbar.StatusBar;
@@ -23,34 +25,41 @@ public class MainActivity extends BridgeActivity {
         statusBar.setOverlaysWebView(true);
         statusBar.hide();
         statusBar.setStyle("DARK");
+        int softInputMode = getWindow().getAttributes().softInputMode;
+        getWindow().setSoftInputMode((softInputMode & ~WindowManager.LayoutParams.SOFT_INPUT_MASK_ADJUST)
+            | WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
         super.load();
         ViewGroup content = findViewById(android.R.id.content);
         View page = content.getChildAt(0);
         int[] location = new int[2];
-        // The IME animation may end after the focused WebView input has been removed.
-        // Size from settled window insets as well as layout changes, including on resume.
+        int baseBottom = page.getPaddingBottom();
+        int ime = WindowInsetsCompat.Type.ime();
+        // Keep the host match_parent. Its outer bounds stay independent of the
+        // padding that sizes the WebView inside it, including under adjustResize.
         ViewCompat.setOnApplyWindowInsetsListener(page, (view, insets) -> {
-            fitKeyboard(content, page, insets, location);
-            return ViewCompat.onApplyWindowInsets(view, insets);
+            WindowInsetsCompat rootInsets = ViewCompat.getRootWindowInsets(view);
+            int imeBottom = (rootInsets != null ? rootInsets : insets).getInsets(ime).bottom;
+            view.getLocationInWindow(location);
+            int bottom = baseBottom + KeyboardInsets.bottomOverlap(
+                view.getRootView().getHeight(), location[1], view.getHeight(), imeBottom);
+            if (view.getPaddingBottom() != bottom) {
+                view.setPadding(view.getPaddingLeft(), view.getPaddingTop(), view.getPaddingRight(), bottom);
+            }
+            // A newer WebView also handles IME insets. Forward the other inset
+            // types (cutout, system bars) and explicitly clear only the handled IME.
+            return ViewCompat.onApplyWindowInsets(view, new WindowInsetsCompat.Builder(insets)
+                .setInsets(ime, Insets.NONE).setVisible(ime, false).build());
         });
-        content.getViewTreeObserver().addOnGlobalLayoutListener(() ->
-            fitKeyboard(content, page, ViewCompat.getRootWindowInsets(content), location));
+        page.addOnLayoutChangeListener((view, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> {
+            if (top != oldTop || bottom != oldBottom) ViewCompat.requestApplyInsets(view);
+        });
         ViewCompat.requestApplyInsets(page);
     }
 
-    private void fitKeyboard(ViewGroup content, View page, WindowInsetsCompat insets, int[] location) {
-        if (insets == null || content.getHeight() == 0) return;
-        int height = ViewGroup.LayoutParams.MATCH_PARENT;
-        if (insets.isVisible(WindowInsetsCompat.Type.ime())) {
-            content.getLocationInWindow(location);
-            int available = content.getRootView().getHeight() - location[1]
-                - insets.getInsets(WindowInsetsCompat.Type.ime()).bottom;
-            if (available > 0 && available < content.getHeight()) height = available;
-        }
-        ViewGroup.LayoutParams params = page.getLayoutParams();
-        if (params.height != height) {
-            params.height = height;
-            page.setLayoutParams(params);
-        }
+    @Override
+    public void onResume() {
+        super.onResume();
+        // The focused field can disappear or the IME can close while we are away.
+        ViewCompat.requestApplyInsets(getWindow().getDecorView());
     }
 }

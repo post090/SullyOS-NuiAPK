@@ -56,7 +56,9 @@ const startApp = () => {
 
   const disposeIOSStatusBarEdge = installIOSStatusBarEdge();
   const disposeReducedBlurPolicy = installReducedBlurPolicy();
-  installIOSStandaloneWorkaround();
+  installIOSStandaloneWorkaround({
+    nativeFitsIme: import.meta.env.VITE_NATIVE_TARGET === 'android' && Capacitor.getPlatform() === 'android',
+  });
   if (import.meta.hot) {
     import.meta.hot.dispose(disposeIOSStatusBarEdge);
     import.meta.hot.dispose(disposeReducedBlurPolicy);

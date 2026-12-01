@@ -105,3 +105,23 @@ it('keeps the guard and background writers waiting until the user-space catalog 
   await vi.waitFor(() => expect(mocks.scheduler).toHaveBeenCalledOnce());
   expect(mocks.active).toHaveBeenCalledOnce();
 });
+
+it.each([
+  ['android', 'android', true],
+  ['android', 'web', false],
+  ['', 'android', false],
+] as const)('uses native keyboard sizing for build %s on platform %s: %s', async (build, platform, expected) => {
+  vi.stubEnv('VITE_NATIVE_TARGET', build);
+  try {
+    const { Capacitor } = await import('@capacitor/core');
+    vi.spyOn(Capacitor, 'getPlatform').mockReturnValue(platform);
+    mocks.check.mockResolvedValue(undefined);
+    mocks.register.mockResolvedValue(undefined);
+    await boot();
+    const { installIOSStandaloneWorkaround } = await import('./iosStandalone');
+    expect(installIOSStandaloneWorkaround).toHaveBeenLastCalledWith({ nativeFitsIme: expected });
+    await settle();
+  } finally {
+    vi.unstubAllEnvs();
+  }
+});

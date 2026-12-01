@@ -18,6 +18,7 @@ jobs:
     runs-on: ubuntu-latest
     env:
       BUNDLED_ANDROID_CHANNELS: '1'
+      VITE_NATIVE_TARGET: android
       VITE_HIDE_BUILD_BADGE: '1'
       VITE_AMSG_NATIVE_PUSH: 'true'
     steps:
@@ -69,6 +70,13 @@ jobs:
           pnpm --dir "$APK_CANARY_DIR" exec tsc --noEmit --incremental false --pretty false
       - name: Check shared storage across both frontends
         run: pnpm exec vitest run utils/androidChannelStorage.test.ts --minWorkers=1 --maxWorkers=1
+      - name: Check Android keyboard layout
+        run: |
+          javac -d "$RUNNER_TEMP" scripts/android/KeyboardInsets.java scripts/android/test/KeyboardInsetsTest.java
+          java -cp "$RUNNER_TEMP" com.aetheros.simulator.KeyboardInsetsTest
+          for source in "$GITHUB_WORKSPACE" "$APK_CANARY_DIR"; do
+            pnpm --dir "$source" exec vitest run utils/androidKeyboardViewport.test.ts utils/useChatViewportAnchor.test.ts utils/databaseStartup.test.ts --minWorkers=1 --maxWorkers=2
+          done
       - name: Build stable web assets
         run: pnpm run build
       - name: Build and stage Canary web assets
@@ -86,7 +94,7 @@ jobs:
         run: pnpm exec cap sync android
       - name: Apply Android startup window
         run: |
-          install -m 0644 scripts/android/MainActivity.java android/app/src/main/java/com/aetheros/simulator/MainActivity.java
+          install -m 0644 scripts/android/{MainActivity,KeyboardInsets}.java android/app/src/main/java/com/aetheros/simulator/
           install -m 0644 native/android/channel-assets/main/java/com/aetheros/simulator/ChannelAssetRoutes.java android/app/src/main/java/com/aetheros/simulator/
           install -m 0644 native/android/channel-assets/channel-assets.gradle android/app/
           echo "apply from: 'channel-assets.gradle'" >> android/app/build.gradle

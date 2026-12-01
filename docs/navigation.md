@@ -51,11 +51,11 @@
 
 iOS 私聊和群聊输入时，系统键盘上沿下方的网页底色取自输入栏和聊天舞台。半透明颜色叠在实色上，避免键盘工具栏透出写在 html、body 上的桌面壁纸。页面仍按实际可视高度避让键盘。
 
-Android 通过窗口 IME insets 调整 WebView 可用高度。输入控件在同步中卸载、键盘收起或重新进入前台时，窗口恢复可用高度。
+Android 安装包按键盘实际遮住的部分给 WebView 留位。系统已经缩短窗口时只补剩余的差额，键盘收起或应用回到前台时重新量取。私聊和群聊输入栏随窗口的实际高度移动；点输入栏、展开候选词、切换输入法时，网页不会再按另一份视口高度调整，也不会把整个聊天页滚向输入框。普通网页继续使用浏览器的可视高度。
 
 主屏幕模式的根页面使用 `--app-visible-height` 裁住安全区溢出；body 的 `--app-height` 仍保留 home 安全区绘制空间，外层不允许回弹。`--app-visible-height` 来自已有的高度脏值保护，不能直接用动画期异常的 visualViewport 高度裁页面。见 `docs/ios-status-bar-edge.md`。
 
-回归：`utils/chatInputInteraction.test.ts`、`utils/useChatViewportAnchor.test.ts`、`utils/iosStandalone.keyboard.test.ts`。模拟视口和 DOM 交互不等同于 iPhone 主屏幕模式实机验收。
+回归见 `scripts/android/test/KeyboardInsetsTest.java`、`utils/androidKeyboardViewport.test.ts`、`utils/chatInputInteraction.test.ts`、`utils/useChatViewportAnchor.test.ts` 和 `utils/iosStandalone.keyboard.test.ts`。系统输入法的动画效果另外在手机上验收。
 
 API 预设底部选择器以层级 100 接入返回（可嵌在层级 88 的新建编辑窗内），输入构成弹窗仍为 60，自定义分组／接口菜单以 110 接入。搜索聚焦时返回先退出输入，再关闭；关闭恢复入口焦点。按住期间移位超过 8px 或滚动、取消、离开按钮时取消本次长按与点选；手机松手后派发的离开事件不取消点击。
 
