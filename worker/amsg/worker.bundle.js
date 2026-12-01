@@ -911,6 +911,7 @@ var init_worldbookScenes = __esm({
         subs: [
           { id: "offline.date", label: "\u89C1\u9762" },
           { id: "offline.call", label: "\u901A\u8BDD" },
+          { id: "offline.outing", label: "\u540C\u884C" },
           { id: "offline.home3d", label: "3D \u5C0F\u5C4B" },
           { id: "offline.companion", label: "\u684C\u9762\u966A\u4F34" },
           { id: "offline.room", label: "\u5C0F\u5C0F\u7A9D" }
@@ -1044,7 +1045,7 @@ var APP_VERSION, APP_VERSION_TAG;
 var init_appVersion = __esm({
   "utils/appVersion.ts"() {
     "use strict";
-    APP_VERSION = "v3.17 (Mainland Relay)";
+    APP_VERSION = "v3.18 (Game Night)";
     APP_VERSION_TAG = APP_VERSION.split(" ")[0];
   }
 });
@@ -1929,207 +1930,7 @@ var init_activityBackup = __esm({
     init_friendFeedSettings();
     init_letter();
     isVoyageTextAsset = (id) => [VOYAGE_INVITE_PREFIX, VOYAGE_CONTEXT_PREFIX, VOYAGE_EDITION_PREFIX].some((prefix) => id.startsWith(prefix));
-    isActivityTextAsset = (id) => ["friend_feed_v1", "friend_feed_api", "home_visits_v1"].includes(id) || id.startsWith("friend_feed_eval_v1_") || id.startsWith("home_secrets_v1_") || id.startsWith("font_library_") || isVoyageTextAsset(id);
-  }
-});
-
-// utils/memoryPalace/linkPrecision.ts
-function compactMemoryLink(link) {
-  if (!Number.isFinite(link.strength) || link.strength < 0 || link.strength > 1) return link;
-  const strength = Number(link.strength.toFixed(5));
-  return strength === link.strength ? link : { ...link, strength };
-}
-var init_linkPrecision = __esm({
-  "utils/memoryPalace/linkPrecision.ts"() {
-    "use strict";
-  }
-});
-
-// utils/buildInfo.ts
-var BUILD_LABEL;
-var init_buildInfo = __esm({
-  "utils/buildInfo.ts"() {
-    "use strict";
-    init_appVersion();
-    BUILD_LABEL = `${"main"}@${"18181621"}`;
-  }
-});
-
-// utils/databaseOpenDiagnostics.ts
-function mode() {
-  return typeof navigator !== "undefined" && (navigator.standalone || typeof matchMedia === "function" && matchMedia("(display-mode: standalone)").matches) ? "standalone" : "browser";
-}
-function category(error) {
-  const value = error;
-  if (typeof value?.message === "string" && value.message.includes("Index with the same ID already exists")) return "duplicate-index-id";
-  switch (value?.name) {
-    case "VersionError":
-      return "version";
-    case "AbortError":
-      return "abort";
-    case "InvalidStateError":
-      return "invalid-state";
-    default:
-      return "other";
-  }
-}
-function decode(item) {
-  if (!item || !phases.includes(item.phase) || !Number.isFinite(item.at) || Math.abs(item.at) > 864e13 || typeof item.build !== "string" || item.build.length > 160) return;
-  const entry = { phase: item.phase, at: item.at, build: item.build };
-  for (const field of ["requestedVersion", "fromVersion", "actualVersion", "requestId", "seq", "elapsedMs"]) {
-    if (Number.isSafeInteger(item[field]) && item[field] >= 0) entry[field] = item[field];
-  }
-  if (typeof item.buildId === "string" && item.buildId.length <= 160) entry.buildId = item.buildId;
-  if (typeof item.session === "string" && /^[a-z0-9-]{1,80}$/i.test(item.session)) entry.session = item.session;
-  if (item.mode === "browser" || item.mode === "standalone") entry.mode = item.mode;
-  if (typeof item.persisted === "boolean") entry.persisted = item.persisted;
-  if (categories.includes(item.errorCategory)) entry.errorCategory = item.errorCategory;
-  return entry;
-}
-function stored(key) {
-  const raw2 = localStorage.getItem(key);
-  return raw2 && raw2.length <= 65536 ? JSON.parse(raw2) : void 0;
-}
-function savedEntries(key) {
-  try {
-    const saved = stored(key);
-    return Array.isArray(saved) ? saved.slice(-LIMIT).map(decode).filter((entry) => !!entry) : [];
-  } catch {
-    return [];
-  }
-}
-function sessionKeys() {
-  const keys = [];
-  for (let i = 0; i < localStorage.length; i++) {
-    const key = localStorage.key(i);
-    if (key?.startsWith(PREFIX2)) keys.push(key);
-  }
-  return keys;
-}
-function flushDatabaseOpenDiagnostics() {
-  if (!dirty) return;
-  dirty = false;
-  try {
-    localStorage.setItem(PREFIX2 + session(), JSON.stringify(entries));
-    for (const phase of checkpointPhases) {
-      const entry = checkpoints[phase];
-      if (!entry) continue;
-      let previous;
-      try {
-        previous = decode(stored(CHECKPOINT_PREFIX + phase));
-      } catch {
-      }
-      if (!previous || previous.at <= entry.at) localStorage.setItem(CHECKPOINT_PREFIX + phase, JSON.stringify(entry));
-    }
-    if (!pruned) {
-      pruned = true;
-      const history = sessionKeys().filter((key) => key !== PREFIX2 + session()).map((key) => ({ key, at: savedEntries(key).at(-1)?.at || 0 })).sort((a, b) => b.at - a.at);
-      for (const { key } of history.slice(SESSION_LIMIT - 1)) localStorage.removeItem(key);
-    }
-  } catch {
-  }
-}
-function schedulePersistence() {
-  if (held || scheduled) return;
-  scheduled = true;
-  const save3 = () => {
-    scheduled = false;
-    if (!held) flushDatabaseOpenDiagnostics();
-  };
-  if (typeof window !== "undefined" && typeof window.requestIdleCallback === "function") window.requestIdleCallback(save3, { timeout: 2e3 });
-  else setTimeout(save3, 1e3);
-}
-function recordDatabaseOpen(phase, details = {}, error) {
-  const entry = {
-    phase,
-    at: Date.now(),
-    build: BUILD_LABEL,
-    buildId,
-    session: session(),
-    seq: ++seq,
-    elapsedMs: Math.round(performance.now()),
-    mode: mode()
-  };
-  for (const field of ["requestedVersion", "fromVersion", "actualVersion", "requestId", "persisted"]) {
-    if (details[field] !== void 0) entry[field] = details[field];
-  }
-  if (error != null) entry.errorCategory = category(error);
-  else if (phase === "open-blocked") entry.errorCategory = "blocked";
-  else if (phase === "open-timeout") entry.errorCategory = "timeout";
-  else if (phase === "upgrade-aborted") entry.errorCategory = "abort";
-  entries = [...entries, entry].slice(-LIMIT);
-  if (checkpointPhases.includes(phase)) checkpoints[phase] = entry;
-  dirty = true;
-  schedulePersistence();
-}
-function beginDatabaseOpen(requestedVersion) {
-  const id = ++requestId;
-  recordDatabaseOpen("open-requested", { requestedVersion, requestId: id });
-  return id;
-}
-function associateDatabaseOpen(db, id, requestedVersion) {
-  connections.set(db, { requestId: id, requestedVersion, actualVersion: db.version });
-}
-var PREFIX2, CHECKPOINT_PREFIX, LIMIT, SESSION_LIMIT, phases, categories, checkpointPhases, buildId, sessionCache, session, connections, entries, checkpoints, seq, requestId, held, scheduled, dirty, pruned;
-var init_databaseOpenDiagnostics = __esm({
-  "utils/databaseOpenDiagnostics.ts"() {
-    "use strict";
-    init_buildInfo();
-    PREFIX2 = "sully_db_open_diagnostics_v2_";
-    CHECKPOINT_PREFIX = "sully_db_open_checkpoint_v2_";
-    LIMIT = 16;
-    SESSION_LIMIT = 8;
-    phases = ["page-start", "page-hidden", "page-visible", "page-hide", "page-show", "sw-requested", "sw-ready", "sw-error", "background-ready", "read-ready", "read-error", "open-requested", "versionless-fallback", "upgrade-started", "upgrade-committed", "upgrade-aborted", "open-ready", "open-error", "open-blocked", "open-timeout", "connection-closed", "version-change"];
-    categories = ["duplicate-index-id", "blocked", "timeout", "version", "abort", "invalid-state", "other"];
-    checkpointPhases = ["open-ready", "read-ready", "upgrade-committed"];
-    buildId = typeof __APP_BUILD_ID__ === "undefined" ? "development" : __APP_BUILD_ID__;
-    session = () => sessionCache ??= globalThis.crypto?.randomUUID?.() || `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
-    connections = /* @__PURE__ */ new WeakMap();
-    entries = [];
-    checkpoints = {};
-    seq = 0;
-    requestId = 0;
-    held = false;
-    scheduled = false;
-    dirty = false;
-    pruned = false;
-  }
-});
-
-// utils/databaseHealth.ts
-function databaseFailure(error) {
-  try {
-    if (error == null) return { name: "AbortError", message: "IndexedDB transaction aborted" };
-    if (typeof error === "string") return { name: "Error", message: error || "\u672A\u77E5\u6570\u636E\u5E93\u9519\u8BEF" };
-    if (typeof error === "object") {
-      const rec = error;
-      const name = typeof rec.name === "string" && rec.name.trim() ? rec.name.trim() : "Error";
-      if (typeof rec.message === "string" && rec.message.trim()) {
-        return { name, message: rec.message.trim() };
-      }
-      if (typeof Event !== "undefined" && error instanceof Event) {
-        return { name: error.type || name, message: `\u6D4F\u89C8\u5668\u5B58\u50A8\u4E8B\u4EF6\u5F02\u5E38 (${error.type || "error"})` };
-      }
-      if (typeof rec.code === "string" || typeof rec.code === "number") {
-        return { name, message: `code=${String(rec.code)}` };
-      }
-      return { name, message: name !== "Error" ? name : "\u672A\u77E5\u6570\u636E\u5E93\u9519\u8BEF" };
-    }
-    return { name: "Error", message: String(error) };
-  } catch {
-    return { name: "Error", message: "\u672A\u77E5\u6570\u636E\u5E93\u9519\u8BEF" };
-  }
-}
-function reportDatabaseFailure(error) {
-  const failure = databaseFailure(error);
-  for (const listener of listeners) listener(failure);
-}
-var listeners;
-var init_databaseHealth = __esm({
-  "utils/databaseHealth.ts"() {
-    "use strict";
-    init_databaseOpenDiagnostics();
-    listeners = /* @__PURE__ */ new Set();
+    isActivityTextAsset = (id) => ["friend_feed_v1", "friend_feed_api", "home_visits_v1"].includes(id) || id.startsWith("friend_feed_eval_v1_") || id.startsWith("home_secrets_v1_") || isVoyageTextAsset(id);
   }
 });
 
@@ -2143,6 +1944,16 @@ var init_capacitor_core = __esm({
       getPlatform: () => "web",
       isPluginAvailable: () => false
     };
+  }
+});
+
+// utils/buildInfo.ts
+var BUILD_LABEL;
+var init_buildInfo = __esm({
+  "utils/buildInfo.ts"() {
+    "use strict";
+    init_appVersion();
+    BUILD_LABEL = `${"codex/apk-canary"}@${"a2e404be"}`;
   }
 });
 
@@ -2243,6 +2054,209 @@ var init_analytics = __esm({
     MAX_PENDING_EVENTS = 50;
     SNAPSHOT_SLOTS = ["data-scale", "appearance", "char-settings", "features", "sar"];
     activeSnapshotSlot = SNAPSHOT_SLOTS[Math.floor(Math.random() * SNAPSHOT_SLOTS.length)];
+  }
+});
+
+// utils/fontLibrary.ts
+var PREFIX2, isSavedFontId, isFontLibraryAsset, writeQueue;
+var init_fontLibrary = __esm({
+  "utils/fontLibrary.ts"() {
+    "use strict";
+    init_analytics();
+    PREFIX2 = "font_library_";
+    isSavedFontId = (value) => typeof value === "string" && /^font_library_[a-f0-9]{64}$/.test(value);
+    isFontLibraryAsset = (id) => typeof id === "string" && id.startsWith(PREFIX2);
+    writeQueue = Promise.resolve();
+  }
+});
+
+// utils/memoryPalace/linkPrecision.ts
+function compactMemoryLink(link) {
+  if (!Number.isFinite(link.strength) || link.strength < 0 || link.strength > 1) return link;
+  const strength = Number(link.strength.toFixed(5));
+  return strength === link.strength ? link : { ...link, strength };
+}
+var init_linkPrecision = __esm({
+  "utils/memoryPalace/linkPrecision.ts"() {
+    "use strict";
+  }
+});
+
+// utils/databaseOpenDiagnostics.ts
+function mode() {
+  return typeof navigator !== "undefined" && (navigator.standalone || typeof matchMedia === "function" && matchMedia("(display-mode: standalone)").matches) ? "standalone" : "browser";
+}
+function category(error) {
+  const value = error;
+  if (typeof value?.message === "string" && value.message.includes("Index with the same ID already exists")) return "duplicate-index-id";
+  switch (value?.name) {
+    case "VersionError":
+      return "version";
+    case "AbortError":
+      return "abort";
+    case "InvalidStateError":
+      return "invalid-state";
+    default:
+      return "other";
+  }
+}
+function decode(item) {
+  if (!item || !phases.includes(item.phase) || !Number.isFinite(item.at) || Math.abs(item.at) > 864e13 || typeof item.build !== "string" || item.build.length > 160) return;
+  const entry = { phase: item.phase, at: item.at, build: item.build };
+  for (const field of ["requestedVersion", "fromVersion", "actualVersion", "requestId", "seq", "elapsedMs"]) {
+    if (Number.isSafeInteger(item[field]) && item[field] >= 0) entry[field] = item[field];
+  }
+  if (typeof item.buildId === "string" && item.buildId.length <= 160) entry.buildId = item.buildId;
+  if (typeof item.session === "string" && /^[a-z0-9-]{1,80}$/i.test(item.session)) entry.session = item.session;
+  if (item.mode === "browser" || item.mode === "standalone") entry.mode = item.mode;
+  if (typeof item.persisted === "boolean") entry.persisted = item.persisted;
+  if (categories.includes(item.errorCategory)) entry.errorCategory = item.errorCategory;
+  return entry;
+}
+function stored(key) {
+  const raw2 = localStorage.getItem(key);
+  return raw2 && raw2.length <= 65536 ? JSON.parse(raw2) : void 0;
+}
+function savedEntries(key) {
+  try {
+    const saved = stored(key);
+    return Array.isArray(saved) ? saved.slice(-LIMIT).map(decode).filter((entry) => !!entry) : [];
+  } catch {
+    return [];
+  }
+}
+function sessionKeys() {
+  const keys = [];
+  for (let i = 0; i < localStorage.length; i++) {
+    const key = localStorage.key(i);
+    if (key?.startsWith(PREFIX3)) keys.push(key);
+  }
+  return keys;
+}
+function flushDatabaseOpenDiagnostics() {
+  if (!dirty) return;
+  dirty = false;
+  try {
+    localStorage.setItem(PREFIX3 + session(), JSON.stringify(entries));
+    for (const phase of checkpointPhases) {
+      const entry = checkpoints[phase];
+      if (!entry) continue;
+      let previous;
+      try {
+        previous = decode(stored(CHECKPOINT_PREFIX + phase));
+      } catch {
+      }
+      if (!previous || previous.at <= entry.at) localStorage.setItem(CHECKPOINT_PREFIX + phase, JSON.stringify(entry));
+    }
+    if (!pruned) {
+      pruned = true;
+      const history = sessionKeys().filter((key) => key !== PREFIX3 + session()).map((key) => ({ key, at: savedEntries(key).at(-1)?.at || 0 })).sort((a, b) => b.at - a.at);
+      for (const { key } of history.slice(SESSION_LIMIT - 1)) localStorage.removeItem(key);
+    }
+  } catch {
+  }
+}
+function schedulePersistence() {
+  if (held || scheduled) return;
+  scheduled = true;
+  const save3 = () => {
+    scheduled = false;
+    if (!held) flushDatabaseOpenDiagnostics();
+  };
+  if (typeof window !== "undefined" && typeof window.requestIdleCallback === "function") window.requestIdleCallback(save3, { timeout: 2e3 });
+  else setTimeout(save3, 1e3);
+}
+function recordDatabaseOpen(phase, details = {}, error) {
+  const entry = {
+    phase,
+    at: Date.now(),
+    build: BUILD_LABEL,
+    buildId,
+    session: session(),
+    seq: ++seq,
+    elapsedMs: Math.round(performance.now()),
+    mode: mode()
+  };
+  for (const field of ["requestedVersion", "fromVersion", "actualVersion", "requestId", "persisted"]) {
+    if (details[field] !== void 0) entry[field] = details[field];
+  }
+  if (error != null) entry.errorCategory = category(error);
+  else if (phase === "open-blocked") entry.errorCategory = "blocked";
+  else if (phase === "open-timeout") entry.errorCategory = "timeout";
+  else if (phase === "upgrade-aborted") entry.errorCategory = "abort";
+  entries = [...entries, entry].slice(-LIMIT);
+  if (checkpointPhases.includes(phase)) checkpoints[phase] = entry;
+  dirty = true;
+  schedulePersistence();
+}
+function beginDatabaseOpen(requestedVersion) {
+  const id = ++requestId;
+  recordDatabaseOpen("open-requested", { requestedVersion, requestId: id });
+  return id;
+}
+function associateDatabaseOpen(db, id, requestedVersion) {
+  connections.set(db, { requestId: id, requestedVersion, actualVersion: db.version });
+}
+var PREFIX3, CHECKPOINT_PREFIX, LIMIT, SESSION_LIMIT, phases, categories, checkpointPhases, buildId, sessionCache, session, connections, entries, checkpoints, seq, requestId, held, scheduled, dirty, pruned;
+var init_databaseOpenDiagnostics = __esm({
+  "utils/databaseOpenDiagnostics.ts"() {
+    "use strict";
+    init_buildInfo();
+    PREFIX3 = "sully_db_open_diagnostics_v2_";
+    CHECKPOINT_PREFIX = "sully_db_open_checkpoint_v2_";
+    LIMIT = 16;
+    SESSION_LIMIT = 8;
+    phases = ["page-start", "page-hidden", "page-visible", "page-hide", "page-show", "sw-requested", "sw-ready", "sw-error", "background-ready", "read-ready", "read-error", "open-requested", "versionless-fallback", "upgrade-started", "upgrade-committed", "upgrade-aborted", "open-ready", "open-error", "open-blocked", "open-timeout", "connection-closed", "version-change"];
+    categories = ["duplicate-index-id", "blocked", "timeout", "version", "abort", "invalid-state", "other"];
+    checkpointPhases = ["open-ready", "read-ready", "upgrade-committed"];
+    buildId = typeof __APP_BUILD_ID__ === "undefined" ? "development" : __APP_BUILD_ID__;
+    session = () => sessionCache ??= globalThis.crypto?.randomUUID?.() || `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
+    connections = /* @__PURE__ */ new WeakMap();
+    entries = [];
+    checkpoints = {};
+    seq = 0;
+    requestId = 0;
+    held = false;
+    scheduled = false;
+    dirty = false;
+    pruned = false;
+  }
+});
+
+// utils/databaseHealth.ts
+function databaseFailure(error) {
+  try {
+    if (error == null) return { name: "AbortError", message: "IndexedDB transaction aborted" };
+    if (typeof error === "string") return { name: "Error", message: error || "\u672A\u77E5\u6570\u636E\u5E93\u9519\u8BEF" };
+    if (typeof error === "object") {
+      const rec = error;
+      const name = typeof rec.name === "string" && rec.name.trim() ? rec.name.trim() : "Error";
+      if (typeof rec.message === "string" && rec.message.trim()) {
+        return { name, message: rec.message.trim() };
+      }
+      if (typeof Event !== "undefined" && error instanceof Event) {
+        return { name: error.type || name, message: `\u6D4F\u89C8\u5668\u5B58\u50A8\u4E8B\u4EF6\u5F02\u5E38 (${error.type || "error"})` };
+      }
+      if (typeof rec.code === "string" || typeof rec.code === "number") {
+        return { name, message: `code=${String(rec.code)}` };
+      }
+      return { name, message: name !== "Error" ? name : "\u672A\u77E5\u6570\u636E\u5E93\u9519\u8BEF" };
+    }
+    return { name: "Error", message: String(error) };
+  } catch {
+    return { name: "Error", message: "\u672A\u77E5\u6570\u636E\u5E93\u9519\u8BEF" };
+  }
+}
+function reportDatabaseFailure(error) {
+  const failure = databaseFailure(error);
+  for (const listener of listeners) listener(failure);
+}
+var listeners;
+var init_databaseHealth = __esm({
+  "utils/databaseHealth.ts"() {
+    "use strict";
+    init_databaseOpenDiagnostics();
+    listeners = /* @__PURE__ */ new Set();
   }
 });
 
@@ -4567,16 +4581,6 @@ var init_activeMsgStore = __esm({
     };
     BACKEND_CONNECTION_KEYS = ["enabled", "workerUrl", "serverToken", "masterKey", "userId", "pushMode", "thirdPartyPush", "useRelay", "relayToken"];
     backupHasBackendConnection = (config) => !!config?.workerUrl?.trim();
-  }
-});
-
-// utils/fontLibrary.ts
-var isSavedFontId, writeQueue;
-var init_fontLibrary = __esm({
-  "utils/fontLibrary.ts"() {
-    "use strict";
-    isSavedFontId = (value) => typeof value === "string" && /^font_library_[a-f0-9]{64}$/.test(value);
-    writeQueue = Promise.resolve();
   }
 });
 
@@ -7069,6 +7073,7 @@ var init_db = __esm({
     init_sharedAssetLock();
     init_localRead();
     init_activityBackup();
+    init_fontLibrary();
     init_sullyHelpBackup();
     init_linkPrecision();
     init_databaseHealth();
@@ -7521,6 +7526,21 @@ var init_db = __esm({
           accept: (m) => !m.groupId && m.type === "vr_card" && m.metadata?.vrCard && accept(m)
         });
       },
+      getCompanionMessages: async (charId, sessionId) => {
+        const db = await openDB2();
+        const indexed = db.transaction(STORE_MESSAGES2).objectStore(STORE_MESSAGES2).indexNames.contains("charId_deliveryId");
+        return readLocalCursor(db, STORE_MESSAGES2, {
+          index: indexed ? "charId_deliveryId" : "charId",
+          query: indexed ? IDBKeyRange.bound(
+            [charId, sessionId ? "companion:" + sessionId + ":" : "companion:"],
+            [charId, sessionId ? "companion:" + sessionId + ";" : "companion;"],
+            false,
+            true
+          ) : IDBKeyRange.only(charId),
+          accept: (m) => !m.groupId && m.metadata?.source === "companion" && typeof m.metadata.companionSessionId === "string" && (!sessionId || m.metadata.companionSessionId === sessionId),
+          map: (m) => sessionId ? m : { ...m, content: m.content.slice(0, 64) }
+        });
+      },
       /** Legacy market deduplication only needs IDs, never retain every card body. */
       getVRMarketEventIds: async (charId) => {
         const db = await openDB2();
@@ -7740,7 +7760,7 @@ var init_db = __esm({
           tx.onabort = () => reject(failure || tx.error || new Error("\u540C\u6B65\u5931\u8D25\uFF0C\u8BF7\u91CD\u8BD5"));
         });
       },
-      saveMessage: async (msg) => {
+      saveMessage: async (msg, voice) => {
         const db = await openDB2();
         return new Promise((resolve, reject) => {
           const transaction = db.transaction([STORE_MESSAGES2, STORE_ASSETS2], "readwrite");
@@ -7748,7 +7768,11 @@ var init_db = __esm({
           const timestamp2 = typeof msg.timestamp === "number" ? msg.timestamp : Date.now();
           const { timestamp: _ignored, ...payload } = msg;
           const request2 = store.add({ ...payload, timestamp: timestamp2 });
-          request2.onsuccess = () => clearStaleMemoryMirror(transaction, msg.charId, request2.result);
+          request2.onsuccess = () => {
+            const id = request2.result;
+            clearStaleMemoryMirror(transaction, msg.charId, id);
+            if (voice) putMessageVoice(transaction.objectStore(STORE_ASSETS2), id, voice);
+          };
           transaction.oncomplete = () => {
             const newId = request2.result;
             if (msg.metadata?.source === "story_theater_memory" && msg.metadata.theaterTimestampVersion !== 1) invalidateStoryTimelineRepair(db);
@@ -7897,7 +7921,6 @@ var init_db = __esm({
           };
           req.onerror = () => reject(req.error);
           transaction.oncomplete = () => resolve();
-          transaction.onerror = () => reject(transaction.error);
           transaction.onabort = () => reject(transaction.error || new Error("updateMessage transaction aborted"));
         });
       },
@@ -8476,6 +8499,29 @@ var init_db = __esm({
           transaction.oncomplete = () => resolve();
           transaction.onerror = () => reject(transaction.error);
           transaction.onabort = () => reject(transaction.error || new Error("deleteAsset aborted"));
+        });
+      },
+      /** 只读键名、不读值，按前缀列出 assets 表里的键。字体库对账用：单个字体文件动辄十几 MB，不能为了数个数整条读出来。 */
+      listAssetKeys: async (prefix) => {
+        const db = await openDB2();
+        const upper = prefix.slice(0, -1) + String.fromCharCode(prefix.charCodeAt(prefix.length - 1) + 1);
+        return new Promise((resolve, reject) => {
+          const request2 = db.transaction(STORE_ASSETS2, "readonly").objectStore(STORE_ASSETS2).getAllKeys(IDBKeyRange.bound(prefix, upper, false, true));
+          request2.onsuccess = () => resolve(request2.result.filter((key) => typeof key === "string"));
+          request2.onerror = () => reject(request2.error);
+        });
+      },
+      /** 同一个事务里写入并删除若干 assets 行：删文件和改索引要么一起生效，要么都不生效。 */
+      commitAssetChanges: async (puts, deletes) => {
+        const db = await openDB2();
+        return new Promise((resolve, reject) => {
+          const transaction = db.transaction(STORE_ASSETS2, "readwrite");
+          const store = transaction.objectStore(STORE_ASSETS2);
+          for (const entry of puts) store.put(entry);
+          for (const id of deletes) store.delete(id);
+          transaction.oncomplete = () => resolve();
+          transaction.onerror = () => reject(transaction.error);
+          transaction.onabort = () => reject(transaction.error || new Error("Asset changes aborted"));
         });
       },
       // ─── Blob 资源（图片二进制，见 utils/blobRef.ts）───────────────
@@ -11378,7 +11424,7 @@ var init_db = __esm({
         });
         await runSection("\u6D3B\u52A8\u6587\u5B57\u8BB0\u5F55", data.activityTextAssets !== void 0 && !mediaOnly, async () => {
           const records = await loaded(data.activityTextAssets);
-          if (!Array.isArray(records) || records.some((a) => !a || typeof a.id !== "string" || !isActivityTextAsset(a.id) || a.id === "friend_feed_v1" || typeof a.data !== "string")) {
+          if (!Array.isArray(records) || records.some((a) => !a || typeof a.id !== "string" || !(isActivityTextAsset(a.id) || isFontLibraryAsset(a.id)) || a.id === "friend_feed_v1" || typeof a.data !== "string")) {
             throw new Error("\u6D3B\u52A8\u6587\u5B57\u5907\u4EFD\u683C\u5F0F\u4E0D\u6B63\u786E");
           }
           await withStore(STORE_ASSETS2, (store) => {
@@ -12456,6 +12502,25 @@ var renderFireSceneBlock = (scene, nowMs, tz, options2) => {
 ${lines.join("\n")}`;
 };
 
+// utils/appLockPrompt.ts
+var formatRemaining = (ms) => {
+  const minutes = Math.max(1, Math.ceil(ms / 6e4));
+  if (minutes < 60) return `\u7EA6 ${minutes} \u5206\u949F`;
+  const hours = Math.floor(minutes / 60);
+  const rest = minutes % 60;
+  return rest ? `\u7EA6 ${hours} \u5C0F\u65F6 ${rest} \u5206\u949F` : `\u7EA6 ${hours} \u5C0F\u65F6`;
+};
+var buildAppLockStatus = (locks, now) => {
+  const active = locks.filter((l) => l.until > now).sort((a, b) => a.until - b.until);
+  if (active.length === 0) return "\n### \u4F60\u8BBE\u4E0B\u7684\u9501\n\u4F60\u73B0\u5728\u6CA1\u6709\u9501\u7740\u4EFB\u4F55\u4E1C\u897F\u3002\n";
+  const rows = active.map((l) => `- ${l.label}\uFF1A\u8FD8\u5269${formatRemaining(l.until - now)}`);
+  return `
+### \u4F60\u8BBE\u4E0B\u7684\u9501
+${rows.join("\n")}
+\uFF08\u8BA9\u4F60\u5FC3\u91CC\u6709\u6570\u5C31\u597D\uFF0C\u4E0D\u7528\u6BCF\u53E5\u8BDD\u90FD\u63D0\u3002\u5DF2\u7ECF\u9501\u7740\u7684\u4E0D\u7528\u518D\u5199\u6807\u7B7E\uFF0C\u518D\u5199\u4E00\u6B21\u4F1A\u4ECE\u73B0\u5728\u91CD\u65B0\u8BA1\u65F6\u3002\uFF09
+`;
+};
+
 // utils/amsgLimits.ts
 var DEFAULT_MAX_UNANSWERED_SENDS = 3;
 var DEFAULT_MIN_SEND_GAP_MINUTES = 10;
@@ -13018,7 +13083,7 @@ var renderFirePack = (pack, nowMs, taskInstruction, extras) => {
   out = fillSlot(out, AMSG_SLOT_TASK_LIST, extras?.taskListBlock ?? "");
   out = fillSlot(out, AMSG_SLOT_SCENE, renderFireSceneBlock(pack.scene, nowMs, tz, {
     includeClock: extras?.includeClock !== false
-  }));
+  }) + (pack.appLocks ? buildAppLockStatus(pack.appLocks, nowMs) : ""));
   const realtimeWorld = extras?.realtimeWorldBlock?.trim();
   out = fillSlot(out, AMSG_SLOT_REALTIME_WORLD, realtimeWorld ? `
 
@@ -13056,7 +13121,9 @@ var chatFieldOk = (chat) => {
 var parseFirePack = (value) => {
   try {
     const parsed = JSON.parse(value);
-    if (parsed && typeof parsed === "object" && parsed.v === FIRE_PACK_VERSION && chatFieldOk(parsed.chat) && typeof parsed.template === "string" && parsed.template.length > 0 && (parsed.lastUserMessageAt === null || typeof parsed.lastUserMessageAt === "number") && (parsed.lastAwayAnchorAt === void 0 || parsed.lastAwayAnchorAt === null || typeof parsed.lastAwayAnchorAt === "number") && typeof parsed.tzId === "string" && parsed.tzId.length > 0 && typeof parsed.userTzId === "string" && parsed.userTzId.length > 0 && typeof parsed.targetName === "string" && typeof parsed.builtAt === "number" && Array.isArray(parsed.pendingTasks) && (parsed.scene === null || typeof parsed.scene === "object") && typeof parsed.selfScheduleEnabled === "boolean") {
+    if (parsed && typeof parsed === "object" && parsed.v === FIRE_PACK_VERSION && chatFieldOk(parsed.chat) && typeof parsed.template === "string" && parsed.template.length > 0 && (parsed.lastUserMessageAt === null || typeof parsed.lastUserMessageAt === "number") && (parsed.lastAwayAnchorAt === void 0 || parsed.lastAwayAnchorAt === null || typeof parsed.lastAwayAnchorAt === "number") && typeof parsed.tzId === "string" && parsed.tzId.length > 0 && typeof parsed.userTzId === "string" && parsed.userTzId.length > 0 && typeof parsed.targetName === "string" && typeof parsed.builtAt === "number" && Array.isArray(parsed.pendingTasks) && (parsed.scene === null || typeof parsed.scene === "object") && (parsed.appLocks === void 0 || Array.isArray(parsed.appLocks) && parsed.appLocks.every(
+      (l) => !!l && typeof l.label === "string" && Number.isFinite(l.until)
+    )) && typeof parsed.selfScheduleEnabled === "boolean") {
       return parsed;
     }
   } catch {
@@ -27570,6 +27637,88 @@ var extractScheduleChangeDirectives = (text5) => {
   };
 };
 
+// utils/appLockParse.ts
+var APP_LOCK_MAX_MINUTES = 1440;
+var KEYWORD_RE2 = /^\s*(?:ACTION\s*[:：]\s*)?(UNLOCK|LOCK|解除(?:锁定)?|解锁|上锁|锁定)(?=\s|[:：|｜]|$)/iu;
+var KIND_ALIASES = {
+  app: "app",
+  \u5E94\u7528: "app",
+  chat: "chat",
+  contact: "chat",
+  \u8054\u7CFB\u4EBA: "chat",
+  \u804A\u5929: "chat",
+  \u7A97\u53E3: "chat",
+  \u804A\u5929\u7A97\u53E3: "chat"
+};
+var cleanField = (value) => value.replace(/[|｜]/gu, "/").replace(/[\[\]【】]/gu, "").replace(/\s+/gu, " ").trim();
+var toHalfWidthDigits = (value) => value.replace(/[０-９．]/gu, (ch) => String.fromCharCode(ch.charCodeAt(0) - 65248));
+var parseMinutes = (input) => {
+  const match = toHalfWidthDigits(input.trim()).match(/^(\d+(?:\.\d+)?)\s*(?:分钟|分|mins?|minutes?|m)?$/iu);
+  if (!match) return null;
+  const value = Number(match[1]);
+  if (!Number.isFinite(value) || value <= 0) return null;
+  return Math.min(APP_LOCK_MAX_MINUTES, Math.max(1, Math.round(value)));
+};
+var parseDirectiveBody2 = (input, tagLike) => {
+  const parsed = parseDirectiveBodyLoose(input);
+  if (tagLike || !parsed.recognized) return parsed;
+  const full = parsed.directive && (parsed.directive.op === "lock" || parsed.directive.kind);
+  return full ? parsed : { recognized: false };
+};
+var parseDirectiveBodyLoose = (input) => {
+  const body = input.replace(/^[\s【\[]+|[\s】\]]+$/gu, "").trim();
+  const keyword = body.match(KEYWORD_RE2);
+  if (!keyword) return { recognized: false };
+  const isUnlock = /^(?:unlock|解除|解锁)/iu.test(keyword[1]);
+  const rest = body.slice(keyword[0].length).replace(/^\s*[:：|｜]+\s*/u, "").trim();
+  const fields = rest ? rest.split(/[|｜]/u).map((f) => f.trim()) : [];
+  if (isUnlock) {
+    if (fields.length === 0) return { recognized: true, directive: { op: "unlock" } };
+    const kind2 = KIND_ALIASES[fields[0].toLowerCase()];
+    const target2 = cleanField(fields.slice(1).join("/"));
+    if (!kind2 || !target2) return { recognized: true, directive: null };
+    return { recognized: true, directive: { op: "unlock", kind: kind2, target: target2.slice(0, 60) } };
+  }
+  if (fields.length < 3) return { recognized: true, directive: null };
+  const kind = KIND_ALIASES[fields[0].toLowerCase()];
+  const target = cleanField(fields[1]);
+  const minutes = parseMinutes(fields[2]);
+  if (!kind || !target || minutes == null) return { recognized: true, directive: null };
+  const note = cleanField(fields.slice(3).join("/")).slice(0, 120);
+  return {
+    recognized: true,
+    directive: { op: "lock", kind, target: target.slice(0, 60), minutes, ...note ? { note } : {} }
+  };
+};
+var extractAppLockDirectives = (text5) => {
+  const directives = [];
+  let malformedCount = 0;
+  const consumeBody = (body, original) => {
+    const tagLike = /^\s*(?:\[\[|【【)/u.test(original) || /^[\s【\[]*ACTION\s*[:：]/iu.test(original);
+    const parsed = parseDirectiveBody2(body, tagLike);
+    if (!parsed.recognized) return original;
+    if (parsed.directive) directives.push(parsed.directive);
+    else malformedCount += 1;
+    return "";
+  };
+  let cleanedText = (text5 || "").replace(
+    /(?:【{1,2}|\[{1,2})([^【】\[\]\r\n]{1,360})(?:】{1,2}|\]{1,2})/gu,
+    (whole, body) => consumeBody(body ?? "", whole)
+  );
+  cleanedText = cleanedText.replace(
+    /^[ \t]*(?:【【?|\[\[?)?[ \t]*ACTION[ \t]*[:：][ \t]*(?:UN)?LOCK(?=[ \t]|[:：|｜]|$)[^\r\n]{0,360}/gimu,
+    (whole) => consumeBody(whole, whole)
+  );
+  if (directives.length === 0 && malformedCount === 0) {
+    return { cleanedText: text5 || "", directives, malformedCount };
+  }
+  return {
+    cleanedText: cleanedText.replace(/[ \t]+\r?\n/gu, "\n").replace(/\n{3,}/gu, "\n\n").trim(),
+    directives,
+    malformedCount
+  };
+};
+
 // worker/amsg/src/classifier.ts
 var DATA_TAGS = [
   // [[RECALL: 2024-05]] / [[RECALL: 2024年5]]
@@ -27803,9 +27952,13 @@ function classifyLLMOutput(text5, extraTags = []) {
     }
   }
   const scheduleParsed = extractScheduleChangeDirectives(textAfterTransfers);
-  const textAfterSchedule = scheduleParsed.cleanedText;
   for (const d of scheduleParsed.directives) {
     directives.push({ type: "change_schedule", time: d.startTime, activity: d.activity, ...d.place ? { place: d.place } : {} });
+  }
+  const lockParsed = extractAppLockDirectives(scheduleParsed.cleanedText);
+  const textAfterSchedule = lockParsed.cleanedText;
+  for (const d of lockParsed.directives) {
+    directives.push(d.op === "lock" ? { type: "app_lock", kind: d.kind, target: d.target, minutes: d.minutes, ...d.note ? { note: d.note } : {} } : { type: "app_unlock", ...d.kind ? { kind: d.kind } : {}, ...d.target ? { target: d.target } : {} });
   }
   for (const spec of SIDE_EFFECT_TAGS) {
     const matches = Array.from(textAfterSchedule.matchAll(spec.re));

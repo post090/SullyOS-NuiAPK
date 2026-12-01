@@ -1,4 +1,5 @@
 import { expect, it, vi } from 'vitest';
+import { Capacitor } from '@capacitor/core';
 import { readHelpDeskSettings } from './sullyHelpSettings';
 import type { CharacterProfile } from '../types';
 
@@ -6,6 +7,8 @@ vi.mock('./activeMsgStore', async importOriginal => {
     const actual = await importOriginal<typeof import('./activeMsgStore')>();
     return { ...actual, ActiveMsgStore: { ...actual.ActiveMsgStore, getGlobalConfig: vi.fn(async () => null) } };
 });
+const ios = vi.hoisted(() => ({ on: false }));
+vi.mock('./iosPackage', async importOriginal => ({ ...await importOriginal<typeof import('./iosPackage')>(), get IS_IOS_PACKAGE() { return ios.on; } }));
 const os = { isDataLoaded: true, apiConfig: {}, memoryPalaceConfig: { lightLLM: {}, embedding: {} }, realtimeConfig: {}, theme: {} } as any;
 
 it('Sully-11 读取当前角色的见面设置，保留范围说明而不带私人正文或素材', async () => {
@@ -19,8 +22,8 @@ it('Sully-11 读取当前角色的见面设置，保留范围说明而不带私�
     };
     const result = await readHelpDeskSettings(os, char);
     expect(result).toHaveProperty('指定角色设置', expect.objectContaining({
-        陪伴默认体验: { 行动选择: true, 文风: 'slice_of_life', 基调: 'daily_warm', 场景已设: true, 完整体验预设数: 1, 作用范围: expect.stringContaining('不包含本场临时内容') },
-        见面设置: { 观测协议: { 开启: true, 样式: 'ink', 启用的基础维度数: 3, 启用的自定义维度数: 1 }, 离开提醒: { 开启: true, 等待分钟: 12 }, 当前套装: '自定义套装', 套装数: 2, 背景已设: true, 入口背景已设: true, 阅读样式: 'paper', 语音播放: true, 见面时间感知: false },
+        陪伴默认体验: { 人称: 'first-you', 旧补充预设数: 0, 深挖: true, 补充已设: true, 行动选择: true, 文风: 'slice_of_life', 基调: 'daily_warm', 场景已设: true, 完整体验预设数: 1, 作用范围: expect.stringContaining('不包含本场临时内容') },
+        见面设置: { 浅色阅读: false, 自定义情绪数: 0, 阅读头像: false, 观测协议: { 开启: true, 样式: 'ink', 启用的基础维度数: 3, 启用的自定义维度数: 1 }, 离开提醒: { 开启: true, 等待分钟: 12 }, 当前套装: '自定义套装', 套装数: 2, 背景已设: true, 入口背景已设: true, 阅读样式: 'paper', 语音播放: true, 见面时间感知: false },
     }));
     expect(JSON.stringify(result)).not.toContain('PRIVATE');
     const changed = await readHelpDeskSettings(os, { ...char, dateActionChoicesEnabled: false, dateLeaveReminder: { enabled: false } });
@@ -28,4 +31,35 @@ it('Sully-11 读取当前角色的见面设置，保留范围说明而不带私�
     const unknown = await readHelpDeskSettings(os, { ...char, dateStyleConfig: { style: 'PRIVATE_STYLE' }, dateObserve: { style: 'PRIVATE_STYLE' } } as any);
     expect(JSON.stringify(unknown)).not.toContain('PRIVATE');
     expect(await readHelpDeskSettings(os)).toHaveProperty('指定角色设置', expect.any(String));
+});
+
+it('Sully-11 的设置摘要写明当前平台：网页版、安卓安装包或 iOS 安装包', async () => {
+    const native = vi.spyOn(Capacitor, 'isNativePlatform');
+    const platform = vi.spyOn(Capacitor, 'getPlatform');
+    try {
+        native.mockReturnValue(false); platform.mockReturnValue('web');
+        expect((await readHelpDeskSettings(os)).当前平台).toBe('网页版（含添加到主屏幕）');
+        native.mockReturnValue(true); platform.mockReturnValue('android');
+        expect((await readHelpDeskSettings(os)).当前平台).toBe('安卓安装包');
+        ios.on = true; platform.mockReturnValue('ios');
+        expect((await readHelpDeskSettings(os)).当前平台).toBe('iOS 安装包');
+        expect((await readHelpDeskSettings({ ...os, isDataLoaded: false })).当前平台).toBe('iOS 安装包');
+    } finally {
+        ios.on = false; native.mockRestore(); platform.mockRestore();
+    }
+});
+
+it('Sully-11 的设置摘要带上应用锁的名单、开关人数和角色自己的两个开关，不带锁的对象', async () => {
+    const { APP_LOCKS_KEY, APP_LOCK_SETTINGS_KEY } = await import('./appLock');
+    localStorage.setItem(APP_LOCK_SETTINGS_KEY, JSON.stringify({ apps: ['vrworld'], chat: true, chatAlsoCall: true }));
+    localStorage.setItem(APP_LOCKS_KEY, JSON.stringify([
+        { kind: 'app', targetId: 'PRIVATE_TARGET', byCharId: 'a', until: Date.now() + 60_000, at: Date.now() },
+        { kind: 'app', targetId: 'PRIVATE_TARGET', byCharId: 'b', until: Date.now() - 60_000, at: Date.now() - 120_000 },
+    ]));
+    const characters = [{ id: 'a', name: 'PRIVATE_NAME', appLockEnabled: true }, { id: 'b', name: 'PRIVATE_NAME' }] as CharacterProfile[];
+    const result = await readHelpDeskSettings({ ...os, characters }, { ...characters[0], appLockProactive: true });
+    expect(result).toMatchObject({ 应用锁: { 可被锁的App数: 1, 联系人聊天窗口: true, 同时拦电话: true, 同时拦见面: false, 允许上锁的角色数: 1, 正在生效的锁数: 1 } });
+    expect(result).toMatchObject({ 指定角色设置: { 应用锁: { 允许上锁: true, 允许主动上锁: true } } });
+    expect(JSON.stringify(result)).not.toContain('PRIVATE');
+    localStorage.clear();
 });
