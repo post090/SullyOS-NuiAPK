@@ -964,7 +964,9 @@ const Launcher: React.FC<{ staticPreview?: boolean }> = ({ staticPreview = false
   };
 
   const handleClickCapture = (e: React.MouseEvent) => {
-      if (dragMoved.current > 5 || Date.now() < suppressLayoutClickUntil.current) {
+      const clickedAfterDrag = e.detail > 0 && dragMoved.current > 5;
+      dragMoved.current = 0;
+      if (clickedAfterDrag || Date.now() < suppressLayoutClickUntil.current) {
           e.stopPropagation();
           e.preventDefault();
       }
@@ -1074,6 +1076,8 @@ const Launcher: React.FC<{ staticPreview?: boolean }> = ({ staticPreview = false
   const handleLayoutPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
       if ((e.target as HTMLElement).closest('[data-launcher-control]')) return;
       if (e.pointerType === 'mouse' && e.button !== 0) return;
+      // 上一次翻页拖动可能没有 click，新的按下不能继承它的拦截状态。
+      dragMoved.current = 0;
       const launcherRoot = e.currentTarget;
       const item = (e.target as HTMLElement).closest<HTMLElement>('[data-launcher-item]');
       if (!item) return;
