@@ -3,20 +3,21 @@ import React, { act, createElement, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { expect, it, vi } from 'vitest';
 import Launcher from '../../apps/Launcher';
+import Voyage from '../../apps/VoyageApp';
 import AppIcon from '../../components/os/AppIcon';
 import { INSTALLED_APPS } from '../../constants';
-import { OSPreviewProvider } from '../../context/OSContext';
 import { AppID, type CharacterProfile, type OSTheme } from '../../types';
 import { DB } from '../db';
 import { sendInvitation } from './invitations';
 
-vi.mock('../../context/OSContext', async () => {
-    const { createContext, useContext } = await import('react');
-    const context = createContext<unknown>(null);
-    return { OSPreviewProvider: context.Provider, useOS: () => useContext(context), useOSOptional: () => useContext(context), isPaperWallpaper: () => false };
+const fixtureContext = await vi.hoisted(async () => {
+    const { createContext } = await import('react');
+    return createContext<object>({});
 });
-
-const Voyage = React.lazy(() => import('../../apps/VoyageApp'));
+vi.mock('../../context/OSContext', async () => {
+    const { useContext } = await import('react');
+    return { useOS: () => useContext(fixtureContext), useOSOptional: () => useContext(fixtureContext), isPaperWallpaper: () => false };
+});
 
 function clickFromTouch(element: HTMLElement) {
     for (const type of ['pointerdown', 'pointerup']) {
@@ -47,9 +48,8 @@ it('opens the desktop Voyage icon and renders saved letters after a previous des
     function TestPhone() {
         const [activeApp, openApp] = useState(AppID.Launcher);
         const value = { ...context, activeApp, openApp, closeApp: () => openApp(AppID.Launcher) };
-        return createElement(OSPreviewProvider, { value: value as React.ComponentProps<typeof OSPreviewProvider>['value'] },
-            activeApp === AppID.Launcher ? createElement(Launcher) :
-                createElement(React.Suspense, { fallback: null }, createElement(Voyage)));
+        return createElement(fixtureContext.Provider, { value },
+            activeApp === AppID.Launcher ? createElement(Launcher) : createElement(Voyage));
     }
     const host = document.createElement('div');
     document.body.append(host);
@@ -60,13 +60,15 @@ it('opens the desktop Voyage icon and renders saved letters after a previous des
         expect(icon).toBeDefined();
         const pages = host.querySelector('.launcher-pages');
         expect(pages).not.toBeNull();
+        // jsdom does not track pointer capture for synthetic pointer events.
+        Object.defineProperty(host.querySelector('.launcher-desktop'), 'hasPointerCapture', { value: () => false });
         await act(async () => {
             pages!.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, clientX: 20 }));
             pages!.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: 80 }));
             pages!.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, clientX: 80 }));
             clickFromTouch(icon!);
         });
-        await vi.waitFor(() => expect(host.querySelector('h1')?.textContent).toBe('旅迹'));
+        expect(host.querySelector('h1')?.textContent).toBe('旅迹');
         await vi.waitFor(() => expect(host.textContent).toContain('测试旅人'));
     } finally {
         await act(async () => root.unmount());
@@ -82,8 +84,8 @@ it('uses the current icon action after leaving desktop editing', async () => {
     const app = INSTALLED_APPS.find(item => item.id === AppID.Voyage)!;
     const open = vi.fn();
     // The same context value lets AppIcon use its memo comparison, as in a layout-only update.
-    const value = { customIcons: {}, theme: {} } as React.ComponentProps<typeof OSPreviewProvider>['value'];
-    const render = (editing: boolean) => createElement(OSPreviewProvider, { value },
+    const value = { customIcons: {}, theme: {} };
+    const render = (editing: boolean) => createElement(fixtureContext.Provider, { value },
         createElement(AppIcon, { app, onClick: editing ? () => {} : open }));
     try {
         await act(async () => root.render(render(true)));

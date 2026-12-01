@@ -9,22 +9,19 @@ const isVoyageTextAsset = (id: string) => [VOYAGE_INVITE_PREFIX, VOYAGE_CONTEXT_
     .some(prefix => id.startsWith(prefix));
 
 /** These records live in assets for historical reasons, but contain user history/settings. */
-export const isTextOnlyActivityAsset = (id: string): boolean =>
+export const isActivityTextAsset = (id: string): boolean =>
     ['friend_feed_v1', 'friend_feed_api', 'home_visits_v1'].includes(id)
     || id.startsWith('friend_feed_eval_v1_') || id.startsWith('home_secrets_v1_')
     || isVoyageTextAsset(id);
 
-// 正式版的旧文字包包含字体，金丝雀把同一批资源放在媒体包。
-export const isActivityTextAsset = (id: string): boolean =>
-    isTextOnlyActivityAsset(id) || id.startsWith('font_library_');
-
 export type ActivityTextAsset = { id: string; data: string };
 export function exportActivityTextAsset(item: { id: string; data: unknown }): ActivityTextAsset | undefined {
     // The feed has its own typed section, including its text-only image stripping.
+    // 字体库（font_library_*）是媒体：跟整合备份和媒体包走，不进纯文字备份，见 docs/font-library.md。
     if (!isActivityTextAsset(item.id) || item.id === 'friend_feed_v1') return undefined;
     if (typeof item.data !== 'string') throw new Error('活动文字存档格式不正确，请保留原存档');
-    // Font files are self-contained. Invitation text and signed plan content must round-trip verbatim.
-    if (item.id.startsWith('font_library_') || isVoyageTextAsset(item.id)) return { id: item.id, data: item.data };
+    // Invitation text and signed plan content must round-trip verbatim.
+    if (isVoyageTextAsset(item.id)) return { id: item.id, data: item.data };
     return { id: item.id, data: JSON.stringify(stripBackupImages(JSON.parse(item.data))) };
 }
 

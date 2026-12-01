@@ -489,6 +489,7 @@ SW 跑在自己的 context，没法直接访问 page 的 `localStorage` / `appen
   日志里明说「看上一条」，不能一声不吭让人以为漏了。
 - **哪些类要复检看 `shouldProbeReachability()`**：主动取消 / 混合内容 / 地址非法 / 离线已经有确定结论，再打一次纯属浪费。
 - 判定全是纯函数，回归守卫在 `utils/networkFailureDiagnosis.test.ts`——改文案时先看那份测试想守的是什么。
+- **iOS 安装包文案靠调用方传参**：`networkFailureDiagnosis.ts` 和 `errorSelfCheck.ts` 有一部分会被打进 amsg Worker，所以这两个文件不读平台、不引用 `utils/iosPackage.ts`。客户端调用方（`OSContext.tsx`、`StatusBar.tsx`）把 `IS_IOS_PACKAGE` 作为 `isIosPackage` 传进来，为 true 时「浏览器」换成「系统」，扩展相关的原因和排查项去掉；不传时与网页版逐字一致。`networkRequestSource.ts` 的来源识别和自检提示沿用同一个参数，影响范围里的「浏览器」换成「应用」。
 
 ### 用户侧自查清单
 
@@ -509,3 +510,7 @@ SW 跑在自己的 context，没法直接访问 page 的 `localStorage` / `appen
 ### 3D 素材的正常取消
 
 `Home3DView` 将实际编辑器初始化推迟到微任务，跳过 StrictMode 已清理的首次 effect，不发出废弃的素材请求。卸载时由 signal 通知编辑器清理，取消原因标记为 `Home3D disposed`。全局 fetch 日志只对 room3d 路径、信号确已取消且原因为该标记的 AbortError 不生成网络故障日志；仍把异常交回调用方。未标记取消、超时、HTTP 失败和真实联网失败保持原有诊断。回归：homeEditorLifecycle / homeAssetCancellation / networkFailureDiagnosis。
+
+### 同行 demo 的本轮调试
+
+同行输入区上方提供默认收起的「本轮调试」，直接查看短回复、召回、上下文准备、长回复和播放的同轴时间线，以及两次实际交给共享传输层的完整请求消息。它是用户主动要求的 demo 内检查入口，不依赖全局扳手解锁或 capture 开关；只在同行页面内存保留最近 5 轮，换角色/离开清空，不写全局日志、持久存储或遥测，不记录请求地址与鉴权头。迟到结果无法更新已打断轮次。实现位于 `utils/companion/debug.ts` 与 `components/companion/CompanionDebugPanel.tsx`，计时口径和读图例子见 [同行 demo](./companion-demo.md#同行内的调试面板)。

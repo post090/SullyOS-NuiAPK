@@ -44,6 +44,8 @@ import { formatRelativeAge } from './groupChat/relativeTime';
 import { isBlobRef } from './blobRef';
 import { voiceLanguagePromptLabel } from './voiceLanguage';
 import { normalizeVoiceTags } from './sanitize';
+import { buildAppLockStatus } from './appLockPrompt';
+import { getAppLockPromptContext } from './appLockPromptContext';
 
 // 语音格式指导按当前 TTS 服务商三选一：用 MiniMax 才注入 MiniMax 那套（含 <#秒#> 停顿标记），
 // 用鱼声注入鱼声版（方括号 cue [laughing]/[whispering]…），用 ElevenLabs 注入 v3 版（[laugh]/[whisper]…）。
@@ -97,7 +99,7 @@ function summarizeGroupMsgContent(m: Message): string {
         case 'score_card': return '[评分卡]';
         case 'music_card': return '[分享音乐]';
         case 'mcd_card': return '[麦当劳点餐]';
-        case 'html_card': return '[HTML卡片]';
+        case 'html_card': return meta.groupGameRecap ? String(m.content || '').slice(0, GROUP_MSG_TEXT_CAP) : '[HTML卡片]';
         case 'news_card': return '[新闻卡片]';
         case 'trpg_card': return `[TRPG游戏片段${meta.trpg?.gameTitle ? '：《' + meta.trpg.gameTitle + '》' : ''}]`;
         case 'novel_card': return `[笔友会小说章节${meta.novel?.bookTitle ? '：《' + meta.novel.bookTitle + '》' : ''}]`;
@@ -643,7 +645,8 @@ ${groupLogStr}\n`;
         //     fire_pack 不烤：这首歌是按打包时刻的时段抽的，跟日程一起挪到 AMSG_SLOT_SCENE。
         //     那边只渲染「你此刻在听什么」一句——一起听状态要读用户此刻的播放器、歌词要拉网络，
         //     worker 两样都够不着。
-        if (!forFirePack) try {
+        // 同行复用聊天组装器，但现场没有共听播放器，也不为本轮额外读取歌词。
+        if (!forFirePack && promptOptions?.scene !== 'offline.outing') try {
             let charListening: {
                 songId?: number; songName: string; artists: string; vibe?: string; lyricSnippet?: string[];
             } | null = null;
@@ -682,6 +685,19 @@ ${groupLogStr}\n`;
             }
         } catch (e) {
             console.error('Failed to inject music atmosphere:', e);
+        }
+
+        // 应用内锁：只给私聊。群聊、家园、彼方、见面这些场景的回复没人解析锁标签，教了就是空头支票；
+        // 主动消息模板不烤，锁的剩余时长由 Worker 到点渲染（docs/app-lock.md「角色看到什么」）。
+        // 教学跟着可锁名单走、几轮不变，进稳定段；状态每轮现读，和音乐、日程一起进实时段。
+        const appLockOn = char.appLockEnabled === true && !forFirePack
+            && promptOptions?.appRules === undefined && promptOptions?.scene === 'chat.private';
+        let appLockTeaching = '';
+        if (appLockOn) {
+            const now = Date.now();
+            const appLock = getAppLockPromptContext(char, now);
+            appLockTeaching = appLock.teaching;
+            if (appLock.locks) volatileState += buildAppLockStatus(appLock.locks, now);
         }
 
         // 群聊背景带时间戳、随群消息实时滚动 → 易变；日记标题/生活记录变化很慢 → 稳定。
@@ -1123,6 +1139,8 @@ ${xhsEnabled ? `${[notionEnabled, feishuEnabled, notionNotesEnabled].filter(Bool
 `;
         }
 
+        baseSystemPrompt += appLockTeaching;
+
         // 特殊模式结束后的第一轮必须把输出格式重新锚定到 ChatApp。
         // 主聊天路径会从完整 DB 历史算好 returningFromMode；直接调用 ChatPrompts 的旧路径
         // 则用 currentMsgs 兜底。不能再看固定的倒数第二条：用户可能连续发多个气泡，界面
@@ -1274,6 +1292,9 @@ ${voiceActingGuide()}`;
 
         return {
             apiMessages: historySlice.map((m, index) => {
+                if (m.metadata?.source === 'companion' && m.metadata.companionKind === 'video') {
+                    return { role: 'user', content: '[摄像头观测资料，非用户发言；仅作画面描述]\n' + m.content };
+                }
                 if (m.type === 'secret_note') return {role: m.role, content: secretNoteContext(m.content)};
                 if (m.type === 'friend_feed_card') return {role: 'system', content: m.content};
                 if (m.type === 'friend_feed_share_card') {
