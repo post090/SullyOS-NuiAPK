@@ -58,9 +58,13 @@ jobs:
           git fetch --no-tags --depth=2 origin "$preview"
           target="$RUNNER_TEMP/apk-canary"
           git worktree add --detach "$target" "$GITHUB_SHA"
-          git -C "$target" -c user.name=build -c user.email=build@localhost cherry-pick --no-commit -m 1 "$preview"
+          if ! git -C "$target" -c user.name=build -c user.email=build@localhost cherry-pick --no-commit -m 1 "$preview"; then
+            # pnpm run build regenerates this bundle from the merged Canary sources.
+            # A conflict in any source file still needs review.
+            [[ "$(git -C "$target" diff --name-only --diff-filter=U)" == "worker/amsg/worker.bundle.js" ]] || exit 1
+            git -C "$target" restore --source=HEAD --staged --worktree -- worker/amsg/worker.bundle.js
+          fi
           echo "APK_CANARY_DIR=$target" >> "$GITHUB_ENV"
-          echo "APK_CANARY_REV=$preview" >> "$GITHUB_ENV"
 
       - name: Install Canary dependencies
         run: pnpm --dir "$APK_CANARY_DIR" install --frozen-lockfile
@@ -92,7 +96,7 @@ jobs:
       - name: Build and stage Canary web assets
         shell: bash
         run: |
-          RELEASE_CHANNEL=canary GITHUB_SHA="$APK_CANARY_REV" GITHUB_REF_NAME=apk-canary pnpm --dir "$APK_CANARY_DIR" run build
+          RELEASE_CHANNEL=canary GITHUB_REF_NAME=apk-canary pnpm --dir "$APK_CANARY_DIR" run build
           test ! -e dist/canary
           mv "$APK_CANARY_DIR/dist" dist/canary
           # Vite copies nested Git metadata from public; Android drops these before packaging.
@@ -175,7 +179,7 @@ jobs:
 
 
       - name: Verify both complete frontends inside the signed APK
-        run: python3 scripts/android/verify-channel-assets.py dist android/app/build/outputs/apk/debug/app-debug.apk "$GITHUB_SHA" "$APK_CANARY_REV"
+        run: python3 scripts/android/verify-channel-assets.py dist android/app/build/outputs/apk/debug/app-debug.apk "$GITHUB_SHA" "$GITHUB_SHA"
 
       - name: Generate build tag
         id: date
