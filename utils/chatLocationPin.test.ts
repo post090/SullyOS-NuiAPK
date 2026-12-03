@@ -91,7 +91,10 @@ it('reveals only the private alias in details, preserves manual refresh and hand
     act(() => { expect(handleLocalBack()).toBe(true); });
     expect(document.querySelector('dialog')).toBeNull();
     act(() => badge()!.click());
-    act(() => document.querySelector<HTMLInputElement>('dialog input')!.click());
+    const toggle = document.querySelector<HTMLButtonElement>('dialog [role="switch"][aria-label="显示聊天定位大头针"]')!;
+    expect(toggle.getAttribute('aria-checked')).toBe('true');
+    act(() => toggle.click());
+    expect(toggle.getAttribute('aria-checked')).toBe('false');
     expect(badge()).toBeNull();
     act(() => { expect(handleLocalBack()).toBe(true); });
     expect(await getUserLocationContext('我', charId)).toContain(privatePlace);
