@@ -1,5 +1,5 @@
 import { ApiInput, ApiSecretInput } from '../settings/ApiInput';
-import { CallChoice } from '../call/CallChoice';
+import SettingsSelect from '../settings/SettingsSelect';
 import React, { useRef, useState } from 'react';
 import { ArrowUpRight } from '@phosphor-icons/react';
 import type { APIConfig, CompanionVideoApiConfig } from '../../types';
@@ -84,7 +84,11 @@ export function CompanionVideoSettings({ api, initialProvider, saveVideoApi, onB
   const active = useRef<() => void>();
   const begin: BeginCompanionTest = cancel => { active.current?.(); active.current = cancel; onBeginTest?.(cancel); };
   return <div className="companion-video-settings">
-    <CallChoice<CompanionVideoProvider> label="视频服务商" value={provider} onChange={setProvider} options={Object.entries(COMPANION_VIDEO_PROVIDERS).map(([value, guide]) => ({ value: value as CompanionVideoProvider, label: guide.name }))}/>
+    <div className="space-y-1.5">
+      <span className="text-xs font-medium text-slate-600">视频服务商</span>
+      <SettingsSelect label="视频服务商" value={provider} onChange={value => setProvider(value as CompanionVideoProvider)}
+        options={Object.entries(COMPANION_VIDEO_PROVIDERS).map(([value, guide]) => ({ value, label: guide.name }))}/>
+    </div>
     {provider === 'doubao' && <p><strong>已买 Agent Plan？请选择「自配接口」。套餐官方地址无法从测试站直接上传视频。</strong></p>}
     <VideoApiFields key={provider} config={videoProfile(api, provider)} domesticMiniMaxKey={domesticMiniMaxVideoKey(api)}
       overseasKey={api.minimaxRegion === 'overseas' ? api.minimaxApiKey || '' : ''} begin={begin} save={saveVideoApi}/>
