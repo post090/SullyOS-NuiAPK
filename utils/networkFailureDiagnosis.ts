@@ -594,10 +594,21 @@ const RELAY_ERROR_DESCRIPTIONS: Record<string, string> = {
     upstream_unreachable: '中转服务器连不上你的 Cloudflare Worker，请检查 Worker 地址是否正确（502）',
 };
 
+/** Only an already-absent task on the cancellation endpoint has reached the requested final state. */
+export function isCompletedAmsgCancellation(identity: NetworkRequestIdentity, method: string, status: number, body: string): boolean {
+    if (status !== 404 || method !== 'DELETE' || identity.category !== 'amsg2' || !identity.operation?.endsWith('(/cancel-message)')) return false;
+    try {
+        const reply = JSON.parse(body);
+        return reply?.success === false && reply.error?.code === 'TASK_NOT_FOUND';
+    } catch {
+        return false;
+    }
+}
+
 /**
  * 判断哪些非 2xx HTTP 响应应当写进 `systemLogs`：
  * - 对话模型、Embedding、Rerank、Supabase 向量库：任何非 2xx 都是明确故障；
- * - 主动消息 2.0（直连 Worker、经大陆中转、或 `/cf-api` 部署代理）：除旧版 Worker 探测可选能力路由返回 404 外，其余 4xx/5xx 一律入库；
+ * - 主动消息 2.0：跳过旧版 Worker 可选能力的 404 探测；取消已消失的任务在读取响应正文后单独判定；
  * - 语音 TTS/STT、音乐、写歌 Replicate、装扮服务、MCP、云备份、微博、小红书、彼方、网页抓取：
  *   排除正常控制流探测（WebDAV PROPFIND 404 探目录、GitHub 404 探 Release、同源 MiniMax 404 回退、MCP 405/GET 404 协议协商）后全部入库，
  *   其中后台旁路接口由 `isSilentHttpStatusError` 标记为 `silent: true`（收入日志池供回看与复制，不主动闪顶部红条打扰聊天）。
@@ -1186,9 +1197,10 @@ const collectErrorStacks = (err: ErrorLike, out: string[], depth = 0): void => {
  * 对象参数（如 `log.error('…', { messageId, error })`）只取出直接挂在上面的报错，其余字段不展开：
  * 这份日志所有用户都能复制外发，整个序列化会把聊天内容、配置一起带出去。
  */
-export const describeConsoleErrorArgs = (args: unknown[]): { message: string; stacks: string } => {
+export const describeConsoleErrorArgs = (args: unknown[], caller?: string): { message: string; stacks: string } => {
     const stackChunks: string[] = [];
     const messageParts: string[] = [];
+    const nativeReply = /\blogFromNative\b/.test(caller ?? '') || args[0] === 'LOG FROM NATIVE';
 
     for (const arg of args) {
         if (isErrorLike(arg)) {
@@ -1198,6 +1210,14 @@ export const describeConsoleErrorArgs = (args: unknown[]): { message: string; st
         }
         if (isReactErrorInfo(arg)) {
             stackChunks.push(`Component Stack:\n${cleanErrorStack(arg.componentStack.trim())}`);
+            continue;
+        }
+        if (nativeReply && arg && typeof arg === 'object' && !Array.isArray(arg)) {
+            // Capacitor logs result.error before converting it into an Error. Its data may contain user content.
+            const { message, code } = arg as { message?: unknown; code?: unknown };
+            const reason = typeof message === 'string' ? message.trim() : '';
+            const errorCode = typeof code === 'string' && /^[\w.-]{1,64}$/.test(code) ? code : '';
+            messageParts.push(reason || errorCode || '原生插件调用失败，未返回错误说明');
             continue;
         }
         if (isDomOrMediaError(arg) || isStructuredErrorObject(arg)) {

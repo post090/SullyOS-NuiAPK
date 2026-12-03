@@ -15,6 +15,7 @@ import {
     buildFetchFailureDetail,
     classifyFetchFailure,
     describeConsoleErrorArgs,
+    isCompletedAmsgCancellation,
     describeReachabilityProbe,
     parseTargetUrl,
     probeOriginReachability,
@@ -495,6 +496,14 @@ describe('parseTargetUrl / 自查清单', () => {
 });
 
 describe('describeConsoleErrorArgs', () => {
+    it('reads the Android bridge error message without disclosing other native reply fields', () => {
+        const caller = 'logFromNative (<anonymous>:350:27) <- returnResult (<anonymous>:943:25)';
+        const error = { message: 'File does not exist', data: 'private file contents' };
+        expect(describeConsoleErrorArgs([error], caller).message).toBe('File does not exist');
+        expect(describeConsoleErrorArgs([error]).message).toBe('[object Object]');
+        expect(describeConsoleErrorArgs([{ data: 'private file contents' }], caller).message).toBe('原生插件调用失败，未返回错误说明');
+    });
+
     it('对象参数里的报错展开成类型 + 原文，其余字段不外露', () => {
         const error = new TypeError('Failed to fetch dynamically imported module');
         const { message, stacks } = describeConsoleErrorArgs([
@@ -544,6 +553,17 @@ describe('describeConsoleErrorArgs', () => {
         expect(businessWrapper.message).toBe('保存草稿失败 [object Object]');
         expect(businessWrapper.message).not.toContain('私密聊天正文');
     });
+});
+
+it('recognizes only an explicitly absent task on the cancellation endpoint', () => {
+    const identity = { category: 'amsg2', via: 'direct', source: '主动消息 2.0', operation: '排程任务取消 (/cancel-message)' } as const;
+    const missing = JSON.stringify({ success: false, error: { code: 'TASK_NOT_FOUND' } });
+    expect(isCompletedAmsgCancellation(identity, 'DELETE', 404, missing)).toBe(true);
+    expect(isCompletedAmsgCancellation(identity, 'DELETE', 404, missing.replace('TASK_NOT_FOUND', 'NOT_FOUND'))).toBe(false);
+    expect(isCompletedAmsgCancellation(identity, 'DELETE', 404, 'Not found')).toBe(false);
+    expect(isCompletedAmsgCancellation(identity, 'DELETE', 401, missing)).toBe(false);
+    expect(isCompletedAmsgCancellation(identity, 'GET', 404, missing)).toBe(false);
+    expect(isCompletedAmsgCancellation({ ...identity, operation: '单条任务状态查询 (/message)' }, 'DELETE', 404, missing)).toBe(false);
 });
 
 describe('summarizeHtmlErrorBody', () => {

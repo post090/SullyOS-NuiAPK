@@ -41,6 +41,8 @@ async function trip(self=false,predeparture=false) {
     const jobs=new Map(), sent=[], network=[];
     const fetch=vi.spyOn(globalThis,'fetch').mockImplementation(async(url,init)=>{
         const req=new Request(url,init);
+        // The installed Workers runtime may only support manual and follow.
+        expect(req.redirect).toBe('manual');
         expect(req.headers.get('authorization')).toBe('Bearer '+pass);
         expect(new URL(req.url).origin).toBe('https://travel.example.workers.dev');
         const body=await req.clone().json();
@@ -92,6 +94,24 @@ async function trip(self=false,predeparture=false) {
     return {db,states,jobs,sent,network,fetch,parent,id,fire,propose,get,check};
 }
 afterEach(()=>{vi.restoreAllMocks();vi.useRealTimers();});
+
+it('改稿服务返回跳转时保留原行程与待审稿，下一次直连能继续审阅',async()=>{
+    const r=await trip(false,true);
+    await r.propose(amended);
+    const callsBefore=r.fetch.mock.calls.length;
+    r.fetch.mockImplementationOnce(async(url,init)=>{
+        const req=new Request(url,init);
+        expect(req.redirect).toBe('manual');
+        expect(new URL(req.url).pathname).toBe('/travel-wish/review');
+        return Response.redirect('https://elsewhere.example/redirected',307);
+    });
+    await expect(r.check(1)).rejects.toThrow('307');
+    expect(r.fetch.mock.calls.length).toBe(callsBefore+1);
+    expect((await r.get()).state).toBe('character_review');
+    expect(r.parent.has('handoff-sent')).toBe(false);
+    const turn=await r.check(2);
+    expect(turn.messages[1].content).toBe(amended.outline);
+});
 
 it('第一站前可按角色的新念头重排，交棒后没有凭空新增的车站经历',async()=>{
     const r=await trip(false,true);

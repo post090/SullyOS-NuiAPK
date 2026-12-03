@@ -44,7 +44,7 @@ async function load(ctx:KindTransport,charId:string,id:unknown,index:unknown):Pr
 }
 
 async function request(box:Inbox,path:string,extra:Record<string,unknown>={}) {
-    const res=await fetch(box.desk.origin+path,{method:'POST',redirect:'error',credentials:'omit',signal:AbortSignal.timeout(12_000),
+    const res=await fetch(box.desk.origin+path,{method:'POST',redirect:'manual',credentials:'omit',signal:AbortSignal.timeout(12_000),
         headers:{'Content-Type':'application/json',Authorization:'Bearer '+box.desk.pass},
         body:JSON.stringify({planDigest:box.job.planDigest,stopIndex:box.index,progress:travelProgress(box.history),...extra})});
     if (res.status===403) return null;

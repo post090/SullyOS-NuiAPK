@@ -34,7 +34,8 @@ export async function forwardVoyageWish(ctx:KindTransport, job:VoyageExecutionJo
     try {
         ctx.throwIfCancelled?.();
         if ((await ctx.readState(ns,{key:'cancelled'})).some(x=>x.key==='cancelled' && x.value)) return;
-        const res = await fetch(desk.origin+'/travel-wish',{method:'POST', redirect:'error',credentials:'omit',signal:AbortSignal.timeout(5000),
+        // Existing Workers support manual redirects. The non-2xx check below rejects the first hop.
+        const res = await fetch(desk.origin+'/travel-wish',{method:'POST', redirect:'manual',credentials:'omit',signal:AbortSignal.timeout(5000),
             headers:{'Content-Type':'application/json',Authorization:'Bearer '+desk.pass},
             body:JSON.stringify({planDigest:job.planDigest,stopIndex:result.stopIndex,wish:result.changeRequest,progress:travelProgress(history),funding:fundingForWish(job,history)})});
         if (!res.ok) return;

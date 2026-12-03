@@ -202,7 +202,7 @@ export default function VoyagePlanning({ letter, actor, reviewAs }: { letter: Tr
             {request.state === 'returned' && !request.characterReview && <><h3>修改意见</h3><p className="voyage-letter-text">{request.feedback}</p></>}
             {(request.state === 'character_later' || request.state === 'character_review') && (
                 sentForReread===reviewKey(request)
-                    ? <span role="status">已送阅，等角色回信</span>
+                    ? <span role="status">已排队，等角色读信</span>
                     : <button className="voyage-primary" disabled={busy} onClick={() => void run('characterReview')}><PaperPlaneTilt size={18} aria-hidden="true"/>
                         {request.state === 'character_later' ? '再听听角色的想法' : '请角色看行程'}</button>)}
         </section>}

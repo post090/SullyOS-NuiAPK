@@ -453,6 +453,7 @@ SW 跑在自己的 context，没法直接访问 page 的 `localStorage` / `appen
 - **响应头到达后的流式中断（`stream-interrupted`）**：无论是透明流式升级拼包，还是私聊/见面的原生 `stream: true` 读取，只要已收到 HTTP 响应头后在正文读取途中非预期断开，均归入 `stream-interrupted`，明确区分于连接建立前/CORS 阶段的 `blocked`，且不再额外发起 `no-cors` 根路径探测。
 - **URL 与文本凭据脱敏（`sanitizeUrlForLog` / `redactRelayTokensInText`）**：入库前将主动消息 2.0 大陆中转路径中的个人令牌（`/t/<令牌>/<worker域名>/...` → `/t/<redacted>/<worker域名>/...`）、路径首段含密钥的第三方推送域名（`api.day.app` / `api.chuckfang.com`）、敏感查询参数（`key`/`token`/`secret`/`appid`/`xsec_token`/`lat`/`lon` 等）、`user:pass@` 口令以及 `?url=` / `?target=` 内嵌地址中的敏感参数统一替换为 `<redacted>`，保留目标域名与接口路径；报错原文、HTTP 响应回显与 `console.error` 日志中夹带的敏感 URL 与内联凭据（`Bearer`、`MUSIC_U`、`SPT_`、`bark:/meow:/wxpusher:`）也会同步打码。
 - **`console.error` 与未捕获异常转换（`describeConsoleErrorArgs` / `formatUnknownError`）**：除拦截 `console.error` 外，挂载后的全局 `error` 与 `unhandledrejection`、应用级错误弹窗也会同步记入错误池。React `ErrorBoundary` 传入的 `componentStack` 归入堆栈区；DOM `Event`、`MediaError`、Supabase 结构化错误及 `Error.cause` 展开为可读原因；形如 `log.error('…', { messageId, error })` 的包装对象只提取错误字段本身，其余业务字段保持 `[object Object]` 以避免带出聊天正文或配置内容。
+- Android 桥接层报告原生插件失败时只采集错误说明，缺少说明时使用错误码。主动消息 2.0 取消任务时，服务明确返回 `404 TASK_NOT_FOUND` 表示任务已经不存在。其他 404 和中转错误照常保留。
 - **结构化上下文字段与导出格式（`buildSystemLogsExportPayload`）**：每条日志带本地时区可读时间 `time`、构建版本 `context.build` 及结构化诊断字段。报错自检弹窗的「复制全部」与设置底部的「复制记录」统一输出包含版本元信息与完整 `logs` 数组的结构化 JSON；当剪贴板权限受限时自动回退到手动复制文本框。
 
 两个关键探针：

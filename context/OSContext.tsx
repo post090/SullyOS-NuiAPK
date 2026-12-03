@@ -106,6 +106,7 @@ import {
   ApplicationErrorReport,
   buildConsoleErrorSystemLog,
   describeConsoleErrorArgs,
+  isCompletedAmsgCancellation,
   buildFetchFailureSystemLog,
   buildHttpErrorSystemLog,
   classifyFetchFailure,
@@ -1860,6 +1861,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                       try {
                           const clone = response.clone();
                           const text = await clone.text();
+                          if (!relayErrorCode && isCompletedAmsgCancellation(identity, method, response.status, text)) return response;
                           // 旧版 Supabase memory_vectors 云表缺少扩展列时返回 400 42703 / PGRST204，由调用方自动降级兼容列，不误报红条
                           if (identity.category === 'vector-db' && response.status === 400 && /"(?:42703|PGRST204)"/.test(text)) {
                               return response;
@@ -2145,7 +2147,8 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           }
           inConsoleError = true;
           try {
-              const { message: msg, stacks } = describeConsoleErrorArgs(args);
+              const caller = captureCallerHint();
+              const { message: msg, stacks } = describeConsoleErrorArgs(args, caller);
               // MediaPipe/TFLite 把这条成功初始化信息写到了 stderr，浏览器因而走
               // console.error；改回 info，避免系统日志把“CPU 加速创建成功”报成红色错误。
               if (isBenignApplicationConsoleMessage(msg)) {
@@ -2156,7 +2159,6 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
               if (isExpectedPluginNoise(msg) || TRANSIENT_TRANSPORT_NOISE.test(msg)) return;
               // detail 只有真拿到堆栈才用堆栈，否则回退完整 msg（stacks 为空串时）。
               if (msg.includes('Warning:')) return;
-              const caller = captureCallerHint();
               const ambient = getApiCallAmbientContext();
               const errLog = buildConsoleErrorSystemLog({
                   report: args[0] instanceof ApplicationErrorReport ? args[0] : undefined,

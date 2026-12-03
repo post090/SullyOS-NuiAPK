@@ -1991,7 +1991,7 @@ var init_buildInfo = __esm({
     "use strict";
     init_define_import_meta_env();
     init_appVersion();
-    BUILD_LABEL = `${"main"}@${"53c37cf0"}`;
+    BUILD_LABEL = `${"main"}@${"40ec3c0c4"}`;
   }
 });
 
@@ -14759,7 +14759,7 @@ async function forwardVoyageWish(ctx, job, result, history) {
     if ((await ctx.readState(ns, { key: "cancelled" })).some((x) => x.key === "cancelled" && x.value)) return;
     const res = await fetch(desk.origin + "/travel-wish", {
       method: "POST",
-      redirect: "error",
+      redirect: "manual",
       credentials: "omit",
       signal: AbortSignal.timeout(5e3),
       headers: { "Content-Type": "application/json", Authorization: "Bearer " + desk.pass },
@@ -16464,7 +16464,7 @@ async function load(ctx, charId, id, index2) {
 async function request(box, path, extra = {}) {
   const res = await fetch(box.desk.origin + path, {
     method: "POST",
-    redirect: "error",
+    redirect: "manual",
     credentials: "omit",
     signal: AbortSignal.timeout(12e3),
     headers: { "Content-Type": "application/json", Authorization: "Bearer " + box.desk.pass },
@@ -28612,7 +28612,7 @@ function buildScheduledPush(message, build, extraMeta, bannerBody) {
 
 // utils/amsgBundleVersion.ts
 init_define_import_meta_env();
-var AMSG_BUNDLE_VERSION = "2026-12-01.4";
+var AMSG_BUNDLE_VERSION = "2026-12-03.4";
 
 // worker/amsg/src/reproduction.ts
 async function writeDiagnosticStage(writeState, runId, event, fields = {}) {
