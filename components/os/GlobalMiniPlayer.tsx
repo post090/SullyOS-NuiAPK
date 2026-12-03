@@ -21,19 +21,10 @@ import {
 } from '../../utils/floatingBallBounds';
 import TokenImg from './TokenImg';
 
-const STORAGE_KEY = 'globalMiniPlayer.bubblePos.v1';
-const HIDDEN_KEY = 'globalMiniPlayer.hidden.v1';
-const EXPANDED_BOTTOM_KEY = 'globalMiniPlayer.expandedBottom.v1';
-const DRAG_THRESHOLD = 4; // 像素：超过这个位移算拖动，不触发点击
+import { MINIPLAYER_CMD_EVENT, MUSIC_BALL_POSITION_KEY as STORAGE_KEY, MUSIC_BALL_HIDDEN_KEY as HIDDEN_KEY,
+  MUSIC_BALL_EXPANDED_KEY as EXPANDED_BOTTOM_KEY, useMusicBallEnabled, type MiniPlayerCmd } from '../../utils/musicBallSettings';
 
-// —— 对外接口：音乐 App 设置页控制悬浮球 ——
-// localStorage 总开关（'0' = 关，缺省 = 开）+ 同窗口 CustomEvent 即时通知
-// （storage 事件只在跨窗口才触发，同窗口改 localStorage 得自己吆喝一声）。
-export const MINIPLAYER_ENABLED_KEY = 'globalMiniPlayer.enabled.v1';
-export const MINIPLAYER_CMD_EVENT = 'sully-miniplayer-cmd';
-export type MiniPlayerCmd =
-  | { type: 'set-enabled'; enabled: boolean }
-  | { type: 'reset-pos' };
+const DRAG_THRESHOLD = 4;
 
 type Pos = { x: number; y: number } | null;
 
@@ -100,9 +91,7 @@ const GlobalMiniPlayer: React.FC = () => {
   const [hidden, setHidden] = useState<boolean>(() => {
     try { return sessionStorage.getItem(HIDDEN_KEY) === '1'; } catch { return false; }
   });
-  const [enabled, setEnabled] = useState<boolean>(() => {
-    try { return localStorage.getItem(MINIPLAYER_ENABLED_KEY) !== '0'; } catch { return true; }
-  });
+  const enabled = useMusicBallEnabled();
 
   const expandedRef = useRef<HTMLDivElement | null>(null);
   const expandedDragState = useRef<{
@@ -228,22 +217,15 @@ const GlobalMiniPlayer: React.FC = () => {
       const cmd = (e as CustomEvent).detail as MiniPlayerCmd | undefined;
       if (!cmd) return;
       if (cmd.type === 'set-enabled') {
-        setEnabled(cmd.enabled);
         if (cmd.enabled) {
           // 用户明确说"我要看到球" → 顺带解除长按误触留下的隐藏态
           setHidden(false);
-          try { sessionStorage.removeItem(HIDDEN_KEY); } catch {}
         }
       } else if (cmd.type === 'reset-pos') {
         setPos(null);
         setExpandedBottom(null);
         setExpanded(false);
         setHidden(false);
-        try {
-          localStorage.removeItem(STORAGE_KEY);
-          localStorage.removeItem(EXPANDED_BOTTOM_KEY);
-          sessionStorage.removeItem(HIDDEN_KEY);
-        } catch {}
       }
     };
     window.addEventListener(MINIPLAYER_CMD_EVENT, onCmd);

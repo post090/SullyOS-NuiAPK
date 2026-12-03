@@ -118,7 +118,7 @@ const VersionInfo: React.FC = () => {
             )}
             <CanaryChannelControl unlocked={available} />
             <AndroidUpdateControl />
-            <div className="mt-3 w-full max-w-md text-xs text-slate-500">
+            <div className="mt-3 w-full max-w-md divide-y divide-slate-100 overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-sm">
                 <SystemErrorDiagnosticDetails />
                 <DatabaseDiagnosticDetails />
                 <StartupDiagnosticDetails />

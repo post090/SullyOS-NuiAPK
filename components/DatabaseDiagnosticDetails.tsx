@@ -1,3 +1,5 @@
+import { Database } from '@phosphor-icons/react';
+import DiagnosticRow from './settings/DiagnosticRow';
 import React, { useState } from 'react';
 import type { DatabaseFailure } from '../utils/databaseHealth';
 import { databaseDiagnosticReport } from '../utils/databaseOpenDiagnostics';
@@ -9,14 +11,13 @@ export default function DatabaseDiagnosticDetails({ failure, initiallyOpen = fal
 }) {
   const [diagnostic, setDiagnostic] = useState(() => initiallyOpen ? databaseDiagnosticReport(failure) : '');
   const [copyStatus, setCopyStatus] = useState('');
-  return <details open={initiallyOpen || undefined} className="w-full text-left" onToggle={event => {
+  return <DiagnosticRow title="本地数据库诊断" icon={<Database size={18}/>} open={initiallyOpen || undefined} onToggle={event => {
     if (!event.currentTarget.open) return;
     setDiagnostic(databaseDiagnosticReport(failure));
     // 观察期埋点：只数设置页里手动展开的，故障页默认展开不算
     if (!initiallyOpen) trackEvent('展开本地数据库诊断');
   }}>
-    <summary className="cursor-pointer">本地数据库诊断（不含聊天、角色或密钥）</summary>
-    <p className="mt-2 leading-relaxed">仅保存在本机，不自动上传；读取恢复后仍可复制最近的记录。</p>
+    <p className="mt-2 leading-relaxed">记录仅保存在本机，不含聊天、角色或密钥。恢复后仍可复制。</p>
     <textarea aria-label="数据库诊断" readOnly value={diagnostic}
       className="mt-2 h-44 w-full select-text rounded-lg border border-slate-200 bg-white p-2 font-mono text-xs" />
     <button type="button" className="mt-2 rounded-lg border border-slate-200 px-3 py-2" onClick={async () => {
@@ -27,5 +28,5 @@ export default function DatabaseDiagnosticDetails({ failure, initiallyOpen = fal
       catch { setCopyStatus('请长按或选中上方文字复制'); }
     }}>复制诊断</button>
     <span role="status" className="mt-2 block">{copyStatus}</span>
-  </details>;
+  </DiagnosticRow>;
 }

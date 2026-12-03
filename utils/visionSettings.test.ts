@@ -102,12 +102,13 @@ describe('识图设置开关', () => {
         expect(urlInput.value).toBe('https://draft.test/v1');
     });
 
-    it('关掉立即改变徽标并落盘，重新打开设置保持关闭，凭据保留', async () => {
+    it('开关显示接入状态，页签名固定，关闭后再进入保留凭据', async () => {
         saved = { baseUrl: 'https://main.test/v1', apiKey: 'main-key', model: 'main',
             visionApi: { enabled: true, baseUrl: 'https://vision.test/v1', apiKey: 'vision-key', model: 'vision' } };
         await act(async () => { root.render(createElement(Harness)); });
         await openVision();
-        expect(visionSection().textContent).toContain('已接入');
+        expect(visionSection().querySelector('[aria-selected="true"]')?.textContent).toBe('识图');
+        expect(visionSection().querySelector('[role="switch"]')?.getAttribute('aria-checked')).toBe('true');
         await act(async () => { visionSection().querySelector<HTMLButtonElement>('[role="switch"]')!.click(); });
         expect(visionSection().querySelector('[role="switch"]')!.getAttribute('aria-checked')).toBe('false');
         expect(visionSection().textContent).toContain('未接入');
@@ -120,7 +121,48 @@ describe('识图设置开关', () => {
         expect(visionSection().querySelector('[role="switch"]')!.getAttribute('aria-checked')).toBe('false');
         await act(async () => { visionSection().querySelector<HTMLButtonElement>('[role="switch"]')!.click(); });
         expect(saved.visionApi?.enabled).toBe(true);
-        expect(visionSection().textContent).toContain('已接入');
+        expect(visionSection().querySelector('[aria-selected="true"]')?.textContent).toBe('识图');
+        expect(saved.model).toBe('main');
+    });
+
+    it('视频位于音频之后，使用设置选择器，切回自配接口可保留并保存原配置', async () => {
+        const custom = { provider: 'custom' as const, baseUrl: 'https://video.test/v1', model: 'video-test', apiKey: 'fixture' };
+        saved = { baseUrl: '', apiKey: '', model: 'main', companionVideoProvider: 'custom', companionVideoProfiles: { custom } };
+        await act(async () => root.render(createElement(Harness)));
+        await openVision();
+        const tabs = [...visionSection().querySelectorAll<HTMLButtonElement>('[role="tab"]')];
+        expect(tabs.map(tab => tab.textContent)).toEqual(['对话', '识图', '音频', '视频', '调用记录']);
+        await act(async () => tabs[3].click());
+        const area = visionSection().querySelector('[data-companion-video]')!;
+        const picker = area.querySelector<HTMLButtonElement>('.settings-select-trigger[aria-label="视频服务商"]')!;
+        for (const label of ['MiniMax', '自配接口']) {
+            await act(async () => picker.click());
+            const option = [...area.querySelectorAll<HTMLElement>('[role="option"]')].find(node => node.textContent?.includes(label))!;
+            await act(async () => option.click());
+        }
+        expect(area.querySelector<HTMLInputElement>('[aria-label="视频模型 ID"]')?.value).toBe(custom.model);
+        await act(async () => area.querySelector<HTMLButtonElement>('button[type="submit"]')!.click());
+        expect(area.querySelector('form [role="status"]')?.textContent).toContain('已保存');
+        expect(saved.companionVideoProfiles?.custom).toMatchObject(custom);
+        expect(saved.model).toBe('main');
+    });
+
+    it('音频页签沿用已保存的独立接口，切换页签不改动主模型', async () => {
+        saved = { baseUrl: '', apiKey: '', model: 'main', audioApi: {
+            enabled: true, baseUrl: 'https://listen.test/v1', apiKey: 'test', model: 'listen', songQuality: 'exhigh',
+        } };
+        await act(async () => root.render(createElement(Harness)));
+        await openVision();
+        const tabs = [...visionSection().querySelectorAll<HTMLButtonElement>('[role="tab"]')];
+        const names = tabs.map(tab => tab.textContent);
+        expect(names.indexOf('音频')).toBe(names.indexOf('识图') + 1);
+        expect(names).not.toContainEqual(expect.stringContaining('接入'));
+        await act(async () => tabs[names.indexOf('音频')].click());
+        expect(visionSection().querySelector('[role="tabpanel"]')?.getAttribute('aria-labelledby')).toBe('settings-api-tab-audio');
+        expect(visionSection().querySelector('[aria-label="接入音频识别 API"]')?.getAttribute('aria-checked')).toBe('true');
+        expect(visionSection().querySelector<HTMLSelectElement>('#audio-api-song-quality')?.value).toBe('exhigh');
+        await act(async () => tabs[names.indexOf('对话')].click());
+        expect(visionSection().querySelector('#audio-api-song-quality')).toBeNull();
         expect(saved.model).toBe('main');
     });
 });

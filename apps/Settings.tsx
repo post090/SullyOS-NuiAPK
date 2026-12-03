@@ -9,7 +9,7 @@ import { readBackupPreferences, updateBackupPreferences } from '../utils/backupP
 import {CharacterWeatherCities} from '../components/settings/CharacterAwarenessSettings';
 import {cleanCharacterWeatherCities} from '../utils/characterWeather';
 import NavigationBallSettings from '../components/settings/NavigationBallSettings';
-import AmsgTabBar from '../components/settings/AmsgTabBar';
+import SettingsTabs from '../components/settings/SettingsTabs';
 import '../components/settings/amsgSettings.css';
 import { settingsShortcutSection } from '../utils/floatingSettings';
 import { FloatingSettingsContext, requestSettingsFocus, useSettingsFocus } from '../utils/settingsNavigation';
@@ -20,7 +20,7 @@ import VoicePromptEditor from '../components/settings/VoicePromptEditor';
 import DialogueApiFields from '../components/settings/DialogueApiFields';
 import DemoModelRow from '../components/settings/DemoModelRow';
 import { pickDialogueApi } from '../utils/characterApi';
-import { isVisionApiReady, describeImageWithVisionApi, VISION_API_TEST_IMAGE_DATA_URL, visionApiConfigFromPreset } from '../utils/visionApi';
+import { describeImageWithVisionApi, VISION_API_TEST_IMAGE_DATA_URL, visionApiConfigFromPreset } from '../utils/visionApi';
 import { llmApiType, normalizeLlmBaseUrl, type LlmApiType } from '../utils/llmEndpoint';
 import { fetchLlm } from '../utils/anthropicApi';
 import DialogueApiStatus from '../components/settings/DialogueApiStatus';
@@ -98,7 +98,7 @@ import AppLockSettingsSection from '../components/settings/AppLockSettingsSectio
 import WebCacheControl from '../components/settings/WebCacheControl';
 import McpConnectionConsole from '../components/settings/McpConnectionConsole';
 import { DB } from '../utils/db';
-import { deriveStations, findActiveStation, stationKey, presetNameFor, renameStationInMeta, loadStationMeta, saveStationMeta, isStationViewConfirmed, markStationViewConfirmed, loadFloatBallConfig, saveFloatBallConfig, type FloatBallConfig, type Station } from '../utils/apiStations';
+import { deriveStations, findActiveStation, stationKey, presetNameFor, renameStationInMeta, loadStationMeta, saveStationMeta, isStationViewConfirmed, markStationViewConfirmed, type Station } from '../utils/apiStations';
 
 // 自动云备份间隔档位（小时）：滑条按下标选档
  const AUTO_BACKUP_STEPS = [6, 12, 24, 48, 72, 168];
@@ -272,18 +272,6 @@ const SettingsSection: React.FC<{
         </section>
     );
 };
-
-/** 卡片内的页签：同类设置合进一张卡片，用页签切换，避免设置页平铺过长 */
-function SettingsTabs<T extends string>({ prefix, label, tabs, selected, onSelect, children }: {
-    prefix: string; label: string; tabs: { id: T; label: string }[]; selected: T; onSelect: (id: T) => void; children: React.ReactNode;
-}) {
-    const floating = React.useContext(FloatingSettingsContext);
-    if (floating) prefix = `floating-${prefix}`;
-    return <>
-        <div className="mb-4"><AmsgTabBar tabs={tabs} selected={selected} onSelect={id => onSelect(id as T)} label={label} prefix={prefix} /></div>
-        <div role="tabpanel" id={`${prefix}-panel-${selected}`} aria-labelledby={`${prefix}-tab-${selected}`}>{children}</div>
-    </>;
-}
 
 let mcpToolConfigSyncTimer: ReturnType<typeof setTimeout> | null = null;
 let pendingMcpToolConfigSync: (() => void) | null = null;
@@ -787,7 +775,6 @@ const Settings: React.FC = () => {
   const [stationModelList, setStationModelList] = useState<string[]>([]);
   const [modelSearch, setModelSearch] = useState(''); // 管理模型面板的搜索框（模型一多好找）
   const [stationModelLoading, setStationModelLoading] = useState(false);
-  const [fbConfig, setFbConfig] = useState<FloatBallConfig>(() => loadFloatBallConfig());
   const [holidaySettingsFocus] = useState(hasHolidaySettingsRequest);
   useEffect(() => { if (holidaySettingsFocus) consumeHolidaySettings(); }, [holidaySettingsFocus]);
   const [showRealtimeModal, setShowRealtimeModal] = useState(holidaySettingsFocus || entry === 'location');
@@ -1155,7 +1142,7 @@ const Settings: React.FC = () => {
   const [exportUserScope, setExportUserScope] = useState<'current' | 'all'>('current');
   // 卡片内页签：备份默认打开已在用的那一侧
   const [backupTab, setBackupTab] = useState<'local' | 'cloud'>(() => cloudBackupConfig.enabled ? 'cloud' : 'local');
-  const [apiTab, setApiTab] = useState<'chat' | 'vision' | 'video' | 'logs'>(entry === 'vision' || entry === 'video' ? entry : 'chat');
+  const [apiTab, setApiTab] = useState<'chat' | 'vision' | 'audio' | 'video' | 'logs'>(entry === 'vision' || entry === 'video' ? entry : 'chat');
   const [videoFocus, setVideoFocus] = useState<CompanionVideoProvider>();
   const [voiceFocus, setVoiceFocus] = useState<{ provider?: TtsProvider }>();
   const [voiceTab, setVoiceTab] = useState<'voice' | 'song'>('voice');
@@ -1684,7 +1671,6 @@ const Settings: React.FC = () => {
   };
 
   // 悬浮球配置：写 localStorage + 广播事件（球挂在 PhoneShell，跨组件同步）
-  const updateFb = (patch: Partial<FloatBallConfig>) => setFbConfig(saveFloatBallConfig(patch));
 
   /**
    * 保存下面这份表单 = 改「当前生效的配置」，**不会**顺手覆盖任何一条预设。
@@ -3523,7 +3509,7 @@ const Settings: React.FC = () => {
             onFocusRequest={() => setApiTab('chat')}
         >
             <SettingsTabs prefix="settings-api" label="API 类型" selected={apiTab} onSelect={setApiTab}
-                tabs={[{ id: 'chat', label: '对话' }, { id: 'vision', label: isVisionApiReady(apiConfig.visionApi) ? '识图 · 已接入' : '识图 · 未接入' }, { id: 'video', label: '视频理解' }, { id: 'logs', label: 'API 调用记录' }]}>
+                tabs={[{ id: 'chat', label: '对话' }, { id: 'vision', label: '识图' }, { id: 'audio', label: '音频' }, { id: 'video', label: '视频' }, { id: 'logs', label: '调用记录' }]}>
             {apiTab === 'chat' ? (
               <div className="api-connection-compact">
             {/* ─── 站点视图（新版）：站点 + 模型双下拉，即选即生效 ─── */}
@@ -3595,195 +3581,7 @@ const Settings: React.FC = () => {
                   当前使用独立模型的角色为：{characters.filter(c => c.dialogueApi).map(c => c.name).join('、') || '暂无'}
                 </p>
               </div>
-            ) : apiTab === 'video' ? <div data-companion-video><CompanionVideoSettings key={videoFocus} initialProvider={videoFocus} api={apiConfig}
-              saveVideoApi={config => updateApiConfig(videoProfilePatch(apiConfig, config))}/></div> : apiTab === 'logs' ? <ApiCallLogModal embedded isOpen onClose={() => setApiTab('chat')} /> : (
-              <div data-vision-settings className="api-connection-compact">
-                <div className="rounded-2xl border border-slate-100 bg-white/60 p-3.5 space-y-2">
-                    <label htmlFor="chat-image-quality" className="block text-xs font-bold text-slate-600">聊天图片画质</label>
-                    <select
-                        id="chat-image-quality"
-                        value={normalizeVisionImageQuality(apiConfig.visionApi?.imageQuality)}
-                        onChange={event => updateApiConfig({ visionApi: {
-                            enabled: false, baseUrl: '', apiKey: '', model: '', ...apiConfig.visionApi,
-                            imageQuality: normalizeVisionImageQuality(event.target.value),
-                        } })}
-                        className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-600"
-                    >
-                        <option value="original">原图（默认，不压缩）</option>
-                        <option value="high">高清（最长边 1600 像素）</option>
-                        <option value="compressed">省流（最长边 600 像素）</option>
-                    </select>
-                    <p className="text-[10px] text-slate-400 leading-relaxed">
-                        选择后立即保存，私聊和群聊共用，未接入独立识图 API 时也生效。原图保留文件画质与格式；高清和省流会缩图并转成 JPEG，GIF 保留动画。
-                        只影响之后发送的图片，已压缩的旧图需要重新发送。原图会占用更多存储和上传流量，仍受模型的图片大小限制。
-                    </p>
-                </div>
-                <div className="rounded-2xl border border-violet-100 bg-violet-50/60 p-3.5">
-                  <div className="flex items-center justify-between gap-3">
-                    <div>
-                      <div className="text-xs font-bold text-slate-600">接入独立识图 API</div>
-                      <p className="text-[10px] text-slate-400 mt-1 leading-relaxed">
-                        适合 DeepSeek 等不能直接看图的主模型。
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      role="switch"
-                      aria-checked={localVisionEnabled}
-                      onClick={handleToggleVisionApi}
-                      className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors ${localVisionEnabled ? 'bg-violet-500' : 'bg-slate-200'}`}
-                    >
-                      <span className={`inline-block h-5 w-5 rounded-full bg-white shadow transition-transform ${localVisionEnabled ? 'translate-x-5' : 'translate-x-0.5'}`} />
-                    </button>
-                  </div>
-                </div>
-
-                <p className="text-[10px] text-slate-400 leading-relaxed px-1">
-                  开启后，每张聊天图片只会先交给这里的视觉模型识别一次，并把结果写成
-                  <span className="font-semibold text-violet-600"> [图片：模型看到的内容] </span>
-                  再发给主 API；之后聊天和重 roll 都直接复用，不会重复识图扣费。关闭时完全沿用原来的图片发送逻辑。
-                </p>
-
-                <div className={localVisionEnabled ? 'opacity-100' : 'opacity-60'}>
-                  <ApiSlotEditor
-                    slotName="独立识图"
-                    allowFollow={false}
-                    source="设置页"
-                    value={apiConfig.visionApi ? pickDialogueApi(apiConfig.visionApi) : { baseUrl: '', apiKey: '', model: '' }}
-                    onCommit={(next) => {
-                      if (!next) return;
-                      setLocalVisionEnabled(true);
-                      updateApiConfig({
-                        visionApi: {
-                          ...apiConfig.visionApi,
-                          enabled: true,
-                          apiType: next.apiType,
-                          baseUrl: next.baseUrl,
-                          apiKey: next.apiKey,
-                          model: next.model,
-                          stream: next.stream,
-                          presetId: next.presetId,
-                          presetFp: next.presetFp,
-                        },
-                      });
-                      setVisionStatusMsg('识图 API 已自动保存并接入');
-                      setTimeout(() => setVisionStatusMsg(''), 2200);
-                    }}
-                    customTestRunner={async (slot) => {
-                      const description = await describeImageWithVisionApi(
-                        VISION_API_TEST_IMAGE_DATA_URL,
-                        {
-                          enabled: true,
-                          apiType: slot.apiType,
-                          baseUrl: slot.baseUrl,
-                          apiKey: slot.apiKey,
-                          model: slot.model,
-                          stream: slot.stream,
-                        },
-                        { appId: 'settings', appName: '设置', purpose: '测试连接' },
-                      );
-                      trackEvent('测试识图 API', { result: '成功' });
-                      return `识图成功 — ${description.slice(0, 80)}`;
-                    }}
-                    helperText="测试连接会发送一张内置小图，验证模型确实具备看图能力。"
-                    meta={{ appId: 'settings', appName: '设置' }}
-                  />
-                </div>
-                {visionStatusMsg && (
-                  <div className="text-[11px] text-center text-violet-600 bg-violet-50 px-3 py-2 rounded-xl">{visionStatusMsg}</div>
-                )}
-              </div>
-            )}
-            </SettingsTabs>
-        </SettingsSection>}
-
-        {/* API 切换悬浮球 — 全局小球，点开快速切站/切模型 */}
-        <SettingsSection
-            title="API 悬浮球"
-            icon={
-                <div className="p-2 bg-violet-100/50 rounded-xl text-violet-600">
-                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="w-4 h-4">
-                        <path strokeLinecap="round" strokeLinejoin="round" d="M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" />
-                        <path strokeLinecap="round" strokeLinejoin="round" d="M15.75 12a3.75 3.75 0 1 1-7.5 0 3.75 3.75 0 0 1 7.5 0Z" />
-                    </svg>
-                </div>
-            }
-            actions={
-                <button
-                    type="button"
-                    onClick={() => updateFb({ enabled: !fbConfig.enabled })}
-                    className={`relative inline-flex h-5 w-9 items-center rounded-full transition-colors ${fbConfig.enabled ? 'bg-primary' : 'bg-slate-200'}`}
-                >
-                    <span className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform ${fbConfig.enabled ? 'translate-x-4' : 'translate-x-0.5'}`} />
-                </button>
-            }
-        >
-            <p className="text-[10px] text-slate-400 leading-relaxed mb-3">
-                开启后桌面会多一颗可拖动的小球，点一下就能切 API 站和主模型，不用每次钻进设置。拖到屏幕两侧自动吸边。
-            </p>
-            {fbConfig.enabled && (
-                <div className="space-y-4">
-                    <div>
-                        <div className="flex items-center justify-between mb-1">
-                            <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">大小</span>
-                            <span className="text-[10px] font-mono text-slate-400">{fbConfig.size}px</span>
-                        </div>
-                        <input type="range" min="36" max="64" step="2" value={fbConfig.size}
-                            onChange={e => updateFb({ size: parseInt(e.target.value, 10) })}
-                            className="w-full h-2 bg-primary/10 rounded-full appearance-none accent-primary" />
-                    </div>
-                    <div>
-                        <div className="flex items-center justify-between mb-1">
-                            <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">透明度</span>
-                            <span className="text-[10px] font-mono text-slate-400">{Math.round(fbConfig.opacity * 100)}%</span>
-                        </div>
-                        <input type="range" min="0.3" max="1" step="0.05" value={fbConfig.opacity}
-                            onChange={e => updateFb({ opacity: parseFloat(e.target.value) })}
-                            className="w-full h-2 bg-primary/10 rounded-full appearance-none accent-primary" />
-                    </div>
-                    <div className="flex items-center justify-between">
-                        <div>
-                            <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">颜色跟随主题</span>
-                            <p className="text-[9px] text-slate-300 mt-0.5">换主题时球的默认样式会跟着变</p>
-                        </div>
-                        <div className="flex items-center gap-2">
-                            {fbConfig.color !== 'auto' && (
-                                <input type="color" value={fbConfig.color}
-                                    onChange={e => updateFb({ color: e.target.value })}
-                                    className="w-8 h-8 rounded-lg border border-slate-200 bg-transparent cursor-pointer" />
-                            )}
-                            <button
-                                type="button"
-                                onClick={() => updateFb({ color: fbConfig.color === 'auto' ? '#8b5cf6' : 'auto' })}
-                                className={`relative inline-flex h-5 w-9 items-center rounded-full transition-colors ${fbConfig.color === 'auto' ? 'bg-primary' : 'bg-slate-200'}`}
-                            >
-                                <span className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform ${fbConfig.color === 'auto' ? 'translate-x-4' : 'translate-x-0.5'}`} />
-                            </button>
-                        </div>
-                    </div>
-                </div>
-            )}
-        </SettingsSection>
-
-        <SettingsSection
-            title="音频识别 API"
-            badge={
-                <span className={`text-[9px] font-bold px-2 py-1 rounded-full ${
-                    apiConfig.audioApi?.enabled
-                        ? 'bg-rose-100 text-rose-600'
-                        : 'bg-slate-100 text-slate-400'
-                }`}>
-                    {apiConfig.audioApi?.enabled ? '已接入' : '未接入'}
-                </span>
-            }
-            icon={
-                <div className="p-2 bg-rose-100/60 rounded-xl text-rose-600">
-                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="w-4 h-4">
-                        <path strokeLinecap="round" strokeLinejoin="round" d="m9 9 10.5-3m0 6.553v3.75a2.25 2.25 0 0 1-1.632 2.163l-1.32.377a1.803 1.803 0 1 1-.99-3.467l2.31-.66a2.25 2.25 0 0 0 1.632-2.163Zm0 0V2.25L9 5.25v10.303m0 0v3.75a2.25 2.25 0 0 1-1.632 2.163l-1.32.377a1.803 1.803 0 0 1-.99-3.467l2.31-.66A2.25 2.25 0 0 0 9 15.553Z" />
-                    </svg>
-                </div>
-            }
-        >
+            ) : apiTab === 'audio' ? (
             <div className="space-y-4">
                 <div className="rounded-2xl border border-rose-100 bg-rose-50/60 p-3.5">
                     <div className="flex items-center justify-between gap-3">
@@ -3870,7 +3668,108 @@ const Settings: React.FC = () => {
                     </div>
                 )}
             </div>
-        </SettingsSection>
+            ) : apiTab === 'video' ? <div data-companion-video><CompanionVideoSettings key={videoFocus} initialProvider={videoFocus} api={apiConfig}
+              saveVideoApi={config => updateApiConfig(videoProfilePatch(apiConfig, config))}/></div> : apiTab === 'logs' ? <ApiCallLogModal embedded isOpen onClose={() => setApiTab('chat')} /> : (
+              <div data-vision-settings className="api-connection-compact">
+                <div className="rounded-2xl border border-slate-100 bg-white/60 p-3.5 space-y-2">
+                    <label htmlFor="chat-image-quality" className="block text-xs font-bold text-slate-600">聊天图片画质</label>
+                    <select
+                        id="chat-image-quality"
+                        value={normalizeVisionImageQuality(apiConfig.visionApi?.imageQuality)}
+                        onChange={event => updateApiConfig({ visionApi: {
+                            enabled: false, baseUrl: '', apiKey: '', model: '', ...apiConfig.visionApi,
+                            imageQuality: normalizeVisionImageQuality(event.target.value),
+                        } })}
+                        className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-600"
+                    >
+                        <option value="original">原图（默认，不压缩）</option>
+                        <option value="high">高清（最长边 1600 像素）</option>
+                        <option value="compressed">省流（最长边 600 像素）</option>
+                    </select>
+                    <p className="text-[10px] text-slate-400 leading-relaxed">
+                        选择后立即保存，私聊和群聊共用，未接入独立识图 API 时也生效。原图保留文件画质与格式；高清和省流会缩图并转成 JPEG，GIF 保留动画。
+                        只影响之后发送的图片，已压缩的旧图需要重新发送。原图会占用更多存储和上传流量，仍受模型的图片大小限制。
+                    </p>
+                </div>
+                <div className="rounded-2xl border border-violet-100 bg-violet-50/60 p-3.5">
+                  <div className="flex items-center justify-between gap-3">
+                    <div>
+                      <div className="text-xs font-bold text-slate-600">接入独立识图 API</div>
+                      <p className="text-[10px] text-slate-400 mt-1 leading-relaxed">
+                        适合 DeepSeek 等不能直接看图的主模型。
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-label="接入独立识图 API"
+                      aria-checked={localVisionEnabled}
+                      onClick={handleToggleVisionApi}
+                      className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors ${localVisionEnabled ? 'bg-violet-500' : 'bg-slate-200'}`}
+                    >
+                      <span className={`inline-block h-5 w-5 rounded-full bg-white shadow transition-transform ${localVisionEnabled ? 'translate-x-5' : 'translate-x-0.5'}`} />
+                    </button>
+                  </div>
+                </div>
+
+                <p className="text-[10px] text-slate-400 leading-relaxed px-1">
+                  开启后，每张聊天图片只会先交给这里的视觉模型识别一次，并把结果写成
+                  <span className="font-semibold text-violet-600"> [图片：模型看到的内容] </span>
+                  再发给主 API；之后聊天和重 roll 都直接复用，不会重复识图扣费。关闭时完全沿用原来的图片发送逻辑。
+                </p>
+
+                <div className={localVisionEnabled ? 'opacity-100' : 'opacity-60'}>
+                  <ApiSlotEditor
+                    slotName="独立识图"
+                    allowFollow={false}
+                    source="设置页"
+                    value={apiConfig.visionApi ? pickDialogueApi(apiConfig.visionApi) : { baseUrl: '', apiKey: '', model: '' }}
+                    onCommit={(next) => {
+                      if (!next) return;
+                      setLocalVisionEnabled(true);
+                      updateApiConfig({
+                        visionApi: {
+                          ...apiConfig.visionApi,
+                          enabled: true,
+                          apiType: next.apiType,
+                          baseUrl: next.baseUrl,
+                          apiKey: next.apiKey,
+                          model: next.model,
+                          stream: next.stream,
+                          presetId: next.presetId,
+                          presetFp: next.presetFp,
+                        },
+                      });
+                      setVisionStatusMsg('识图 API 已自动保存并接入');
+                      setTimeout(() => setVisionStatusMsg(''), 2200);
+                    }}
+                    customTestRunner={async (slot) => {
+                      const description = await describeImageWithVisionApi(
+                        VISION_API_TEST_IMAGE_DATA_URL,
+                        {
+                          enabled: true,
+                          apiType: slot.apiType,
+                          baseUrl: slot.baseUrl,
+                          apiKey: slot.apiKey,
+                          model: slot.model,
+                          stream: slot.stream,
+                        },
+                        { appId: 'settings', appName: '设置', purpose: '测试连接' },
+                      );
+                      trackEvent('测试识图 API', { result: '成功' });
+                      return `识图成功 — ${description.slice(0, 80)}`;
+                    }}
+                    helperText="测试连接会发送一张内置小图，验证模型确实具备看图能力。"
+                    meta={{ appId: 'settings', appName: '设置' }}
+                  />
+                </div>
+                {visionStatusMsg && (
+                  <div className="text-[11px] text-center text-violet-600 bg-violet-50 px-3 py-2 rounded-xl">{visionStatusMsg}</div>
+                )}
+              </div>
+            )}
+            </SettingsTabs>
+        </SettingsSection>}
 
         {/* 语音与写歌 — 非 LLM 类 API，不会跟随预设切换 */}
         {(!entry || section === 'audio') && <SettingsSection

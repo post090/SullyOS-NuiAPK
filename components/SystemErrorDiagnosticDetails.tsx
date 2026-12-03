@@ -1,3 +1,5 @@
+import { WarningCircle } from '@phosphor-icons/react';
+import DiagnosticRow from './settings/DiagnosticRow';
 import React, { useState } from 'react';
 import { useOS } from '../context/OSContext';
 import { serializeSystemLogsExport } from '../utils/networkRequestSource';
@@ -15,12 +17,9 @@ export default function SystemErrorDiagnosticDetails() {
         : '当前会话暂无系统错误或接口异常记录。';
 
     return (
-        <details className="mt-3 w-full text-left" onToggle={() => setCopyStatus('')}>
-            <summary className="cursor-pointer">
-                本次运行错误记录（{systemLogs.length} 条，不含聊天正文与密钥）
-            </summary>
+        <DiagnosticRow title="运行错误记录" icon={<WarningCircle size={18}/>} count={systemLogs.length} onToggle={() => setCopyStatus('')}>
             <p className="mt-2 leading-relaxed">
-                顶部报错胶囊关闭后仍可在此回看和复制本次打开期间的接口及运行错误记录。
+                可以复制本次打开期间的接口及运行错误，记录不含聊天正文与密钥。
             </p>
             <textarea
                 aria-label="本次运行错误记录"
@@ -69,6 +68,6 @@ export default function SystemErrorDiagnosticDetails() {
                 )}
             </div>
             {copyStatus && <span role="status" className="mt-2 block">{copyStatus}</span>}
-        </details>
+        </DiagnosticRow>
     );
 }
