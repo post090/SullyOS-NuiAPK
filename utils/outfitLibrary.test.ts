@@ -1,4 +1,5 @@
 import {it,expect,afterEach,vi} from 'vitest';
+import {serveWardrobeFromDisk} from './wardrobeDiskLoader';
 import * as T from 'three';
 import {readFileSync} from 'node:fs';
 import {makeOutfit,applyOutfit,exportOutfit,importOutfit} from '../apps/room3d/chibi/outfitLibrary';

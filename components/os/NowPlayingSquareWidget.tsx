@@ -1,7 +1,7 @@
 /**
- * 方形「正在播放」组件 — 用于桌面第二页的风车布局
+ * 方形「正在播放」组件 — 桌面上占 2×2 格的音乐组件
  * — 全局 Music Context 驱动，点击跳到 Music App。
- * — 填满父容器（由父的 aspect-square 约束成方形）。
+ * — 填满父容器（桌面把它放进一个居中的正方形区域）。
  */
 import React from 'react';
 import { Play, Pause, SkipBack, SkipForward } from '@phosphor-icons/react';
@@ -9,6 +9,7 @@ import { isPaperWallpaper, useOS } from '../../context/OSContext';
 import { useMusic } from '../../context/MusicContext';
 import { AppID } from '../../types';
 import { useBlobRefUrl } from '../../utils/blobRef';
+import { parseColorLuminance } from '../../utils/blurPolicy';
 
 const formatTime = (sec: number) => {
   if (!isFinite(sec) || sec < 0) sec = 0;
@@ -98,6 +99,7 @@ const NowPlayingSquareWidget: React.FC<{ contentColor: string }> = ({ contentCol
 
   // 浅色系变体（外观设置可切换）：白卡 + 深字，给不喜欢深色玻璃卡的用户。
   const light = !!theme.nowPlayingWidgetLight;
+  const darkCardInk = (parseColorLuminance(contentColor) ?? 0) >= 0.5 ? contentColor : '#f5f2fa';
   const palette = paper
     ? {
         textColor: '#4b4136',
@@ -130,7 +132,7 @@ const NowPlayingSquareWidget: React.FC<{ contentColor: string }> = ({ contentCol
         playColor: '#ffffff',
       }
     : {
-        textColor: contentColor,
+        textColor: darkCardInk,
         cardBg: 'rgba(20,18,24,0.82)',
         cardBorder: '1px solid rgba(255,255,255,0.14)',
         cardShadow: '0 8px 30px rgba(0,0,0,0.22), inset 0 1px 0 rgba(255,255,255,0.07)',
@@ -141,7 +143,7 @@ const NowPlayingSquareWidget: React.FC<{ contentColor: string }> = ({ contentCol
         thumbBg: 'rgba(255,255,255,0.1)',
         thumbBorder: '1px solid rgba(255,255,255,0.18)',
         trackBg: 'rgba(255,255,255,0.15)',
-        playBg: contentColor,
+        playBg: darkCardInk,
         playColor: 'rgba(20,18,24,0.95)',
       };
 

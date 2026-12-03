@@ -125,6 +125,28 @@ describe('识图设置开关', () => {
         expect(saved.model).toBe('main');
     });
 
+    it('视频位于音频之后，使用设置选择器，切回自配接口可保留并保存原配置', async () => {
+        const custom = { provider: 'custom' as const, baseUrl: 'https://video.test/v1', model: 'video-test', apiKey: 'fixture' };
+        saved = { baseUrl: '', apiKey: '', model: 'main', companionVideoProvider: 'custom', companionVideoProfiles: { custom } };
+        await act(async () => root.render(createElement(Harness)));
+        await openVision();
+        const tabs = [...visionSection().querySelectorAll<HTMLButtonElement>('[role="tab"]')];
+        expect(tabs.map(tab => tab.textContent)).toEqual(['对话', '识图', '音频', '视频', '调用记录']);
+        await act(async () => tabs[3].click());
+        const area = visionSection().querySelector('[data-companion-video]')!;
+        const picker = area.querySelector<HTMLButtonElement>('.settings-select-trigger[aria-label="视频服务商"]')!;
+        for (const label of ['MiniMax', '自配接口']) {
+            await act(async () => picker.click());
+            const option = [...area.querySelectorAll<HTMLElement>('[role="option"]')].find(node => node.textContent?.includes(label))!;
+            await act(async () => option.click());
+        }
+        expect(area.querySelector<HTMLInputElement>('[aria-label="视频模型 ID"]')?.value).toBe(custom.model);
+        await act(async () => area.querySelector<HTMLButtonElement>('button[type="submit"]')!.click());
+        expect(area.querySelector('form [role="status"]')?.textContent).toContain('已保存');
+        expect(saved.companionVideoProfiles?.custom).toMatchObject(custom);
+        expect(saved.model).toBe('main');
+    });
+
     it('音频页签沿用已保存的独立接口，切换页签不改动主模型', async () => {
         saved = { baseUrl: '', apiKey: '', model: 'main', audioApi: {
             enabled: true, baseUrl: 'https://listen.test/v1', apiKey: 'test', model: 'listen', songQuality: 'exhigh',

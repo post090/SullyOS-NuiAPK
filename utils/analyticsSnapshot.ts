@@ -1,3 +1,4 @@
+import { hasCustomPlacement } from './callRolePlacement';
 import { resolveTimeContractTheme } from './timeContract';
 import { getThinkingChainSettings } from './thinkingChainPrompt';
 import { loadChatInputPreferences } from './chatInputPreferences';
@@ -54,6 +55,7 @@ import { loadUserLocationConfig } from './userLocationPrivacy';
 import { reducedBlurSetting } from './blurPolicy';
 import { isUsageReminderEnabled } from './usageReminder';
 import { IS_IOS_PACKAGE } from './iosPackage';
+import { readAppLockSettings } from './appLock';
 
 /** 布尔开关转「开 / 关」，带默认值。 */
 const onOff = (v: boolean | undefined, dflt = false) => ((v ?? dflt) ? '开' : '关');
@@ -99,6 +101,17 @@ export async function collectDataScale(characters: CharacterProfile[]): Promise<
     };
 }
 
+/** 用户从组件库加出来的实例数：实例表里带 `#` 的键（不带 `#` 的是默认实例的设置，不算）。 */
+function addedWidgetCount(instances: unknown): number {
+    return instances && typeof instances === 'object' ? Object.keys(instances).filter(id => id.includes('#')).length : 0;
+}
+
+/** 桌面上有没有被移除的默认组件：音乐、方图看两个显隐开关，其余看 launcherRemovedWidgets。 */
+function removedDefaultWidget(theme: OSTheme): boolean {
+    return theme.launcherMusicVisible === false || theme.launcherImageVisible === false
+        || (Array.isArray(theme.launcherRemovedWidgets) && theme.launcherRemovedWidgets.length > 0);
+}
+
 /**
  * 收集「当前在用的是哪套外观」。
  *
@@ -128,6 +141,11 @@ export function collectAppearance(
         减弱模糊: reducedBlurSetting(),
         // 自定义字体是用户上传的文件或自填 URL，只报用没用，绝不报是什么
         自定义字体: theme.customFont ? '用了' : '没用',
+        // 桌面组件库（docs/launcher-widgets.md）：只数个数、报有没有，实例 id、模板名字和内容、CSS、角色 id、图片一概不碰
+        桌面加的组件: bucketFewCount(addedWidgetCount(theme.launcherWidgetInstances)),
+        桌面自制模板: bucketFewCount(Array.isArray(theme.launcherCustomWidgets) ? theme.launcherCustomWidgets.length : 0),
+        桌面组件样式: typeof theme.launcherWidgetCss === 'string' && theme.launcherWidgetCss.trim() ? '用了' : '没用',
+        移除过默认组件: removedDefaultWidget(theme) ? '是' : '否',
         // ── 聊天外观 ──
         气泡主题: presetOrCustom(activeChar?.bubbleStyle, Object.keys(PRESET_THEMES)),
         气泡样式: theme.chatBubbleStyle ?? 'modern',
@@ -144,6 +162,8 @@ export function collectAppearance(
         发送键样式: theme.chatSendButtonStyle ?? 'circle',
         卡片对齐: theme.chatModuleAlign ?? 'center',
         // ── 头像与表情 ──
+        通话角色构图: hasCustomPlacement(activeChar?.companionAvatar?.callPlacements?.video)
+            || hasCustomPlacement(activeChar?.companionAvatar?.callPlacements?.companion) ? '调过' : '默认',
         头像形状: theme.chatAvatarShape ?? 'circle',
         头像尺寸: theme.chatAvatarSize ?? 'medium',
         头像显示: theme.chatAvatarVisibility ?? 'both',
@@ -443,11 +463,13 @@ function collectSARDialogueCounts(): Record<string, string> {
 }
 
 /** SAR 发布功能单独参与冷启动轮转，不加宽原有功能快照。 */
-export function collectSARFeatureFlags(): Record<string, string> {
+export function collectSARFeatureFlags(api?: Partial<APIConfig>): Record<string, string> {
     const input = loadChatInputPreferences();
     const sar = readSARClubState();
     return {
         // ── SAR / 输入习惯 / 周年赠礼：只上报固定状态 ──
+        豆包连续听: onOff((api?.companionSttProvider === 'settings' ? api.sttProvider : api?.companionSttProvider ?? api?.companionStt?.provider ?? api?.sttProvider) === 'doubao'),
+        豆包电话听写: onOff(api?.sttProvider === 'doubao'),
         发送键生成: onOff(input.sendButtonGenerates),
         回车发送: onOff(input.enterToSend),
         自动回复: onOff(input.autoReply),
@@ -507,6 +529,19 @@ export function cloudGenSnapshotValue(global: FeatureSources['amsg2Global']): st
  * 纯函数 + 直接读 localStorage 两种来源都有：能同步读到的（MCP、点单、QQ 桥、
  * 自习室）在这里自己读，OSContext 只需要传它 state 里那几份。
  */
+/**
+ * 应用锁的配置漏斗。可锁名单和角色开关两边都有才锁得了东西，卡在哪一边要修的引导不同，所以不压成开 / 关。
+ * 「可主动上锁」只算两个开关都开着的角色：主动开关在总开关关着时不起作用。
+ */
+function appLockStage(characters: CharacterProfile[]): string {
+    const settings = readAppLockSettings();
+    const listed = settings.apps.length > 0 || settings.chat;
+    const enabled = characters.filter(c => c.appLockEnabled === true);
+    if (!enabled.length) return listed ? '有名单没开角色' : '没配';
+    if (!listed) return '开了角色名单空';
+    return enabled.some(c => c.appLockProactive === true) ? '可主动上锁' : '仅应要求';
+}
+
 export function collectFeatureFlags(src: FeatureSources): Record<string, string> {
     const rt = src.realtimeConfig;
     const mcpServers = loadMcpServers();
@@ -590,6 +625,11 @@ export function collectFeatureFlags(src: FeatureSources): Record<string, string>
         语音合成: src.apiConfig.apiKey || src.apiConfig.minimaxApiKey || src.apiConfig.fishAudioApiKey || src.apiConfig.elevenLabsApiKey
             ? enumOrCustom(src.apiConfig.ttsProvider, TTS_PROVIDERS, 'minimax')
             : '没配',
+        同行保持亮屏: onOff(src.apiConfig.companionKeepAwake !== false),
+        同行暂离继续: onOff(src.apiConfig.companionContinueAway !== false),
+        同行独立接话线路: onOff(!!src.apiConfig.companionQuickApi),
+        同行短接话: onOff(src.apiConfig.companionQuickReply === true),
+        同行插话打断: onOff(src.apiConfig.companionBargeIn !== false),
         API线路预设数: bucketFewCount(src.apiPresetCount),
         自习室独立线路: hasLocalJsonConfig('study_api_config') ? '配了' : '没配',
         彼方独立线路: src.vrIndependentApi ? '配了' : '没配',
@@ -616,6 +656,9 @@ export function collectFeatureFlags(src: FeatureSources): Record<string, string>
         单独关了即时对话的角色数: bucketFewCount(
             amsg2ActiveChars.filter((ch) => ch.activeMsg2Config?.instantChatEnabled === false).length,
         ),
+
+        // ── 应用锁 ──
+        应用锁: appLockStage(src.characters),
     };
 }
 

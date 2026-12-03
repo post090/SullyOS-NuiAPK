@@ -3,18 +3,18 @@ import React,{act} from 'react';
 import {createRoot} from 'react-dom/client';
 import {beforeEach,afterEach,it,expect,vi} from 'vitest';
 import {useHomeSchedule} from '../apps/room3d/useHomeSchedule';
-const mocks=vi.hoisted(()=>({read:vi.fn(),position:vi.fn(),voyage:vi.fn<()=>Promise<null|{voyage:{destination:string}}>>(async()=>null)}));
+const mocks=vi.hoisted(()=>({read:vi.fn(),position:vi.fn(),visits:vi.fn(),voyage:vi.fn<()=>Promise<null|{voyage:{destination:string}}>>(async()=>null)}));
 vi.mock('./dailySchedule',()=>({getDailyScheduleForChar:mocks.read}));
 vi.mock('./voyage/life',()=>({getVoyageDailySchedule:mocks.voyage}));
 vi.mock('./homePresence',()=>({homePresence:mocks.position}));
-vi.mock('./homeVisits',async original=>({...await original<typeof import('./homeVisits')>(),readHomeVisits:vi.fn(async()=>[])}));
+vi.mock('./homeVisits',async original=>({...await original<typeof import('./homeVisits')>(),readHomeVisits:mocks.visits}));
 vi.mock('./scheduleTime',()=>({getCurrentScheduleSlotIndex:()=>0}));
 (globalThis as any).IS_REACT_ACT_ENVIRONMENT=true;
 let root:ReturnType<typeof createRoot>,host:HTMLDivElement;
 let enabled=true,busy=false;
 const editor={finishAutonomousAction:vi.fn(),setScheduleLabel:vi.fn(),setResidentRoom:vi.fn(),getState:()=>({autonomy:enabled}),getHomeScene:()=>({present:true,roomId:'r',busy,actions:[{id:'bed',kind:'sleep'}]}),performHomeAction:vi.fn(()=> 'started')};
 function Harness({suspended=false,on=true}:{suspended?:boolean;on?:boolean}){const {away,currentSchedule}=useHomeSchedule(editor as any,{id:'c',scheduleFeatureEnabled:on} as any,true,suspended);return React.createElement('output',{'data-schedule':currentSchedule?`${currentSchedule.startTime} ${currentSchedule.activity}`:''},String(away));}
-beforeEach(()=>{vi.useFakeTimers();enabled=true;busy=false;vi.clearAllMocks();mocks.read.mockResolvedValue({date:'2026-10-03',slots:[{startTime:'00:00',activity:'休息'}]});mocks.position.mockReturnValue({kind:'home',roomId:'r'});host=document.createElement('div');document.body.append(host);root=createRoot(host);});
+beforeEach(()=>{vi.useFakeTimers();enabled=true;busy=false;vi.clearAllMocks();mocks.read.mockResolvedValue({date:'2026-10-03',slots:[{startTime:'00:00',activity:'休息'}]});mocks.position.mockReturnValue({kind:'home',roomId:'r'});mocks.visits.mockResolvedValue([]);host=document.createElement('div');document.body.append(host);root=createRoot(host);});
 afterEach(()=>{act(()=>root.unmount());host.remove();vi.useRealTimers();});
 async function render(props={}){await act(async()=>{root.render(React.createElement(Harness,props));});}
 it('keeps a traveler away even with routine generation switched off',async()=>{
