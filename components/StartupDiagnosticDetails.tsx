@@ -1,3 +1,5 @@
+import { Browser } from '@phosphor-icons/react';
+import DiagnosticRow from './settings/DiagnosticRow';
 import React, { useState } from 'react';
 import { trackEvent } from '../utils/analytics';
 
@@ -10,12 +12,11 @@ function report(): string {
 export default function StartupDiagnosticDetails() {
   const [diagnostic, setDiagnostic] = useState('');
   const [copyStatus, setCopyStatus] = useState('');
-  return <details className="mt-3 w-full text-left" onToggle={event => {
+  return <DiagnosticRow title="网页启动诊断" icon={<Browser size={18}/>} onToggle={event => {
     if (!event.currentTarget.open) return;
     setDiagnostic(report());
     trackEvent('展开网页启动诊断');
   }}>
-    <summary className="cursor-pointer">网页启动诊断（含最近异常记录）</summary>
     <p className="mt-2 leading-relaxed">启动异常自动保留在本机，恢复后也能复制。不保存聊天或密钥，不自动上传。</p>
     <textarea aria-label="网页启动诊断" readOnly value={diagnostic}
       className="mt-2 h-44 w-full select-text rounded-lg border border-slate-200 bg-white p-2 font-mono text-xs" />
@@ -27,5 +28,5 @@ export default function StartupDiagnosticDetails() {
       catch { setCopyStatus('请长按或选中上方文字复制'); }
     }}>复制启动诊断</button>
     <span role="status" className="mt-2 block">{copyStatus}</span>
-  </details>;
+  </DiagnosticRow>;
 }

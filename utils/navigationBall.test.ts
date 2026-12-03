@@ -32,6 +32,26 @@ beforeEach(() => {
 afterEach(async () => { await act(async () => root.unmount()); host.remove(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 const render = async (element: React.ReactNode) => act(async () => root.render(element));
 const click = async (button: Element) => act(async () => (button as HTMLElement).click());
+it('悬浮球页签独立控制音乐、快捷导航和 API 球，复位音乐位置保留开关', async () => {
+  localStorage.setItem('globalMiniPlayer.enabled.v1', '0');
+  localStorage.setItem('globalMiniPlayer.bubblePos.v1', '{"x":40,"y":60}');
+  await render(React.createElement(NavigationBallSettings));
+  await click(host.querySelector('[aria-expanded="false"]')!);
+  const tab = (name: string) => host.querySelector(`[role="tab"][aria-label="${name}"]`)!;
+  await click(tab('音乐'));
+  expect(host.querySelector('[role="switch"]')?.getAttribute('aria-checked')).toBe('false');
+  await click([...host.querySelectorAll('button')].find(button => button.textContent === '恢复默认位置')!);
+  expect(localStorage.getItem('globalMiniPlayer.bubblePos.v1')).toBeNull();
+  expect(localStorage.getItem('globalMiniPlayer.enabled.v1')).toBe('0');
+  await click(host.querySelector('[role="switch"]')!);
+  await click(tab('API 切换'));
+  await click(host.querySelector('[role="switch"]')!);
+  expect(JSON.parse(localStorage.getItem('os_api_floatball')!).enabled).toBe(true);
+  await click(tab('快捷导航'));
+  expect(host.querySelector('[role="switch"]')?.getAttribute('aria-checked')).toBe('false');
+  await click(tab('音乐'));
+  expect(host.querySelector('[role="switch"]')?.getAttribute('aria-checked')).toBe('true');
+});
 it('在当前页面打开聊天预设，取消不改配置，选中整套同步，空库原地打开 API 配置', async () => {
   const preset = { id: 'second', name: '备用', config: { baseUrl: 'https://second.test', apiKey: 'second-key', model: 'second' } };
   state.apiPresets = [preset];

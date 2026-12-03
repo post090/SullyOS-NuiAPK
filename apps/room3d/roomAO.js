@@ -9,43 +9,57 @@ import {FullScreenQuad} from 'three/addons/postprocessing/Pass.js';
 // 也不接收——深度遍里没有人物，角色像素算出的遮蔽其实是身后家具的纹路，
 // 会像「透过身体看到身后家具」一样印在角色身上；蒙版遍在同一深度缓冲上
 // 把人物补画成纯白，合成时蒙版像素跳过遮蔽。
-// 卡通画风：遮蔽二值化为硬边色带，乘冷调阴影色而非压黑；原始画风：平滑衰减。
+// 接触范围按房间单位计算，避免远离墙面的家具给墙壁投出一圈色带。
 export function createRoomAO(renderer,scene,camera){
  let image=null,depthTarget=null,width=0,height=0;
  const size=new T.Vector2();
  const vertexShader='varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}';
  const material=new T.ShaderMaterial({depthTest:false,depthWrite:false,toneMapped:false,
   uniforms:{image:{value:null},depth:{value:null},mask:{value:null},
-   uNear:{value:.1},uFar:{value:200},uRadius:{value:new T.Vector2()},uStrength:{value:.5},
+   uNear:{value:.1},uFar:{value:200},uRadius:{value:new T.Vector2()},uWorldRadius:{value:.1},
+   uTexel:{value:new T.Vector2()},uStrength:{value:.5},
    uShade:{value:new T.Color('#b9b6dd')},uToon:{value:1}},
   vertexShader,
   fragmentShader:`varying vec2 vUv;uniform sampler2D image;uniform sampler2D depth;uniform sampler2D mask;
-   uniform float uNear,uFar,uStrength,uToon;uniform vec2 uRadius;uniform vec3 uShade;
+   uniform float uNear,uFar,uStrength,uToon,uWorldRadius;uniform vec2 uRadius,uTexel;uniform vec3 uShade;
    vec3 srgbToLinear(vec3 c){return mix(c/12.92,pow((c+.055)/1.055,vec3(2.4)),step(.04045,c));}
-   float contact(vec2 uv,float center){
-    float dz=(center-texture2D(depth,uv).x)*(uFar-uNear);
-    return smoothstep(.015,.065,dz)*(1.-smoothstep(.45,1.1,dz));
+   float viewDepth(vec2 uv){return texture2D(depth,uv).x*(uFar-uNear);}
+   float slope(float before,float center,float after){
+    float left=center-before,right=after-center;
+    return abs(left)<abs(right)?left:right;
+   }
+   float contact(vec2 centerUv,float center,vec2 gradient,vec2 offset){
+    vec2 uv=(floor((centerUv+offset)/uTexel)+.5)*uTexel;
+    if(any(lessThan(uv,vec2(0.)))||any(greaterThan(uv,vec2(1.))))return 0.;
+    vec2 delta=uv-centerUv;
+    float dz=center-viewDepth(uv);
+    float distanceRatio=length(vec3(delta/uRadius,dz/uWorldRadius));
+    float abovePlane=dz+dot(gradient,delta/uTexel);
+    return (1.-smoothstep(.45,1.,distanceRatio))*smoothstep(.005,.03,abovePlane);
    }
    float occlusion(){
-    float center=texture2D(depth,vUv).x;
+    vec2 uv=(floor(vUv/uTexel)+.5)*uTexel;
+    float center=viewDepth(uv);
     float coverage=texture2D(mask,vUv).r;
-    if(center>=1.||coverage>=1.)return 0.;
-    // 两圈错开半个方向，平衡横竖向细节；近邻深度比接收阴影的表面小。
+    if(center>=uFar-uNear||coverage>=1.)return 0.;
+    // 取较连续的一侧估计接收面斜率。斜坡、平墙自身不会产生遮蔽。
+    vec2 dx=vec2(uTexel.x,0.),dy=vec2(0.,uTexel.y);
+    vec2 gradient=vec2(slope(viewDepth(uv-dx),center,viewDepth(uv+dx)),
+                       slope(viewDepth(uv-dy),center,viewDepth(uv+dy)));
     float sum=0.;
-    for(int i=0;i<8;i++){
-     float a=float(i)*.78539816;
-     sum+=contact(vUv+uRadius*.45*vec2(cos(a),sin(a)),center);
-     sum+=contact(vUv+uRadius*vec2(cos(a+.39269908),sin(a+.39269908)),center);
+    for(int i=0;i<6;i++){
+     float a=float(i)*1.04719755;
+     sum+=contact(uv,center,gradient,uRadius*.35*vec2(cos(a),sin(a)));
+     sum+=contact(uv,center,gradient,uRadius*.72*vec2(cos(a+.52359878),sin(a+.52359878)));
     }
-    return (sum/16.)*(1.-coverage);
+    return (sum/12.)*(1.-coverage);
    }
    void main(){
     vec3 base=srgbToLinear(texture2D(image,vUv).rgb);
     float occ=occlusion();
     vec3 col;
     if(uToon>.5){
-     // 卡渲：二值遮蔽带，smoothstep 出干净边缘；乘冷调阴影色（同色阶暗档思路）。
-     col=mix(base,base*uShade,smoothstep(.30,.55,occ)*uStrength);
+     col=mix(base,base*uShade,occ*uStrength);
     }else{
      col=base*(1.-occ*uStrength);
     }
@@ -58,7 +72,7 @@ export function createRoomAO(renderer,scene,camera){
  const MASK_LAYER=30,swap=[];
  const maskMaterial=new T.MeshBasicMaterial({color:0xffffff,toneMapped:false,depthWrite:false});
  return {
-  render(roots,{toon=true,strength=.5,radius=.14}={}){
+  render(roots,{toon=true,strength=.5,radius=.1}={}){
    renderer.getDrawingBufferSize(size);
    const w=size.x,h=size.y;
    if(width!==w||height!==h){
@@ -69,6 +83,7 @@ export function createRoomAO(renderer,scene,camera){
    // GPU 会返回脏值——AO 沿轮廓边缘抹出脏带（正是「描边不干净」的来源），必须 Nearest。
    const depthTexture=new T.DepthTexture(hw,hh);depthTexture.minFilter=depthTexture.magFilter=T.NearestFilter;
     depthTarget=new T.WebGLRenderTarget(hw,hh,{depthTexture});
+    material.uniforms.uTexel.value.set(1/hw,1/hh);
     material.uniforms.image.value=image;
     material.uniforms.depth.value=depthTexture;
     material.uniforms.mask.value=depthTarget.texture;
@@ -76,6 +91,7 @@ export function createRoomAO(renderer,scene,camera){
    }
    material.uniforms.uNear.value=camera.near;material.uniforms.uFar.value=camera.far;
    const worldRadius=radius*camera.zoom;
+   material.uniforms.uWorldRadius.value=radius;
    material.uniforms.uRadius.value.set(worldRadius/(camera.right-camera.left),worldRadius/(camera.top-camera.bottom));
    material.uniforms.uStrength.value=strength;
    material.uniforms.uToon.value=toon?1:0;

@@ -19,9 +19,7 @@ import AlbumDetailPage, { AlbumSource } from './music/AlbumDetailPage';
 import ArtistPage, { ArtistSource } from './music/ArtistPage';
 import CharRecentPage from './music/CharRecentPage';
 import SongActionsSheet from './music/SongActionsSheet';
-import {
-  MINIPLAYER_ENABLED_KEY, MINIPLAYER_CMD_EVENT, MiniPlayerCmd,
-} from '../components/os/GlobalMiniPlayer';
+import { useMusicBallEnabled, setMusicBallEnabled, resetMusicBallPosition } from '../utils/musicBallSettings';
 import LocalLibraryPage from './music/LocalLibraryPage';
 import { shareOrDownloadBlob } from '../utils/shareExport';
 import { packageHas } from '../utils/iosPackage';
@@ -52,13 +50,7 @@ const MusicApp: React.FC = () => {
     regeneratingId, regeneratingStatus,
   } = useMusic();
   const [showQueue, setShowQueue] = useState(false);
-  // 全局音乐悬浮球开关（状态存 localStorage，改动时用 CustomEvent 即时通知球本体）
-  const [miniBallOn, setMiniBallOn] = useState<boolean>(() => {
-    try { return localStorage.getItem(MINIPLAYER_ENABLED_KEY) !== '0'; } catch { return true; }
-  });
-  const sendMiniBallCmd = (cmd: MiniPlayerCmd) => {
-    window.dispatchEvent(new CustomEvent(MINIPLAYER_CMD_EVENT, { detail: cmd }));
-  };
+  const miniBallOn = useMusicBallEnabled();
   const isCurrentRegenerating = !!current && current.id === regeneratingId;
   const [showMusicCookie, setShowMusicCookie] = useState(false);
   // 把对轴入口和单曲循环按钮移到 SubActions 里，避免散乱
@@ -810,15 +802,8 @@ const MusicApp: React.FC = () => {
                 <div className="text-[9px] mt-0.5 italic" style={{ color: C.faint }}>含桌面；后台放歌时可快捷控制播放</div>
               </div>
               <button
-                onClick={() => {
-                  const next = !miniBallOn;
-                  setMiniBallOn(next);
-                  try {
-                    if (next) localStorage.removeItem(MINIPLAYER_ENABLED_KEY);
-                    else localStorage.setItem(MINIPLAYER_ENABLED_KEY, '0');
-                  } catch {}
-                  sendMiniBallCmd({ type: 'set-enabled', enabled: next });
-                }}
+                onClick={() => setMusicBallEnabled(!miniBallOn)}
+                role="switch" aria-checked={miniBallOn}
                 className="shrink-0 w-11 h-6 rounded-full relative transition-all"
                 style={{
                   background: miniBallOn ? `linear-gradient(135deg, ${C.primary}, ${C.accent})` : 'rgba(0,0,0,0.12)',
@@ -834,7 +819,7 @@ const MusicApp: React.FC = () => {
             </div>
             <button
               onClick={() => {
-                sendMiniBallCmd({ type: 'reset-pos' });
+                resetMusicBallPosition();
                 addToast('悬浮球已回到默认位置（右下角）', 'success');
               }}
               className="w-full mt-2.5 py-2 rounded-xl text-[10px] tracking-wider shizuku-glass transition-all"
