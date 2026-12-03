@@ -12,11 +12,10 @@ export const outlineShellsVisible={value:true};
 const materialCache=new Map();
 let hidden=null;
 
-// 透明件（玻璃、纱帘）不画壳；材质数组里的透明组用全丢弃的占位材质保持分组对齐。
+// 保留材质分组的索引，透明组不提交描边绘制。
 function hiddenMaterial(){
  if(!hidden){
-  hidden=new T.MeshBasicMaterial({alphaTest:1,transparent:false,toneMapped:false});
-  hidden.color.set(0);
+  hidden=new T.MeshBasicMaterial({visible:false});
  }
  return hidden;
 }
