@@ -1,7 +1,20 @@
 import {describe,it,expect} from 'vitest';
 import {roomLightBudget} from '../apps/room3d/renderQuality.js';
+import { BoxGeometry, Mesh, MeshBasicMaterial } from 'three';
+import { addOutlineShells, disposeOutlineShells } from '../apps/room3d/outlineShell.js';
 
 describe('room lighting work limits',()=>{
+ it('draws the frame outline but skips the glass group of the same furniture mesh',()=>{
+  const frame=new MeshBasicMaterial(),glass=new MeshBasicMaterial({transparent:true,opacity:.3});
+  const mesh=new Mesh(new BoxGeometry(),[frame,glass]);
+  try {
+   addOutlineShells(mesh);
+   const shell=mesh.children[0] as Mesh<BoxGeometry,MeshBasicMaterial[]>;
+   expect(shell.material.map(material=>material.visible)).toEqual([true,false]);
+   expect(mesh.material[1]).toBe(glass);
+   expect(glass.visible).toBe(true);
+  }finally{disposeOutlineShells();mesh.geometry.dispose();frame.dispose();glass.dispose();}
+ });
  it('keeps a window shadow in power-saving mode without the extra outline scene pass',()=>{
   for(const touch of [false,true])expect(roomLightBudget('eco',touch)).toMatchObject({windows:1,keyShadow:false,outline:false});
  });
