@@ -1,7 +1,14 @@
+import { Capacitor } from '@capacitor/core';
+import { companionSpeechProvider } from './companion/setup';
+import { VOICE_LANGUAGE_OPTIONS } from './voiceLanguage';
+import { normalizePlacement } from './callRolePlacement';
+import { resolveTtsProvider } from './ttsProvider';
+import { getSttProviderLabel, resolveSttProvider } from './speechToText';
 import { resolveTimeContractTheme } from './timeContract';
 import { BUNDLED_ANDROID_CHANNELS, RELEASE_CHANNEL } from './releaseChannel';
 import type { useOS } from '../context/OSContext';
-import type { CharacterProfile } from '../types';
+import type { CharacterProfile, OSTheme } from '../types';
+import { BUILTIN_WIDGET_KINDS, widgetKindDef } from './launcherWidgetKinds';
 import { getThinkingChainSettings } from './thinkingChainPrompt';
 import { loadChatInputPreferences } from './chatInputPreferences';
 import { readFloatingSettingsUsage } from './floatingSettings';
@@ -12,6 +19,7 @@ import { llmApiType } from './llmEndpoint';
 import { resolveMemoryPalaceWaterline } from './memoryPalace/waterline';
 import { ActiveMsgStore, isInstantChatSwitchedOn } from './activeMsgStore';
 import { isAmsg2GloballyEnabled } from './amsgGlobalGate';
+import { domesticMiniMaxVideoKey, videoNeedsOwnEndpoint, isCompanionArkPlan, resolveCompanionVideoApi, selectedVideoProvider, videoProfile } from './companion/videoProviders';
 import { resolveCloudGenFeatureSwitches } from './cloudGen/settings';
 import { CLOUD_GEN_PURPOSES, CLOUD_GEN_PURPOSE_META } from './cloudGen/types';
 import { isCloudGenHintOff } from './cloudGen/hint';
@@ -19,11 +27,34 @@ import { reducedBlurSetting } from './blurPolicy';
 import { isUsageReminderEnabled } from './usageReminder';
 import { IS_IOS_PACKAGE } from './iosPackage';
 import { resolveDateLeaveDelayMinutes } from './dateLeaveReminder';
+import { activeAppLocks, readAppLockSettings, readAppLocks } from './appLock';
 
 const dateOption = (value: string | undefined, allowed: readonly string[], fallback: string) =>
     value ? (allowed.includes(value) ? value : '未识别，按默认处理') : fallback;
 
-type SettingsSource = Pick<ReturnType<typeof useOS>, 'apiConfig' | 'memoryPalaceConfig' | 'realtimeConfig' | 'theme' | 'isDataLoaded'> & Partial<Pick<ReturnType<typeof useOS>, 'remoteVectorConfig' | 'userProfile'>>;
+/** 这几套皮肤各自渲染主屏，没有组件库。 */
+const SKINS_WITHOUT_WIDGETS = ['mobilegame', 'tamagotchi', 'homely', 'companion'];
+
+/** 默认桌面组件库的概况。只给个数和内置组件的名字；模板的名字和内容、组件样式、指定的角色、照片都不进答疑。 */
+function launcherWidgetSummary(theme: OSTheme) {
+    const instances = theme.launcherWidgetInstances && typeof theme.launcherWidgetInstances === 'object' ? Object.keys(theme.launcherWidgetInstances) : [];
+    const removedIds = Array.isArray(theme.launcherRemovedWidgets) ? theme.launcherRemovedWidgets.filter((id): id is string => typeof id === 'string') : [];
+    const removed = [...new Set([
+        ...(theme.launcherMusicVisible === false ? [BUILTIN_WIDGET_KINDS.music.name] : []),
+        ...(theme.launcherImageVisible === false ? [BUILTIN_WIDGET_KINDS.image.name] : []),
+        // 只认内置种类表里的名字，存储里的其他字符串不原样带出去
+        ...removedIds.map(id => widgetKindDef(BUILTIN_WIDGET_KINDS, id)?.name).filter((name): name is string => !!name),
+    ])];
+    return {
+        当前桌面皮肤有组件库: !SKINS_WITHOUT_WIDGETS.includes(theme.skin ?? 'default'),
+        从组件库加的组件数: instances.filter(id => id.includes('#')).length,
+        自制模板数: Array.isArray(theme.launcherCustomWidgets) ? theme.launcherCustomWidgets.length : 0,
+        写了组件样式: typeof theme.launcherWidgetCss === 'string' && !!theme.launcherWidgetCss.trim(),
+        移除了的默认组件: removed.length ? removed : '无',
+    };
+}
+
+type SettingsSource = Pick<ReturnType<typeof useOS>, 'apiConfig' | 'memoryPalaceConfig' | 'realtimeConfig' | 'theme' | 'isDataLoaded'> & Partial<Pick<ReturnType<typeof useOS>, 'remoteVectorConfig' | 'userProfile' | 'characters'>>;
 type Endpoint = { baseUrl: string; apiKey: string; model: string };
 function endpointFields(config: Endpoint) {
     const name = config.model?.trim() || '';
@@ -36,11 +67,17 @@ function endpointFields(config: Endpoint) {
 
 /** 每次发送时从当前空间投影答疑字段。配置原件、用户档案和凭据不进入答疑正文。 */
 export async function readHelpDeskSettings(os: SettingsSource, char?: CharacterProfile) {
-    if (!os.isDataLoaded) return { 状态: '本机设置还在载入，本轮不可判断' };
+    // 手册里标了「iOS 安装包里没有」的功能，11 号按这一项决定怎么答。
+    const platform = IS_IOS_PACKAGE ? 'iOS 安装包'
+        : Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android' ? '安卓安装包' : '网页版（含添加到主屏幕）';
+    if (!os.isDataLoaded) return { 当前平台: platform, 状态: '本机设置还在载入，本轮不可判断' };
     const { apiConfig, memoryPalaceConfig, realtimeConfig } = os;
     const input = loadChatInputPreferences();
     const globalPush = await ActiveMsgStore.getGlobalConfig().catch(() => null);
     const chatApi = resolveDialogueApi(apiConfig, char);
+    const profile = videoProfile(apiConfig, selectedVideoProvider(apiConfig));
+    const videoApi = resolveCompanionVideoApi(profile, domesticMiniMaxVideoKey(apiConfig), apiConfig.minimaxRegion === 'overseas' ? apiConfig.minimaxApiKey : undefined) ?? profile;
+    const speech = companionSpeechProvider(apiConfig);
     const thinking = char && getThinkingChainSettings(char, os.userProfile);
     const mode = char && resolveContextRangeMode(char);
     let translated: boolean | null = null;
@@ -50,10 +87,27 @@ export async function readHelpDeskSettings(os: SettingsSource, char?: CharacterP
     }
     const effectiveMain = resolveGlobalMainApi(apiConfig);
     const effectiveMemoryLight = resolveAuxiliaryApi(memoryPalaceConfig.lightLLM, effectiveMain);
+    const appLockSettings = readAppLockSettings();
     return {
+        当前平台: platform,
         悬浮球设置入口: readFloatingSettingsUsage(),
         API预设: { 数量: readStoredPresets().length, 主对话使用预设: inspectSlotPresetBinding(apiConfig).status === 'bound', 首次配置入口: '设置 → API → 新建预设 → 创建并选用' },
         主对话: { ...endpointFields(effectiveMain), 接口: llmApiType(effectiveMain), 流式: !!effectiveMain.stream, 输出上限: dialogueMaxTokens(effectiveMain) },
+        角色语音引擎: { fishaudio: '鱼声 Fish Audio', minimax: 'MiniMax', elevenlabs: 'ElevenLabs' }[resolveTtsProvider(apiConfig)],
+        电话听写: getSttProviderLabel(resolveSttProvider(apiConfig)),
+        同行: {
+            保持亮屏: apiConfig.companionKeepAwake !== false,
+            暂离时继续同行: apiConfig.companionContinueAway !== false,
+            接话模型: apiConfig.companionQuickApi?.model || '跟随正式回复',
+            即时接话: apiConfig.companionQuickReply === true,
+            插话打断: apiConfig.companionBargeIn !== false,
+            语音识别: speech === 'browser' ? '浏览器' : getSttProviderLabel(speech),
+            对话模型: apiConfig.companionDialogueApi?.model || '沿用聊天',
+            发声平台: apiConfig.companionTtsProvider || '沿用设置',
+            语音密钥已填: !!apiConfig.companionStt?.apiKey?.trim(),
+            视频配置: videoApi && videoNeedsOwnEndpoint(videoApi.baseUrl) ? '需自配跨域地址，仅本机预览' : videoApi ? endpointFields(videoApi) : '未配置',
+            视频计费入口: isCompanionArkPlan(videoApi?.baseUrl || '') ? '已购 Agent Plan' : '普通或自定义 API',
+        },
         私聊与群聊输入: { 自动回复: input.autoReply, 发送键代替生成: input.sendButtonGenerates, 回车发送: input.enterToSend, 表情联想: input.emojiSuggestions },
         共用心象提示词模式: os.userProfile?.thinkingChainPrompt?.mode === 'replace' ? '替换默认提示词' : '追加',
         全局记忆服务: {
@@ -65,9 +119,16 @@ export async function readHelpDeskSettings(os: SettingsSource, char?: CharacterP
         },
         实时感知: { 天气开关: !!realtimeConfig.weatherEnabled, 热点开关: !!realtimeConfig.newsEnabled },
         // 减弱模糊：「自动」= 开关没开，但浏览器（Firefox）或系统「减弱透明度」已经关掉了毛玻璃。
-        外观: { 深色模式: !!os.theme.darkMode, 减弱模糊: reducedBlurSetting(), 时光契约与桌面日历: resolveTimeContractTheme(os.theme.scheduleAppTheme) },
+        外观: { 深色模式: !!os.theme.darkMode, 减弱模糊: reducedBlurSetting(), 时光契约与桌面日历: resolveTimeContractTheme(os.theme.scheduleAppTheme), 桌面组件: launcherWidgetSummary(os.theme) },
         // 设置 → 使用提醒：连续使用每满 2 小时弹窗提醒一次。只有 iOS 安装包有这个开关。
         ...(IS_IOS_PACKAGE ? { 连续使用提醒: isUsageReminderEnabled() } : {}),
+        // 设置 → 应用锁。「角色说锁了却没锁上」先看名单空不空、有几个角色开了开关。
+        应用锁: {
+            可被锁的App数: appLockSettings.apps.length, 联系人聊天窗口: appLockSettings.chat,
+            同时拦电话: appLockSettings.chatAlsoCall, 同时拦见面: appLockSettings.chatAlsoDate,
+            允许上锁的角色数: os.characters ? os.characters.filter(c => c.appLockEnabled === true).length : '未能读取',
+            正在生效的锁数: activeAppLocks(readAppLocks(), Date.now()).length,
+        },
         主动消息全局: globalPush ? {
             总开关: isAmsg2GloballyEnabled(globalPush), Worker地址已填: !!globalPush.workerUrl?.trim(),
             // 「功能总览 → 云端生成」里的开关；私聊那一行就是全局即时对话开关。
@@ -87,6 +148,8 @@ export async function readHelpDeskSettings(os: SettingsSource, char?: CharacterP
             原文范围: mode === 'adaptive' ? '自适应' : '手动', 手动条数: mode === 'manual' ? clampManualContextLimit(char.contextLimit) : undefined,
             整理节奏: resolveMemoryPalaceWaterline(char.memoryPalaceWaterline), 小眼睛开启月份数: char.activeMemoryMonths?.length ?? 0,
             允许按月查阅: char.monthlyRecallEnabled !== false, 挂载世界书数: char.mountedWorldbooks?.length ?? 0,
+            通话翻译: char.callVoiceLang ? VOICE_LANGUAGE_OPTIONS.find(item => item.value === char.callVoiceLang)?.label || '自定义' : '关闭',
+            角色构图: { 同行: normalizePlacement(char.companionAvatar?.callPlacements?.companion), 视频通话: normalizePlacement(char.companionAvatar?.callPlacements?.video) },
             停用的挂载世界书数: char.mountedWorldbooks?.filter(book => book.disable || book.bookDisabled).length ?? 0,
             // 条目只在设定的场景里生效；「某个 App 里世界书没起作用」先看这里。
             限定了启用场景的世界书数: char.mountedWorldbooks?.filter(book => book.scenes != null).length ?? 0,
@@ -94,6 +157,7 @@ export async function readHelpDeskSettings(os: SettingsSource, char?: CharacterP
             心象提示词范围: thinking?.scope === 'character' ? '仅当前角色' : '所有角色（共用）',
             心象提示词模式: thinking?.mode === 'replace' ? '替换默认提示词' : '追加',
             时间感知: char.timeAwarenessEnabled !== false, 主动消息角色开关: char.activeMsg2Config?.enabled === true,
+            应用锁: { 允许上锁: char.appLockEnabled === true, 允许主动上锁: char.appLockProactive === true },
             陪伴默认体验: {
                 行动选择: char.dateActionChoicesEnabled === true,
                 文风: dateOption(char.dateStyleConfig?.style, ['cinematic', 'plain', 'lyrical', 'playful', 'intense', 'syrup', 'dark_comedy', 'suspense', 'drama', 'slice_of_life'], 'cinematic'),

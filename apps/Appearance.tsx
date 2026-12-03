@@ -1,4 +1,3 @@
-import { isSavedFontId } from '../utils/fontLibrary';
 import { resolveTimeContractTheme, TIME_CONTRACT_THEMES } from '../utils/timeContract';
 
 import React, { useState, useRef, useCallback, useEffect } from 'react';
@@ -24,9 +23,13 @@ import { Check, ImageSquare, Sparkle, Trash, UploadSimple } from '@phosphor-icon
 import AppIconEditor from '../components/appearance/AppIconEditor';
 import BootAnimationSettings from '../components/appearance/BootAnimationSettings';
 import FullscreenSettings from '../components/appearance/FullscreenSettings';
+import FontLibraryPanel from '../components/appearance/FontLibraryPanel';
+import { importFontFile, isSavedFontId } from '../utils/fontLibrary';
 import { shareOrDownloadBlob } from '../utils/shareExport';
 import { readShareFile } from '../utils/pngShare';
 import BeautyShareChannel from '../components/appearance/BeautyShareChannel';
+import { BeautyContentsDialog } from '../components/share/BeautyShareContents';
+import { presetSelectionAnalytics, type BeautyShareSelection } from '../utils/beautyShareContents';
 import { hasBeautyReceiveRequest,hasBeautyLibraryRequest } from '../utils/beautyNavigation';
 import { useConfirmDialog } from '../hooks/useConfirmDialog';
 import { getReducedBlurPreference, setReducedBlurPreference, useReducedBlur } from '../utils/blurPolicy';
@@ -314,10 +317,10 @@ const PresetPreview: React.FC<{ preset: AppearancePreset }> = ({ preset }) => {
 interface PresetManagerProps {
     presets: AppearancePreset[];
     onSave: (name: string) => void;
-    onApply: (id: string) => void;
+    onApply: (id: string, selection?: BeautyShareSelection) => Promise<void>;
     onDelete: (id: string) => void;
     onRename: (id: string, name: string) => void;
-    onExport: (id: string) => Promise<Blob>;
+    onExport: (id: string, selection?: BeautyShareSelection) => Promise<Blob>;
     onImport: (file: File) => Promise<unknown>;
     addToast: (msg: string, type?: Toast['type']) => void;
     currentTheme: OSTheme;
@@ -329,6 +332,8 @@ const PresetManager: React.FC<PresetManagerProps> = ({ presets, onSave, onApply,
     const [editName, setEditName] = useState('');
     const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
     const importRef = useRef<HTMLInputElement>(null);
+    // 应用和导出前都先列出预设里的内容让用户勾选
+    const [picking, setPicking] = useState<{ preset: AppearancePreset; mode: 'apply' | 'share' } | null>(null);
 
     const handleSave = () => {
         const name = newName.trim() || `预设 ${new Date().toLocaleDateString('zh-CN')}`;
@@ -336,17 +341,18 @@ const PresetManager: React.FC<PresetManagerProps> = ({ presets, onSave, onApply,
         setNewName('');
     };
 
-    const handleExport = async (id: string) => {
+    const handleExport = async (id: string, selection: BeautyShareSelection) => {
         try {
             const preset = presets.find(p => p.id === id);
             // 导出前明文密钥体检 + 二次确认（外观预设正常不含密钥 → 提示「安全，可分享」）。
             if (!(await confirmExportSafety(preset))) return;
-            const blob = await onExport(id);
+            const blob = await onExport(id, selection);
             const fileName = `appearance_${preset?.name || 'preset'}.zip`;
             const title = `外观预设 - ${preset?.name || 'preset'}`;
 
             const result = await shareOrDownloadBlob({ blob, fileName, shareTitle: title, card: { kind: 'appearance', title: preset?.name || '外观预设' } });
             if (result === 'cancelled') return;
+            trackEvent('按内容导出外观预设', presetSelectionAnalytics({ type: 'sully_appearance_preset', ...preset }, selection, 'share'));
             addToast(result === 'shared' ? '已打开预设分享面板' : '预设已导出', 'success');
         } catch (e: any) {
             addToast(e.message || '导出失败', 'error');
@@ -448,11 +454,11 @@ const PresetManager: React.FC<PresetManagerProps> = ({ presets, onSave, onApply,
                                     )}
 
                                     <div className="flex gap-1.5 flex-wrap">
-                                        <button onClick={() => { onApply(preset.id); trackEvent('应用已保存外观预设'); }}
+                                        <button onClick={() => setPicking({ preset, mode: 'apply' })}
                                             className="px-3 py-1.5 bg-primary text-white text-[10px] font-bold rounded-lg active:scale-95 transition-transform shadow-sm">
                                             应用
                                         </button>
-                                        <button onClick={() => handleExport(preset.id)}
+                                        <button onClick={() => setPicking({ preset, mode: 'share' })}
                                             className="px-3 py-1.5 bg-green-50 text-green-600 text-[10px] font-bold rounded-lg border border-green-200 active:scale-95 transition-transform">
                                             导出
                                         </button>
@@ -488,6 +494,22 @@ const PresetManager: React.FC<PresetManagerProps> = ({ presets, onSave, onApply,
             <div className="text-[10px] text-slate-400 text-center px-4 pb-4">
                 外观预设既可以单独导入/导出，也会随系统整合备份一起保存。你可以保存多个预设并随时切换。
             </div>
+            {picking && (
+                <BeautyContentsDialog
+                    key={`${picking.mode}:${picking.preset.id}`}
+                    mode={picking.mode}
+                    title={`${picking.mode === 'apply' ? '应用' : '导出'}「${picking.preset.name}」`}
+                    confirm={picking.mode === 'apply' ? '应用' : '导出'}
+                    pack={{ type: 'sully_appearance_preset', ...picking.preset }}
+                    onClose={() => setPicking(null)}
+                    onConfirm={async selection => {
+                        if (picking.mode === 'share') return handleExport(picking.preset.id, selection);
+                        await onApply(picking.preset.id, selection);
+                        trackEvent('应用已保存外观预设');
+                        trackEvent('按内容应用外观预设', presetSelectionAnalytics({ type: 'sully_appearance_preset', ...picking.preset }, selection, 'apply'));
+                    }}
+                />
+            )}
         </div>
     );
 };
@@ -499,7 +521,11 @@ const Appearance: React.FC = () => {
   const [reducedBlurOn, setReducedBlurOn] = useState(getReducedBlurPreference);
   // 开关关着、减弱样式却已生效 = 浏览器或系统设置自动关掉了模糊，这时开关不改变画面。
   const reducedBlurAuto = useReducedBlur() && !reducedBlurOn;
-  useAppShortcut(ShortcutAppID.Appearance, intent => setActiveTab((intent.entryId || 'theme') as typeof activeTab));
+  // 存储用量面板的「管理字体」会带 entryId: 'fonts' 打开外观：落在系统主题页并滚到全局字体。
+  useAppShortcut(ShortcutAppID.Appearance, intent => {
+      if (intent.entryId === 'fonts') { setActiveTab('theme'); setFontMode('local'); setFontEntry('storage'); setScrollToFonts(true); return; }
+      setActiveTab((intent.entryId || 'theme') as typeof activeTab);
+  });
   const [shareBusy, setShareBusy] = useState(false);
   const wallpaperInputRef = useRef<HTMLInputElement>(null);
   const [wallpaperUrl, setWallpaperUrl] = useState('');
@@ -515,6 +541,15 @@ const Appearance: React.FC = () => {
   // Font State
   const [fontMode, setFontMode] = useState<'local' | 'web'>('local');
   const [webFontUrl, setWebFontUrl] = useState('');
+  const [fontLibraryVersion, setFontLibraryVersion] = useState(0);
+  const fontSectionRef = useRef<HTMLElement>(null);
+  const [scrollToFonts, setScrollToFonts] = useState(false);
+  const [fontEntry, setFontEntry] = useState<'appearance' | 'storage'>('appearance');
+  useEffect(() => {
+      if (!scrollToFonts || activeTab !== 'theme') return;
+      fontSectionRef.current?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+      setScrollToFonts(false);
+  }, [scrollToFonts, activeTab]);
 
   // Desktop Decoration DIY State
   const decoInputRef = useRef<HTMLInputElement>(null);
@@ -807,35 +842,20 @@ const Appearance: React.FC = () => {
 
   const handleFontUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
       const file = e.target.files?.[0];
+      // Clear input so the same file can be picked again
+      if (fontInputRef.current) fontInputRef.current.value = '';
       if (!file) return;
-      
-      const allowedExts = ['.ttf', '.otf', '.woff', '.woff2'];
-      const ext = file.name.substring(file.name.lastIndexOf('.')).toLowerCase();
-      
-      if (!allowedExts.includes(ext)) {
-          addToast('仅支持 ttf/otf/woff/woff2 格式', 'error');
-          return;
-      }
 
       addToast('正在处理字体文件...', 'info');
-      
-      const reader = new FileReader();
-      reader.onload = async (ev) => {
-          try {
-              const dataUrl = ev.target?.result as string;
-              const { rememberFontDataUrl } = await import('../utils/fontLibrary');
-              await rememberFontDataUrl(dataUrl, file.name.replace(/\.[^.]+$/, ''));
-              updateTheme({ customFont: dataUrl });
-              addToast('系统字体已更新', 'success');
-          } catch(err) {
-              addToast('字体加载失败', 'error');
-          }
-      };
-      reader.onerror = () => addToast('读取失败', 'error');
-      reader.readAsDataURL(file);
-      
-      // Clear input
-      if (fontInputRef.current) fontInputRef.current.value = '';
+      try {
+          // 存进共用字体库（同一个文件只存一份），外观只记字体编号。
+          const font = await importFontFile(file);
+          await updateTheme({ customFont: font.id });
+          setFontLibraryVersion(version => version + 1);
+          addToast('系统字体已更新', 'success');
+      } catch (err) {
+          addToast(err instanceof Error ? err.message : '字体加载失败', 'error');
+      }
   };
 
   const applyWebFont = () => {
@@ -1231,7 +1251,7 @@ const Appearance: React.FC = () => {
                 </section>
 
                 {/* Global Font Section */}
-                <section className="bg-white rounded-3xl p-5 shadow-sm border border-slate-100">
+                <section ref={fontSectionRef} className="bg-white rounded-3xl p-5 shadow-sm border border-slate-100 scroll-mt-4">
                     <h2 className="text-sm font-bold text-slate-400 uppercase tracking-widest mb-4">全局字体 (Global Font)</h2>
                     <div className="mb-5">
                         <div className="text-xs text-slate-500 mb-2">首页时间字体（更换壁纸时保持）</div>
@@ -1272,6 +1292,17 @@ const Appearance: React.FC = () => {
                                 </div>
                             </div>
                             <input type="file" ref={fontInputRef} className="hidden" accept=".ttf,.otf,.woff,.woff2" onChange={handleFontUpload} />
+                            <FontLibraryPanel
+                                currentFont={theme.customFont}
+                                presets={appearancePresets}
+                                characters={characters}
+                                refreshKey={fontLibraryVersion}
+                                entry={fontEntry}
+                                onUse={fontId => updateTheme({ customFont: fontId })}
+                                onCurrentDeleted={() => updateTheme({ customFont: undefined })}
+                                requestConfirm={requestConfirm}
+                                addToast={addToast}
+                            />
                         </>
                     ) : (
                         <div className="space-y-2">
@@ -1339,7 +1370,7 @@ const Appearance: React.FC = () => {
                     <div className="flex items-center justify-between">
                         <div>
                             <div className="text-sm font-medium text-slate-700">音乐卡片浅色系</div>
-                            <div className="text-[10px] text-slate-400 mt-0.5">桌面第二页「正在播放」卡片改用浅色样式。仅默认皮肤生效。</div>
+                            <div className="text-[10px] text-slate-400 mt-0.5">桌面上的「正在播放」卡片改用浅色样式。仅默认皮肤生效。</div>
                         </div>
                         <button
                             onClick={() => updateTheme({ nowPlayingWidgetLight: !theme.nowPlayingWidgetLight })}
@@ -1478,14 +1509,14 @@ const Appearance: React.FC = () => {
                 <BootAnimationSettings theme={theme} updateTheme={updateTheme} />
                 </section>
 
-                {/* Page 1 Desktop Square Image */}
+                {/* Desktop Square Image */}
                 <section className="bg-white rounded-3xl p-5 shadow-sm border border-slate-100">
-                    <h2 className="text-sm font-bold text-slate-400 uppercase tracking-widest mb-2">首页方形图片</h2>
+                    <h2 className="text-sm font-bold text-slate-400 uppercase tracking-widest mb-2">桌面方形图片</h2>
                     <label className="flex items-center gap-2 mb-3 text-sm text-slate-700">
                         <input type="checkbox" checked={theme.launcherImageVisible !== false} onChange={e => updateTheme({ launcherImageVisible: e.target.checked })} />
                         显示图片组件
                     </label>
-                    <p className="text-[10px] text-slate-400 mb-4">桌面第二页的方形图片，长按下方预览可清除图片；取消勾选可隐藏组件。</p>
+                    <p className="text-[10px] text-slate-400 mb-4">桌面上占 2×2 格的方形图片组件，可在桌面整理模式里拖到任意位置。长按下方预览可清除图片；取消勾选可隐藏组件。</p>
                     <div className="flex justify-center bg-slate-50 p-3 rounded-2xl border border-slate-100">
                         {(() => {
                             const slot = 'dsq';
@@ -1804,7 +1835,7 @@ const Appearance: React.FC = () => {
                             </button>
                         </div>
                     )}
-                    <div className="text-[10px] text-slate-400 mt-3 px-1">提示: 装饰会叠加显示在桌面第二页上，可自由调节每个装饰的位置、大小、旋转和透明度。支持上传自定义图片或使用预设贴纸。</div>
+                    <div className="text-[10px] text-slate-400 mt-3 px-1">提示: 装饰会叠加显示在桌面第三页上，可自由调节每个装饰的位置、大小、旋转和透明度。支持上传自定义图片或使用预设贴纸。</div>
                 </section>
             </>
         ) : activeTab === 'icons' ? (

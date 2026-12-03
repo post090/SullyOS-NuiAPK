@@ -18,6 +18,7 @@ import { RestoreDamagedAssetsStartupNotice } from './BackupMissingAssetsNotice';
 import StatusBar from './os/StatusBar';
 import { SARModuleMonitor } from './sar/SARModuleMonitor';
 import Launcher from '../apps/Launcher';
+import { CompanionSessionSlot } from './companion/CompanionSessionSlot';
 import CompanionLockChrome from './os/CompanionLockChrome';
 import { loadCompanionFrameStyle } from './os/companionFrameStyles';
 import { createPreloadableLazy, type PreloadableLazy } from './os/preloadableLazy';
@@ -63,6 +64,7 @@ const BrowserApp = lazyApp(() => import('../apps/BrowserApp'));
 const SongwritingApp = lazyApp(() => import('../apps/SongwritingApp'));
 const MusicApp = lazyApp(() => import('../apps/MusicApp'));
 const CallApp = lazyApp(() => import('../apps/CallApp'));
+const CompanionApp = lazyApp(() => import('../apps/CompanionApp'));
 const VoiceDesignerApp = lazyApp(() => import('../apps/VoiceDesignerApp'));
 const GuidebookApp = lazyApp(() => import('../apps/GuidebookApp'));
 const LifeSimApp = lazyApp(() => import('../apps/LifeSimApp'));
@@ -97,6 +99,7 @@ let idlePreloadCursor = 0;
 // AppID → 懒加载组件，供「按下即预取」复用同一个模块 Promise。
 // AppID 由下方 import 引入，ES 模块提升后全模块可用。
 const APP_BY_ID: Partial<Record<AppID, PreloadableLazy>> = {
+  [AppID.Companion]: CompanionApp,
   [AppID.Settings]: Settings, [AppID.Character]: Character, [AppID.Chat]: Chat,
   [AppID.GroupChat]: GroupChat, [AppID.ThemeMaker]: ThemeMaker, [AppID.Appearance]: Appearance,
   [AppID.Gallery]: Gallery, [AppID.Date]: DateApp, [AppID.User]: UserApp,
@@ -137,6 +140,8 @@ import { IS_IOS_PACKAGE } from '../utils/iosPackage';
 import { isIOSStandaloneWebApp, resolveStatusBarMode } from '../utils/iosStandalone';
 import { canHideShellBackdropWhenSettled, useReducedBlur } from '../utils/blurPolicy';
 import AppErrorBoundary from './os/AppErrorBoundary';
+import AppLockScreen from './os/AppLockScreen';
+import { findAppLock, useAppLocks } from '../utils/appLock';
 import GlobalMiniPlayer from './os/GlobalMiniPlayer';
 import ApiFloatBall from './ApiFloatBall';
 import NavigationBall from './os/NavigationBall';
@@ -498,6 +503,9 @@ const PhoneShell: React.FC = () => {
   const reducedBlur = useReducedBlur();
   const deploymentNotice = useDeploymentNotice();
   const [settledApp, setSettledApp] = useState<AppID>(activeApp);
+  const appLocks = useAppLocks();
+  // 通话 App 卸载时不会挂起正在打的电话。进来时没锁的那一次就不再中途换成遮罩页，否则通话直接丢；下次进来再拦。
+  const callOpenedUnlockedRef = useRef(false);
 
   useEffect(() => {
     if (activeApp === AppID.Launcher) {
@@ -816,7 +824,7 @@ const PhoneShell: React.FC = () => {
   }, [activeApp, handleBack, deploymentNotice.blocked]);
 
   useEffect(() => {
-    if (deploymentNotice.blocked || !Capacitor.isNativePlatform()) return;
+    if (deploymentNotice.blocked || (!Capacitor.isNativePlatform() || IS_IOS_PACKAGE)) return;
     const prepareStatusBar = async () => {
         // The Android APK sets this before loading the WebView. Other native
         // shells still use the plugin to apply the same appearance.
@@ -1013,11 +1021,22 @@ const PhoneShell: React.FC = () => {
     );
   }
 
+  // 拦在渲染处而不是 openApp：通知点击、推送打开、见面返回、恢复通话都不经过 openApp（docs/app-lock.md）。
   const renderApp = () => {
+    const now = Date.now();
+    const appLock = findAppLock(appLocks, 'app', activeApp, now);
+    if (activeApp !== AppID.Call) callOpenedUnlockedRef.current = false;
+    else if (!appLock) callOpenedUnlockedRef.current = true;
+    if (appLock && !callOpenedUnlockedRef.current) return <AppLockScreen lock={appLock} />;
     switch (activeApp) {
       case AppID.Settings: return <Settings />;
       case AppID.Character: return <Character />;
-      case AppID.Chat: return <Chat />;
+      case AppID.Chat: {
+        // 和 Chat 内部同一条规则算出会显示的角色；被锁时 Chat 不能挂载，它一挂载就清未读、跑自动回复。
+        const chatCharId = (characters.find(c => c.id === activeCharacterId) || characters[0])?.id;
+        const chatLock = chatCharId ? findAppLock(appLocks, 'chat', chatCharId, now) : null;
+        return chatLock ? <AppLockScreen lock={chatLock} /> : <Chat />;
+      }
       case AppID.GroupChat: return <GroupChat />; 
       case AppID.ThemeMaker: return <ThemeMaker />;
       case AppID.Appearance: return <Appearance />;
@@ -1043,6 +1062,7 @@ const PhoneShell: React.FC = () => {
       case AppID.Songwriting: return <SongwritingApp />;
       case AppID.Music: return <MusicApp />;
       case AppID.Call: return <CallApp />;
+      case AppID.Companion: return null; // Mounted by CompanionSessionSlot below.
       case AppID.VoiceDesigner: return <VoiceDesignerApp />;
       case AppID.Guidebook: return <GuidebookApp />;
       case AppID.LifeSim: return <LifeSimApp />;
@@ -1143,6 +1163,14 @@ const PhoneShell: React.FC = () => {
                 </Suspense>
               </AppErrorBoundary>
             )}
+            <CompanionSessionSlot foreground={activeApp === AppID.Companion} resume={() => openApp(AppID.Companion)}
+              otherCallBars={Number(Boolean(suspendedCall && activeApp !== AppID.Call)) + Number(Boolean(suspendedDate && activeApp !== AppID.Date))}>
+              {retain => <AppErrorBoundary resetKey={AppID.Companion} onCloseApp={() => { retain(false); closeApp(); }}>
+                <Suspense fallback={<AppLoadingFallback onReturn={closeApp} animationEnabled={theme.appLoadingAnimationEnabled !== false}/>}>
+                  <CompanionApp foreground={activeApp === AppID.Companion} onRetentionChange={retain}/>
+                </Suspense>
+              </AppErrorBoundary>}
+            </CompanionSessionSlot>
           </div>
 
           {/* Overlays: Status Bar (Top) —— 常驻渲染：时钟/电量条由开关+平台默认决定显隐（StatusBar 内部 isStatusBarHidden），

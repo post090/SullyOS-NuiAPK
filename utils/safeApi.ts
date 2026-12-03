@@ -345,8 +345,10 @@ class SseAssembler {
     }
 }
 
-/** safeFetchJson 的可选流式钩子（只在响应确实是 SSE 流时触发） */
+/** safeFetchJson 的可选观测钩子；正文增量仅在响应确实是 SSE 流时触发。 */
 export interface StreamHooks {
+    /** Transport response only, not proof that any model text has arrived. */
+    onResponseHeaders?: (info: { status: number; streaming: boolean }) => void;
     /**
      * 每收到一段正文增量时回调。fullText 是**本次尝试**累计的完整正文——
      * safeFetchJson 内部重试会重新开一条流，fullText 从空串重新累计，
@@ -651,9 +653,9 @@ export async function safeFetchJson(
                 // 串联外部 signal：外部 abort 也触发内部
                 if (options.signal.aborted) {
                     clearTimeout(timeoutHandle);
-                    throw new Error('aborted');
+                    throw options.signal.reason ?? new DOMException('aborted', 'AbortError');
                 }
-                options.signal.addEventListener('abort', () => ac.abort(), { once: true });
+                options.signal.addEventListener('abort', () => ac.abort(options.signal!.reason), { once: true });
             }
             // 保留本次 attempt 的 body 覆盖（例如模型拒绝采样参数后的自动重试）；
             // 不能从 metaOptions 重建，否则会把 forcedBodyOverride 静默丢掉。
@@ -741,6 +743,9 @@ export async function safeFetchJson(
             if (timeoutHandle) clearTimeout(timeoutHandle);
             lastStatus = response.status;
             const headersMs = Date.now() - attemptStartedAt;
+            try { streamHooks?.onResponseHeaders?.({ status: response.status,
+                streaming: response.headers.get('content-type')?.toLowerCase().includes('text/event-stream') === true }); }
+            catch { /* Observation must not interrupt the request. */ }
 
             if (!response.ok) {
                 // For retryable status codes, retry before giving up
