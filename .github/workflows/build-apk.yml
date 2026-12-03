@@ -53,25 +53,26 @@ jobs:
       - name: Prepare the reviewed Canary changes on this build
         shell: bash
         run: |
-          pins=native/android/channel-assets
-          baseline=$(cat "$pins/preview-commit")
-          preview=$baseline
-          if [[ -f "$pins/preview-fix" ]]; then
-            read -r fix_base fix_commit < "$pins/preview-fix"
-            if [[ "$fix_base" == "$baseline" ]]; then preview=$fix_commit; fi
-          fi
-          [[ "$preview" =~ ^[0-9a-f]{40}$ ]]
-          git fetch --no-tags --depth=2 origin "$preview"
-          if [[ "$preview" != "$baseline" ]]; then
-            [[ "$(git rev-parse "${preview}^2")" == "$baseline" ]]
-          fi
           target="$RUNNER_TEMP/apk-canary"
           git worktree add --detach "$target" "$GITHUB_SHA"
-          if ! git -C "$target" -c user.name=build -c user.email=build@localhost cherry-pick --no-commit -m 1 "$preview"; then
-            # pnpm run build regenerates this bundle from the merged Canary sources.
-            # A conflict in any source file still needs review.
-            [[ "$(git -C "$target" diff --name-only --diff-filter=U)" == "worker/amsg/worker.bundle.js" ]] || exit 1
-            git -C "$target" restore --source=HEAD --staged --worktree -- worker/amsg/worker.bundle.js
+          pins=native/android/channel-assets
+          if [[ -s "$pins/preview-commit" ]]; then
+            baseline=$(cat "$pins/preview-commit")
+            preview=$baseline
+            if [[ -f "$pins/preview-fix" ]]; then
+              read -r fix_base fix_commit < "$pins/preview-fix"
+              if [[ "$fix_base" == "$baseline" ]]; then preview=$fix_commit; fi
+            fi
+            [[ "$preview" =~ ^[0-9a-f]{40}$ ]]
+            git fetch --no-tags --depth=2 origin "$preview"
+            if [[ "$preview" != "$baseline" ]]; then
+              [[ "$(git rev-parse "${preview}^2")" == "$baseline" ]]
+            fi
+            if ! git -C "$target" -c user.name=build -c user.email=build@localhost cherry-pick --no-commit -m 1 "$preview"; then
+              # Regenerated from the merged sources during the build.
+              [[ "$(git -C "$target" diff --name-only --diff-filter=U)" == "worker/amsg/worker.bundle.js" ]] || exit 1
+              git -C "$target" restore --source=HEAD --staged --worktree -- worker/amsg/worker.bundle.js
+            fi
           fi
           echo "APK_CANARY_DIR=$target" >> "$GITHUB_ENV"
 

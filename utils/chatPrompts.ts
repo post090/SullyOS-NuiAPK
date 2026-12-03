@@ -633,6 +633,9 @@ ${groupLogStr}\n`;
 
         // ── 拼接：易变的进 volatileState，稳定的进 baseSystemPrompt ──
         volatileState += realtimeText;
+        if (!forFirePack && promptOptions?.scene === 'chat.private') {
+            volatileState += await ContextBuilder.todayAnniversaryHint(char.id);
+        }
         // Local weather rendering already embeds it beside weather. Instant chat's
         // weather arrives from the worker, so keep this per-turn text in Live Context.
         if (timelyByWorker || (!config.weatherEnabled && !config.newsEnabled) || !realtimeText) volatileState += userLocationText;
@@ -862,7 +865,7 @@ ${CHAT_BUBBLE_FORMAT_RULES}
      ③ 补充已有补给/消耗品: \`[[ACTION:HOME:RESTOCK|名称|YYYY-MM-DD(可省略)|房间名(可省略)]]\`（没有对应条目时会新增）；
      ④ 吃完或用完: \`[[ACTION:HOME:CONSUME|名称]]\`；丢弃或清空: \`[[ACTION:HOME:DISCARD|名称]]\`。
      名称应与【你的经济与生活直觉】中的现有物品一致；耐用品不写保质期，纸巾/洗衣液等补给档位用 RESTOCK 而非 BUY。**只在事实已经发生时记录**：计划去买、想要、回忆过去、假设、用户买的东西都不能写回你的家；外卖、打车、服务等普通 SPEND 也不会自动变成家中物品。一条指令只记录一种物品，不要为了显得有变化而编造事件；未明确提到这些事实时，一个 HOME 标签都不要输出。` : ''}
-${monthlyRecallEnabled && char.hideMonthlyRecallPrompt === false ? "   - 调取记忆: `[[RECALL: YYYY-MM]]`，请注意，当用户提及具体某个月份时，或者当你想仔细想某个月份的事情时，欢迎你随时使该动作\n" : ''}   - **添加纪念日**: 如果你觉得今天是个值得纪念的日子（或者你们约定了某天），你可以**主动**将它添加到用户的日历中。单独起一行输出: \`[[ACTION:ADD_EVENT | 标题(Title) | YYYY-MM-DD]]\`。
+${monthlyRecallEnabled && char.hideMonthlyRecallPrompt === false ? "   - 调取记忆: `[[RECALL: YYYY-MM]]`，请注意，当用户提及具体某个月份时，或者当你想仔细想某个月份的事情时，欢迎你随时使该动作\n" : ''}${(!promptOptions?.scene || promptOptions.scene === 'chat.private') ? '   - 双方明确想立约时才用一次：`[[ACTION:CONTRACT | 目标/打卡/胶囊/日程 | 标题 | YYYY-MM-DD/7次/YYYY-MM-DD HH:mm | 可选正文]]`。日程用你的当地时间，待对方确认。胶囊正文只写在标签内。\n' : ''}   - **添加纪念日**: 如果你觉得今天是个值得纪念的日子（或者你们约定了某天），你可以**主动**将它添加到用户的日历中。单独起一行输出: \`[[ACTION:ADD_EVENT | 标题(Title) | YYYY-MM-DD]]\`。如果双方谈到明确的未来时刻，可提出固定约定，按你当地的钟输出 \`[[ACTION:ADD_EVENT | 活动 | YYYY-MM-DD HH:mm]]\`。这是一项待确认提议，用户确认后才排入你的日程。没有明确时刻时仅记日期，不猜时间。
 ${scheduleMessageTagEnabled ? `   - **定时发送消息**: 如果你想在未来某个时间主动发消息（比如晚安、早安或提醒），请单独起一行输出: \`[schedule_message | YYYY-MM-DD HH:MM:SS | fixed | 消息内容]\`，分行可以多输出很多该类消息。` : ''}
 ${notionEnabled ? `   - **翻阅日记(Notion)**: 你的记忆本身是完整可靠的，回忆过去优先靠记忆${recallReference}，**不需要**靠翻日记来"想起"事情。只有当你**自己**特别想重温那天日记里写下的心情、措辞或私密小细节时，才翻阅: \`[[READ_DIARY: 日期]]\`。支持格式: \`昨天\`、\`前天\`、\`3天前\`、\`1月15日\`、\`2024-01-15\`。` : ''}${feishuEnabled ? `
    - **翻阅日记(飞书)**: 同上——回忆优先靠记忆${recallReference}，只有你自己想重温那天日记的内容时才用: \`[[FS_READ_DIARY: 日期]]\`。支持格式同上。` : ''}${notionNotesEnabled ? `
@@ -1447,7 +1450,7 @@ ${voiceActingGuide()}`;
 
                     content = `${timeStr} [用户分享了 Spark 笔记]\n楼主: ${postAuthorTag}\n标题: ${post.title}\n内容: ${post.content}\n热评: ${commentsSample}${identityHint}${authorshipLine}\n(请根据你的性格对这个帖子发表看法，比如吐槽、感兴趣或者不屑)`;
                 }
-                else if ((m.type as string) === 'xhs_card' || (m.type as string) === 'webpage_card') {
+                else if (m.type === 'contract_card' || (m.type as string) === 'xhs_card' || (m.type as string) === 'webpage_card') {
                     content = `${timeStr} ${normalizeMessageContent(m, char?.name || '你', userProfile?.name || '用户')}`;
                 }
                 else if ((m.type as string) === 'vr_card') {

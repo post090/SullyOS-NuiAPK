@@ -150,6 +150,16 @@ describe('putClientStateOrThrow', () => {
     await expect(runWithTimers(putClientStateOrThrow(clientWith(put), ENTRIES, '上传云端状态')))
       .rejects.toThrow(/没有打到 Worker/);
   });
+
+  // 现状钉在这里：SDK 的 putClientState 对 HTML 错误页只抛 JSON 解析错误，状态码丢了，
+  // 平台回 503（免费套餐计算额度用尽）时这条路只会快速重试三次、报「没打到 Worker」。
+  // 即时对话补传图片因此不走它，见 activeMsgClient 的 uploadChatBlob。
+  it('平台回 HTML 503 时分不出是额度用尽：快速重试三次，报成「没打到 Worker」', async () => {
+    const put = vi.fn().mockRejectedValue(new SyntaxError(`Unexpected token '<', "<!DOCTYPE "... is not valid JSON`));
+    await expect(runWithTimers(putClientStateOrThrow(clientWith(put), ENTRIES, '即时对话补传图片')))
+      .rejects.toThrow(/没有打到 Worker/);
+    expect(put).toHaveBeenCalledTimes(3);
+  });
 });
 
 describe('ActiveMsgClient.cancelTask', () => {
@@ -352,6 +362,45 @@ describe('连接失败的归类（AmsgFailKind）', () => {
   it('没挂代号的错误一律「其他」，不会把异常对象上的东西漏出去', () => {
     expect(readAmsgFailKind(new Error('sk-LEAKED'))).toBe('其他');
     expect(readAmsgFailKind(undefined)).toBe('其他');
+  });
+});
+
+// 回归守卫：网差时「连接并验证」曾经没有任何超时、也取消不了，几跳串起来能把人按在
+// 「处理中」里一两分钟。现在每一跳有上限，用户取消后不落盘、不再往下发请求。
+describe('连接的超时与取消', () => {
+  /** 永远不回的 fetch，只在 signal 掐断时以它的原因 reject（跟浏览器一致）。 */
+  const hangingFetch = () => vi.fn((_url: string, init?: RequestInit) => new Promise((_resolve, reject) => {
+    init?.signal?.addEventListener('abort', () => reject(init.signal!.reason), { once: true });
+  }));
+
+  afterEach(() => { vi.unstubAllGlobals(); });
+
+  it('Worker 一直不回 → 每一跳到点就放弃，报「等太久」而不是一直卡着', async () => {
+    const spy = hangingFetch();
+    vi.stubGlobal('fetch', spy);
+    const { ActiveMsgStore } = await import('./activeMsgStore');
+    (ActiveMsgStore.saveGlobalConfig as any).mockClear();
+    const pending = ActiveMsgClient.connect().then(() => null, (e) => e);
+    await vi.advanceTimersByTimeAsync(60_000);
+    const error = await pending as Error;
+    expect(error).toBeInstanceOf(Error);
+    expect(error.message).toContain('等太久');
+    expect(spy.mock.calls.some(([url]) => String(url).includes('init-tenant'))).toBe(true);
+    expect((ActiveMsgStore.saveGlobalConfig as any).mock.calls.some(([update]: any[]) => 'initializedAt' in update)).toBe(false);
+  });
+
+  it('用户取消 → 立刻结束，不再发 init-tenant，也不写入连接成功', async () => {
+    const spy = hangingFetch();
+    vi.stubGlobal('fetch', spy);
+    const { ActiveMsgStore } = await import('./activeMsgStore');
+    (ActiveMsgStore.saveGlobalConfig as any).mockClear();
+    const controller = new AbortController();
+    const pending = ActiveMsgClient.connect({ signal: controller.signal }).then(() => null, (e) => e);
+    await vi.advanceTimersByTimeAsync(0);
+    controller.abort();
+    expect(await pending).toBeTruthy();
+    expect(spy.mock.calls.some(([url]) => String(url).includes('init-tenant'))).toBe(false);
+    expect((ActiveMsgStore.saveGlobalConfig as any).mock.calls.some(([update]: any[]) => 'initializedAt' in update)).toBe(false);
   });
 });
 

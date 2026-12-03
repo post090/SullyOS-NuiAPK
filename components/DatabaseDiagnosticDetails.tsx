@@ -19,7 +19,7 @@ export default function DatabaseDiagnosticDetails({ failure, initiallyOpen = fal
   }}>
     <p className="mt-2 leading-relaxed">记录仅保存在本机，不含聊天、角色或密钥。恢复后仍可复制。</p>
     <textarea aria-label="数据库诊断" readOnly value={diagnostic}
-      className="mt-2 h-44 w-full select-text rounded-lg border border-slate-200 bg-white p-2 font-mono text-xs" />
+      className="mt-2 h-44 w-full select-text rounded-lg border border-slate-200 bg-white p-2 font-mono font-normal text-xs" />
     <button type="button" className="mt-2 rounded-lg border border-slate-200 px-3 py-2" onClick={async () => {
       const latest = databaseDiagnosticReport(failure);
       setDiagnostic(latest);

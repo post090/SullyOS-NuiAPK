@@ -21,7 +21,6 @@ import { describeTaskFailureCause } from './amsg2Tasks';
 import { describeD1LimitCode } from './amsgD1Limits';
 import { formatUnknownError } from './errorSelfCheck';
 import { summarizeHtmlErrorBody } from './networkFailureDiagnosis';
-import { IS_IOS_PACKAGE } from './iosPackage';
 
 // ─── 失败归类（给使用统计分档用）───
 //
@@ -330,7 +329,7 @@ export interface AmsgDiagnosticsInput {
   /** 这台设备的浏览器有没有推送订阅（本地事实，worker 那侧看不到）。 */
   localPushSubscribed?: boolean;
   /** 这台设备走哪条推送通道。安卓 App 是 unified-push（ntfy）或 native-poll（内置定时拉取），文案不能再说「浏览器」。 */
-  pushTransport?: 'web-push' | 'unified-push' | 'native-poll' | 'third-party';
+  pushTransport?: 'web-push' | 'unified-push' | 'native-poll' | 'third-party' | 'apns';
   /** 当前选择的推送模式：第三方推送不需要浏览器 VAPID。 */
   pushMode?: 'web-push' | 'third-party';
   /** 把 epoch 毫秒写成给人看的时间；不传按本机习惯格式化（单测注入固定格式用）。 */
@@ -857,6 +856,7 @@ export const buildAmsgDiagnosticRows = (input: AmsgDiagnosticsInput): AmsgDiagno
     : null;
   const unifiedPush = input.pushTransport === 'unified-push';
   const nativePoll = input.pushTransport === 'native-poll';
+  const receiverLabel = input.pushTransport === 'apns' ? '这台 iPhone' : '浏览器';
   rows.push({
     key: 'pushDevice',
     label: '这台设备',
@@ -885,9 +885,9 @@ export const buildAmsgDiagnosticRows = (input: AmsgDiagnosticsInput): AmsgDiagno
           : !localPushSubscribed
             ? '这台设备还没订阅推送，点下面的「开启通知与推送」。'
             : !remoteRegistered
-              ? '浏览器订阅好了，但 Worker 上没有登记收件设备——到点的消息发不出去。点下面的「开启通知与推送」补登记一次。'
+              ? `${receiverLabel}已订阅。点「开启通知与推送」在 Worker 登记收件设备。`
               : deliveryVerdict?.detail
-                || '浏览器已订阅，Worker 上也登记了收件设备，最近一次推送也没被退回来。换设备或换浏览器之后要在新的那台上再点一次「开启通知与推送」。',
+                || `${receiverLabel}已订阅，Worker 已登记收件设备。换设备后在新设备上点「开启通知与推送」。`,
   });
 
   rows.push(buildTickRow(probe.report, input));

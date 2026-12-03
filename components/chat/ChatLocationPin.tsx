@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom';
 import { MapPin } from '@phosphor-icons/react';
 import { useLocalBackHandler } from '../../hooks/useLocalBackHandler';
+import Switch from '../os/Switch';
 import { readLocationPin, refreshChatLocation, subscribeLocationPin, type UserLocationSnapshot } from '../../utils/userLocation';
 import './chatLocationPin.css';
 
@@ -17,13 +18,10 @@ function useVisible() {
 
 export function LocationPinPreference() {
     const visible = useVisible();
-    return <label className="chat-location-preference">
-        <span>聊天定位大头针<small>只控制聊天里是否显示标记</small></span>
-        <input type="checkbox" checked={visible} onChange={event => {
-            localStorage.setItem(preferenceKey, event.target.checked ? 'on' : 'off');
-            subscribers.forEach(listener => listener());
-        }} />
-    </label>;
+    return <div className="chat-location-preference"><span>聊天定位大头针<small>只控制聊天里是否显示标记</small></span><Switch size="sm" aria-label="显示聊天定位大头针" checked={visible} onChange={next => {
+        localStorage.setItem(preferenceKey, next ? 'on' : 'off');
+        subscribers.forEach(listener => listener());
+    }} /></div>;
 }
 
 export function ChatLocationBadge({ status, onOpen }: {

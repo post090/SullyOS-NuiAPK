@@ -1,6 +1,8 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useOS } from '../context/OSContext';
-import { ArrowLeft, ArrowClockwise, WarningCircle, CaretRight, Rss } from '@phosphor-icons/react';
+import BackButton from '../components/os/BackButton';
+import { ArrowClockwise, Newspaper, WarningCircle, ArrowSquareOut } from '@phosphor-icons/react';
+import { CaretRight, Rss } from '@phosphor-icons/react';
 import type { IconType } from 'react-icons';
 import {
     SiSinaweibo, SiZhihu, SiBilibili, SiTiktok, SiBaidu, SiDouban,
@@ -393,10 +395,11 @@ const HotNewsApp: React.FC = () => {
             {/* ─── 顶栏（sticky 磨砂）─── */}
             <header
                 className="shrink-0 sticky top-0 z-10 backdrop-blur-xl"
+                data-statusbar-tone={theme.night ? 'light' : undefined}
                 style={{ background: theme.chrome, borderBottom: `1px solid ${theme.cardBorder}`, paddingTop: 'var(--chrome-top)' }}
             >
                 <div className="flex items-center px-3 pt-2 pb-2 gap-2">
-                    {roundBtn(closeApp, false, <ArrowLeft size={16} weight="bold" />)}
+                    <BackButton onClick={closeApp} variant="solid" />
                     <div className="flex-1 text-center min-w-0">
                         <h1 className="text-[17px] font-bold tracking-[0.15em] leading-tight">今日热点</h1>
                         {snapshot && (
@@ -509,7 +512,7 @@ const HotNewsApp: React.FC = () => {
                         className="shrink-0 backdrop-blur-xl flex items-center px-3 pb-2 gap-2.5"
                         style={{ background: theme.chrome, borderBottom: `1px solid ${theme.cardBorder}`, paddingTop: 'var(--chrome-top)' }}
                     >
-                        {roundBtn(() => setDetail(null), false, <ArrowLeft size={16} weight="bold" />)}
+                        <BackButton onClick={() => setDetail(null)} variant="solid" />
                         <BrandBadge source={detail.source} size={32} />
                         <div className="flex-1 min-w-0">
                             <h2 className="text-[15px] font-bold truncate leading-tight">{detail.source}</h2>

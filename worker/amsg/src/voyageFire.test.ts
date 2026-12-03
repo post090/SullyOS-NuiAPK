@@ -32,8 +32,8 @@ async function rig() {
     const table=new Map<string,Map<string,string>>();
     const ns=voyageRunNamespace(job.charId,job.jobId);
     table.set(ns,new Map([['plan',await packStateValue(JSON.stringify(job))]]));
-    const readState=vi.fn(async(namespace:string, options?:{key:string})=>Array.from(table.get(namespace)??[])
-        .filter(([key])=>!options || key===options.key).map(([key,value])=>({key,value})));
+    const readState=vi.fn(async(namespace:string, options?:{key?:string;keys?:string[]})=>Array.from(table.get(namespace)??[])
+        .filter(([key])=>(!options?.key || key===options.key) && (!options?.keys || options.keys.includes(key))).map(([key,value])=>({key,value})));
     const writeState=vi.fn(async(namespace:string,entries:Array<{key:string;value:string|null}>)=>{
         const rows=table.get(namespace)??new Map<string,string>();
         for (const entry of entries) { if (entry.value===null) rows.delete(entry.key); else rows.set(entry.key,entry.value); }

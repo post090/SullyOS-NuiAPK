@@ -32,6 +32,7 @@ import { dialogueMaxTokens } from './characterApi';
 import { CharacterProfile, UserProfile, Message, Emoji, EmojiCategory, RealtimeConfig, GroupProfile } from '../types';
 import { DB } from './db';
 import { readAssistantThinking, splitInlineThinking } from './assistantThinking';
+import { extractContractDirectives } from './contractDirective';
 import { ChatParser, type CharPlaylistAddResult, type FrozenMusicSong } from './chatParser';
 import { resolveCharTimeZone } from './timezone';
 import { NotionManager, FeishuManager, XhsNote } from './realtimeContext';
@@ -349,6 +350,7 @@ export type PostProcessDirective =
     | { type: 'transfer'; amount: number }
     | { type: 'transfer_accept' }
     | { type: 'transfer_return' }
+    | { type: 'contract'; fields: string }
     | { type: 'add_event'; title: string; date: string }
     | { type: 'voyage_propose'; budget: number; idea: string }
     | { type: 'change_schedule'; time: string; activity: string; place?: string }
@@ -406,6 +408,9 @@ function reconstructDirectiveTags(directives: PostProcessDirective[] | undefined
                 break;
             case 'transfer_return':
                 parts.push('[[ACTION:TRANSFER_RETURN]]');
+                break;
+            case 'contract':
+                parts.push(`[[ACTION:CONTRACT|${d.fields}]]`);
                 break;
             case 'add_event':
                 parts.push(`[[ACTION:ADD_EVENT|${d.title}|${d.date}]]`);
@@ -863,12 +868,23 @@ export async function applyAssistantPostProcessing(
     };
 
     // ─── Step 1: 初次粗洗 ───
-    rawAiContent = splitInlineThinking(rawAiContent).content;
+    // Keep sealed text out of the lead-in renderer and other action scanners across tool rounds.
+    const seenContractTags = new Set<string>();
+    let contractTags: string[] = [];
+    function detachContracts(text: string) {
+        const parsed = extractContractDirectives(text);
+        for (const {tag} of parsed.actions) {
+            if (!seenContractTags.has(tag)) contractTags.push(tag);
+            seenContractTags.add(tag);
+        }
+        return parsed.text;
+    }
+    rawAiContent = detachContracts(replayedTagPrefix + splitInlineThinking(rawAiContent).content);
     rawAiContent = await replyStep(() => consumeHomeVisitReply(char.id, rawAiContent,
         (directives || []).flatMap(d=>d.type==='home_visit_reply'?[d.action]:[])));
     rawAiContent = await replyStep(() => consumeFriendFeedMainReply(char.id, rawAiContent,
         (directives || []).flatMap(d => d.type === 'friend_feed_reply' ? [d.action] : [])));
-    let aiContent = replayedTagPrefix ? `${replayedTagPrefix}${rawAiContent}` : rawAiContent;
+    let aiContent = rawAiContent;
     aiContent = normalizeAiContent(aiContent);
     aiContent = stripDisabledMonthlyRecall(aiContent, char);
     // 先于 lead-in / 二轮渲染消费：否则控制标签会作为普通气泡短暂闪给用户看。
@@ -2002,7 +2018,9 @@ export async function applyAssistantPostProcessing(
             (d): d is Extract<PostProcessDirective, { type: 'music_action' }> =>
                 d.type === 'music_action' && !!d.song,
         )?.song;
-        aiContent = await replyStep(async () => ChatParser.parseAndExecuteActions(aiContent, char.id, char.name, addToast, musicHooks, taskHooks, resolveCharTimeZone(char), messageTimestamp, mcdInheritMeta, frozenMusicSong, ctx.replyRun));
+        const actionText = contractTags.length ? contractTags.join('\n') + '\n' + aiContent : aiContent;
+        contractTags = [];
+        aiContent = await replyStep(async () => ChatParser.parseAndExecuteActions(actionText, char.id, char.name, addToast, musicHooks, taskHooks, resolveCharTimeZone(char), messageTimestamp, mcdInheritMeta, frozenMusicSong, ctx.replyRun));
 
         // ─── Step 4: thinking chain（这一轮的思考链挂在这一轮的第一条气泡上）───
         let pendingThinkingChain: string | null = roundThinkingChain;
@@ -2199,7 +2217,7 @@ export async function applyAssistantPostProcessing(
         }
         updateTokenUsage(roundData, historyMsgCount, calls.map(c => c.function.name).join('+'));
         const roundContent = roundData.choices?.[0]?.message?.content || '';
-        aiContent = normalizeAiContent(await replyStep(async () => consumeHomeVisitReply(char.id, await consumeFriendFeedMainReply(char.id, roundContent))));
+        aiContent = normalizeAiContent(await replyStep(async () => consumeHomeVisitReply(char.id, await consumeFriendFeedMainReply(char.id, detachContracts(roundContent)))));
         // 首轮在 Step 1 剥过的，后面几轮同样要剥；历史里的占位符偶尔会被模型照抄进正文。
         aiContent = stripDisabledMonthlyRecall(aiContent, char).split(TOOL_ROUND_PLACEHOLDER).join('').trim();
         if (diaryCarry) {

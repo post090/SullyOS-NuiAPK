@@ -1,19 +1,16 @@
 import React, { useState } from 'react';
+import Switch from '../os/Switch';
 import { loadFloatBallConfig, saveFloatBallConfig, type FloatBallConfig } from '../../utils/apiStations';
 import { resetMusicBallPosition, setMusicBallEnabled, useMusicBallEnabled } from '../../utils/musicBallSettings';
 
 export function BallSwitch({ label, hint, enabled, onChange }: {
   label: string; hint?: string; enabled: boolean; onChange: (enabled: boolean) => void;
 }) {
-  return <label className="flex min-h-11 cursor-pointer items-center justify-between gap-4">
+  return <div className="flex min-h-11 items-center justify-between gap-4">
     <span className="min-w-0"><span className="block text-xs font-medium text-slate-700">{label}</span>
       {hint && <span className="mt-1 block text-xs leading-relaxed text-slate-500">{hint}</span>}</span>
-    <input type="checkbox" role="switch" aria-label={label} aria-checked={enabled} checked={enabled} onChange={event => onChange(event.target.checked)}
-      className="peer sr-only" />
-    <span aria-hidden="true" className="h-7 w-12 shrink-0 rounded-full bg-slate-200 p-1 transition-colors peer-checked:bg-primary peer-focus-visible:ring-2 peer-focus-visible:ring-primary peer-focus-visible:ring-offset-2">
-      <span className={`block h-5 w-5 rounded-full bg-white shadow-sm transition-transform ${enabled ? 'translate-x-5' : ''}`}/>
-    </span>
-  </label>;
+    <Switch aria-label={label} checked={enabled} onChange={onChange}/>
+  </div>;
 }
 
 export function MusicBallSettings() {

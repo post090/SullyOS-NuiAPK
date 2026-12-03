@@ -3,8 +3,8 @@ import { DB, openSpaceDB } from './db';
 import type { CharacterProfile } from '../types';
 import { createLocalId } from './localId';
 import { migrateDataUrlToRef } from './blobRef';
-import { collectCharacterCompanionVoiceAssetIds } from './companionPresets';
-import { putSharedImage } from './spaceAssets';
+import { collectCharacterCompanionVoiceAssetIds, omitMissingCompanionRecordings } from './companionPresets';
+import { blobStore } from './blobStore';
 import { withSharedAssetLock } from './sharedAssetLock';
 import { VR_LIBRARY_RECORD } from './vrWorld/library';
 import { listUserSpaces, saveUserSpaces, selectUserSpace, SESSION_SPACE_ID, rawSpaceStorage, assertUserSpaceAvailable, type UserSpace } from './userSpaces';
@@ -56,12 +56,17 @@ export function commitSpaceRows(db: IDBDatabase, tables: Record<string, any[]>, 
  * 替换模式下清空一张表。keepIds 是本机专属、导出时被滤掉的行（如 assets 的 ls_mirror_v1、user_spaces_catalog_v1），
  * 和清空放在同一个事务里补回去：之后逐页写入时中途失败，这些行也还在。
  */
-export function clearSpaceTable(db: IDBDatabase, table: string, keepIds: string[] = []): Promise<void> {
+export function clearSpaceTable(db: IDBDatabase, table: string, keepIds: string[] = [], firstRows: readonly unknown[] = []): Promise<void> {
     return new Promise<void>((resolve, reject) => {
         const tx = db.transaction(table, 'readwrite'), store = tx.objectStore(table);
         // 请求按发出顺序执行：先读出要留的行，清空完成后再写回。
         const kept = keepIds.map(id => store.get(id));
-        store.clear().onsuccess = () => { for (const req of kept) if (req.result !== undefined) store.put(req.result); };
+        store.clear().onsuccess = () => {
+            try {
+                for (const req of kept) if (req.result !== undefined) store.put(req.result);
+                for (const row of firstRows) store.put(row);
+            } catch (error) { tx.abort(); reject(error); }
+        };
         tx.oncomplete = () => resolve(); tx.onerror = tx.onabort = () => reject(tx.error || new Error('用户空间保存失败'));
     }).then(async () => {
         const spaceId = spaceIdFromDbName(db.name);
@@ -198,10 +203,12 @@ async function normalizeSourceRow(db: IDBDatabase, table: string, before: any, a
         tx.onerror = tx.onabort = () => reject(tx.error || new Error('来源配置已变化，请重新继承'));
     });
 }
-export async function inheritSpaceCharacters(sourceId: string, ids: string[], options: { chat?: boolean; memory?: boolean } = {}): Promise<CharacterProfile[]> {
+export class MissingCompanionRecordingsError extends Error {}
+interface InheritOptions { chat?: boolean; memory?: boolean; skipMissingVoices?: boolean }
+export async function inheritSpaceCharacters(sourceId: string, ids: string[], options: InheritOptions = {}): Promise<CharacterProfile[]> {
     return withSharedAssetLock('exclusive', () => inheritSpaceCharactersUnderLease(sourceId, ids, options));
 }
-async function inheritSpaceCharactersUnderLease(sourceId: string, ids: string[], options: { chat?: boolean; memory?: boolean }): Promise<CharacterProfile[]> {
+async function inheritSpaceCharactersUnderLease(sourceId: string, ids: string[], options: InheritOptions): Promise<CharacterProfile[]> {
     assertUserSpaceAvailable(sourceId);
     if (sourceId === SESSION_SPACE_ID) throw new Error('请选择另一个用户空间');
     const source = await openSpaceDB(sourceId), target = await openSpaceDB(SESSION_SPACE_ID);
@@ -249,13 +256,21 @@ async function inheritSpaceCharactersUnderLease(sourceId: string, ids: string[],
     const bookIds = new Map<string, string>(), copiedBooks: any[] = [];
     const dependencyMap = new Map<string, string>();
     for (const row of [...parts, ...themes, ...pixelAssets, ...roomAssets]) if (typeof row.id === 'string') dependencyMap.set(row.id, createLocalId());
+    const missingVoiceIds = new Set<string>();
     for (const voiceId of collectCharacterCompanionVoiceAssetIds(originals)) {
         const row = sourceAssets.find(row => row.id === voiceId);
-        const blob = row?.data instanceof Blob ? row.data : row?.data?.blob || await DB.getBlobAsset(voiceId);
-        const blobRef = row?.data?.blobRef || (blob instanceof Blob ? await putSharedImage(blob) : undefined);
-        if (!blobRef) throw new Error('角色的陪伴语音素材缺失，请先在来源空间检查');
-        const data = { ...row?.data, blob: undefined, blobRef, mimeType: blob?.type || row?.data?.mimeType };
-        await normalizeSourceRow(source, 'assets', row, { id: voiceId, data });
+        const storedRef = row?.data?.blobRef;
+        let blob = typeof storedRef === 'string' && storedRef.startsWith('blobref:') ? await DB.getBlobAsset(storedRef.slice(8)) : null;
+        let blobRef = blob?.size && /^blobref:[A-Za-z0-9_]+$/.test(storedRef) ? storedRef : undefined;
+        if (!blob?.size) {
+            const inline = row?.data instanceof Blob ? row.data : row?.data?.blob;
+            blob = inline instanceof Blob && inline.size ? inline : await DB.getBlobAsset(voiceId);
+            if (!blob?.size) { missingVoiceIds.add(voiceId); continue; }
+        }
+        // A legacy voice ID contains colons. ZIP backups can follow only a regular blobref token.
+        blobRef ??= await blobStore.put(blob);
+        const data = { ...row?.data, blob: undefined, blobRef, mimeType: blob.type || row?.data?.mimeType };
+        if (row?.data?.blobRef !== blobRef || row?.data?.blob) await normalizeSourceRow(source, 'assets', row, { id: voiceId, data });
         const nextId = `${voiceId}:${createLocalId()}`;
         dependencyMap.set(voiceId, nextId); inheritedAssets.push({ id: nextId, data });
     }
@@ -268,6 +283,7 @@ async function inheritSpaceCharactersUnderLease(sourceId: string, ids: string[],
         return value;
     };
     const chars: CharacterProfile[] = [];
+    const missingLocations: string[] = [];
     for (const original of originals) {
         const copy = cloneCharacterForSpace(original, idMap.get(original.id)!);
         copy.groupId = original.groupId ? groupIds.get(original.groupId) : undefined;
@@ -285,7 +301,13 @@ async function inheritSpaceCharactersUnderLease(sourceId: string, ids: string[],
             }
             return { ...wb, id: newId };
         });
-        chars.push(await externalizeImages(remap(copy)));
+        const remapped: CharacterProfile = remap(copy);
+        const locations = omitMissingCompanionRecordings(remapped, missingVoiceIds);
+        if (locations.length) missingLocations.push(`${original.name}：${locations.join('、')}`);
+        chars.push(await externalizeImages(remapped));
+    }
+    if (missingLocations.length && !options.skipMissingVoices) {
+        throw new MissingCompanionRecordingsError(`桌面陪伴录音缺失：${missingLocations.join('；')}。可到来源用户的「桌面陪伴 → 触摸设置」查看对应开场或触摸预设，重新生成语音包。也可保留来源角色，仅跳过缺失录音继续载入。`);
     }
     if (roomAssets.length) {
         const targetAssets = await readSpaceStore(target, 'assets');

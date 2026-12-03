@@ -1,5 +1,6 @@
 import { ApiInput, ApiSecretInput } from '../settings/ApiInput';
 import SettingsSelect from '../settings/SettingsSelect';
+import Checkbox from '../os/Checkbox';
 import React, { useRef, useState } from 'react';
 import { ArrowUpRight } from '@phosphor-icons/react';
 import type { APIConfig, CompanionVideoApiConfig } from '../../types';
@@ -46,7 +47,7 @@ function VideoApiFields({ config, domesticMiniMaxKey, overseasKey, save, begin }
     <label>视频 API Key<ApiSecretInput aria-label="视频 API Key" value={key} onApply={next => { setKey(next); setMessage(''); }}
       placeholder={useSharedKey ? '已沿用设置中同地区的 MiniMax Key' : config?.apiKey && sameEndpoint && !clearKey ? '已保存，留空保留原 Key' : '粘贴视频服务的 Key'}/></label>
     {!blocked && provider !== 'custom' && !useSharedKey && <ExternalLink href={guide.keys}>获取视频模型 Key</ExternalLink>}
-    {config?.apiKey && sameEndpoint && <label className="companion-image-choice"><input type="checkbox" checked={clearKey} onChange={event => setClearKey(event.target.checked)}/>保存时移除视频专用 Key</label>}
+    {config?.apiKey && sameEndpoint && <Checkbox checked={clearKey} onChange={setClearKey} label="保存时移除视频专用 Key" />}
     <details open={showEndpoint} onToggle={event => setShowEndpoint(event.currentTarget.open)}><summary>模型与接口地址</summary>
       <label>视频 API Base URL<ApiInput aria-label="视频 API Base URL" type="url" required value={baseUrl} onChange={event => { setBaseUrl(event.target.value); setKey(''); setClearKey(true); }} placeholder="https://…/v1"/></label>
       <label>视频模型 ID<ApiInput aria-label="视频模型 ID" required value={model} onChange={event => setModel(event.target.value)}/></label>

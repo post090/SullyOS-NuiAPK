@@ -28,7 +28,7 @@
 
 聊天库顶部由导航栏统一消费安全区，外层不重复留白；详情与草稿编辑器使用 visual viewport 高度及上下安全区，输入文字至少 16px，避免 iOS 聚焦缩放。
 
-聊天「＋」→「聊天装扮」统一布局、气泡、背景、声音和进阶 CSS（原白框）。旧 `chrome-css`、`fine-tune`、`chrome-sound` action 保持兼容。面板支持角色专属 / 全局默认、背景透明度和完整聊天预览。
+聊天「＋」→「聊天装扮」统一布局、气泡、背景、声音和进阶 CSS（原白框）。群聊加号同样只有一个「聊天装扮」，打开同一外壳的面板，只有白框和声音两个分类，写到本群、叠加在全局之上：群没有角色那套布局、气泡和背景字段。旧 `chrome-css`、`fine-tune`、`chrome-sound` action 保持兼容。面板支持角色专属 / 全局默认、背景透明度和完整聊天预览。
 
 私聊停在最新消息后，从消息区底部向上再拉一次可打开角色名片。单指净上移须达到消息区高度的 18%（96–128 CSS px），明显斜划、回拉、选择消息、从历史滚到底的同一次触摸均不触发。
 
@@ -79,9 +79,9 @@ CSS 编辑器的旧预设及分享格式不迁移。CSS 分类保留 body portal
 
 消息时间位置由布局字段 `chatTimestampPosition` 控制，随角色装扮、整套预设导出与装扮预览保存。内置 `WeChat` 布局使用 `top_center`，「银晕」使用 `below_avatar`。
 
-「银晕」以聊天舞台宽高换算 941 × 1670 展示稿的比例。双方文字气泡共用字号与上下内边距，短句随内容收窄，长句在消息行宽度的三分之二处换行。角色连续发言、独立消息和语音各用对应底图，文字气泡通过九宫格保留原稿切角。收发时间在头像下方时，每个用户本地日期的首条对话提供 `.sully-chat-day-divider`，白框可通过 `--sully-chat-day-divider-display: grid` 显示日期。
+「银晕」以聊天舞台宽高换算 941 × 1670 展示稿的比例。双方文字气泡共用字号与上下内边距，短句随内容收窄，长句在消息行宽度的三分之二处换行。角色连续发言、独立消息和语音各用对应底图，文字气泡通过九宫格保留原稿切角。收发时间在头像下方时，每个用户本地日期的首条对话上方显示 `.sully-chat-day-divider` 日期。
 
-群聊的每日日期默认显示在当天首条可见对话处，跟随时间戳的隐藏或悬停设置。气泡下方和头像下方沿用 `.sully-chat-day-divider` 及其显示变量；时间戳在顶部时，日期与时分共用 `.sully-chat-time-divider`。
+私聊和群聊的每日日期默认显示在当天首条可见对话处，跟随时间戳的隐藏或悬停设置。气泡下方和头像下方的日期用 `.sully-chat-day-divider`，白框可用 `--sully-chat-day-divider-display: none` 隐藏；时间戳在顶部时，日期与时分共用 `.sully-chat-time-divider`。
 - `below`（默认）：在同侧连续发言的末条气泡下方 `.sully-chat-timestamp-slot` 中显示 `HH:mm`，与即时对话发送进度 `<ChatSendProgress />` 独立渲染，美化时间样式不影响发送状态提示。
 - `top_center`：按相邻消息绝对时间差（≥ 5 分钟）分段，在每段首条非系统消息上方渲染整行居中的 `.sully-chat-time-divider`（脱离气泡宽度与左滑引用层），跨本地日历日自动附带「昨天 / 月日 / 年月日」（统一使用设备本地时区）；`chatBubbleStyle: 'wechat'`（含内置 `WeChat` 布局预设）默认渲染 4px 小圆角浅灰半透明时间胶囊，其余布局保持无底色灰字以免干扰深色白框。
 - `below_avatar` 在可见的双方头像下居中显示该条消息的收发时间。`.sully-chat-avatar-timestamp` 与头像同处一个槽位，随每条、分组或组首上方头像布局一起移动。独立模块和系统通知沿用其自身布局，发送进度仍在气泡下方。
@@ -89,6 +89,8 @@ CSS 编辑器的旧预设及分享格式不迁移。CSS 分类保留 body portal
 三种模式共用时间文字节点 `.sully-chat-timestamp`。
 
 末条用户消息的定位状态按钮 `.sully-chat-location-pin` 与气泡右缘对齐，默认白底黑字，上方留 8px。它独立于头像和时间，进入消息多选时隐藏。「普通聊天」的装扮预览使用虚构的就绪状态，真实位置说明只在聊天里点开详情时显示。
+
+云端即时对话那一轮跑过工具时，最后一条气泡下方显示工具记录胶囊 `.sully-chat-tool-trace`（「调用了工具：搜索网页 ×2 · 读取记忆」）。胶囊放在气泡列的正常文档流里，气泡下方的时间是绝对定位、贴着气泡列底边，所以会自动排在胶囊下面，两者不会叠在一起；改样式时不要把胶囊改成绝对定位或负外边距，否则又会压到时间上。胶囊自带浅底深字，任何壁纸上都看得清。布局字段 `chatHideToolTrace` 控制显示与否（默认显示），随角色装扮与整套预设保存；关掉只是不画，消息里的记录照常保留，再打开就回来。白框预览「普通聊天」第二条气泡带一份示例胶囊。
 
 已确认过旧版 `v1:decoration` 公告的用户不会重复弹出。装扮面板本身不再挂公告。聊天加号功能按单一顺序列表每页 8 项自动分页，第二页补入相册；各页固定两行，避免第三页内容少导致面板和翻页圆点跳动。
 
@@ -142,9 +144,11 @@ HTML 卡片仍在独立 iframe 沙盒中；白框控制其外壳和排版，不�
 
 ### 舞台隔离与深浅色对比度边界
 
+星轨深空和雾紫把输入焦点画在包住文字区与表情按钮的整圈圆角边框上。文字区内部保留光标，按钮键盘导航继续显示自己的焦点轮廓。显示旧版星轨时，原位替换对应的内置焦点规则，保留其后的个人覆盖。
+
 - `.sully-chat-root` 仅包裹聊天舞台本身（顶栏、消息流、底部输入区／加号与表情面板，以及舞台内直出的转账详情弹层 `.sully-chat-transfer-overlay` / `.sully-chat-transfer-dialog`、日程变更卡 `.sully-schedule-change`）。设置弹窗（如心象设置）、装扮工坊与自由搭配面板、小程序（瑞幸／麦当劳）、全屏语音／图片预览、消息内展开的全屏转发／520 信纸弹层及全局确认弹窗均挂载或 Portal 到 `.sully-chat-root` 之外，独立聊天页外层带 `text-slate-900`（家园小手机 `homePhone` 模式除外，保留小手机自身配色与 `.home-phone .fixed` 高度约束），使深色白框的文字配色仅作用于聊天舞台，不向通用弹窗或表单继承。
 - Tailwind Preflight 为 `input`、`textarea`、`select` 设置 `color: inherit`：浅色背景上的输入框与下拉框需要显式声明文字色与占位符色（如 `text-slate-800 placeholder:text-slate-400`；聊天默认浅色输入栏将 `text-slate-800` 放在 `.sully-chat-inputbar` 外壳上，兼顾防顶层白字继承与白框对输入栏的继承覆盖），深色底上的原生 `<select>` 与 `<input type="date">`／`<input type="time">` 声明 `[color-scheme:dark]` 并用 `[&_option]` 覆盖含 `<optgroup>` 在内的选项配色，避免 Windows / Chromium 原生弹出列表出现白底浅字。
-- 内置白框的通用面板／卡片覆盖使用零权重的 `:not(:where(...))` 排除语义功能元素，避免抬高选择器权重压过后续状态规则：颜色色板点（`.sully-chat-swatch-dot`）、未读或状态角标点（`.sully-chat-badge-dot`）、分页指示点（`.sully-chat-page-dot`）、可扫描二维码白底区（`.sully-chat-qr-surface`）、进度条填充（`.sully-chat-meter-fill`），以及自带独立视觉设计的七夕活动卡（`[data-card-variant="qixi_event_card"]`）与 520 典藏卡（`[data-card-variant="like520_card"]`）。回归守卫见 `utils/__tests__/themeContrastInheritance.test.ts`。
+- 内置白框的通用面板／卡片覆盖使用零权重的 `:not(:where(...))` 排除语义功能元素，避免抬高选择器权重压过后续状态规则：颜色色板点（`.sully-chat-swatch-dot`）、未读或状态角标点（`.sully-chat-badge-dot`）、分页指示点（`.sully-chat-page-dot`）、可扫描二维码白底区（`.sully-chat-qr-surface`）、进度条填充（`.sully-chat-meter-fill`），以及自带独立视觉设计的七夕活动卡（`[data-card-variant="qixi_event_card"]`）与 520 典藏卡（`[data-card-variant="like520_card"]`）。时光契约卡片的外层是 `.sully-chat-contract-card[data-card-kind="contract_card"]`，四套信笺主题直接应用在票根上。回归守卫见 `utils/__tests__/themeContrastInheritance.test.ts`。
 
 角色名片心声保持原 `.chat-profile-thought` / `.chat-profile-caption` 选择器，长按展开编辑区采用显式浅底深字；不改变制作器示例格式，装扮预览不允许写心声。删除用顶层确认框，空值阻止回退日程心声。
 

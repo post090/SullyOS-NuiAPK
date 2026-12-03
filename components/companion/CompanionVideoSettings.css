@@ -17,8 +17,6 @@
   background: #fff; color: #334155; padding: 9px 12px; text-align: left; font-size: 16px; font-weight: 400;
 }
 .companion-video-fields [data-api-secret] { overflow-wrap: anywhere; }
-.companion-video-fields label.companion-image-choice { display: flex; align-items: center; min-height: 40px; gap: 8px; }
-.companion-video-fields [type=checkbox] { accent-color: var(--video-accent); }
 .companion-video-fields a { display: inline-flex; align-items: center; gap: 4px; width: fit-content; color: var(--video-accent); font-weight: 500; }
 .companion-video-fields details { min-width: 0; border: 1px solid #e2e8f0; border-radius: 14px; background: #f8fafc; padding: 0 12px; }
 .companion-video-fields summary { display: flex; justify-content: space-between; align-items: center; min-height: 44px; gap: 8px; cursor: pointer; list-style: none; font-weight: 600; }

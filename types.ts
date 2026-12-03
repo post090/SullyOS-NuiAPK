@@ -45,6 +45,7 @@ export enum AppID {
   Wallet = 'wallet', // 钱包 — 角色资产系统（账户/房车/贷款/小物件/流水）+ 用户零钱；转账真扣钱
   SmartHome = 'smart_home', // 栖居 — 角色住所面板（房间/物品/库存档位/保质期钩子），世界观内解释为"她家装了统计 App 且共享了权限"。AppID 字符串保持 smart_home 不动：桌面布局/预加载等存量数据引用它
   JobHunt = 'job_hunt', // 上岸计划 — 角色辅助求职工作台（岗位进展/模拟面试/简历建议沉淀成笔记，公司代号制 + 本地脱敏两道隐私闸）
+  LifeRecord = 'life_record', // 生活记录 — 独立全景日历与日常健康轻打卡（饮食/锻炼跟练/饮水/睡眠/生理期/药盒/待办/记账）
 }
 
 export interface SystemLogContext {
@@ -199,6 +200,7 @@ export interface LauncherLayout {
 
 export interface OSTheme {
   /** 时光契约 App 与桌面月历共用；缺省兼容旧 schedule_app_theme。 */
+  timeContractPinnedCovers?: Record<string, string>;
   scheduleAppTheme?: 'system' | 'cyber' | 'soft' | 'minimal';
   storyAppearance?: import('./utils/meetingAppearance').MeetingAppearance;
   hue: number;
@@ -316,6 +318,8 @@ export interface OSTheme {
   chatSound?: { src: string; volume?: number };
   /** 隐藏顶栏的情绪 buff 栏。 */
   chatHideHeaderBuffs?: boolean;
+  /** 隐藏云端即时对话气泡下方的「调用了工具」胶囊。 */
+  chatHideToolTrace?: boolean;
 }
 
 /** 聊天细节微调字段（外观 App「聊天细节微调」区块），可整组按角色覆盖。
@@ -580,9 +584,10 @@ export interface ActiveMsg2GlobalConfig {
   /** 中转令牌，在 SullyOS 的 Discord 群里用 /中转令牌 领取。绑着 Discord 账号，只存在本机，不随默认备份导出 */
   relayToken?: string;
   /**
-   * 一键部署时生成的 AMSG_MASTER_KEY（worker 侧用它加密任务内容）。
-   * 存在这里只为「重装时沿用同一把」——它一换，之前加密进 D1 的任务就全解不开了，
-   * 而 worker 里的值读不回来。手动部署的用户这里是空的，属正常。
+   * Worker 上 AMSG_MASTER_KEY 的本机副本（worker 侧用它加密任务内容）。
+   * 一键部署自动存；手动部署的用户在「后台连接」的「主密钥」一栏自己填，不填也能连接。
+   * 存在这里只为连接码带给新设备、重装时沿用同一把——它一换，之前加密进 D1 的任务就全解不开了，
+   * 而 worker 里的值读不回来。
    */
   masterKey?: string;
   /** 上次「连接」（在 worker 端建表）成功的时间 */
@@ -1089,6 +1094,9 @@ export interface SlotTheater {
 
 export interface ScheduleSlot {
     voyageStopIndex?: number;
+    /** 时光契约读取时叠加的约定及其覆盖的原时段，写回日程前移除投影。 */
+    contractSourceId?: string;
+    contractReplacedSlots?: ScheduleSlot[];
     startTime: string;    // "08:00"
     activity: string;     // "晨跑"
     description?: string; // "在河边慢跑"
@@ -3796,7 +3804,12 @@ export interface CharacterProfile {
   lifeRecordPeriodEnabled?: boolean;    // 生理期
   lifeRecordMedEnabled?: boolean;       // 药盒
   lifeRecordExpenseEnabled?: boolean;   // 记账（打通银行 bank_transactions）
+  lifeRecordTodoEnabled?: boolean;
   lifeRecordExerciseEnabled?: boolean;  // 锻炼
+  lifeRecordDietEnabled?: boolean;      // 饮食与关注营养指标
+  lifeRecordWaterEnabled?: boolean;     // 饮水打卡
+  lifeRecordSleepEnabled?: boolean;     // 睡眠与早睡打卡
+  lifeRecordCustomEnabled?: boolean;    // 自定义每日打卡项
 
   // Chat & Date voice TTS settings
   chatVoiceEnabled?: boolean;
@@ -3888,7 +3901,7 @@ export interface CharacterProfile {
    * 离开后消息：对方多久没说话，角色就来找对方（见 docs/away-message.md）。
    * 开着主动消息 2.0 的角色走云端推送，其余在下次打开页面时本地补上。
    */
-  awayMessage?: { enabled: boolean; delayMinutes?: number };
+  awayMessage?: { enabled: boolean; delayMinutes?: number; /** 勿扰时段（用户时区一天中的分钟），见 awayMessageCore.AwayQuietHours */ quietHours?: { start: number; end: number; zone?: 'char' } };
   /** 见面离开提醒：见面对话中走开多久，角色在私聊里找对方（见 docs/date-leave-reminder.md）。 */
   dateLeaveReminder?: { enabled: boolean; delayMinutes?: number };
   activeBuffs?: CharacterBuff[];
@@ -4474,23 +4487,101 @@ export interface TrackerEntry {
 // 记账模块不独立存储——直接读写 BankApp 的 bank_transactions；角色代记的支出
 // 会额外落一条 module='expense' 的 LifeRecord（带 bankTxId）以支撑卡片确认/否决回滚。
 
-export type LifeRecordModule = 'period' | 'med' | 'expense' | 'exercise';
+export type LifeRecordModule = 'todo' | 'diet' | 'exercise' | 'water' | 'sleep' | 'period' | 'med' | 'expense' | 'custom';
+
+export type DietMetricKey = 'kcal' | 'carb' | 'protein' | 'fat' | 'fiber' | 'sugar' | 'sodium' | 'caffeine';
+
+export type LifeRecordThemeId =
+    | 'mizuiro'
+    | 'lilac'
+    | 'sakura'
+    | 'mint'
+    | 'peach'
+    | 'butter'
+    | 'starlight'
+    | 'ios'
+    | 'parchment'
+    | 'nocturne';
+
+export interface MealPreset {
+    id: string;
+    name: string;
+    mealSlot?: 'breakfast' | 'lunch' | 'dinner' | 'snack';
+    metrics?: Partial<Record<DietMetricKey, number>>;
+}
+
+export interface BarcodeFoodItem {
+    barcode: string;
+    name: string;
+    brand?: string;
+    /** 营养基准：per 100g/ml 或按单份 */
+    basis: '100g' | 'serving';
+    servingHint?: string;
+    defaultAmount?: number;
+    metrics: Partial<Record<DietMetricKey, number>>;
+    source?: 'openfoodfacts' | 'ai_label' | 'manual';
+    updatedAt: number;
+}
+
+export interface CustomLifeTracker {
+    id: string;
+    name: string;
+    kind: 'check' | 'number' | 'choice';
+    unit?: string;
+    choices?: string[];
+    /** 是否在「速记」首页展示快捷打卡（默认 true） */
+    showInOverview?: boolean;
+    /** 是否允许注入给已开启生活记录的角色（默认 false，排便/体重等私密项不默认外露） */
+    injectToChar?: boolean;
+}
+
+export interface WorkoutMove {
+    id: string;
+    name: string;
+    durationSec: number;
+    isRest?: boolean;
+    cue?: string;
+    tag?: string;
+    /** 单张兼容姿势参考缩略图（blobref:...），原视频绝不落库 */
+    thumbRef?: string;
+    /** 0~4 张分步姿势参考配图（blobref:...），方便记忆起始与发力动作 */
+    thumbRefs?: string[];
+}
+
+export interface WorkoutRoutine {
+    id: string;
+    title: string;
+    totalDurationSec: number;
+    sourceNote?: string;
+    moves: WorkoutMove[];
+    createdAt: number;
+    updatedAt: number;
+    lastCompletedAt?: number;
+}
 
 export interface LifeRecord {
     id: string;
     module: LifeRecordModule;
-    /** period: 'start' | 'end'；med: 'taken'；expense: 'expense' | 'income'；exercise: 'session' */
+    /**
+     * period: 'start' | 'end'；med: 'taken'；expense: 'expense' | 'income'；
+     * exercise: 'session' | 'band_summary'；diet: 'meal'；water: 'drink'；sleep: 'sleep_log' | 'early_bed' | 'band_sleep'
+     */
     kind: string;
     date: string;              // YYYY-MM-DD（事件归属日）
     timestamp: number;
     /**
      * med:      { name, planId?, time? }
      * expense:  { amount, note }（真实流水在 bank_transactions，此处仅镜像展示用）
-     * exercise: { activity, duration?, note? }
+     * exercise: { activity, duration?, note?, routineId?, steps?, activeKcal? }
+     * diet:     { text, mealSlot?, metrics?, source? }
+     * water:    { amountMl, drinkType? }
+     * sleep:    { sleepAt?, wakeAt?, durationMin?, quality?, targetBedtime?, note?, source? }
      * period:   {}
      */
     payload: Record<string, any>;
-    /** 'user' = 用户在档案 App 手动记录；否则为代记角色的 charId */
+    /** 顶层可选餐食或记录配图令牌（blobref:...），顶层存放以支持媒体包无损合并 */
+    photoRef?: string;
+    /** 'user' = 用户在生活记录 App 手动记录；否则为代记角色的 charId */
     recordedBy: string;
     recordedByName?: string;
     /**
@@ -4543,6 +4634,24 @@ export interface LifeRecordSettings {
     exerciseWeeklyGoal?: number;
     /** 锻炼周计划：文字规划（如"周一跑步 / 周四力量"），会注入给角色 */
     exercisePlanNote?: string;
+    /** 饮食关注的营养指标白名单（未勾选指标前端隐藏、不塞入提示词；空数组 = 纯文字/图片零数字手账模式） */
+    dietVisibleMetrics?: DietMetricKey[];
+    /** 常吃餐食一键复刻预设 */
+    mealPresets?: MealPreset[];
+    /** 每日饮水目标（ml，默认 1600） */
+    waterDailyGoalMl?: number;
+    /** 快捷杯型列表（ml，默认 [200, 350]） */
+    waterCupPresetsMl?: number[];
+    /** 早睡目标入睡时间（HH:MM，如 "23:30"） */
+    sleepTargetBedtime?: string;
+    /** 生活记录视觉主题 */
+    uiTheme?: LifeRecordThemeId;
+    /** 「今日」首页置顶主卡模块（默认 'todo' 待办，用户可自选切换为饮水/饮食/锻炼/睡眠） */
+    overviewHeroModule?: 'todo' | 'water' | 'diet' | 'exercise' | 'sleep';
+    /** 已扫过的商品条码本地营养缓存（避免同款牛奶/面包重复联网或重复拍表） */
+    barcodeFoodCache?: Record<string, BarcodeFoodItem>;
+    /** 用户自定义的每日记录模块（如排便、体重、早晚护肤、戒糖等） */
+    customTrackers?: CustomLifeTracker[];
 }
 
 export interface HandbookEntry {
@@ -4555,12 +4664,46 @@ export interface HandbookEntry {
     updatedAt: number;
 }
 
+export interface ContractAppointment {
+    charId: string;
+    time: string;
+    activity: string;
+    timeZone: string;
+}
+
+export type ContractPactKind = 'personal' | 'goal' | 'habit' | 'capsule' | 'appointment';
+
+export interface ContractCardPayload {
+    action: 'created' | 'habit_completed' | 'capsule_opened' | 'appointment_done' | 'anniversary_note' | 'pact_witness';
+    entryKind: 'anniversary' | Exclude<ContractPactKind, 'personal'>;
+    entryId: string;
+    title: string;
+    date?: string;
+    time?: string;
+    targetCount?: number;
+    author: 'user' | 'char';
+    body?: string;
+    unlockDate?: string;
+}
+
 export interface Task {
+    createdBy?: 'user' | 'char';
+    witnessMessageId?: number;
+    proposedAppointment?: ContractAppointment;
+    startDate?: string;
+    timeSlot?: string;
+    pactKind?: ContractPactKind;
+    targetCount?: number;
+    checkInDates?: string[];
+    capsuleNote?: string;
+    witnessNote?: string;
+    witnessedAt?: number;
     id: string;
     title: string;
     supervisorId: string;
     tone: 'gentle' | 'strict' | 'tsundere';
     deadline?: string;
+    appointment?: ContractAppointment;
     isCompleted: boolean;
     completedAt?: number;
     createdAt: number;
@@ -4637,9 +4780,14 @@ export interface TaskV2 {
 }
 
 export interface Anniversary {
+    thoughtMessageId?: number;
+    coverImage?: string;
     id: string;
     title: string;
     date: string;
+    kind?: 'once' | 'annual' | 'elapsed';
+    appointment?: ContractAppointment;
+    proposedAppointment?: ContractAppointment;
     charId: string;
     aiThought?: string;
     lastThoughtGeneratedAt?: number;
@@ -4684,6 +4832,10 @@ export interface SocialAppProfile {
     name: string;
     avatar: string;
     bio: string;
+    /** Spark「我的」页展示的关注 / 粉丝 / 获赞与收藏数，用户自己填的文字（可写「12.5k」）；没填时用页面默认数字 */
+    followingCount?: string;
+    followerCount?: string;
+    likeCount?: string;
 }
 
 export interface StudyChapter {
@@ -4805,7 +4957,7 @@ export interface GameSession {
     lastPlayedAt: number;
 }
 
-export type MessageType = 'friend_feed_share_card' | 'friend_feed_card' | 'sully_help_card' | 'secret_note' | 'text' | 'image' | 'emoji' | 'voice' | 'audio' | 'collaboration_file' | 'interaction' | 'transfer' | 'system' | 'social_card' | 'chat_forward' | 'xhs_card' | 'score_card' | 'music_card' | 'mcd_card' | 'luckin_card' | 'html_card' | 'news_card' | 'vr_card' | 'trpg_card' | 'novel_card' | 'world_card' | 'sim_card' | 'phone_card' | 'webpage_card' | 'theater_card' | 'room_card' | 'life_card' | 'group_topic_card' | 'task_proposal' | 'job_card';
+export type MessageType = 'contract_card' | 'friend_feed_share_card' | 'friend_feed_card' | 'sully_help_card' | 'secret_note' | 'text' | 'image' | 'emoji' | 'voice' | 'audio' | 'collaboration_file' | 'interaction' | 'transfer' | 'system' | 'social_card' | 'chat_forward' | 'xhs_card' | 'score_card' | 'music_card' | 'mcd_card' | 'luckin_card' | 'html_card' | 'news_card' | 'vr_card' | 'trpg_card' | 'novel_card' | 'world_card' | 'sim_card' | 'phone_card' | 'webpage_card' | 'theater_card' | 'room_card' | 'life_card' | 'group_topic_card' | 'task_proposal' | 'job_card';
 
 export interface Message {
     id: number;
@@ -4962,6 +5114,8 @@ export interface FullBackupData {
         userProfile?: SocialAppProfile;
         userId?: string;
         userBg?: string;
+        /** Spark 帖子保留设置（utils/sparkRetention.ts），没有这一项的旧备份恢复后按库里有没有帖子重新定默认值 */
+        retention?: { maxPosts: number; keepDays: number };
     };
     
     mediaAssets?: {
@@ -5015,6 +5169,7 @@ export interface FullBackupData {
     roomPlates?: any[];      // 房间门牌（情景→语义固化层）
     digestReports?: any[];   // 消化日志（每角色最近 30 条）
     memoryPalaceHighWaterMarks?: Record<string, number>; // charId → lastProcessedMsgId
+    memoryPalaceProgress?: Record<string, string>; // 每角色的消化进度和最近召回回执
     memoryPalaceFlags?: Record<string, string>; // mp_personality_tried_* / mp_first_archive_notice_* 等 UI 标记
     cloudBackupConfig?: CloudBackupConfig;
     remoteVectorConfig?: { enabled: boolean; supabaseUrl: string; supabaseAnonKey: string; initialized: boolean };
@@ -5029,10 +5184,11 @@ export interface FullBackupData {
     trackers?: Tracker[];
     trackerEntries?: TrackerEntry[];
 
-    // 生活记录（档案 App：生理期 / 药盒 / 锻炼；记账走 bankTransactions）
+    // 生活记录（生活记录独立 App；记账走 bankTransactions）
     lifeRecords?: LifeRecord[];
     medPlans?: MedPlan[];
     lifeRecordSettings?: LifeRecordSettings[];
+    workoutRoutines?: WorkoutRoutine[];
 
     // Memory Palace 批次处理元数据
     memoryBatches?: any[];

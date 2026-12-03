@@ -25,7 +25,7 @@ export default function SystemErrorDiagnosticDetails() {
                 aria-label="本次运行错误记录"
                 readOnly
                 value={exportText}
-                className="mt-2 h-44 w-full select-text rounded-lg border border-slate-200 bg-white p-2 font-mono text-xs"
+                className="mt-2 h-44 w-full select-text rounded-lg border border-slate-200 bg-white p-2 font-mono font-normal text-xs"
             />
             <div className="mt-2 flex gap-2">
                 <button

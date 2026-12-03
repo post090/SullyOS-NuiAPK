@@ -14,7 +14,7 @@ const SELF_HANDLED: AppID[] = [
     AppID.XhsStock, AppID.XhsFreeRoam, AppID.Browser, AppID.Songwriting, AppID.Music,
     AppID.Call, AppID.VoiceDesigner, AppID.Guidebook, AppID.LifeSim, AppID.MemoryPalace,
     AppID.Handbook, AppID.QQBridge, AppID.HotNews, AppID.WorldHome, AppID.CharCreatorDev,
-    AppID.SpecialMoments, AppID.FriendFeed, AppID.Memo, AppID.Wallet, AppID.SmartHome, AppID.JobHunt,
+    AppID.SpecialMoments, AppID.FriendFeed, AppID.LifeRecord, AppID.Memo, AppID.Wallet, AppID.SmartHome, AppID.JobHunt,
     AppID.Voyage,
 ];
 
@@ -41,5 +41,36 @@ describe('shellHandlesSafeArea', () => {
         const css = readFileSync(path.resolve(__dirname, '../apps/voyage.css'), 'utf8');
         expect(css).toMatch(/\.voyage-bar\s*\{[^}]*--chrome-top/);
         expect(css).toMatch(/\.voyage-body\s*\{[^}]*--safe-bottom/);
+    });
+
+
+    // 名单里的 App 顶栏要用 --chrome-top：只写 --safe-top 时，电脑和手机网页里安全区是 0，
+    // 顶栏会压到 SullyOS 状态栏上（见 docs/ui-conventions.md「顶栏与状态栏」）。
+    // 下面这些文件里目前没有弹窗/浮层需要 --safe-top，所以整份文件都不该再出现；
+    // 以后真有弹窗要用，把那个文件挪到按行断言，别直接删守卫。
+    const CHROME_TOP_SOURCES = [
+        'SocialApp', 'XhsStockApp', 'XhsFreeRoamApp', 'BrowserApp', 'music/MusicUI', 'MusicApp',
+        'SongwritingApp', 'WorldbookApp', 'GameApp', 'VoiceDesignerApp', 'PersonaSim', 'DateApp',
+        'GuidebookApp', 'CheckPhone', 'Gallery', 'HandbookApp', 'Settings', 'JournalApp', 'StudyApp',
+        'UserApp', 'CharCreatorDevApp', 'WorldHomeApp', 'BankApp', 'CallApp', 'HotNewsApp',
+        'MemoryPalaceApp', 'FAQApp', 'Character', 'ScheduleApp', 'QQBridge', 'Appearance', 'LifeSimApp',
+        'pixelHome/PixelHomeView', 'pixelHome/MemoryDiveMode',
+    ];
+    const readApp = (name: string) => readFileSync(path.resolve(__dirname, `../apps/${name}.tsx`), 'utf8');
+
+    it.each(CHROME_TOP_SOURCES)('%s 的顶栏用 --chrome-top 让开状态栏', (name) => {
+        const source = readApp(name);
+        expect(source).not.toMatch(/var\(--safe-top/);
+        expect(source).not.toMatch(/env\(safe-area-inset-top/);
+    });
+
+    it('小屋只剩侧边抽屉用 --safe-top，梦境剧场退出键不再用裸 env', () => {
+        expect(readApp('RoomApp').match(/var\(--safe-top/g)).toHaveLength(1);
+        expect(readApp('DreamTheater')).not.toMatch(/env\(safe-area-inset-top,/);
+    });
+
+    it('查手机不再自己画时间电量的假状态栏', () => {
+        const source = readApp('CheckPhone');
+        expect(source).not.toMatch(/const clock = new Date\(\)\.toLocaleTimeString/);
     });
 });

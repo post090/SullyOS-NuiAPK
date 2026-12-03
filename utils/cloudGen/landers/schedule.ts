@@ -31,7 +31,7 @@ const HEADER = '[cloud-gen:schedule]';
 
 const readContext = (context: unknown): ScheduleCloudContext | null => {
   const c = context as Partial<ScheduleCloudContext> | null;
-  return c && typeof c.date === 'string' ? { date: c.date, force: c.force === true, homePrompt: c.homePrompt === true } : null;
+  return c && typeof c.date === 'string' ? { date: c.date, force: c.force === true, homePrompt: c.homePrompt === true, fixed: Array.isArray(c.fixed) ? c.fixed.filter(f => f && typeof f.activity === 'string' && typeof f.startTime === 'string') : undefined } : null;
 };
 
 /** 云端那份 fire_pack 里烤着日程快照，落地后要刷新。不在 React 里，跟 amsgScheduleResultApply 一样从本机读材料。 */
@@ -60,7 +60,7 @@ export const lander: CloudGenLander = {
     if (!char || !isScheduleFeatureOn(char)) return 'discarded';
     if (await getVoyageDailySchedule(char.id)) return 'discarded';
     if (getScheduleDateKey(char) !== context.date) return 'discarded';
-    if (!context.force && await getDailyScheduleForChar(char)) return 'discarded';
+    if (!context.force && (await getDailyScheduleForChar(char))?.generatedAt) return 'discarded';
 
     let schedule;
     try {
@@ -68,6 +68,7 @@ export const lander: CloudGenLander = {
         date: context.date,
         homePrompt: context.homePrompt,
         generatedAt: record.submittedAt,
+        fixed: context.fixed,
       });
     } catch (error) {
       // 读写库出错是一时的，抛出去下次再落；其余（串门申请冲突、格式不对）再来一次也一样，按失败收掉。

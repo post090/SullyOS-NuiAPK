@@ -36,7 +36,7 @@ import { readFishingMarketState } from './vrWorld/fishingMarket';
 
 import type { ActiveMsg2GlobalConfig, APIConfig, CloudBackupConfig, CharacterProfile, UserProfile, OSTheme, RealtimeConfig } from '../types';
 import { PRESET_THEMES } from '../components/chat/ChatConstants';
-import { anyCharToggle, bucketFewCount, presetOrCustom, tweakedOrDefault } from './analytics';
+import { anyCharToggle, bucketFewCount, presetOrCustom, tweakedOrDefault, type YearReviewCounts } from './analytics';
 import { readStorageOverview } from './storageStats';
 import { BUILTIN_SOUNDS } from './whiteboxSound';
 import { DB } from './db';
@@ -56,6 +56,7 @@ import { reducedBlurSetting } from './blurPolicy';
 import { isUsageReminderEnabled } from './usageReminder';
 import { IS_IOS_PACKAGE } from './iosPackage';
 import { readAppLockSettings } from './appLock';
+import { sparkRetentionSnapshotValue } from './sparkRetention';
 
 /** 布尔开关转「开 / 关」，带默认值。 */
 const onOff = (v: boolean | undefined, dflt = false) => ((v ?? dflt) ? '开' : '关');
@@ -76,6 +77,7 @@ export async function collectDataScale(characters: CharacterProfile[]): Promise<
     memoryCount: number;
     maxMemoryCount: number;
     maxMessageCount: number;
+    yearReview: YearReviewCounts;
     storageBytes: number | null;
     storageQuotaBytes: number | null;
     persistedStorage: boolean | null;
@@ -84,6 +86,26 @@ export async function collectDataScale(characters: CharacterProfile[]): Promise<
     const messageCounts = await Promise.all(
         characters.map(c => DB.countMessagesByCharId(c.id).catch(() => 0)),
     );
+    // 年终报告排名要的行数：整表或索引各数一次 count()，不读任何一行。数不出来记 null。
+    const orNull = (counting: Promise<number>) => counting.catch(() => null);
+    // 见面和通话按消息来源数，索引是 [角色, 来源]，所以逐个角色数完再加起来。
+    const bySource = (source: string) => orNull(
+        Promise.all(characters.map(c => DB.countMessagesByIndex('charId_source', [c.id, source])))
+            .then(counts => counts.reduce((sum, n) => sum + n, 0)),
+    );
+    const [totalMessages, groupMessages, dateMessages, calls, palaceMemories, diaries, galleryImages, emojis, bankTransactions, songs] = await Promise.all([
+        orNull(DB.countStoreRows('messages')),
+        orNull(DB.countMessagesByIndex('groupId')),
+        bySource('date'),
+        // 每通打完的电话留一条结束标记，数它就是通话次数。
+        bySource('call-end-popup'),
+        orNull(DB.countStoreRows('memory_nodes')),
+        orNull(DB.countStoreRows('diaries')),
+        orNull(DB.countStoreRows('gallery')),
+        orNull(DB.countStoreRows('emojis')),
+        orNull(DB.countStoreRows('bank_transactions')),
+        orNull(DB.countStoreRows('songs')),
+    ]);
     const memoryCounts = characters.map(c => c.memories?.length ?? 0);
     // 用量和持久化许可一次取回：两者都出自同一个 StorageManager，分两次问纯属浪费。
     const storage = await readStorageOverview();
@@ -92,6 +114,7 @@ export async function collectDataScale(characters: CharacterProfile[]): Promise<
         memoryCount: memoryCounts.reduce((a, b) => a + b, 0),
         maxMemoryCount: Math.max(0, ...memoryCounts),
         maxMessageCount: Math.max(0, ...messageCounts),
+        yearReview: { totalMessages, groupMessages, dateMessages, calls, palaceMemories, diaries, galleryImages, emojis, bankTransactions, songs },
         storageBytes: storage.usageBytes,
         storageQuotaBytes: storage.quotaBytes,
         persistedStorage: storage.persisted,
@@ -106,19 +129,30 @@ function addedWidgetCount(instances: unknown): number {
     return instances && typeof instances === 'object' ? Object.keys(instances).filter(id => id.includes('#')).length : 0;
 }
 
-/** 桌面上有没有被移除的默认组件：音乐、方图看两个显隐开关，其余看 launcherRemovedWidgets。 */
+/**
+ * 桌面上有没有被移除的默认组件：音乐看显隐开关，其余看 launcherRemovedWidgets。
+ * 方图的开关不算：方图已并入照片组件，迁移后人人都是 false。
+ */
 function removedDefaultWidget(theme: OSTheme): boolean {
-    return theme.launcherMusicVisible === false || theme.launcherImageVisible === false
+    return theme.launcherMusicVisible === false
         || (Array.isArray(theme.launcherRemovedWidgets) && theme.launcherRemovedWidgets.length > 0);
 }
 
-/**
- * 收集「当前在用的是哪套外观」。
- *
- * 报的是**现在用的是哪个**，不是**点过哪个**——后者只有折腾的人会出现，
- * 拿来决定砍哪个预设会砍反。所有取值都必须是内置预设的 id，
- * 用户自己捏的一律 'custom'，绝不能带他起的名字。
- */
+/** 只投影配置是否启用，编号与照片始终留在本机。 */
+export function collectContractAppearance(theme: OSTheme, characters: CharacterProfile[] = []): Record<string,string> {
+    const cards = Object.entries(theme.launcherWidgetInstances || {});
+    const calendars = cards.filter(([id])=>id.split('#')[0] === 'widget:calendar');
+    return {
+        待办注入: onOff(characters.some(char=>char.lifeRecordEnabled && char.lifeRecordTodoEnabled !== false)),
+        置顶封面: onOff(Object.values(theme.timeContractPinnedCovers || {}).some(Boolean)),
+        经典小卡: onOff(cards.some(([id,instance])=>id.split('#')[0] === 'widget:anniversary' && instance?.config?.style === 'classic')),
+        独立配图: onOff(cards.some(([id,instance])=>id.split('#')[0] === 'widget:anniversary' && !!instance?.config?.image)),
+        跟随角色月历: onOff(calendars.some(([,instance])=>instance?.config?.scope === '__active__')),
+        固定角色月历: onOff(calendars.some(([,instance])=>!!instance?.config?.scope && instance.config.scope !== '__active__')),
+    };
+}
+
+/** 收集当前实际使用的外观。自定义项只报是否启用或 custom。 */
 export function collectAppearance(
     theme: OSTheme,
     activeChar: CharacterProfile | undefined,
@@ -173,6 +207,7 @@ export function collectAppearance(
         隐藏侧贴边: onOff(theme.chatSnapToEdge),
         // ── 开关 ──
         隐藏情绪栏: onOff(theme.chatHideHeaderBuffs),
+        隐藏工具调用: onOff(theme.chatHideToolTrace),
         // 白框自定义 CSS 是用户写的代码，只报用没用
         自定义白框CSS: theme.chatChromeCustomCss ? '用了' : '没用',
         // ── 提示音：内置音效报 key，用户填的直链或上传的音频一律 custom ──
@@ -264,7 +299,10 @@ export function collectCharSettings(
         观测协议: anyOn(x => x.dateObserve?.enabled),
         见面离开提醒: anyOn(x => x.dateLeaveReminder?.enabled === true),
         彼方自主登入: anyOn(x => x.vrState?.enabled),
-        离开后消息: anyOn(x => x.awayMessage?.enabled),
+        // 有人开且设了勿扰时报「有人开·带勿扰」；只报有没有，不带时段。
+        离开后消息: characters.some(x => x.awayMessage?.enabled && x.awayMessage.quietHours)
+            ? '有人开·带勿扰'
+            : anyOn(x => x.awayMessage?.enabled),
         // 有没有角色挂着限定了启用场景的世界书（[] 也算限定）。看挂载缓存：没挂的条目不影响任何生成。
         世界书限定场景: anyOn(x => x.mountedWorldbooks?.some(book => book.scenes != null)),
         // ── 开关：默认开的，问有没有人特意关掉 ──
@@ -594,7 +632,6 @@ export function collectFeatureFlags(src: FeatureSources): Record<string, string>
         MCP原生工具调用: getMcpUseNativeTools() ? '开' : '关',
         // 用户有没有放开「云端不经确认执行破坏性工具」。
         MCP云端破坏性工具: onOff(getMcpAllowCloudDestructive()),
-        QQ桥接: triState(hasLocalValue('qqBridge:wsUrl'), isLocalFlagOn('qqBridge:enabled', '1')),
 
         // ── 数据与备份 ──
         云端备份: triState(
@@ -659,6 +696,10 @@ export function collectFeatureFlags(src: FeatureSources): Record<string, string>
 
         // ── 应用锁 ──
         应用锁: appLockStage(src.characters),
+
+        // ── Spark ──
+        // 「最多留」和「保存多久」压成一格（如「300条 一直留」），省一格属性宽度；没定过默认值报「未设定」。
+        Spark帖子保留: sparkRetentionSnapshotValue(),
     };
 }
 

@@ -646,16 +646,19 @@ export async function safeFetchJson(
             ? { ...sendOptions, body: forcedBodyOverride, __sullyApiCallId: requestId } as RequestInit
             : { ...sendOptions, __sullyApiCallId: requestId } as RequestInit;
         let timeoutHandle: any = null;
+        const callerSignal = options.signal;
+        let forwardAbort: (() => void) | undefined;
         if (timeoutMs > 0) {
             const ac = new AbortController();
             timeoutHandle = setTimeout(() => ac.abort(new Error(`timeout ${timeoutMs}ms`)), timeoutMs);
-            if (options.signal) {
+            if (callerSignal) {
                 // 串联外部 signal：外部 abort 也触发内部
-                if (options.signal.aborted) {
+                if (callerSignal.aborted) {
                     clearTimeout(timeoutHandle);
-                    throw options.signal.reason ?? new DOMException('aborted', 'AbortError');
+                    throw callerSignal.reason ?? new DOMException('aborted', 'AbortError');
                 }
-                options.signal.addEventListener('abort', () => ac.abort(options.signal!.reason), { once: true });
+                forwardAbort = () => ac.abort(callerSignal.reason);
+                callerSignal.addEventListener('abort', forwardAbort, { once: true });
             }
             // 保留本次 attempt 的 body 覆盖（例如模型拒绝采样参数后的自动重试）；
             // 不能从 metaOptions 重建，否则会把 forcedBodyOverride 静默丢掉。
@@ -865,6 +868,8 @@ export async function safeFetchJson(
                 });
             }
             throw e;
+        } finally {
+            if (forwardAbort) callerSignal?.removeEventListener('abort', forwardAbort);
         }
     }
 

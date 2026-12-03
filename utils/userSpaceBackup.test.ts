@@ -370,6 +370,47 @@ describe('space backup and asset ownership', () => {
         expect((await DB.getCharacter('c'))?.name).toBe('live');
         expect(await DB.getBlobAsset(token.slice(8))).toBeNull();
     });
+    it('两个补图入口均保留同号其他聊天、已有图片和本地编辑', async () => {
+        const db = await openSpaceDB('default');
+        const source = [1,2,3,4,5].map(id => ({
+            id, charId: 'c', role: 'user', timestamp: id, type: 'image', content: 'https://image.test/' + id,
+            metadata: { label: 'old' },
+        }));
+        await commitSpaceRows(db, { messages: source }, true);
+        const media = await JSZip.loadAsync(await (await exportUserSpaces('media_only', 'current')).arrayBuffer());
+        const target = [
+            { ...source[0], content: '', metadata: { label: 'edited' } },
+            { ...source[1], charId: 'other', type: 'text', content: 'keep' },
+            { ...source[2], content: 'newer image' },
+            { ...source[3], groupId: 'other-group', content: '' },
+        ];
+        for (const restore of [
+            () => importUserSpaces(media),
+            () => DB.importFullData({ collaborationBackupMode: 'media_only', messages: structuredClone(source) } as any),
+        ]) {
+            await commitSpaceRows(db, { messages: target }, true);
+            await restore();
+            expect(await readSpaceStore(db, 'messages')).toEqual([{ ...target[0], content: source[0].content }, ...target.slice(1)]);
+        }
+    });
+
+    it('多空间包第二遍读角色首片失败时保留该表，原包可重试', async () => {
+        const db = await openSpaceDB('default');
+        await commitSpaceRows(db, { characters: [{ id: 'restore', name: 'backup' }] }, true);
+        const zip = await JSZip.loadAsync(await (await exportUserSpaces('full', 'current')).arrayBuffer());
+        const path = JSON.parse(await zip.file('user-spaces.json')!.async('string')).spaces[0].stores.characters[0];
+        await commitSpaceRows(db, { characters: [{ id: 'live', name: 'original' }] }, true);
+        let writing = false;
+        const fault = { file(name: string) {
+            if (writing && name === path) return { async: async () => { throw new DOMException('file gone', 'NotReadableError'); } };
+            return zip.file(name);
+        } };
+        await expect(importUserSpaces(fault, false, { onBeforeWrite: () => { writing = true; } })).rejects.toThrow('file gone');
+        expect(await readSpaceStore(db, 'characters')).toEqual([{ id: 'live', name: 'original' }]);
+        await importUserSpaces(zip);
+        expect(await readSpaceStore(db, 'characters')).toEqual([{ id: 'restore', name: 'backup' }]);
+    });
+
     it('calls the pre-write hook only after the archive passes every check, before live data changes', async () => {
         await DB.putBlobAsset('img_hook_order', new Blob(['backup-image'], { type: 'image/png' }));
         await commitSpaceRows(await openSpaceDB('default'), { characters: [{ id: 'c', name: 'backup', avatar: 'blobref:img_hook_order', memories: [] }] });
@@ -447,6 +488,15 @@ it('text backup preserves vector types while stripping nested image strings', as
         assets: [{ id: 'nested', data: JSON.stringify({ image: 'data:image/png;base64,eA==', text: 'keep' }) }],
     });
     const zip = await JSZip.loadAsync(await (await exportUserSpaces('text_only', 'current')).arrayBuffer());
+    const manifest = JSON.parse(await zip.file('user-spaces.json')!.async('string'));
+    expect(manifest.version).toBe(2);
+    const sidecar = manifest.spaces[0].stores.memory_vectors[0] + '.bin';
+    const original = await zip.file(sidecar)!.async('uint8array');
+    zip.file(sidecar, original.subarray(0, original.length - 1));
+    const beforeWrite = vi.fn();
+    await expect(importUserSpaces(zip, false, { onBeforeWrite: beforeWrite })).rejects.toThrow(/向量/);
+    expect(beforeWrite).not.toHaveBeenCalled();
+    zip.file(sidecar, original);
     await importUserSpaces(zip);
     expect((await readSpaceStore(await openSpaceDB('default'), 'memory_vectors'))[0].vector).toEqual(new Float32Array([0.25, 0.5]));
     expect(JSON.parse(await DB.getAssetRaw('nested'))).toEqual({ image: '', text: 'keep' });
@@ -484,16 +534,22 @@ it('media restoration preserves text and metadata on camera messages', async () 
     await commitSpaceRows(db, {
         messages: [{ id: 1, charId: 'c', role: 'user', type: 'text', content: 'private text', metadata: { cameraSnapshotRef: token, memo: 'private memo' } }],
         characters: [{ id: 'c', name: 'C', memories: [], home3D: { version: 1, rooms: [{ id: 'r' }], records: [{ text: 'old home text' }] } }],
+        anniversaries: [{id:'a',title:'old',coverImage:token},{id:'deleted',title:'removed',coverImage:token}],
         daily_schedule: [{ id: 'schedule', charId: 'c', coverImage: token, slots: ['old plan'] }],
     });
     const zip = await JSZip.loadAsync(await (await exportUserSpaces('media_only', 'current')).arrayBuffer());
     const manifest = JSON.parse(await zip.file('user-spaces.json')!.async('string'));
     const page = await zip.file(manifest.spaces[0].stores.messages[0])!.async('string');
+    await commitSpaceRows(db,{anniversaries:[{id:'a',title:'new'}]},true);
+    expect(JSON.parse(await zip.file(manifest.spaces[0].stores.anniversaries[0])!.async('string'))).toEqual([
+        {id:'a',coverImage:token},{id:'deleted',coverImage:token}
+    ]);
     expect(page).not.toContain('private text'); expect(page).not.toContain('private memo');
     await commitSpaceRows(db, { characters: [{ id: 'c', name: 'C', memories: [], home3D: { version: 1, rooms: [], records: [{ text: 'new home text' }] } }], daily_schedule: [{ id: 'schedule', charId: 'c', slots: ['new plan'] }] });
     await importUserSpaces(zip);
     expect((await readSpaceStore(db, 'messages'))[0]).toMatchObject({ content: 'private text', metadata: { memo: 'private memo', cameraSnapshotRef: token } });
     expect((await DB.getCharacter('c'))?.home3D).toMatchObject({ rooms: [{ id: 'r' }], records: [{ text: 'new home text' }] });
+    expect(await readSpaceStore(db,'anniversaries')).toEqual([{id:'a',title:'new',coverImage:token}]);
     expect((await readSpaceStore(db, 'daily_schedule'))[0]).toMatchObject({ coverImage: token, slots: ['new plan'] });
 });
 it('deduplicates inline activity canvases but restores their required data URL representation', async () => {
@@ -537,6 +593,39 @@ it('inherits voice bytes by reference without losing the original voice', async 
     expect(await (await DB.getBlobAsset(inherited.blobRef.slice(8)))!.text()).toBe('voice-bytes');
 });
 
+
+it('identifies missing preset recordings, then copies surviving audio and lines through backup and restore', async () => {
+    const source = await openSpaceDB('u_backup');
+    const missing = 'companion-startup-voice:absent', good = 'companion-touch-voice:legacy-present';
+    const startup = { line: '早上好', translation: 'Morning', voiceLanguage: 'en', voiceAssetId: missing, voiceGeneratedAt: 1 };
+    const reactions = { head: [{ id: 'a', text: '晚安', voiceAssetId: missing }, { id: 'b', text: '你好', voiceAssetId: good }] };
+    const settings = { startupPresets: [{ name: '清晨', startup }], reactions, voiceGeneratedCount: 2,
+        touchPresets: [{ name: '摸头', reactions, voiceGeneratedCount: 2 }] };
+    await DB.putBlobAsset(good, new Blob(['playable'], { type: 'audio/mpeg' }));
+    await commitSpaceRows(source, { characters: [{ id: 'mixed-role', name: '阿白', voiceId: 'voice-model', memories: [], companionTouchSettings: settings }],
+        assets: [{ id: missing, data: { blobRef: 'blobref:b_missing_audio' } }] });
+    await expect(inheritSpaceCharacters('u_backup', ['mixed-role'])).rejects.toThrow(/阿白.*当前触摸反馈.*清晨.*摸头/);
+    expect(await readSpaceStore(await openSpaceDB('default'), 'characters')).toHaveLength(0);
+    const [copy] = await inheritSpaceCharacters('u_backup', ['mixed-role'], { skipMissingVoices: true });
+    expect((await readSpaceStore(source, 'characters'))[0].companionTouchSettings).toEqual(settings);
+    const zip = await exportUserSpaces('full', 'current');
+    const archive = await JSZip.loadAsync(await zip.arrayBuffer());
+    const manifest = JSON.parse(await archive.file('user-spaces.json')!.async('string'));
+    const audioId = copy.companionTouchSettings!.reactions.head![1].voiceAssetId!;
+    const { blobRef } = await DB.getAssetRaw(audioId);
+    const audioEntry = manifest.blobs.find((asset: { id: string }) => asset.id === blobRef.slice(8));
+    expect(await archive.file(audioEntry.path)!.async('string')).toBe('playable');
+    await importUserSpaces(await openBackupZip(zip));
+    const [restored] = await readSpaceStore(await openSpaceDB('default'), 'characters');
+    expect(restored).toMatchObject({ id: copy.id, voiceId: 'voice-model' });
+    const copied = restored.companionTouchSettings;
+    expect(copied.startupPresets[0].startup).toEqual({ line: '早上好', translation: 'Morning', voiceLanguage: 'en' });
+    expect(copied.reactions.head[0]).toEqual({ id: 'a', text: '晚安' });
+    expect(copied.touchPresets[0].voiceGeneratedCount).toBe(1);
+    expect(copied.touchPresets[0].reactions).toEqual(copied.reactions);
+    const voice = await DB.getAssetRaw(copied.reactions.head[1].voiceAssetId);
+    expect(await (await DB.getBlobAsset(voice.blobRef.slice(8)))?.text()).toBe('playable');
+});
 
 it('restores inherited chat, memory and voice configuration from an actual full export', async () => {
     localStorage.setItem('chat_original_photo_notice_dismissed', '1');
@@ -614,4 +703,32 @@ it('exports and restores around malformed inline images, reports damage and pres
     await importUserSpaces(zip);
     expect(JSON.parse((await DB.getAsset('appearance_preset_broken'))!)).toMatchObject({text:'保留文字',image:''});
     await zip.close();
+});
+
+it('restores diary facts and routine photos while preserving later edits during media repair', async () => {
+    const db = await openSpaceDB('default');
+    const photo = await putSharedImage(new Blob(['one'], {type:'image/png'}));
+    const other = await putSharedImage(new Blob(['two'], {type:'image/png'}));
+    const routine = {id:'stretch', title:'拉伸', moves:[{id:'arm', name:'抬手', thumbRefs:[photo, other]}]};
+    const fact = {id:'dinner', module:'diet', date:'2026-01-01', photoRef:photo, payload:{text:'晚饭'}};
+    await commitSpaceRows(db, {workout_routines:[routine], life_records:[fact]});
+    const textOnly = await openBackupZip(await exportUserSpaces('text_only','all'));
+    const full = await openBackupZip(await exportUserSpaces('full','current'));
+    const media = await openBackupZip(await exportUserSpaces('media_only','current'));
+    try {
+        const copies = await importUserSpaces(textOnly, false, {asNewUsers:true});
+        expect(copies).toHaveLength(2);
+        const copy = await openSpaceDB(copies[0].id);
+        expect((await readSpaceStore(copy,'life_records'))[0]).toMatchObject({payload:{text:'晚饭'},photoRef:''});
+        expect((await readSpaceStore(copy,'workout_routines'))[0].moves[0]).toMatchObject({name:'抬手',thumbRefs:['','']});
+        await commitSpaceRows(db, {workout_routines:[], life_records:[]}, true);
+        await importUserSpaces(full);
+        expect((await readSpaceStore(db, 'life_records'))[0]).toMatchObject(fact);
+        expect((await readSpaceStore(db, 'workout_routines'))[0]).toMatchObject(routine);
+        await commitSpaceRows(db, {workout_routines:[{...routine, moves:[{id:'arm', name:'改过动作名'}, {id:'new', name:'新动作'}]}]}, true);
+        await importUserSpaces(media);
+        expect((await readSpaceStore(db, 'workout_routines'))[0].moves).toEqual([
+            {id:'arm', name:'改过动作名', thumbRefs:[photo, other], thumbRef:photo}, {id:'new', name:'新动作'},
+        ]);
+    } finally { await full.close(); await media.close(); await textOnly.close(); }
 });

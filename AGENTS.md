@@ -53,6 +53,7 @@
 | **协同工作私聊衔接与转发** | [`docs/collaboration-chat-bridge.md`](./docs/collaboration-chat-bridge.md) | 改协同读取 ChatApp 范围或转发消息前必读；每轮读 DB，空范围不回退，多选只发当前窗口 |
 | **canary 版本通道** | [`docs/canary-channel.md`](./docs/canary-channel.md) | 改 canary 加入退出、`/canary/` 跳转脚本、通道配对、`deploy-canary.yml` 或 Worker 的 `bundle_channel` 前必读；dev 合并进 canary 分支发布，master 直接合入的改动要同步过去，同网址子路径共用数据，加入先换 Worker 再换前端，冷启动按通道对齐且跳转未生效时不动 Worker，连续两次启动失败自动退回 |
 | **iOS 安装包（TestFlight 内测）** | [`docs/ios-package.md`](./docs/ios-package.md) | 改 iOS 构建、给 iOS 包增减功能、新增运行时加载的第三方脚本或提审前必读；与网页同一分支，安装包不加载包外代码，不带的功能逐项登记了原因，官方包按团队编号识别 |
+| **iOS 原生推送** | [`docs/ios-native-push.md`](./docs/ios-native-push.md) | 改 iOS 包的通知、通知服务扩展、`worker/apns-relay` 转发点或 Worker 发往 `/apns/v1/` 订阅的分支前必读；转发点和苹果只经手密文，私钥只在手机钥匙串，推送只带显示用的精简内容、完整消息照旧打开 App 时补收，静默类在 Worker 侧就不发；通知上的角色头像由主 App 存进 App Group、扩展在本机读，不经过推送 |
 | **iOS 屏幕使用时间与健康数据** | [`docs/ios-screen-time-health.md`](./docs/ios-screen-time-health.md) | 做系统锁机、读取健康数据或申请相关权限前必读（应用内锁见 [`docs/app-lock.md`](./docs/app-lock.md)）；系统锁机与应用内锁共用标签和按角色的开关，看不到具体 App 和时长，云端锁机走可见推送、由通知服务扩展执行，主 App 和每个扩展分开申请权限；健康数据只读、不存本机库，发给模型与随云端快照上传各有开关 |
 | **应用内锁** | [`docs/app-lock.md`](./docs/app-lock.md) | 改角色上锁/解锁标签、遮罩页拦截点、可锁名单、未读判断或一键解除前必读；拦截放在渲染入口不放在打开 App 的函数上，被锁时聊天组件不挂载，设置始终可用，开关按角色默认关，教学只进私聊场景，锁的状态不进备份 |
 | **首次启动确认页与协议正文** | [`docs/legal-consent.md`](./docs/legal-consent.md) | 改首次启动确认页、老用户判定、协议阅读页及其入口，或修改 `legal/` 下的隐私政策与用户协议前必读；确认前应用不挂载，确认记录不进备份、不埋点，正文只用登记过的几种 Markdown 写法 |
@@ -77,10 +78,14 @@
 | **角色自定义时区** | [`docs/character-timezone.md`](./docs/character-timezone.md) | **写任何跟时间有关的代码前先扫一眼**：prompt 里的「现在是」、角色作息/夜间判断、日期 key、界面上的钟。分清「角色那边几点」和「用户自己的时间」，别自己手搓时差；关闭聊天时间感知默认停用主动消息 2.0（需显式确认才放行）。文末列了还没接时区的几处（主动消息 + 几块界面上的钟），**正式发版前记得过一遍** |
 | **通用 MCP 工具服务器** | [`docs/mcp-client.md`](./docs/mcp-client.md)（开发者）、[`docs/mcp-user-guide.md`](./docs/mcp-user-guide.md)（用户教程，设置「?」弹窗跳转的就是它，改接入行为要同步） | 改用户自配 MCP 接入（设置板块、握手/session、工具循环、`?target=` 代理约定、worker/mcp-proxy）或排查「工具连不上/角色不调工具」前必读；主动消息 2.0 的后台 MCP 路径（配置上云 / fire 时注入 / worker 直连执行）也在这份 |
 | **主动消息 2.0（amsg2）** | [`docs/amsg2-overview.md`](./docs/amsg2-overview.md) | 改即时对话、定时主动消息、云端生成与后台整理、频率上限、离开后消息、见面离开提醒、凭据上云、云端数据、救援、中转或设置页前必读；先读总纲里的目标与红线，再从文末导航进子文档。云端与本地生成只允许登记过的差异，其余一律按 bug 处理 |
+| **即时对话的聊天图片** | [`docs/amsg2-chat-blobs.md`](./docs/amsg2-chat-blobs.md) | 改即时对话的图片上云、体积上限、`amsg:chat-blob` 的保留与续期或到点填回前必读；图片按内容哈希在云端存一份，缺哪张只听云端的、前端不记已上传清单，填回的图只进本次模型请求、不写回云端状态 |
+| **Spark 帖子保留** | [`docs/spark-retention.md`](./docs/spark-retention.md) | 改 Spark 帖子清理、保留设置或 `social_posts` 读写前必读；收藏和自己发的不删也不占名额，老用户默认不限，只在刷新后和改严确认后清，旧备份恢复时清掉设置重新判定 |
 | **使用统计** | [`docs/analytics.md`](./docs/analytics.md) | **加任何埋点前必读**。收什么/不收什么的边界、事件名与属性的规矩（属性只能是固定枚举）、构建时门禁与开关、完整事件清单。想加「某功能有多少人开了」看「加新埋点的规矩」第 5 条，别在配置页现场发 |
 | **时光契约 / 安卓系统闹钟** | [`docs/android-system-alarm.md`](./docs/android-system-alarm.md) | 改系统时钟联动或 Capacitor 打包前必读；年月日不能转成每周重复，只报告交接结果，插件须重新编译 APK；文首给打包电脑的接入步骤 |
+| **界面约定 · 全站通用 UI 规矩** | [`docs/ui-conventions.md`](./docs/ui-conventions.md) | **写或改任何界面前先扫一眼**：不写人人想得到的操作说明和冗余副标题，界面不出现开发用语和英文占位；系统界面跟主题色、按钮分主次危险三层；开关、勾选、返回键用 `components/os/` 的公共积木；弹窗打开时悬浮球不能点；自理安全区的 App 顶栏用 `--chrome-top`、深色顶栏声明 `data-statusbar-tone`；没配置也展示样式、图片失败用自己的兜底 |
 | **不可逆操作与二次确认** | [`docs/destructive-confirmations.md`](./docs/destructive-confirmations.md) | 改删除、清空、重置、覆盖或 AI 重生成按钮前必读；禁用原生 `confirm()`，统一用 `useConfirmDialog` / `<BeautyConfirmDialog>` / 行内两步，含高价值渔获阈值、单击归档例外与确认后再埋点规矩 |
 | **性能约定 · 热路径只读用得到的数据** | [`docs/performance.md`](./docs/performance.md) | 改启动装载、定时轮询、聊天回复期间的界面刷新与流式预览、语音回填、群聊背景或记忆整理的取数前必读；少读必须与读全量结果相同，做不到的保留全量；启动要读新的资源键先登记，新增语音写入路径要让回填记账失效 |
+| **GitHub Actions 与 PR 自动打标签** | [`docs/github-actions.md`](./docs/github-actions.md) | 改 `.github/workflows/`、`.github/labeler.yml` 或 `scripts/pr-size-labeler.mjs` 前必读；PR 工作流用 `pull_request` 并跳过只读外部 fork，新增标签先建仓库 Label 再写规则，静态站部署不得全局忽略被前端 `?raw` 打包的 `docs/` 与 `legal/` |
 | **二改 / 加 App / 数据流 / 后端 Worker** | [`README.md`](./README.md) 「给想二改的人」一节、[`docs/modding-guide.md`](./docs/modding-guide.md) | 新增 App、build badge、sfworker 代理替换、开源协议；改 LICENSE、用户协议或首页声明里的二改口径时，几处与二改指南保持一致 |
 
 > README 的「给想二改的人」区域信息量很大（数据流、ContextBuilder、sfworker 清单），动后端 / 加功能前先扫一遍。

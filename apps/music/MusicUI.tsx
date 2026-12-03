@@ -4,12 +4,13 @@
  */
 import React, { useEffect, useRef, useState } from 'react';
 import {
-  ArrowLeft, X, MagnifyingGlass,
+  X, MagnifyingGlass, MusicNote,
   Play, Pause, SkipBack, SkipForward,
   DotsThreeVertical,
 } from '@phosphor-icons/react';
 import { isBlobRef, useBlobRefUrl } from '../../utils/blobRef';
 import TokenImg from '../../components/os/TokenImg';
+import BackButton from '../../components/os/BackButton';
 
 /* ══════════ 色板 — 水滴 × 星空 ══════════ */
 export const C = {
@@ -91,6 +92,9 @@ export const CrossStar: React.FC<{ className?: string; size?: number; color?: st
   </svg>
 );
 
+// 输入框描边：玻璃底放在白卡片上几乎看不出边界，单靠占位文字猜不到框在哪
+export const FIELD_BORDER = `1px solid ${C.faint}`;
+
 /* ══════════ 水滴装饰 ══════════ */
 const WaterDrop: React.FC<{ className?: string; size?: number }> = ({ className = '', size = 8 }) => (
   <svg width={size} height={size * 1.4} viewBox="0 0 10 14" className={className} fill={C.glow} style={{ opacity: 0.4 }}>
@@ -106,14 +110,19 @@ export const MizuHeader: React.FC<{
   right?: React.ReactNode;
 }> = ({ title, onBack, onClose, right }) => (
   <div className="flex items-center justify-between px-4 h-12 shrink-0 shizuku-glass-strong relative z-20"
-    style={{ borderBottom: `1px solid rgba(255,255,255,0.3)`, paddingTop: 'var(--safe-top)', boxSizing: 'content-box' }}>
-    <button
-      className="w-8 h-8 flex items-center justify-center rounded-full transition-all"
-      style={{ color: C.primary }}
-      onClick={onBack || onClose}
-    >
-      {onBack ? <ArrowLeft size={16} weight="bold" /> : <X size={16} weight="bold" />}
-    </button>
+    style={{ borderBottom: `1px solid rgba(255,255,255,0.3)`, paddingTop: 'var(--chrome-top)', boxSizing: 'content-box' }}>
+    {onBack ? (
+      <div style={{ color: C.primary }}><BackButton onClick={onBack} /></div>
+    ) : (
+      <button
+        className="w-8 h-8 flex items-center justify-center rounded-full transition-all"
+        style={{ color: C.primary }}
+        onClick={onClose}
+        aria-label="关闭"
+      >
+        <X size={16} weight="bold" />
+      </button>
+    )}
     <div className="flex items-center gap-2">
       <Sparkle size={7} delay={0} />
       <WaterDrop size={5} />
@@ -168,6 +177,30 @@ export const SearchBar: React.FC<{
   </div>
 );
 
+/* ══════════ 封面 — 没有封面时画音符占位 ══════════ */
+// 本地导入的曲目没有封面（albumPic 为空），网络封面也可能加载失败：
+// 两种情况都不渲染 <img>，免得露出浏览器的裂图图标。
+export const CoverArt: React.FC<{
+  value: string;
+  className: string;
+  style?: React.CSSProperties;
+  /** 0 表示只画底色不画音符（唱片中心已有标签） */
+  iconSize: number;
+}> = ({ value, className, style, iconSize }) => {
+  const url = useBlobRefUrl(value) || '';
+  const [failed, setFailed] = useState(false);
+  useEffect(() => { setFailed(false); }, [url]);
+  if (!url || failed) {
+    return (
+      <div className={`${className} flex items-center justify-center`}
+        style={{ background: `linear-gradient(135deg, ${C.glow}, ${C.lavender})`, ...style }}>
+        {iconSize > 0 && <MusicNote size={iconSize} color={C.primary} weight="duotone" />}
+      </div>
+    );
+  }
+  return <img src={url} alt="" className={className} style={style} onError={() => setFailed(true)} />;
+};
+
 /* ══════════ 歌曲列表项 — 玻璃卡片 ══════════ */
 export const SongRow: React.FC<{
   name: string;
@@ -181,7 +214,6 @@ export const SongRow: React.FC<{
   onMore?: () => void;             // 右侧三点菜单（跟歌单行同款半屏操作菜单）
   index?: number;                  // 序号（艺人页/全屏歌单用，不传则不显示）
 }> = ({ name, artists, album, albumPic, duration, isVip, isActive, onClick, onMore, index }) => {
-  const resolvedAlbumPic = useBlobRefUrl(albumPic) || '';
   return (
   <div
     className="w-full flex items-center gap-3 px-3 py-2.5 rounded-2xl transition-all mb-1.5 mx-1"
@@ -207,7 +239,7 @@ export const SongRow: React.FC<{
       )}
       {/* 封面 — 圆角 + 水光边框 */}
       <div className="relative shrink-0">
-        <img src={resolvedAlbumPic} alt="" className="w-11 h-11 rounded-xl object-cover"
+        <CoverArt value={albumPic} iconSize={18} className="w-11 h-11 rounded-xl object-cover"
           style={{ border: `1.5px solid ${isActive ? C.accent + '60' : C.faint + '40'}` }} />
         {isActive && <div className="absolute -top-0.5 -right-0.5"><Sparkle size={8} color={C.glow} delay={0.3} /></div>}
       </div>
@@ -401,7 +433,6 @@ export const MiniPlayer: React.FC<{
   charsWithSong?: { id: string; name: string; playlistTitle: string }[]; // 歌单里也有这首歌的 char
   regenStatus?: string;  // 当前歌正在重录时的状态文案，置则显示进度条
 }> = ({ name, artists, albumPic, playing, onTap, onPrev, onToggle, onNext, userAvatar, userName, companions, onKickCompanion, charsWithSong, regenStatus }) => {
-  const resolvedAlbumPic = useBlobRefUrl(albumPic) || '';
   return (
   <div
     onClick={onTap}
@@ -420,7 +451,7 @@ export const MiniPlayer: React.FC<{
           <div className="absolute -inset-1 rounded-xl pointer-events-none"
             style={{ background: `radial-gradient(circle, ${C.sakura}40 0%, transparent 70%)`, filter: 'blur(3px)' }} />
         )}
-        <img src={resolvedAlbumPic} alt="" className="relative w-10 h-10 rounded-xl object-cover"
+        <CoverArt value={albumPic} iconSize={16} className="relative w-10 h-10 rounded-xl object-cover"
           style={{ border: `1.5px solid ${companions && companions.length > 0 ? C.sakura + '80' : C.accent + '40'}`, opacity: regenStatus ? 0.4 : 1 }} />
         {playing && !regenStatus && <div className="absolute -bottom-1 -right-1"><Sparkle size={6} color={C.glow} /></div>}
         {/* 一起听小心形标识 */}
@@ -476,7 +507,6 @@ export const VinylDisc: React.FC<{
   size?: number;
   bitrate?: string;
 }> = ({ albumPic, playing, size = 180, bitrate }) => {
-  const resolvedAlbumPic = useBlobRefUrl(albumPic) || '';
   return (
   <div className="relative" style={{ width: size, height: size }}>
     {/* 单层柔光 — 收敛简洁，不再散乱 */}
@@ -495,7 +525,7 @@ export const VinylDisc: React.FC<{
         boxShadow: `0 8px 32px ${C.primary}20, 0 0 0 1px ${C.glow}30`,
       }}>
       {/* 单张封面 — 完全不透明，干净清晰 */}
-      <img src={resolvedAlbumPic} alt=""
+      <CoverArt value={albumPic} iconSize={0}
         className="absolute inset-0 w-full h-full object-cover" />
 
       {/* 中心标签 — 不旋转跟随，保持唱片标识 */}
@@ -651,7 +681,7 @@ export const SubActions: React.FC<{
     </svg>
   );
 
-  const playModeLabel: Record<SubPlayMode, string> = { loop: 'Loop', single: 'One', shuffle: 'Mix' };
+  const playModeLabel: Record<SubPlayMode, string> = { loop: '列表循环', single: '单曲循环', shuffle: '随机播放' };
 
   return (
     <div className="flex items-end justify-around gap-4 max-w-[280px] mx-auto">
@@ -659,12 +689,12 @@ export const SubActions: React.FC<{
         label={likeStatus === 'loading' ? '读取中' : likeStatus === 'error' ? '重试' : 'Like'} icon={heartSvg} />
       {showComments && onComments && <Item onClick={onComments} active label="Talk" icon={commentSvg} />}
       {onLike && <Item onClick={likeStatus === 'loading' ? undefined : onLike} active={liked}
-        label={likeStatus === 'loading' ? '读取中' : likeStatus === 'error' ? '重试' : 'Like'} icon={heartSvg} />}
-      {showSync && onSync && <Item onClick={onSync} active label="Sync" icon={syncSvg} />}
-      {showDownload && onDownload && <Item onClick={onDownload} active label="Save" icon={downloadSvg} />}
+        label={likeStatus === 'loading' ? '读取中' : likeStatus === 'error' ? '重试' : '喜欢'} icon={heartSvg} />}
+      {showSync && onSync && <Item onClick={onSync} active label="对轴" icon={syncSvg} />}
+      {showDownload && onDownload && <Item onClick={onDownload} active label="保存" icon={downloadSvg} />}
       {onCyclePlayMode && <Item onClick={onCyclePlayMode} active={playMode !== 'loop'} label={playModeLabel[playMode]} icon={loopSvg} />}
-      {onAdd && <Item onClick={onAdd} label="Add" icon={addSvg} />}
-      {onMore && <Item onClick={onMore} active label="More" icon={moreSvg} />}
+      {onAdd && <Item onClick={onAdd} label="添加" icon={addSvg} />}
+      {onMore && <Item onClick={onMore} active label="更多" icon={moreSvg} />}
     </div>
   );
 };

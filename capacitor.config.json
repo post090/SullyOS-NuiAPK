@@ -10,6 +10,9 @@
     "allowMixedContent": true
   },
   "plugins": {
+    "PushNotifications": {
+      "presentationOptions": ["alert"]
+    },
     "SplashScreen": {
       "launchShowDuration": 0
     },

@@ -106,6 +106,32 @@ it('invalid source never overwrites the existing font library', async () => {
     expect(await listSavedFonts()).toEqual([font]);
 });
 
+it('reports every place that still uses a font', async () => {
+    const font = await rememberFontDataUrl(source, '我的字体');
+    const usage = collectFontUsage(font.id, {
+        themeFont: font.id,
+        presets: [{ name: '春日', theme: { customFont: font.id } }, { name: '无字体', theme: {} }],
+        subtitles: { a: { font: 'custom', fontId: font.id }, b: { font: 'rounded', fontId: font.id }, c: { font: 'custom' } },
+    });
+    expect(usage).toEqual({ appearance: true, presetNames: ['春日'], subtitleCharIds: ['a'] });
+});
+
+it('stores appearance fonts as library IDs and inlines them again for single-file sharing', async () => {
+    const id = await toSavedFontRef(source, '外观字体');
+    expect(id).toMatch(/^font_library_[a-f0-9]{64}$/);
+    expect(await toSavedFontRef('https://example.com/a.woff2', 'x')).toBe('https://example.com/a.woff2');
+    expect(await savedFontDataUrl(id!)).toBe(source);
+
+    const preset = await migrateAppearancePresetBlobRefs({ id: 'ap_1', name: '春日', createdAt: 1, theme: { customFont: source } } as any);
+    expect(preset.theme.customFont).toBe(id);
+    expect(await fileCount()).toBe(1);
+});
+
+it('lists the font library as its own storage row', () => {
+    expect(categoryOfAssetKey('font_library_' + 'a'.repeat(64))).toBe('fonts');
+    expect(categoryOfAssetKey('font_library_index_v1')).toBe('fonts');
+});
+
 it.each(['single', 'spaces'] as const)('restores appearance font bytes from a %s media ZIP and keeps local fonts selectable', async format => {
     const font = await rememberFontDataUrl(source, '媒体包字体');
     localStorage.setItem('os_theme', JSON.stringify({ customFont: font.id }));
@@ -135,30 +161,4 @@ it.each(['single', 'spaces'] as const)('restores appearance font bytes from a %s
     } finally {
         URL.revokeObjectURL(url!);
     }
-});
-
-it('reports every place that still uses a font', async () => {
-    const font = await rememberFontDataUrl(source, '我的字体');
-    const usage = collectFontUsage(font.id, {
-        themeFont: font.id,
-        presets: [{ name: '春日', theme: { customFont: font.id } }, { name: '无字体', theme: {} }],
-        subtitles: { a: { font: 'custom', fontId: font.id }, b: { font: 'rounded', fontId: font.id }, c: { font: 'custom' } },
-    });
-    expect(usage).toEqual({ appearance: true, presetNames: ['春日'], subtitleCharIds: ['a'] });
-});
-
-it('stores appearance fonts as library IDs and inlines them again for single-file sharing', async () => {
-    const id = await toSavedFontRef(source, '外观字体');
-    expect(id).toMatch(/^font_library_[a-f0-9]{64}$/);
-    expect(await toSavedFontRef('https://example.com/a.woff2', 'x')).toBe('https://example.com/a.woff2');
-    expect(await savedFontDataUrl(id!)).toBe(source);
-
-    const preset = await migrateAppearancePresetBlobRefs({ id: 'ap_1', name: '春日', createdAt: 1, theme: { customFont: source } } as any);
-    expect(preset.theme.customFont).toBe(id);
-    expect(await fileCount()).toBe(1);
-});
-
-it('lists the font library as its own storage row', () => {
-    expect(categoryOfAssetKey('font_library_' + 'a'.repeat(64))).toBe('fonts');
-    expect(categoryOfAssetKey('font_library_index_v1')).toBe('fonts');
 });

@@ -141,7 +141,11 @@ const SegBlock: React.FC<{
         className="mb-5 rounded-lg transition-colors"
         style={highlight ? { background: `${theme.accent}1f`, boxShadow: `0 0 0 2px ${theme.accent}66`, padding: '8px 10px', margin: '0 -10px 20px' } : undefined}
     >
-        <p className="whitespace-pre-wrap" style={{ color: theme.text, fontSize, lineHeight: 1.9, textIndent: '2em' }}>{seg.text}</p>
+        <div className="space-y-2" style={{ color: theme.text, fontSize, lineHeight: 1.9 }}>
+            {seg.text.split(/\r\n|[\r\n]/).map(line => line.trimStart()).filter(Boolean).map((paragraph, i) => (
+                <p key={i} className="whitespace-pre-wrap" style={{ textIndent: '2em' }}>{paragraph}</p>
+            ))}
+        </div>
         {anns.map(a => (
             <AnnotationCard
                 key={a.id}
@@ -417,7 +421,8 @@ export const VRNovelReader: React.FC<{
 
     return (
         <div className="fixed inset-0 z-50 flex flex-col" style={{ background: theme.bg }}>
-            <div className="flex items-center gap-2 px-4 pb-2 shrink-0" style={{ borderBottom: `1px solid ${theme.accent}22`, paddingTop: VR_TOP }}>
+            {/* 浅色阅读主题要显式写 dark，才压得过彼方主顶栏上一直挂着的 light */}
+            <div className="flex items-center gap-2 px-4 pb-2 shrink-0" data-statusbar-tone={theme.id === 'night' || theme.id === 'ink' ? 'light' : 'dark'} style={{ borderBottom: `1px solid ${theme.accent}22`, paddingTop: VR_TOP }}>
                 <button onClick={onClose} aria-label="关闭阅读器" className="p-1.5 -ml-1.5 rounded-full active:bg-black/5" style={{ color: theme.text }}><X size={20} weight="bold" /></button>
                 <div className="min-w-0 flex-1">
                     <div className="text-[14px] font-bold truncate" style={{ color: theme.text }}>{novel.title}</div>

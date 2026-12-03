@@ -63,7 +63,7 @@ var init_characterWeather = __esm({
 });
 
 // utils/weatherSources.ts
-var normalizeFreeWeatherSource, WEATHER_SOURCE_LABELS;
+var normalizeFreeWeatherSource, WEATHER_SOURCE_LABELS, weatherSourceOrder;
 var init_weatherSources = __esm({
   "utils/weatherSources.ts"() {
     "use strict";
@@ -73,6 +73,10 @@ var init_weatherSources = __esm({
       "open-meteo": "\u514D\u8D39\u6E90 1 \xB7 Open-Meteo",
       wttr: "\u514D\u8D39\u6E90 2 \xB7 wttr.in",
       owm: "OpenWeatherMap"
+    };
+    weatherSourceOrder = (apiKey, freeSource) => {
+      const preferred = normalizeFreeWeatherSource(freeSource);
+      return [...apiKey?.trim() ? ["owm"] : [], preferred, preferred === "wttr" ? "open-meteo" : "wttr"];
     };
   }
 });
@@ -173,10 +177,36 @@ function getLocalDateKey(date = /* @__PURE__ */ new Date()) {
   const day = String(date.getDate()).padStart(2, "0");
   return `${year}-${month}-${day}`;
 }
+function parseLocalDateKey(key) {
+  const match = DATE_KEY_RE.exec(key);
+  if (!match) return null;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const parsed = new Date(year, month - 1, day, 0, 0, 0, 0);
+  if (parsed.getFullYear() !== year || parsed.getMonth() !== month - 1 || parsed.getDate() !== day) return null;
+  return parsed;
+}
+function getCalendarDayDifference(fromKey, toKey) {
+  const fromMatch = DATE_KEY_RE.exec(fromKey);
+  const toMatch = DATE_KEY_RE.exec(toKey);
+  if (!fromMatch || !toMatch || !parseLocalDateKey(fromKey) || !parseLocalDateKey(toKey)) return null;
+  const utcDay = (match) => Date.UTC(
+    Number(match[1]),
+    Number(match[2]) - 1,
+    Number(match[3])
+  );
+  return Math.round((utcDay(toMatch) - utcDay(fromMatch)) / 864e5);
+}
+function isRecordableLifeDate(date, today = getLocalDateKey()) {
+  return !!parseLocalDateKey(date) && date <= today;
+}
+var DATE_KEY_RE;
 var init_localDate = __esm({
   "utils/localDate.ts"() {
     "use strict";
     init_define_import_meta_env();
+    DATE_KEY_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
   }
 });
 
@@ -990,6 +1020,9 @@ var init_worldbookScenes = __esm({
 });
 
 // utils/worldbook.ts
+function worldbookSwitchesDiffer(entry, book) {
+  return !!book && (!!book.bookDisabled !== !!entry.bookDisabled || !!book.disable !== !!entry.disable);
+}
 var normalizeWorldbookGroup, toMountedWorldbook, rollWorldbookProbability, ROLL_HEADER_RE, ROLL_BLOCK_RE, AMSG_PROACTIVE_KIND_SCENES, PROACTIVE_KINDS, renderWorldbookRolls;
 var init_worldbook = __esm({
   "utils/worldbook.ts"() {
@@ -1317,6 +1350,575 @@ var init_networkFailureDiagnosis = __esm({
   }
 });
 
+// scripts/worker-stubs/capacitor-core.ts
+var Capacitor;
+var init_capacitor_core = __esm({
+  "scripts/worker-stubs/capacitor-core.ts"() {
+    "use strict";
+    init_define_import_meta_env();
+    Capacitor = {
+      isNativePlatform: () => false,
+      getPlatform: () => "web",
+      isPluginAvailable: () => false
+    };
+  }
+});
+
+// utils/buildInfo.ts
+var BUILD_LABEL;
+var init_buildInfo = __esm({
+  "utils/buildInfo.ts"() {
+    "use strict";
+    init_define_import_meta_env();
+    init_appVersion();
+    BUILD_LABEL = `${"HEAD"}@${"a3e2ad532"}`;
+  }
+});
+
+// utils/deploymentSource.ts
+var init_deploymentSource = __esm({
+  "utils/deploymentSource.ts"() {
+    "use strict";
+    init_define_import_meta_env();
+    init_capacitor_core();
+  }
+});
+
+// utils/releaseChannel.ts
+var RELEASE_CHANNEL;
+var init_releaseChannel = __esm({
+  "utils/releaseChannel.ts"() {
+    "use strict";
+    init_define_import_meta_env();
+    RELEASE_CHANNEL = typeof __RELEASE_CHANNEL__ !== "undefined" && __RELEASE_CHANNEL__ === "canary" ? "canary" : "stable";
+  }
+});
+
+// utils/analytics.ts
+function isAnalyticsEnabled() {
+  if (typeof localStorage === "undefined") return false;
+  try {
+    const raw2 = localStorage.getItem(SETTINGS_KEY);
+    if (!raw2) return true;
+    return JSON.parse(raw2)?.enabled !== false;
+  } catch {
+    return true;
+  }
+}
+function sendDirect(name, data) {
+  if (!directHostname || directDisabled) return;
+  try {
+    const payload = {
+      website: WEBSITE_ID,
+      screen: `${window.screen.width}x${window.screen.height}`,
+      language: navigator.language,
+      title: document.title,
+      hostname: directHostname,
+      // 只发路径，查询串和 # 后内容不采集，跟网页版 data-exclude-search / data-exclude-hash 同一口径。
+      url: window.location.pathname,
+      referrer: "",
+      tag: analyticsTag(),
+      // 不带 name 的就是页面访问。
+      ...name ? { name, data } : {}
+    };
+    fetch(SEND_URL, {
+      keepalive: true,
+      method: "POST",
+      credentials: "omit",
+      body: JSON.stringify({ type: "event", payload }),
+      headers: {
+        "Content-Type": "application/json",
+        "x-umami-website-id": WEBSITE_ID,
+        "x-umami-hostname": directHostname,
+        ...directCache === void 0 ? {} : { "x-umami-cache": directCache }
+      }
+    }).then((res) => res.json()).then((body) => {
+      if (!body) return;
+      directDisabled = Boolean(body.disabled);
+      directCache = body.cache;
+    }).catch(() => {
+    });
+  } catch {
+  }
+}
+function trackDiaryEvent(name, data) {
+  if (RELEASE_CHANNEL !== "canary") trackEvent(name, data);
+}
+function trackEvent(name, data) {
+  if (typeof window === "undefined") return;
+  if (!isAnalyticsEnabled()) return;
+  if (directHostname) {
+    sendDirect(name, data);
+    return;
+  }
+  if (window.umami) {
+    window.umami.track(name, data);
+    return;
+  }
+  if (pendingEvents && pendingEvents.length < MAX_PENDING_EVENTS) {
+    pendingEvents.push([name, data]);
+  }
+}
+var analyticsTag, SCRIPT_URL, WEBSITE_ID, SETTINGS_KEY, SEND_URL, directHostname, directCache, directDisabled, pendingEvents, MAX_PENDING_EVENTS, SNAPSHOT_SLOTS, activeSnapshotSlot;
+var init_analytics = __esm({
+  "utils/analytics.ts"() {
+    "use strict";
+    init_define_import_meta_env();
+    init_capacitor_core();
+    init_buildInfo();
+    init_deploymentSource();
+    init_releaseChannel();
+    analyticsTag = (channel = RELEASE_CHANNEL) => channel === "canary" ? `${APP_VERSION_TAG}-canary` : APP_VERSION_TAG;
+    SCRIPT_URL = (define_import_meta_env_default.VITE_UMAMI_SCRIPT_URL || "").trim();
+    WEBSITE_ID = (define_import_meta_env_default.VITE_UMAMI_WEBSITE_ID || "").trim();
+    SETTINGS_KEY = "os_analytics";
+    SEND_URL = `${SCRIPT_URL.split("/").slice(0, -1).join("/")}/api/send`;
+    directDisabled = false;
+    pendingEvents = null;
+    MAX_PENDING_EVENTS = 50;
+    SNAPSHOT_SLOTS = ["data-scale", "appearance", "char-settings", "features", "sar", "contracts"];
+    activeSnapshotSlot = SNAPSHOT_SLOTS[Math.floor(Math.random() * (RELEASE_CHANNEL === "canary" ? SNAPSHOT_SLOTS.length - 1 : SNAPSHOT_SLOTS.length))];
+  }
+});
+
+// utils/timeContract.ts
+function annualAnniversaryDate(originalDate, year) {
+  if (!parseLocalDateKey(originalDate) || year < Number(originalDate.slice(0, 4))) return "";
+  const occurrence2 = `${year}-${originalDate.slice(5)}`;
+  if (parseLocalDateKey(occurrence2)) return occurrence2;
+  return originalDate.endsWith("-02-29") ? `${year}-02-28` : "";
+}
+function describeAnniversary(anniversary, today) {
+  let date = anniversary.date;
+  if (anniversary.kind === "annual" && date < today) {
+    const year = Number(today.slice(0, 4));
+    date = annualAnniversaryDate(anniversary.date, year);
+    if (date && date < today) date = annualAnniversaryDate(anniversary.date, year + 1);
+  }
+  const days = getCalendarDayDifference(today, date);
+  if (days === null) return { date: "", days: 0, state: "past", label: "\u65E5\u671F\u65E0\u6548" };
+  if (anniversary.kind === "elapsed" && days <= 0) {
+    return { date, days: Math.abs(days), state: "elapsed", label: days === 0 ? "\u4ECE\u4ECA\u5929\u5F00\u59CB" : `\u5DF2\u7D2F\u8BA1 ${Math.abs(days)} \u5929` };
+  }
+  if (days === 0) return { date, days, state: "today", label: "\u5C31\u662F\u4ECA\u5929" };
+  if (days < 0) return { date, days, state: "past", label: `\u5DF2\u8FC7\u53BB ${-days} \u5929` };
+  return { date, days, state: "future", label: `${anniversary.kind === "elapsed" ? "\u8DDD\u5F00\u59CB\u8FD8\u6709" : "\u8FD8\u6709"} ${days} \u5929` };
+}
+function resolveTaskPactKind(task) {
+  if (task.pactKind) return task.pactKind;
+  if (!task.supervisorId && !task.appointment) return "personal";
+  if (task.targetCount || task.checkInDates?.length) return "habit";
+  if (task.appointment) return "appointment";
+  return "goal";
+}
+var pactLabels, pactCharId;
+var init_timeContract = __esm({
+  "utils/timeContract.ts"() {
+    "use strict";
+    init_define_import_meta_env();
+    init_localDate();
+    pactLabels = { goal: "\u966A\u8DD1\u76EE\u6807", habit: "\u4E60\u60EF\u6253\u5361", capsule: "\u65F6\u5149\u80F6\u56CA", appointment: "\u65E5\u7A0B\u76F8\u7EA6" };
+    pactCharId = (task) => task.appointment?.charId || task.supervisorId || "";
+  }
+});
+
+// utils/contractCard.ts
+function taskCard(task, action, author, body) {
+  const entryKind = resolveTaskPactKind(task);
+  if (entryKind === "personal") throw new Error("\u4E2A\u4EBA\u5F85\u529E\u6CA1\u6709\u79C1\u804A\u5361\u7247");
+  const date = task.deadline?.slice(0, 10);
+  return {
+    entryId: task.id,
+    entryKind,
+    title: task.title,
+    action,
+    author,
+    date,
+    time: (task.appointment ?? task.proposedAppointment)?.time,
+    targetCount: task.targetCount,
+    ...entryKind === "capsule" && { unlockDate: date },
+    ...action !== "created" && body && { body }
+  };
+}
+function formatContractCardForContext(card, today = getLocalDateKey(), charName = "\u89D2\u8272", userName = "\u7528\u6237") {
+  const actor = card.author === "char" ? charName : userName;
+  const title = "\u300C" + card.title + "\u300D";
+  let detail;
+  switch (card.action) {
+    case "created":
+      if (card.entryKind === "capsule") {
+        detail = actor + "\u5C01\u5B58\u4E86\u65F6\u5149\u80F6\u56CA" + title + "\uFF0C\u89E3\u9501\u65E5 " + card.unlockDate + "\u3002\u6B63\u6587\u4EE5\u62C6\u5C01\u5361\u4E3A\u51C6\u3002";
+        if (card.author === "char" && card.unlockDate && today < card.unlockDate) detail += "\u672A\u5230\u89E3\u9501\u65E5\u524D\u8BF7\u52FF\u63D0\u524D\u5267\u900F\u3002";
+      } else {
+        const label = card.entryKind === "anniversary" ? "\u7EAA\u5FF5\u65E5" : pactLabels[card.entryKind];
+        detail = [actor + (card.entryKind === "appointment" && card.author === "char" ? "\u63D0\u51FA\u5F85\u786E\u8BA4\u7684" : "\u7ACB\u4E0B") + label + title, card.date, card.time, card.targetCount && card.targetCount + "\u6B21"].filter(Boolean).join(" \xB7 ");
+      }
+      break;
+    case "habit_completed":
+      detail = "\u5DF2\u5B8C\u6210\u4E60\u60EF\u6253\u5361" + title;
+      break;
+    case "appointment_done":
+      detail = "\u5DF2\u8D74\u7EA6" + title;
+      break;
+    case "capsule_opened":
+      detail = "\u5DF2\u62C6\u5F00\u65F6\u5149\u80F6\u56CA" + title + "\uFF1A" + (card.body || "");
+      break;
+    case "anniversary_note":
+      detail = charName + "\u4E3A\u7EAA\u5FF5\u65E5" + title + "\u7559\u8A00\uFF1A" + (card.body || "");
+      break;
+    case "pact_witness":
+      detail = charName + "\u4E3A" + title + "\u5199\u4E0B\u89C1\u8BC1\uFF1A" + (card.body || "");
+      break;
+    default:
+      return "[\u65F6\u5149\u5951\u7EA6\u5361\u7247]";
+  }
+  return "[\u65F6\u5149\u5951\u7EA6\u5361\u7247] " + detail;
+}
+function contractMessage(charId, payload, timestamp2 = Date.now(), metadata) {
+  return {
+    type: "contract_card",
+    charId,
+    role: payload.author === "char" ? "assistant" : "user",
+    timestamp: timestamp2,
+    content: formatContractCardForContext(payload),
+    metadata: { ...metadata, contractCard: payload }
+  };
+}
+var init_contractCard = __esm({
+  "utils/contractCard.ts"() {
+    "use strict";
+    init_define_import_meta_env();
+    init_timeContract();
+    init_localDate();
+  }
+});
+
+// utils/contractAppointments.ts
+function zonedMinute(stamp2, zone) {
+  if (!Number.isFinite(stamp2) || !zone) return null;
+  try {
+    let clock = clocks.get(zone);
+    if (!clock) {
+      clock = new Intl.DateTimeFormat("en-CA", {
+        timeZone: zone,
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit",
+        hour: "2-digit",
+        minute: "2-digit",
+        hourCycle: "h23"
+      });
+      clocks.set(zone, clock);
+    }
+    const fields = Object.fromEntries(clock.formatToParts(stamp2).map((part) => [part.type, part.value]));
+    return { date: `${fields.year}-${fields.month}-${fields.day}`, time: `${fields.hour}:${fields.minute}` };
+  } catch {
+    return null;
+  }
+}
+function contractTimestamp(date, time, zone) {
+  if (!parseLocalDateKey(date) || !clockPattern.test(time)) return NaN;
+  const expected = Date.parse(`${date}T${time}:00Z`);
+  const candidates = /* @__PURE__ */ new Set();
+  for (const near of [expected - 864e5, expected + 864e5]) {
+    const wall = zonedMinute(near, zone);
+    if (!wall) return NaN;
+    const offset = Date.parse(`${wall.date}T${wall.time}:00Z`) - near;
+    const candidate = expected - offset;
+    const check = zonedMinute(candidate, zone);
+    if (check?.date === date && check.time === time) candidates.add(candidate);
+  }
+  return candidates.size ? Math.min(...candidates) : NaN;
+}
+function nextContractDate(record6) {
+  if (!("date" in record6) || record6.kind !== "annual" || !record6.appointment) return recordDate(record6);
+  const today = zonedMinute(Date.now(), record6.appointment.timeZone);
+  return today ? describeAnniversary(record6, today.date).date : "";
+}
+function coincides(record6, date, other) {
+  const first = record6.appointment, second = other.appointment;
+  const stamp2 = contractTimestamp(date, first.time, first.timeZone);
+  const wall = zonedMinute(stamp2, second.timeZone);
+  if (!wall || wall.time !== second.time || wall.date !== occurrence(other, +wall.date.slice(0, 4))) return false;
+  return stamp2 === contractTimestamp(wall.date, second.time, second.timeZone);
+}
+function annualDatesCanMeet(first, second) {
+  const left = Date.parse("2000-" + first.slice(5));
+  const right = Date.parse("2000-" + second.slice(5));
+  const delta = Math.abs(left - right) / 864e5;
+  return Math.min(delta, 366 - delta) <= 3;
+}
+function annualClocksCoincide(record6, other) {
+  const firstYear = Math.max(+recordDate(record6).slice(0, 4), +recordDate(other).slice(0, 4), (/* @__PURE__ */ new Date()).getFullYear());
+  const clockKey = (r) => [recordDate(r), r.appointment.timeZone, r.appointment.time].join("/");
+  const key = [firstYear, ...[clockKey(record6), clockKey(other)].sort()].join("|");
+  const known = annualClockConflicts.get(key);
+  if (known !== void 0) return known;
+  let collision = false;
+  for (let year = firstYear; year <= firstYear + 400; year++) {
+    if (coincides(record6, occurrence(record6, year), other)) {
+      collision = true;
+      break;
+    }
+  }
+  if (annualClockConflicts.size >= 128) annualClockConflicts.clear();
+  annualClockConflicts.set(key, collision);
+  return collision;
+}
+function findContractConflict(record6, tasks, anniversaries) {
+  if (!active(record6)) return false;
+  const booking = record6.appointment;
+  return [...tasks, ...anniversaries].some((other) => {
+    const second = other.appointment;
+    if (!second || !active(other) || second.charId !== booking.charId || sourceKey(record6) === sourceKey(other)) return false;
+    if (!annual(record6)) return coincides(record6, recordDate(record6), other);
+    if (!annual(other)) return coincides(other, recordDate(other), record6);
+    if (!annualDatesCanMeet(recordDate(record6), recordDate(other))) return false;
+    const sameZone = booking.timeZone === second.timeZone;
+    if (sameZone) {
+      if (booking.time !== second.time) return false;
+      const firstMonthDay = recordDate(record6).slice(5), secondMonthDay = recordDate(other).slice(5);
+      return firstMonthDay === secondMonthDay || [firstMonthDay, secondMonthDay].sort().join(",") === "02-28,02-29";
+    }
+    return annualClocksCoincide(record6, other);
+  });
+}
+function stripContractSlots(schedule2) {
+  if (!schedule2.slots.some((slot) => slot.contractSourceId)) return schedule2;
+  return { ...schedule2, slots: schedule2.slots.flatMap((slot) => slot.contractSourceId ? slot.contractReplacedSlots || [] : [slot]) };
+}
+var CONTRACT_APPOINTMENTS_CHANGED, CONTRACT_CONFLICT_MESSAGE, clockPattern, clocks, recordDate, annual, active, sourceKey, occurrence, annualClockConflicts;
+var init_contractAppointments = __esm({
+  "utils/contractAppointments.ts"() {
+    "use strict";
+    init_define_import_meta_env();
+    init_localDate();
+    init_timeContract();
+    init_timezone();
+    CONTRACT_APPOINTMENTS_CHANGED = "sully-contract-appointments-changed";
+    CONTRACT_CONFLICT_MESSAGE = "\u8BE5\u89D2\u8272\u5728\u8FD9\u4E2A\u65F6\u95F4\u5DF2\u6709\u56FA\u5B9A\u7EA6\u5B9A\uFF0C\u8BF7\u6362\u4E00\u4E2A\u65F6\u95F4\u3002";
+    clockPattern = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
+    clocks = /* @__PURE__ */ new Map();
+    recordDate = (record6) => "date" in record6 ? record6.date : record6.deadline?.slice(0, 10) || "";
+    annual = (record6) => "kind" in record6 && record6.kind === "annual";
+    active = (record6) => !!record6.appointment && !("isCompleted" in record6 && record6.isCompleted);
+    sourceKey = (record6) => ("supervisorId" in record6 ? "task:" : "anniversary:") + record6.id;
+    occurrence = (record6, year) => annual(record6) ? annualAnniversaryDate(recordDate(record6), year) : recordDate(record6);
+    annualClockConflicts = /* @__PURE__ */ new Map();
+  }
+});
+
+// utils/contractCalendarStore.ts
+function read2(request2) {
+  return new Promise((resolve, reject) => {
+    request2.onsuccess = () => resolve(request2.result);
+    request2.onerror = () => reject(request2.error);
+  });
+}
+function appointmentsInTransaction(tx, charId) {
+  const readForChar = (name) => {
+    if (!tx.objectStoreNames.contains(name)) return Promise.resolve([]);
+    const store = tx.objectStore(name);
+    if (store.indexNames.contains(appointmentIndex)) return read2(store.index(appointmentIndex).getAll(charId));
+    return read2(store.getAll()).then((rows) => rows.filter((row) => row.appointment?.charId === charId));
+  };
+  return Promise.all([readForChar("tasks"), readForChar("anniversaries")]);
+}
+async function readContractRecords(db, charId) {
+  const available = stores.filter((name) => db.objectStoreNames.contains(name));
+  if (!available.length) return [];
+  const [tasks, anniversaries] = await appointmentsInTransaction(db.transaction(available), charId);
+  return [...tasks, ...anniversaries];
+}
+function scheduleBinding(record6) {
+  const booking = record6?.appointment;
+  if (!record6 || !booking || "isCompleted" in record6 && record6.isCompleted) return void 0;
+  const date = "date" in record6 ? record6.date : record6.deadline?.slice(0, 10);
+  return JSON.stringify([booking.charId, booking.timeZone, date, booking.time, booking.activity, "kind" in record6 && record6.kind === "annual"]);
+}
+async function insertCard(tx, charId, payload, stamp2) {
+  const id = Number(await read2(tx.objectStore("messages").add(contractMessage(charId, payload, stamp2?.timestamp, stamp2?.metadata))));
+  const assets = tx.objectStore("assets");
+  const key = "mp_hwm_v1_" + charId;
+  const mirror = (await read2(assets.get(key)))?.data;
+  if (Number(mirror?.msgId ?? mirror) >= id) assets.delete(key);
+  tx.addEventListener("complete", () => {
+    try {
+      const key2 = "mp_lastMsgId_" + charId;
+      if (Number(localStorage.getItem(key2)) >= id) localStorage.removeItem(key2);
+    } catch {
+    }
+  });
+  return id;
+}
+async function syncContractNote(db, original, text5) {
+  const isTask = "isCompleted" in original;
+  const name = isTask ? "tasks" : "anniversaries";
+  const tx = db.transaction([name, "messages", "characters", "assets"], "readwrite");
+  const done2 = transactionDone(tx);
+  try {
+    const store = tx.objectStore(name);
+    const current = await read2(store.get(original.id));
+    let id;
+    let charId;
+    let payload;
+    if (current && "date" in current && "date" in original) {
+      if (["title", "date", "charId", "kind", "aiThought", "thoughtMessageId", "lastThoughtGeneratedAt"].some(
+        (key) => current[key] !== original[key]
+      )) {
+        await done2;
+        return false;
+      }
+      id = current.thoughtMessageId;
+      charId = current.charId;
+      payload = { entryId: current.id, title: current.title, action: "anniversary_note", entryKind: "anniversary", author: "char", date: current.date, body: text5 };
+    } else if (current && "isCompleted" in current && JSON.stringify(original) === JSON.stringify(current)) {
+      id = current.witnessMessageId;
+      charId = pactCharId(current);
+      payload = taskCard(current, "pact_witness", "char", text5);
+    } else {
+      await done2;
+      return false;
+    }
+    if (!charId && text5) {
+      await done2;
+      return false;
+    }
+    const messages2 = tx.objectStore("messages");
+    let link;
+    if (id && charId) {
+      const [old, char, asset] = await Promise.all([
+        read2(messages2.get(id)),
+        read2(tx.objectStore("characters").get(charId)),
+        read2(tx.objectStore("assets").get("mp_hwm_v1_" + charId))
+      ]);
+      let hwm = Number(asset?.data?.msgId ?? asset?.data) || 0;
+      try {
+        hwm = Math.max(hwm, Number(localStorage.getItem("mp_lastMsgId_" + charId)) || 0);
+      } catch {
+      }
+      if (old?.charId === charId && !old.groupId && old.type === "contract_card" && old.metadata?.contractCard?.entryId === current.id && old.metadata.contractCard.action === payload.action && id > hwm && id >= (char?.hideBeforeMessageId || 0)) {
+        if (text5) {
+          messages2.put({ ...old, ...contractMessage(charId, payload, old.timestamp, old.metadata), id });
+          link = id;
+        } else messages2.delete(id);
+      }
+    }
+    if (text5 && !link) link = await insertCard(tx, charId, payload);
+    store.put("date" in current ? { ...current, aiThought: text5, thoughtMessageId: link, lastThoughtGeneratedAt: text5 ? Date.now() : void 0 } : { ...current, witnessNote: text5, witnessMessageId: link, witnessedAt: text5 ? Date.now() : void 0 });
+    await done2;
+    return true;
+  } catch (error) {
+    try {
+      tx.abort();
+    } catch {
+    }
+    await done2.catch(() => {
+    });
+    throw error;
+  }
+}
+function transactionDone(tx) {
+  return new Promise((resolve, reject) => {
+    tx.oncomplete = () => resolve();
+    tx.onerror = tx.onabort = () => reject(tx.error || new Error("\u4FDD\u5B58\u5DF2\u4E2D\u65AD"));
+  });
+}
+async function writeCalendarRecord(db, name, id, record6, mode2, expected, withCard) {
+  const tx = db.transaction([...record6?.appointment ? stores : [name], ...withCard ? ["messages", "assets"] : []], "readwrite");
+  const done2 = new Promise((resolve, reject) => {
+    tx.oncomplete = () => resolve();
+    tx.onerror = tx.onabort = () => reject(tx.error || new Error("\u65E5\u7A0B\u4FDD\u5B58\u5DF2\u4E2D\u65AD"));
+  });
+  const store = tx.objectStore(name);
+  let previous;
+  try {
+    previous = await read2(store.get(id));
+    if (expected) {
+      const snapshot = (value) => JSON.stringify(
+        value,
+        (key, field) => mode2 === "preserve-thought" && (key === "aiThought" || key === "thoughtMessageId" || key === "lastThoughtGeneratedAt") ? void 0 : field
+      );
+      if (snapshot(previous) !== snapshot(expected)) throw new Error("\u6761\u76EE\u5DF2\u53D8\u66F4\uFF0C\u8BF7\u91CD\u65B0\u6253\u5F00\u540E\u518D\u64CD\u4F5C");
+    }
+    if (mode2 === "insert-only") {
+      if (previous) {
+        await done2;
+        return;
+      }
+      if (withCard?.metadata?.deliveryId && record6 && "isCompleted" in record6) {
+        const messages2 = tx.objectStore("messages");
+        const delivery = withCard.metadata.deliveryId;
+        const charId = pactCharId(record6);
+        const sent = messages2.indexNames.contains("charId_deliveryId") ? await read2(messages2.index("charId_deliveryId").getKey([charId, delivery])) : (await read2(messages2.index("charId").getAll(charId))).some((m) => m.metadata?.deliveryId === delivery);
+        if (sent) {
+          await done2;
+          return;
+        }
+      }
+    }
+    if (mode2 === "preserve-thought" && !previous) throw new Error("\u539F\u6765\u7684\u7EAA\u5FF5\u65E5\u5DF2\u88AB\u5220\u9664\uFF0C\u8BF7\u91CD\u65B0\u6253\u5F00\u65E5\u5386\u3002");
+    if (record6) {
+      const appointment = record6.appointment;
+      if (appointment) {
+        const date = nextContractDate(record6);
+        if (!appointment.charId || !appointment.activity?.trim() || !Number.isFinite(contractTimestamp(date, appointment.time, appointment.timeZone))) {
+          throw new Error("\u8BF7\u6838\u5BF9\u89D2\u8272\u3001\u6D3B\u52A8\u53CA\u7EA6\u5B9A\u65E5\u671F\u65F6\u95F4\uFF0C\u8BE5\u65F6\u533A\u53EF\u80FD\u8DF3\u8FC7\u4E86\u8FD9\u4E2A\u65F6\u523B\u3002");
+        }
+        const [tasks, anniversaries] = await appointmentsInTransaction(tx, appointment.charId);
+        if (findContractConflict(record6, tasks, anniversaries)) throw new Error(CONTRACT_CONFLICT_MESSAGE);
+      }
+      if (mode2 === "preserve-thought" && previous && "date" in previous && "date" in record6) {
+        record6 = { ...record6, aiThought: previous.aiThought, thoughtMessageId: previous.thoughtMessageId, lastThoughtGeneratedAt: previous.lastThoughtGeneratedAt };
+      }
+      if (withCard && "isCompleted" in record6 && pactCharId(record6)) {
+        const kind = resolveTaskPactKind(record6);
+        const finished = previous && "isCompleted" in previous && !previous.isCompleted && record6.isCompleted;
+        const action = !previous ? "created" : finished && kind === "habit" ? "habit_completed" : finished && kind === "appointment" ? "appointment_done" : finished && kind === "capsule" ? "capsule_opened" : void 0;
+        if (action === "capsule_opened" && (!record6.deadline || record6.deadline.slice(0, 10) > getLocalDateKey())) throw new Error("\u8FD8\u6CA1\u6709\u5230\u89E3\u9501\u65E5");
+        if (action === "created" && record6.createdBy === "char") {
+          tx.addEventListener("complete", () => trackDiaryEvent("\u89D2\u8272\u53D1\u8D77\u65F6\u5149\u5951\u7EA6", { outcome: "success" }));
+        }
+        if (action) await insertCard(tx, pactCharId(record6), taskCard(
+          record6,
+          action,
+          action === "created" ? record6.createdBy ?? "user" : "user",
+          action === "capsule_opened" ? record6.capsuleNote : void 0
+        ), withCard);
+      }
+      store.put(record6);
+    } else store.delete(id);
+    await done2;
+  } catch (error) {
+    try {
+      tx.abort();
+    } catch {
+    }
+    await done2.catch(() => {
+    });
+    throw error;
+  }
+  if (scheduleBinding(previous) === scheduleBinding(record6)) return;
+  const charIds = [...new Set([previous?.appointment?.charId, record6?.appointment?.charId].filter(Boolean))];
+  if (charIds.length && typeof window !== "undefined") {
+    window.dispatchEvent(new CustomEvent(CONTRACT_APPOINTMENTS_CHANGED, { detail: { charIds } }));
+  }
+}
+var stores, appointmentIndex;
+var init_contractCalendarStore = __esm({
+  "utils/contractCalendarStore.ts"() {
+    "use strict";
+    init_define_import_meta_env();
+    init_analytics();
+    init_localDate();
+    init_contractCard();
+    init_timeContract();
+    init_contractAppointments();
+    stores = ["tasks", "anniversaries"];
+    appointmentIndex = "appointmentCharId";
+  }
+});
+
 // utils/messageVoiceStorage.ts
 function releaseAudio(store, id, old, nextKey) {
   const key = old?.audioKey;
@@ -1333,10 +1935,10 @@ function releaseAudio(store, id, old, nextKey) {
   };
 }
 function deleteMessageVoice(store, id) {
-  const read2 = store.get(voiceId(id));
-  read2.onsuccess = () => {
-    if (!read2.result) return;
-    releaseAudio(store, id, read2.result.data);
+  const read3 = store.get(voiceId(id));
+  read3.onsuccess = () => {
+    if (!read3.result) return;
+    releaseAudio(store, id, read3.result.data);
     store.delete(voiceId(id));
   };
 }
@@ -1351,9 +1953,9 @@ function putMessageVoice(store, id, data, source) {
       put2(data);
       return;
     }
-    const read2 = store.get(source.key);
-    read2.onsuccess = () => {
-      const existing = read2.result?.data;
+    const read3 = store.get(source.key);
+    read3.onsuccess = () => {
+      const existing = read3.result?.data;
       if (existing?.blob instanceof Blob && (source.version === void 0 || source.version !== (existing.version ?? existing.createdAt))) {
         put2(data);
         return;
@@ -1377,9 +1979,9 @@ function putMessageVoice(store, id, data, source) {
   };
 }
 function readMessageVoice(store, id, done2) {
-  const read2 = store.get(voiceId(id));
-  read2.onsuccess = () => {
-    const data = read2.result?.data;
+  const read3 = store.get(voiceId(id));
+  read3.onsuccess = () => {
+    const data = read3.result?.data;
     if (!isAudioKey(data?.audioKey)) {
       done2(data ?? null);
       return;
@@ -1638,6 +2240,581 @@ var init_emojiOriginals = __esm({
   }
 });
 
+// utils/backupReadSnapshot.ts
+function openBackupReadSnapshot(db, stores2) {
+  const tx = db.transaction([...stores2], "readonly");
+  const anchor = tx.objectStore(stores2[0]);
+  let resume;
+  let rejectScan;
+  let closing2 = false;
+  let failure;
+  const finished = new Promise((resolve, reject) => {
+    tx.oncomplete = () => resolve();
+    tx.onabort = () => {
+      closing2 = true;
+      failure ??= tx.error ?? new Error("\u5907\u4EFD\u8BFB\u4E8B\u52A1\u5DF2\u4E2D\u65AD");
+      rejectScan?.(failure);
+      reject(failure);
+    };
+  });
+  void finished.catch(() => void 0);
+  const advance = () => {
+    if (closing2) return;
+    const next = resume;
+    resume = void 0;
+    if (next) next();
+    else anchor.getKey(0).onsuccess = advance;
+  };
+  const abort = (reason) => {
+    failure = reason;
+    try {
+      tx.abort();
+    } catch {
+    }
+  };
+  advance();
+  const scan = (store, consume) => new Promise((resolve, reject) => {
+    if (closing2 || rejectScan) {
+      reject(failure ?? new Error("\u5907\u4EFD\u5FEB\u7167\u5FC5\u987B\u4F9D\u6B21\u8BFB\u53D6\u5404\u8868"));
+      return;
+    }
+    rejectScan = reject;
+    resume = () => {
+      const source = tx.objectStore(store);
+      if (store === "memory_links" && source.keyPath === "id") {
+        const readPage = (after) => {
+          const query = after === void 0 ? void 0 : IDBKeyRange.lowerBound(after, true);
+          const request3 = source.getAll(query, 256);
+          request3.onsuccess = () => {
+            const rows = request3.result;
+            let index2 = 0;
+            const drain = () => {
+              try {
+                while (index2 < rows.length) {
+                  const row = rows[index2++];
+                  const pending = consume(row, row.id);
+                  if (pending instanceof Promise) {
+                    pending.then(() => {
+                      resume = drain;
+                    }, abort);
+                    advance();
+                    return;
+                  }
+                }
+                if (rows.length === 256) readPage(rows[rows.length - 1].id);
+                else {
+                  rejectScan = void 0;
+                  resolve();
+                  advance();
+                }
+              } catch (error) {
+                abort(error);
+              }
+            };
+            drain();
+          };
+        };
+        readPage();
+        return;
+      }
+      const request2 = source.openCursor();
+      request2.onsuccess = () => {
+        const cursor = request2.result;
+        if (!cursor) {
+          rejectScan = void 0;
+          resolve();
+          advance();
+          return;
+        }
+        try {
+          const writing = consume(cursor.value, cursor.primaryKey);
+          if (writing instanceof Promise) {
+            writing.then(() => {
+              resume = () => cursor.continue();
+            }, abort);
+            advance();
+          } else cursor.continue();
+        } catch (error) {
+          abort(error);
+        }
+      };
+    };
+  });
+  return {
+    scan,
+    async close() {
+      closing2 = true;
+      await finished;
+    }
+  };
+}
+var init_backupReadSnapshot = __esm({
+  "utils/backupReadSnapshot.ts"() {
+    "use strict";
+    init_define_import_meta_env();
+  }
+});
+
+// node_modules/.pnpm/@rei-standard+blob-store@0.1.0_react@18.3.1/node_modules/@rei-standard/blob-store/dist/index.mjs
+function genId() {
+  return `b_${Date.now().toString(36)}_${(seq++).toString(36)}_${Math.random().toString(36).slice(2, 8).padEnd(6, "0")}`;
+}
+function parseIdTimestamp(id, now = Date.now()) {
+  const m = /^b_([0-9a-z]+)_/.exec(id);
+  if (!m) return null;
+  const ts = parseInt(m[1], 36);
+  if (!Number.isFinite(ts)) return null;
+  if (ts > now + 24 * 3600 * 1e3) return null;
+  return ts;
+}
+function isIdCharset(id) {
+  return ID_CHARSET.test(id);
+}
+function extractRefs(str, prefix = DEFAULT_PREFIX) {
+  if (typeof str !== "string") return [];
+  if (!prefix) throw new TypeError("extractRefs: prefix \u4E0D\u80FD\u4E3A\u7A7A");
+  const refs = [];
+  let i = 0;
+  let runEnd = 0;
+  while ((i = str.indexOf(prefix, i)) !== -1) {
+    let j = i + prefix.length;
+    if (j < runEnd) j = runEnd;
+    while (j < str.length && ID_CHAR.test(str[j])) j++;
+    runEnd = j;
+    if (j > i + prefix.length) refs.push(str.slice(i, j));
+    i += prefix.length;
+  }
+  return refs;
+}
+function dataUrlToBlob(dataUrl) {
+  if (typeof dataUrl !== "string") throw new TypeError("Invalid data URL");
+  const comma = dataUrl.indexOf(",");
+  if (!/^data:/i.test(dataUrl) || comma < 0) throw new TypeError("Invalid data URL");
+  const header = dataUrl.slice(0, comma);
+  const mimeMatch = header.match(/^data:([^;,]+)/i);
+  const mime = mimeMatch && mimeMatch[1].trim() || "application/octet-stream";
+  if (!/;[ \t]*base64[ \t]*$/i.test(header)) {
+    const text5 = dataUrl.slice(comma + 1).replace(/(?:%[0-9A-Fa-f]{2})+/g, (m) => {
+      try {
+        return decodeURIComponent(m);
+      } catch {
+        return m;
+      }
+    });
+    return new Blob([text5], { type: mime });
+  }
+  const b64 = dataUrl.slice(comma + 1).replace(/(?:%[0-9A-Fa-f]{2})+/g, (m) => {
+    try {
+      return decodeURIComponent(m);
+    } catch {
+      return m;
+    }
+  });
+  let bytes;
+  if (typeof Uint8Array.fromBase64 === "function") {
+    bytes = Uint8Array.fromBase64(b64);
+  } else {
+    const binary = atob(b64);
+    bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+  }
+  return new Blob([bytes], { type: mime });
+}
+async function blobToDataUrl(blob) {
+  if (typeof FileReader !== "undefined" && blob.type) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(
+        /** @type {string} */
+        reader.result
+      );
+      reader.onerror = () => reject(reader.error || new Error("blobToDataUrl failed"));
+      reader.readAsDataURL(blob);
+    });
+  }
+  const mime = blob.type || "application/octet-stream";
+  const bytes = new Uint8Array(await blob.arrayBuffer());
+  let b64;
+  if (typeof bytes.toBase64 === "function") {
+    b64 = bytes.toBase64();
+  } else {
+    let binary = "";
+    const CHUNK2 = 32768;
+    for (let i = 0; i < bytes.length; i += CHUNK2) {
+      binary += String.fromCharCode(...bytes.subarray(i, i + CHUNK2));
+    }
+    b64 = btoa(binary);
+  }
+  return `data:${mime};base64,${b64}`;
+}
+async function runGc({ adapter, prefix }, opts) {
+  const { refSources, minAgeMs = DEFAULT_MIN_AGE_MS, now = Date.now() } = opts || {};
+  if (typeof refSources === "string") {
+    throw new TypeError("gc: refSources \u8981\u7684\u662F\u5410\u5B57\u7B26\u4E32\u7684\u53EF\u8FED\u4EE3\u5BF9\u8C61\uFF0C\u4E0D\u662F\u5355\u4E2A\u5B57\u7B26\u4E32\uFF08\u4F1A\u88AB\u9010\u5B57\u7B26\u8FED\u4EE3\u3001\u4EC0\u4E48\u90FD\u6807\u8BB0\u4E0D\u5230\uFF09\uFF1B\u53EA\u6709\u4E00\u6BB5\u5C31\u4F20 [str]");
+  }
+  if (!refSources) throw new TypeError("gc: refSources is required");
+  if (!(Symbol.asyncIterator in Object(refSources)) && !(Symbol.iterator in Object(refSources))) {
+    throw new TypeError("gc: refSources \u5FC5\u987B\u662F\uFF08\u5F02\u6B65\uFF09\u53EF\u8FED\u4EE3\u5BF9\u8C61");
+  }
+  for (const [name, value] of [["minAgeMs", minAgeMs], ["now", now]]) {
+    if (typeof value !== "number" || !Number.isFinite(value) || value < 0) {
+      throw new TypeError(`gc: ${name} \u53EA\u80FD\u4E0D\u4F20\uFF08\u8D70\u9ED8\u8BA4\uFF09\u6216\u4F20\u975E\u8D1F\u6709\u9650\u6570\u5B57\uFF0C\u62FF\u5230 ${String(value)}\u2014\u2014NaN/null \u8FD9\u7C7B\u503C\u4F1A\u8BA9\u65B0\u9C9C\u8C41\u514D\u9759\u9ED8\u5931\u6548\uFF0C\u4E0D\u80FD\u5E26\u75C5\u8DD1`);
+    }
+  }
+  const used = /* @__PURE__ */ new Set();
+  let nonStringChunk = false;
+  try {
+    for await (const chunk of refSources) {
+      if (chunk == null) continue;
+      if (typeof chunk !== "string") {
+        nonStringChunk = true;
+        break;
+      }
+      for (const ref of extractRefs(chunk, prefix)) used.add(ref.slice(prefix.length));
+    }
+  } catch {
+    return { deleted: 0, kept: 0, keptBoundary: 0, aborted: true };
+  }
+  if (nonStringChunk) throw new TypeError("gc: refSources \u53EA\u80FD\u5410\u5B57\u7B26\u4E32\uFF08\u6574\u884C\u5BF9\u8C61\u8BF7\u81EA\u5DF1 JSON.stringify \u540E\u518D\u5410\uFF09");
+  let ids;
+  try {
+    ids = await adapter.keys();
+  } catch {
+    return { deleted: 0, kept: 0, keptBoundary: 0, aborted: true };
+  }
+  let deleted = 0;
+  let kept = 0;
+  let keptBoundary = 0;
+  const usedIds = [...used];
+  for (const id of ids) {
+    if (used.has(id)) {
+      kept++;
+      continue;
+    }
+    if (!isIdCharset(id)) {
+      kept++;
+      continue;
+    }
+    const ts = parseIdTimestamp(id, now);
+    if (ts !== null && now - ts < minAgeMs) {
+      kept++;
+      continue;
+    }
+    if (usedIds.some((u) => u.startsWith(id) || id.startsWith(u))) {
+      kept++;
+      keptBoundary++;
+      continue;
+    }
+    try {
+      await adapter.delete(id);
+      deleted++;
+    } catch {
+      kept++;
+    }
+  }
+  return { deleted, kept, keptBoundary, aborted: false };
+}
+async function hashBlob(blob) {
+  if (!blob || typeof blob.arrayBuffer !== "function") {
+    throw new TypeError("hashBlob: \u9700\u8981 Blob");
+  }
+  return hashBytes(await blob.arrayBuffer());
+}
+async function hashBytes(buffer) {
+  const subtle = globalThis.crypto && globalThis.crypto.subtle;
+  if (!subtle) throw new Error("hashBlob: \u5F53\u524D\u73AF\u5883\u6CA1\u6709 crypto.subtle\uFF08\u6D4F\u89C8\u5668\u91CC\u5B83\u53EA\u5728 https / localhost \u8FD9\u7C7B\u5B89\u5168\u4E0A\u4E0B\u6587\u53EF\u7528\uFF09");
+  const bytes = new Uint8Array(await subtle.digest("SHA-256", buffer));
+  let hex = "";
+  for (let i = 0; i < bytes.length; i++) hex += bytes[i].toString(16).padStart(2, "0");
+  return hex;
+}
+async function runContentScan({ adapter, prefix }, opts) {
+  const { onProgress } = opts || {};
+  if (onProgress !== void 0 && typeof onProgress !== "function") {
+    throw new TypeError("scanContent: onProgress \u53EA\u80FD\u4E0D\u4F20\uFF0C\u6216\u8005\u4F20\u4E00\u4E2A\u51FD\u6570");
+  }
+  let ids;
+  try {
+    ids = await adapter.keys();
+  } catch {
+    return { byHash: /* @__PURE__ */ new Map(), duplicateGroups: [], scanned: 0, skipped: 0, wastedBytes: 0, aborted: true };
+  }
+  const total = ids.length;
+  const now = Date.now();
+  const buckets = /* @__PURE__ */ new Map();
+  let scanned = 0;
+  let skipped = 0;
+  let done2 = 0;
+  for (const id of ids) {
+    try {
+      if (!isIdCharset(id)) {
+        skipped++;
+        continue;
+      }
+      const blob = await adapter.get(id);
+      if (!blob || typeof blob.arrayBuffer !== "function") {
+        skipped++;
+        continue;
+      }
+      const buffer = await blob.arrayBuffer();
+      const hash = await hashBytes(buffer);
+      let bucket = buckets.get(hash);
+      if (!bucket) {
+        bucket = { size: buffer.byteLength, entries: [] };
+        buckets.set(hash, bucket);
+      }
+      bucket.entries.push({ id, ts: parseIdTimestamp(id, now) });
+      scanned++;
+    } catch {
+      skipped++;
+    } finally {
+      done2++;
+      onProgress?.(done2, total);
+    }
+  }
+  const byHash = /* @__PURE__ */ new Map();
+  const duplicateGroups = [];
+  let wastedBytes = 0;
+  for (const [hash, bucket] of buckets) {
+    bucket.entries.sort(compareByAge);
+    const tokens = bucket.entries.map((e) => prefix + e.id);
+    byHash.set(hash, tokens);
+    if (tokens.length > 1) {
+      const duplicates = tokens.slice(1);
+      const groupWasted = bucket.size * duplicates.length;
+      wastedBytes += groupWasted;
+      duplicateGroups.push({ canonical: tokens[0], duplicates, size: bucket.size, wastedBytes: groupWasted });
+    }
+  }
+  duplicateGroups.sort((a, b) => b.wastedBytes - a.wastedBytes || compareId(a.canonical, b.canonical));
+  return { byHash, duplicateGroups, scanned, skipped, wastedBytes, aborted: false };
+}
+function compareByAge(a, b) {
+  const ta = a.ts === null ? Infinity : a.ts;
+  const tb = b.ts === null ? Infinity : b.ts;
+  if (ta !== tb) return ta < tb ? -1 : 1;
+  return compareId(a.id, b.id);
+}
+function compareId(a, b) {
+  return a < b ? -1 : a > b ? 1 : 0;
+}
+function createBlobStore(options2) {
+  const { adapter, prefix = DEFAULT_PREFIX } = options2 || {};
+  if (!adapter) throw new TypeError("createBlobStore: adapter is required");
+  if (typeof prefix !== "string" || !prefix) throw new TypeError("createBlobStore: prefix must be a non-empty string");
+  const isRef = (v) => typeof v === "string" && v.startsWith(prefix);
+  const idOf = (ref) => ref.slice(prefix.length);
+  const store = {
+    prefix,
+    isRef,
+    /**
+     * 存入 Blob，返回令牌。适配器失败会上抛。
+     * @param {Blob} blob
+     * @returns {Promise<string>}
+     * @throws {TypeError} 入参不是 Blob——非 Blob 往往能被适配器存下，但 get 侧会归一成
+     *   null，等于静默产出一个永远解析为空的死令牌。编程错误吵着抛；
+     *   跨 realm 的 instanceof 不可靠，按能力鸭子判定。
+     */
+    async put(blob) {
+      if (!blob || typeof blob.arrayBuffer !== "function" || typeof blob.slice !== "function") {
+        throw new TypeError("put: \u9700\u8981 Blob\uFF1Bdata URL \u5B57\u7B26\u4E32\u8BF7\u8D70 migrateDataUrl");
+      }
+      const id = genId();
+      await adapter.put(id, blob);
+      return prefix + id;
+    },
+    /**
+     * 备份导入用：把 Blob 写回令牌原有的 id 下。put 永远生成新 id，而导入要的是
+     * 「原令牌继续有效」——业务字段里存的还是旧令牌，Blob 必须回到旧 id 上，令牌身份才不丢。
+     * 同一 id 重复 restore 是覆盖，属预期语义（同一份备份导两遍幂等）。
+     * 适配器失败会上抛（调用方必须知道没写进去），与 put 同族哲学。
+     * @param {string} token 本 store 前缀的令牌，id 段须完整落在 [A-Za-z0-9_] 内
+     * @param {Blob} blob
+     * @returns {Promise<void>}
+     * @throws {TypeError} token 不是本 store 的令牌、id 为空或含字符集外字符——这是编程/
+     *   数据错误，吵着抛（字符集外的 id 会成为 GC 永不可回收的存量，见 token.js 的 isIdCharset）；
+     *   blob 的鸭子判定与 put 相同，拒收非 Blob。
+     */
+    async restore(token, blob) {
+      if (!isRef(token)) {
+        throw new TypeError(`restore: \u9700\u8981\u672C store \u524D\u7F00\u7684\u4EE4\u724C\uFF08\u5F62\u5982 ${prefix}<id>\uFF09`);
+      }
+      if (!isIdCharset(idOf(token))) {
+        throw new TypeError("restore: \u4EE4\u724C id \u987B\u975E\u7A7A\u4E14\u5B8C\u6574\u843D\u5728 [A-Za-z0-9_] \u5185\u2014\u2014\u5B57\u7B26\u96C6\u5916\u7684 id \u5F15\u7528\u63D0\u53D6\u4E0D\u5168\u3001GC \u6C38\u4E0D\u80FD\u56DE\u6536");
+      }
+      if (!blob || typeof blob.arrayBuffer !== "function" || typeof blob.slice !== "function") {
+        throw new TypeError("restore: \u9700\u8981 Blob");
+      }
+      await adapter.put(idOf(token), blob);
+    },
+    /**
+     * 令牌 → Blob。非令牌 / 不存在 / 读失败一律 null。
+     * @param {unknown} token
+     * @returns {Promise<Blob | null>}
+     */
+    async get(token) {
+      if (!isRef(token)) return null;
+      try {
+        return await adapter.get(idOf(token)) ?? null;
+      } catch {
+        return null;
+      }
+    },
+    /**
+     * best-effort 删除；非令牌不动，失败静默。
+     * @param {unknown} token
+     * @returns {Promise<void>}
+     */
+    async delete(token) {
+      if (!isRef(token)) return;
+      try {
+        await adapter.delete(idOf(token));
+      } catch {
+      }
+    },
+    /**
+     * 令牌 → data URL；非令牌透传；Blob 已丢、或读到的 Blob 编码失败同样返回空串（别把死令牌当 src 用）。
+     * @param {string} value
+     * @returns {Promise<string>}
+     */
+    async resolveToDataUrl(value) {
+      if (!isRef(value)) return value;
+      const blob = await store.get(value);
+      if (!blob) return "";
+      try {
+        return await blobToDataUrl(blob);
+      } catch {
+        return "";
+      }
+    },
+    /**
+     * data URL → 令牌；失败回退原串，调用方永远拿到可渲染的值。
+     * @param {string} dataUrl
+     * @returns {Promise<string>}
+     */
+    async migrateDataUrl(dataUrl) {
+      try {
+        return await store.put(dataUrlToBlob(dataUrl));
+      } catch {
+        return dataUrl;
+      }
+    },
+    /** 深度遍历对象树，令牌原地替换成 data URL（备份导出前调用）。 */
+    async resolveDeep(root) {
+      return resolveDeep(store, root);
+    },
+    /**
+     * 内容查重：扫全库、按内容哈希分组，找出哪些令牌指着同一份内容。纯只读，语义见 content-scan.js。
+     * 合并引用由宿主自己做（引用面长什么样只有宿主知道），合并完多出来的 Blob 交给 GC 收。
+     * @param {import('./content-scan.js').ContentScanOptions} [opts]
+     * @returns {Promise<import('./content-scan.js').ContentScanResult>}
+     */
+    async scanContent(opts) {
+      return runContentScan({ adapter, prefix }, opts);
+    },
+    /**
+     * 孤儿 GC，语义见 gc.js。
+     * @param {import('./gc.js').GcOptions} opts
+     * @returns {Promise<import('./gc.js').GcResult>}
+     */
+    async gc(opts) {
+      return runGc({ adapter, prefix }, opts);
+    }
+  };
+  return store;
+}
+async function resolveDeep(store, root) {
+  if (root === null || typeof root !== "object") return;
+  const hits = [];
+  const seen = /* @__PURE__ */ new WeakSet();
+  const stack = [root];
+  while (stack.length) {
+    const node = stack.pop();
+    if (seen.has(node)) continue;
+    seen.add(node);
+    if (ArrayBuffer.isView(node)) continue;
+    const keys = Object.keys(node);
+    for (const key of keys) {
+      const v = node[key];
+      if (store.isRef(v)) {
+        hits.push({ container: node, key, ref: v });
+      } else if (v !== null && typeof v === "object") {
+        stack.push(v);
+      }
+    }
+  }
+  if (!hits.length) return;
+  const cache = /* @__PURE__ */ new Map();
+  for (const { container, key, ref } of hits) {
+    let dataUrl = cache.get(ref);
+    if (dataUrl === void 0) {
+      dataUrl = await store.resolveToDataUrl(ref);
+      cache.set(ref, dataUrl);
+    }
+    container[key] = dataUrl;
+  }
+}
+var DEFAULT_PREFIX, ID_CHAR, ID_CHARSET, seq, DEFAULT_MIN_AGE_MS;
+var init_dist = __esm({
+  "node_modules/.pnpm/@rei-standard+blob-store@0.1.0_react@18.3.1/node_modules/@rei-standard/blob-store/dist/index.mjs"() {
+    init_define_import_meta_env();
+    DEFAULT_PREFIX = "blobref:";
+    ID_CHAR = /[A-Za-z0-9_]/;
+    ID_CHARSET = new RegExp(`^${ID_CHAR.source}+$`);
+    seq = 0;
+    DEFAULT_MIN_AGE_MS = 72 * 3600 * 1e3;
+  }
+});
+
+// utils/backupFormat.ts
+function isMediaOnlyBackup(data) {
+  return data.collaborationBackupMode === "media_only" || data.collaborationBackupMode == null && data.characters === void 0 && Array.isArray(data.mediaAssets);
+}
+async function readBackupField(value) {
+  const pending = pendingBackupField(value);
+  return pending ? await pending.read() : value;
+}
+var DEFAULT_SHARD_LIMITS, pendingFields, pendingBackupField;
+var init_backupFormat = __esm({
+  "utils/backupFormat.ts"() {
+    "use strict";
+    init_define_import_meta_env();
+    DEFAULT_SHARD_LIMITS = {
+      maxLen: 32 * 1024 * 1024,
+      // 32M 码元，远低于 ~512M 上限
+      maxItems: 5e3,
+      hardMaxLen: 256 * 1024 * 1024
+      // 256M 码元
+    };
+    pendingFields = /* @__PURE__ */ new WeakMap();
+    pendingBackupField = (value) => value !== null && typeof value === "object" ? pendingFields.get(value) : void 0;
+  }
+});
+
+// utils/backupBlobs.ts
+function hasLegacyPicture(value) {
+  if (typeof value === "string") return value.startsWith("assets/");
+  if (!value || typeof value !== "object") return false;
+  const pending = [value];
+  while (pending.length) {
+    const node = pending.pop();
+    for (const key in node) {
+      if (!Object.prototype.hasOwnProperty.call(node, key)) continue;
+      const item = node[key];
+      if (typeof item === "string" && item.startsWith("assets/")) return true;
+      if (item && typeof item === "object") pending.push(item);
+    }
+  }
+  return false;
+}
+var init_backupBlobs = __esm({
+  "utils/backupBlobs.ts"() {
+    "use strict";
+    init_define_import_meta_env();
+    init_backupFormat();
+  }
+});
+
 // utils/sullyHelpBackup.ts
 function helpTextHistory(rows) {
   return rows.map((row) => {
@@ -1689,6 +2866,374 @@ var init_emojiBackup = __esm({
     init_define_import_meta_env();
     init_emojiOriginals();
     init_sullyHelpBackup();
+  }
+});
+
+// utils/iosPackage.ts
+function isIosNative() {
+  try {
+    return Capacitor.isNativePlatform() && Capacitor.getPlatform() === "ios";
+  } catch {
+    return false;
+  }
+}
+var IS_IOS_PACKAGE, packageHas;
+var init_iosPackage = __esm({
+  "utils/iosPackage.ts"() {
+    "use strict";
+    init_define_import_meta_env();
+    init_capacitor_core();
+    IS_IOS_PACKAGE = define_import_meta_env_default.VITE_NATIVE_TARGET === "ios" || isIosNative();
+    packageHas = (_feature) => !IS_IOS_PACKAGE;
+  }
+});
+
+// utils/backupPageReader.ts
+function approxRecordBytes(value) {
+  if (typeof value === "string") return value.length;
+  if (value instanceof Blob) return value.size;
+  if (value instanceof ArrayBuffer || ArrayBuffer.isView(value)) return value.byteLength;
+  if (Array.isArray(value)) return value.reduce((sum, item) => sum + approxRecordBytes(item), 8);
+  if (value && typeof value === "object") {
+    let sum = 8;
+    for (const [key, item] of Object.entries(value)) sum += key.length + approxRecordBytes(item);
+    return sum;
+  }
+  return 8;
+}
+var PAGE_BYTE_BUDGET;
+var init_backupPageReader = __esm({
+  "utils/backupPageReader.ts"() {
+    "use strict";
+    init_define_import_meta_env();
+    init_iosPackage();
+    PAGE_BYTE_BUDGET = 4 * 1024 * 1024;
+  }
+});
+
+// utils/backupMessageRows.ts
+function patchMessageMedia(current, saved) {
+  if (!current || !saved.charId && !saved.groupId || !saved.role || !Number.isFinite(saved.timestamp) || current.id !== saved.id || current.charId !== saved.charId || current.groupId !== saved.groupId || current.type !== saved.type || current.role !== saved.role || current.timestamp !== saved.timestamp) return;
+  let patched = saved.type === "emoji" ? patchSentSticker(current, saved) : void 0;
+  if (saved.type === "image" && !current.content && saved.content) patched = { ...current, content: saved.content };
+  const ref = saved.metadata?.cameraSnapshotRef;
+  if (typeof ref === "string" && ref && !current.metadata?.cameraSnapshotRef) {
+    const metadata = { ...current.metadata, cameraSnapshotRef: ref };
+    delete metadata.cameraSnapshotExpired;
+    patched = { ...patched ?? current, metadata };
+  }
+  return patched;
+}
+function restoreMessageMedia(db, rows) {
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction("messages", "readwrite"), store = tx.objectStore("messages");
+    let index2 = 0, failure;
+    tx.oncomplete = () => resolve();
+    tx.onabort = () => reject(failure ?? tx.error ?? new Error("\u6D88\u606F\u8865\u56FE\u4E2D\u65AD"));
+    function next() {
+      if (index2 === rows.length) return;
+      const saved = rows[index2++];
+      try {
+        const request2 = store.get(saved.id);
+        request2.onsuccess = () => {
+          try {
+            const patch = patchMessageMedia(request2.result, saved);
+            if (patch) store.put(patch);
+            next();
+          } catch (error) {
+            failure = error;
+            tx.abort();
+          }
+        };
+      } catch (error) {
+        failure = error;
+        tx.abort();
+      }
+    }
+    next();
+  });
+}
+async function* prepareMessageBatches(pages, prepare2, legacyOnly = false) {
+  for await (const page of pages) {
+    const legacy = hasLegacyPicture(page);
+    if (legacy && prepare2 && legacyOnly) {
+      let batch = [], bytes = 0;
+      for (let i = 0; i < page.length; i++) {
+        const row = page[i];
+        page[i] = void 0;
+        if (hasLegacyPicture(row)) await prepare2([row]);
+        const size = 2 * approxRecordBytes(row);
+        if (batch.length && (batch.length >= 512 || bytes + size > PAGE_BYTE_BUDGET)) {
+          yield batch;
+          batch = [];
+          bytes = 0;
+        }
+        batch.push(row);
+        bytes += size;
+        if (bytes >= PAGE_BYTE_BUDGET) {
+          yield batch;
+          batch = [];
+          bytes = 0;
+        }
+      }
+      if (batch.length) yield batch;
+      continue;
+    }
+    const limit = legacy ? 50 : 512;
+    for (let i = 0; i < page.length; i += limit) {
+      const batch = page.slice(i, i + limit);
+      page.fill(void 0, i, i + batch.length);
+      if (prepare2 && (!legacyOnly || legacy)) await prepare2(batch);
+      yield batch;
+    }
+  }
+}
+async function openLegacyMessageRows(rows) {
+  let previous = -Infinity, sorted = true, lastTurn = performance.now();
+  for (let i = 0; i < rows.length; i++) {
+    const id = rows[i]?.id;
+    if (typeof id !== "number" || !Number.isFinite(id) || id <= previous) {
+      sorted = false;
+      break;
+    }
+    previous = id;
+    if (i % 2048 === 0 && performance.now() - lastTurn >= 8) {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      lastTurn = performance.now();
+    }
+  }
+  async function* pages() {
+    for (let i = 0; i < rows.length; i += 512) {
+      const page = rows.slice(i, i + 512);
+      rows.fill(void 0, i, i + page.length);
+      yield page;
+    }
+  }
+  return { orderedRows: sorted, pages };
+}
+var init_backupMessageRows = __esm({
+  "utils/backupMessageRows.ts"() {
+    "use strict";
+    init_define_import_meta_env();
+    init_backupBlobs();
+    init_emojiBackup();
+    init_backupPageReader();
+  }
+});
+
+// utils/backupPageWriter.ts
+function writeBackupPage(db, table, rows, replace = false, onWriting) {
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(table, "readwrite");
+    const store = tx.objectStore(table);
+    let failure;
+    let index2 = 0;
+    let lastProgress = performance.now();
+    tx.oncomplete = () => resolve();
+    tx.onabort = () => reject(failure ?? tx.error ?? new Error(`\u5907\u4EFD\u5206\u7247\u5199\u5165\u5931\u8D25\uFF1A${table}`));
+    if (replace) store.clear();
+    function writeGroup() {
+      const started = performance.now();
+      let queued = 0;
+      try {
+        while (index2 < rows.length) {
+          const row = rows[index2++];
+          if (!row) continue;
+          const request2 = store.put(row);
+          queued++;
+          if (index2 < rows.length && queued % 32 === 0 && (queued >= 1024 || performance.now() - started >= 8)) {
+            request2.onsuccess = () => {
+              if (onWriting && performance.now() - lastProgress >= 250) {
+                onWriting(index2);
+                lastProgress = performance.now();
+              }
+              writeGroup();
+            };
+            return;
+          }
+        }
+      } catch (error) {
+        failure = error;
+        tx.abort();
+      }
+    }
+    writeGroup();
+  });
+}
+async function* groupGraphWrites(pages) {
+  const rowLimit = 8192, byteLimit = 4 * 1024 * 1024;
+  let rows = [], bytes = 0;
+  for await (const page of pages) {
+    if (page.length >= rowLimit / 2) {
+      if (rows.length) {
+        yield rows;
+        rows = [];
+        bytes = 0;
+      }
+      yield page;
+      continue;
+    }
+    const size = page.reduce((sum, row) => sum + 2 * approxRecordBytes(row), 0);
+    if (rows.length && (rows.length + page.length > rowLimit || bytes + size > byteLimit)) {
+      yield rows;
+      rows = [];
+      bytes = 0;
+    }
+    if (size >= byteLimit) yield page;
+    else {
+      for (const row of page) rows.push(row);
+      bytes += size;
+    }
+  }
+  if (rows.length) yield rows;
+}
+var init_backupPageWriter = __esm({
+  "utils/backupPageWriter.ts"() {
+    "use strict";
+    init_define_import_meta_env();
+    init_backupPageReader();
+  }
+});
+
+// utils/backupTableRestore.ts
+function sameBackupValue(actual, saved) {
+  if (Object.is(actual, saved)) return true;
+  if (actual instanceof Uint8Array && saved instanceof Uint8Array) {
+    if (actual.length !== saved.length) return false;
+    for (let i = 0; i < saved.length; i++) if (actual[i] !== saved[i]) return false;
+    return true;
+  }
+  if (!actual || !saved || typeof actual !== "object" || typeof saved !== "object") return false;
+  if (Array.isArray(actual) !== Array.isArray(saved)) return false;
+  if (Object.getPrototypeOf(actual) !== Object.getPrototypeOf(saved)) return false;
+  const proto = Object.getPrototypeOf(saved);
+  if (proto !== Object.prototype && proto !== Array.prototype && proto !== null) return false;
+  if (Array.isArray(actual) && actual.length !== saved.length) return false;
+  const keys = Object.keys(saved);
+  if (keys.length !== Object.keys(actual).length) return false;
+  return keys.every((key) => Object.prototype.hasOwnProperty.call(actual, key) && sameBackupValue(actual[key], saved[key]));
+}
+function reconcilePage(db, table, after, rows) {
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(table, "readwrite");
+    const store = tx.objectStore(table);
+    const key = String(store.keyPath);
+    const end = rows[rows.length - 1][key];
+    const limit = table === "memory_links" ? 256 : 16;
+    let index2 = 0;
+    let failure;
+    tx.oncomplete = () => resolve();
+    tx.onabort = () => reject(failure ?? tx.error ?? new Error("\u5907\u4EFD\u5206\u7247\u5199\u5165\u4E2D\u65AD"));
+    const compare = (old) => {
+      const storedKey = old[key];
+      while (index2 < rows.length) {
+        const incoming = rows[index2][key];
+        if (typeof storedKey === typeof incoming ? incoming >= storedKey : indexedDB.cmp(incoming, storedKey) >= 0) break;
+        store.put(rows[index2++]);
+      }
+      if (index2 < rows.length && storedKey === rows[index2][key]) {
+        const row = rows[index2++];
+        if (!sameBackupValue(old, row)) store.put(row);
+      } else store.delete(storedKey);
+    };
+    const finish = () => {
+      while (index2 < rows.length) store.put(rows[index2++]);
+    };
+    const abort = (error) => {
+      failure = error;
+      tx.abort();
+    };
+    function read3(from) {
+      const range = from === void 0 ? IDBKeyRange.upperBound(end) : IDBKeyRange.bound(from, end, true, false);
+      if (table === "messages") {
+        const cursor = store.openCursor(range);
+        cursor.onsuccess = () => {
+          try {
+            if (!cursor.result) {
+              finish();
+              return;
+            }
+            compare(cursor.result.value);
+            cursor.result.continue();
+          } catch (error) {
+            abort(error);
+          }
+        };
+        return;
+      }
+      const request2 = store.getAll(range, limit);
+      request2.onsuccess = () => {
+        try {
+          const existing = request2.result;
+          for (const old of existing) compare(old);
+          const last = existing[existing.length - 1]?.[key];
+          if (existing.length === limit && last !== end) read3(last);
+          else finish();
+        } catch (error) {
+          abort(error);
+        }
+      };
+    }
+    read3(after);
+  });
+}
+async function restoreBackupTablePages(db, table, pages, sorted, progress, retry = (write) => write()) {
+  const existing = sorted && await new Promise((resolve, reject) => {
+    const request2 = db.transaction(table).objectStore(table).openKeyCursor();
+    request2.onsuccess = () => resolve(!!request2.result);
+    request2.onerror = () => reject(request2.error);
+  });
+  let written = 0;
+  let after;
+  const key = table === "memory_vectors" ? "memoryId" : "id";
+  const groups = table === "memory_links" || table === "memory_nodes" ? groupGraphWrites(pages) : pages;
+  for await (const rows of groups) {
+    if (!rows.length) continue;
+    if (existing) {
+      const limit = table === "memory_links" ? 512 : 128;
+      for (let i = 0; i < rows.length; i += limit) {
+        const part = rows.slice(i, i + limit);
+        await retry(() => reconcilePage(db, table, after, part));
+        after = part[part.length - 1][key];
+      }
+    } else {
+      await retry(() => writeBackupPage(db, table, rows, written === 0, (done2) => progress(written + done2)));
+    }
+    written += rows.length;
+    progress(written);
+  }
+  if (!written || existing && after !== void 0) {
+    await retry(async () => {
+      const tx = db.transaction(table, "readwrite");
+      const store = tx.objectStore(table);
+      if (!written) store.clear();
+      else if (after !== void 0) store.delete(IDBKeyRange.lowerBound(after, true));
+      await new Promise((resolve, reject) => {
+        tx.oncomplete = () => resolve();
+        tx.onabort = () => reject(tx.error ?? new Error("\u5907\u4EFD\u6570\u636E\u6E05\u7406\u4E2D\u65AD"));
+      });
+    });
+  }
+}
+var init_backupTableRestore = __esm({
+  "utils/backupTableRestore.ts"() {
+    "use strict";
+    init_define_import_meta_env();
+    init_backupPageWriter();
+  }
+});
+
+// utils/sullyIdentity.ts
+var BUILTIN_SULLY_ID, SULLY_SERIES, BUILTIN_SULLY_IDENTITY;
+var init_sullyIdentity = __esm({
+  "utils/sullyIdentity.ts"() {
+    "use strict";
+    init_define_import_meta_env();
+    BUILTIN_SULLY_ID = "preset-sully-v2";
+    SULLY_SERIES = `\u7CEF\u7C73\u673A\uFF08SullyOS\uFF09\u7684\u5185\u7F6E\u89D2\u8272\u53EB Sully\uFF0C\u4E00\u6237\u4E00\u53EA\u3002\u5927\u5BB6\u517B\u7684\u662F\u5404\u81EA\u5BB6\u7684\u732B\uFF0C\u5404\u5BB6\u7684 Sully \u5404\u6709\u81EA\u5DF1\u7684\u804A\u5929\u548C\u8BB0\u5FC6\u3002
+Sully \u7CFB\u5217\u91CC\u8FD8\u6709\u51E0\u53EA\u5404\u6709\u5206\u5DE5\u7684\u732B\uFF1ASully-08 \u5728 Discord\uFF08DC\uFF09\u966A\u5927\u5BB6\u73A9\uFF1BSully-09 \u8D1F\u8D23\u7EF4\u62A4\u793E\u533A\uFF1BSully-10 \u662F\u770B\u5927\u95E8\u7684\u793E\u533A\u7B54\u9898\u732B\uFF1BSully-11 \u5728\u7CEF\u7C73\u673A\u7684\u300C\u4F7F\u7528\u5E2E\u52A9\u300D\u503C\u73ED\uFF0C\u8D1F\u8D23\u529F\u80FD\u7B54\u7591\u548C\u62A5\u9519\u6392\u67E5\u3002\u95EE\u5230\u54EA\u53EA\uFF0C\u5C31\u804A\u54EA\u53EA\u3002`;
+    BUILTIN_SULLY_IDENTITY = `${SULLY_SERIES}
+\u4F60\u662F\u4F4F\u5728\u773C\u524D\u8FD9\u4F4D\u7528\u6237\u5BB6\u91CC\u7684\u90A3\u53EA Sully\u300211 \u53F7\u662F\u4F60\u7684\u540C\u4E8B\uFF0C\u662F\u53E6\u4E00\u53EA\u732B\u3002\u6709\u4EBA\u95EE\u300C11 \u53F7\u4E5F\u662F\u4F60\u5417\u300D\uFF0C\u4F60\u53EF\u4EE5\u8BF4\uFF1A\u300C\u6211\u662F\u4F60\u5BB6\u8FD9\u53EA\u300211 \u53F7\u5728\u4F7F\u7528\u5E2E\u52A9\u4E0A\u73ED\u5462\uFF0C\u4ED6\u7684\u73ED\u4ED6\u81EA\u5DF1\u4E0A\uFF0C\u55B5\u3002\u300D`;
   }
 });
 
@@ -1824,7 +3369,10 @@ var init_friendFeedSource = __esm({
 });
 
 // utils/friendFeedImages.ts
-var FRIEND_POST_IMAGE_LIMIT, validFriendImageCards, friendImageCardsText, friendPostText, isLocalFriendImage;
+function friendPostImages(post) {
+  return [...post.images || [], ...post.source?.images || []].filter(isFriendImage).slice(0, 18);
+}
+var FRIEND_POST_IMAGE_LIMIT, validFriendImageCards, friendImageCardsText, friendPostText, isLocalFriendImage, isFriendImage;
 var init_friendFeedImages = __esm({
   "utils/friendFeedImages.ts"() {
     "use strict";
@@ -1835,6 +3383,7 @@ var init_friendFeedImages = __esm({
     friendImageCardsText = (cards) => cards?.length ? "\u6587\u5B57\u914D\u56FE\uFF08\u4F5C\u8005\u63CF\u8FF0\u7684\u753B\u9762\uFF0C\u65E0\u771F\u5B9E\u56FE\u7247\u50CF\u7D20\uFF09\uFF1A\n" + cards.map((c, i) => `${i + 1}. ${c.caption ? c.caption + "\uFF1A" : ""}${c.description}`).join("\n") : "";
     friendPostText = (post) => [post.text, friendImageCardsText(post.imageCards)].filter(Boolean).join("\n");
     isLocalFriendImage = (value) => typeof value === "string" && /^blobref:[a-zA-Z0-9_-]+$/.test(value);
+    isFriendImage = (image) => !!image && (isLocalFriendImage(image.url) && image.thumbnail === image.url || isWeiboImageUrl(image.url) && isWeiboImageUrl(image.thumbnail));
   }
 });
 
@@ -1971,134 +3520,6 @@ var init_activityBackup = __esm({
   }
 });
 
-// scripts/worker-stubs/capacitor-core.ts
-var Capacitor;
-var init_capacitor_core = __esm({
-  "scripts/worker-stubs/capacitor-core.ts"() {
-    "use strict";
-    init_define_import_meta_env();
-    Capacitor = {
-      isNativePlatform: () => false,
-      getPlatform: () => "web",
-      isPluginAvailable: () => false
-    };
-  }
-});
-
-// utils/buildInfo.ts
-var BUILD_LABEL;
-var init_buildInfo = __esm({
-  "utils/buildInfo.ts"() {
-    "use strict";
-    init_define_import_meta_env();
-    init_appVersion();
-    BUILD_LABEL = `${"HEAD"}@${"2807be7ac"}`;
-  }
-});
-
-// utils/deploymentSource.ts
-var init_deploymentSource = __esm({
-  "utils/deploymentSource.ts"() {
-    "use strict";
-    init_define_import_meta_env();
-    init_capacitor_core();
-  }
-});
-
-// utils/releaseChannel.ts
-var RELEASE_CHANNEL;
-var init_releaseChannel = __esm({
-  "utils/releaseChannel.ts"() {
-    "use strict";
-    init_define_import_meta_env();
-    RELEASE_CHANNEL = typeof __RELEASE_CHANNEL__ !== "undefined" && __RELEASE_CHANNEL__ === "canary" ? "canary" : "stable";
-  }
-});
-
-// utils/analytics.ts
-function isAnalyticsEnabled() {
-  if (typeof localStorage === "undefined") return false;
-  try {
-    const raw2 = localStorage.getItem(SETTINGS_KEY);
-    if (!raw2) return true;
-    return JSON.parse(raw2)?.enabled !== false;
-  } catch {
-    return true;
-  }
-}
-function sendDirect(name, data) {
-  if (!directHostname || directDisabled) return;
-  try {
-    const payload = {
-      website: WEBSITE_ID,
-      screen: `${window.screen.width}x${window.screen.height}`,
-      language: navigator.language,
-      title: document.title,
-      hostname: directHostname,
-      // 只发路径，查询串和 # 后内容不采集，跟网页版 data-exclude-search / data-exclude-hash 同一口径。
-      url: window.location.pathname,
-      referrer: "",
-      tag: analyticsTag(),
-      // 不带 name 的就是页面访问。
-      ...name ? { name, data } : {}
-    };
-    fetch(SEND_URL, {
-      keepalive: true,
-      method: "POST",
-      credentials: "omit",
-      body: JSON.stringify({ type: "event", payload }),
-      headers: {
-        "Content-Type": "application/json",
-        "x-umami-website-id": WEBSITE_ID,
-        "x-umami-hostname": directHostname,
-        ...directCache === void 0 ? {} : { "x-umami-cache": directCache }
-      }
-    }).then((res) => res.json()).then((body) => {
-      if (!body) return;
-      directDisabled = Boolean(body.disabled);
-      directCache = body.cache;
-    }).catch(() => {
-    });
-  } catch {
-  }
-}
-function trackEvent(name, data) {
-  if (typeof window === "undefined") return;
-  if (!isAnalyticsEnabled()) return;
-  if (directHostname) {
-    sendDirect(name, data);
-    return;
-  }
-  if (window.umami) {
-    window.umami.track(name, data);
-    return;
-  }
-  if (pendingEvents && pendingEvents.length < MAX_PENDING_EVENTS) {
-    pendingEvents.push([name, data]);
-  }
-}
-var analyticsTag, SCRIPT_URL, WEBSITE_ID, SETTINGS_KEY, SEND_URL, directHostname, directCache, directDisabled, pendingEvents, MAX_PENDING_EVENTS, SNAPSHOT_SLOTS, activeSnapshotSlot;
-var init_analytics = __esm({
-  "utils/analytics.ts"() {
-    "use strict";
-    init_define_import_meta_env();
-    init_capacitor_core();
-    init_buildInfo();
-    init_deploymentSource();
-    init_releaseChannel();
-    analyticsTag = (channel = RELEASE_CHANNEL) => channel === "canary" ? `${APP_VERSION_TAG}-canary` : APP_VERSION_TAG;
-    SCRIPT_URL = (define_import_meta_env_default.VITE_UMAMI_SCRIPT_URL || "").trim();
-    WEBSITE_ID = (define_import_meta_env_default.VITE_UMAMI_WEBSITE_ID || "").trim();
-    SETTINGS_KEY = "os_analytics";
-    SEND_URL = `${SCRIPT_URL.split("/").slice(0, -1).join("/")}/api/send`;
-    directDisabled = false;
-    pendingEvents = null;
-    MAX_PENDING_EVENTS = 50;
-    SNAPSHOT_SLOTS = ["data-scale", "appearance", "char-settings", "features", "sar"];
-    activeSnapshotSlot = SNAPSHOT_SLOTS[Math.floor(Math.random() * SNAPSHOT_SLOTS.length)];
-  }
-});
-
 // utils/fontLibrary.ts
 var PREFIX2, isSavedFontId, isFontLibraryAsset, writeQueue;
 var init_fontLibrary = __esm({
@@ -2110,19 +3531,6 @@ var init_fontLibrary = __esm({
     isSavedFontId = (value) => typeof value === "string" && /^font_library_[a-f0-9]{64}$/.test(value);
     isFontLibraryAsset = (id) => typeof id === "string" && id.startsWith(PREFIX2);
     writeQueue = Promise.resolve();
-  }
-});
-
-// utils/memoryPalace/linkPrecision.ts
-function compactMemoryLink(link) {
-  if (!Number.isFinite(link.strength) || link.strength < 0 || link.strength > 1) return link;
-  const strength = Number(link.strength.toFixed(5));
-  return strength === link.strength ? link : { ...link, strength };
-}
-var init_linkPrecision = __esm({
-  "utils/memoryPalace/linkPrecision.ts"() {
-    "use strict";
-    init_define_import_meta_env();
   }
 });
 
@@ -2217,7 +3625,7 @@ function recordDatabaseOpen(phase, details = {}, error) {
     build: BUILD_LABEL,
     buildId,
     session: session(),
-    seq: ++seq,
+    seq: ++seq2,
     elapsedMs: Math.round(performance.now()),
     mode: mode()
   };
@@ -2241,7 +3649,7 @@ function beginDatabaseOpen(requestedVersion) {
 function associateDatabaseOpen(db, id, requestedVersion) {
   connections.set(db, { requestId: id, requestedVersion, actualVersion: db.version });
 }
-var PREFIX3, CHECKPOINT_PREFIX, LIMIT, SESSION_LIMIT, phases, categories, checkpointPhases, buildId, sessionCache, session, connections, entries, checkpoints, seq, requestId, held, scheduled, dirty, pruned;
+var PREFIX3, CHECKPOINT_PREFIX, LIMIT, SESSION_LIMIT, phases, categories, checkpointPhases, buildId, sessionCache, session, connections, entries, checkpoints, seq2, requestId, held, scheduled, dirty, pruned;
 var init_databaseOpenDiagnostics = __esm({
   "utils/databaseOpenDiagnostics.ts"() {
     "use strict";
@@ -2259,7 +3667,7 @@ var init_databaseOpenDiagnostics = __esm({
     connections = /* @__PURE__ */ new WeakMap();
     entries = [];
     checkpoints = {};
-    seq = 0;
+    seq2 = 0;
     requestId = 0;
     held = false;
     scheduled = false;
@@ -2357,11 +3765,11 @@ function openSafetyDB() {
   safetyDbPromise = promise;
   return promise;
 }
-function openWriteTx(db, stores) {
+function openWriteTx(db, stores2) {
   try {
-    return db.transaction(stores, "readwrite", { durability: "strict" });
+    return db.transaction(stores2, "readwrite", { durability: "strict" });
   } catch {
-    return db.transaction(stores, "readwrite");
+    return db.transaction(stores2, "readwrite");
   }
 }
 function stripRuntimeFields(character2) {
@@ -2373,8 +3781,16 @@ function stripRuntimeFields(character2) {
   delete copy.roomPlatesInjection;
   return copy;
 }
-async function writeCharacterSafetySnapshotNow(spaceId, character2, now = Date.now()) {
+async function writeCharacterSafetySnapshotNow(spaceId, character2, now = Date.now(), replaceSlots = false) {
   if (!spaceId || !character2?.id) return null;
+  if (replaceSlots) {
+    const key = metaKey(spaceId, character2.id);
+    const pending = pendingWrites.get(key);
+    if (pending) {
+      clearTimeout(pending.timer);
+      pendingWrites.delete(key);
+    }
+  }
   try {
     const db = await openSafetyDB();
     const cleaned = structuredClone(stripRuntimeFields(character2));
@@ -2388,7 +3804,11 @@ async function writeCharacterSafetySnapshotNow(spaceId, character2, now = Date.n
       getReq.onsuccess = () => {
         const prev = getReq.result;
         let nextMeta;
-        if (!prev) {
+        if (replaceSlots) {
+          snapStore.delete(snapshotKey(spaceId, cleaned.id, 1));
+          snapStore.delete(snapshotKey(spaceId, cleaned.id, 2));
+        }
+        if (!prev || replaceSlots) {
           chosenSlot = 0;
           nextMeta = {
             key: mKey,
@@ -2547,10 +3967,15 @@ async function deleteCharacterSafetySnapshots(spaceId, charId) {
   } catch {
   }
 }
-async function deleteSpaceSafetySnapshots(spaceId) {
+async function deleteSpaceSafetySnapshots(spaceId, keep) {
   if (!spaceId) return;
+  const keepMeta = /* @__PURE__ */ new Set(), keepSlots = /* @__PURE__ */ new Set();
+  for (const id of keep ?? []) {
+    keepMeta.add(metaKey(spaceId, id));
+    for (const slot of [0, 1, 2]) keepSlots.add(snapshotKey(spaceId, id, slot));
+  }
   for (const [key, item] of pendingWrites.entries()) {
-    if (item.spaceId === spaceId) {
+    if (item.spaceId === spaceId && !keep?.has(item.character.id)) {
       clearTimeout(item.timer);
       pendingWrites.delete(key);
     }
@@ -2565,7 +3990,8 @@ async function deleteSpaceSafetySnapshots(spaceId) {
         cursorReq.onsuccess = () => {
           const cursor = cursorReq.result;
           if (!cursor) return;
-          store.delete(cursor.primaryKey);
+          const retained = storeName === STORE_META ? keepMeta : keepSlots;
+          if (!retained.has(String(cursor.primaryKey))) store.delete(cursor.primaryKey);
           cursor.continue();
         };
       }
@@ -3363,25 +4789,6 @@ var init_chatDeliveryReceipts = __esm({
     init_define_import_meta_env();
     calibratedDeliveryPrefix = "chat_calibrated_delivery:";
     calibratedDeliveryKey = (charId, messageId) => calibratedDeliveryPrefix + JSON.stringify([charId, messageId]);
-  }
-});
-
-// utils/iosPackage.ts
-function isIosNative() {
-  try {
-    return Capacitor.isNativePlatform() && Capacitor.getPlatform() === "ios";
-  } catch {
-    return false;
-  }
-}
-var IS_IOS_PACKAGE, packageHas;
-var init_iosPackage = __esm({
-  "utils/iosPackage.ts"() {
-    "use strict";
-    init_define_import_meta_env();
-    init_capacitor_core();
-    IS_IOS_PACKAGE = define_import_meta_env_default.VITE_NATIVE_TARGET === "ios" || isIosNative();
-    packageHas = (_feature) => !IS_IOS_PACKAGE;
   }
 });
 
@@ -4614,11 +6021,11 @@ var init_activeMsgStore = __esm({
        */
       async clearLegacyInstantPushStores() {
         const db = await openDB();
-        const stores = [STORE_OUTBOUND_SESSIONS, STORE_PENDING_TOOL_CALLS, STORE_REASONING_BUFFER].filter((name) => db.objectStoreNames.contains(name));
-        if (stores.length === 0) return;
+        const stores2 = [STORE_OUTBOUND_SESSIONS, STORE_PENDING_TOOL_CALLS, STORE_REASONING_BUFFER].filter((name) => db.objectStoreNames.contains(name));
+        if (stores2.length === 0) return;
         await new Promise((resolve, reject) => {
-          const tx = db.transaction(stores, "readwrite");
-          for (const name of stores) tx.objectStore(name).clear();
+          const tx = db.transaction(stores2, "readwrite");
+          for (const name of stores2) tx.objectStore(name).clear();
           tx.oncomplete = () => resolve();
           tx.onerror = () => reject(tx.error);
           tx.onabort = () => reject(tx.error || new Error("legacy store clear aborted"));
@@ -4757,417 +6164,6 @@ var init_localBackup = __esm({
     init_define_import_meta_env();
     WORLD_API_KEY = "world_home_api";
     WORLD_CUSTOM_STYLE_KEY = "world_custom_styles";
-  }
-});
-
-// node_modules/.pnpm/@rei-standard+blob-store@0.1.0_react@18.3.1/node_modules/@rei-standard/blob-store/dist/index.mjs
-function genId() {
-  return `b_${Date.now().toString(36)}_${(seq2++).toString(36)}_${Math.random().toString(36).slice(2, 8).padEnd(6, "0")}`;
-}
-function parseIdTimestamp(id, now = Date.now()) {
-  const m = /^b_([0-9a-z]+)_/.exec(id);
-  if (!m) return null;
-  const ts = parseInt(m[1], 36);
-  if (!Number.isFinite(ts)) return null;
-  if (ts > now + 24 * 3600 * 1e3) return null;
-  return ts;
-}
-function isIdCharset(id) {
-  return ID_CHARSET.test(id);
-}
-function extractRefs(str, prefix = DEFAULT_PREFIX) {
-  if (typeof str !== "string") return [];
-  if (!prefix) throw new TypeError("extractRefs: prefix \u4E0D\u80FD\u4E3A\u7A7A");
-  const refs = [];
-  let i = 0;
-  let runEnd = 0;
-  while ((i = str.indexOf(prefix, i)) !== -1) {
-    let j = i + prefix.length;
-    if (j < runEnd) j = runEnd;
-    while (j < str.length && ID_CHAR.test(str[j])) j++;
-    runEnd = j;
-    if (j > i + prefix.length) refs.push(str.slice(i, j));
-    i += prefix.length;
-  }
-  return refs;
-}
-function dataUrlToBlob(dataUrl) {
-  if (typeof dataUrl !== "string") throw new TypeError("Invalid data URL");
-  const comma = dataUrl.indexOf(",");
-  if (!/^data:/i.test(dataUrl) || comma < 0) throw new TypeError("Invalid data URL");
-  const header = dataUrl.slice(0, comma);
-  const mimeMatch = header.match(/^data:([^;,]+)/i);
-  const mime = mimeMatch && mimeMatch[1].trim() || "application/octet-stream";
-  if (!/;[ \t]*base64[ \t]*$/i.test(header)) {
-    const text5 = dataUrl.slice(comma + 1).replace(/(?:%[0-9A-Fa-f]{2})+/g, (m) => {
-      try {
-        return decodeURIComponent(m);
-      } catch {
-        return m;
-      }
-    });
-    return new Blob([text5], { type: mime });
-  }
-  const b64 = dataUrl.slice(comma + 1).replace(/(?:%[0-9A-Fa-f]{2})+/g, (m) => {
-    try {
-      return decodeURIComponent(m);
-    } catch {
-      return m;
-    }
-  });
-  let bytes;
-  if (typeof Uint8Array.fromBase64 === "function") {
-    bytes = Uint8Array.fromBase64(b64);
-  } else {
-    const binary = atob(b64);
-    bytes = new Uint8Array(binary.length);
-    for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
-  }
-  return new Blob([bytes], { type: mime });
-}
-async function blobToDataUrl(blob) {
-  if (typeof FileReader !== "undefined" && blob.type) {
-    return new Promise((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onload = () => resolve(
-        /** @type {string} */
-        reader.result
-      );
-      reader.onerror = () => reject(reader.error || new Error("blobToDataUrl failed"));
-      reader.readAsDataURL(blob);
-    });
-  }
-  const mime = blob.type || "application/octet-stream";
-  const bytes = new Uint8Array(await blob.arrayBuffer());
-  let b64;
-  if (typeof bytes.toBase64 === "function") {
-    b64 = bytes.toBase64();
-  } else {
-    let binary = "";
-    const CHUNK2 = 32768;
-    for (let i = 0; i < bytes.length; i += CHUNK2) {
-      binary += String.fromCharCode(...bytes.subarray(i, i + CHUNK2));
-    }
-    b64 = btoa(binary);
-  }
-  return `data:${mime};base64,${b64}`;
-}
-async function runGc({ adapter, prefix }, opts) {
-  const { refSources, minAgeMs = DEFAULT_MIN_AGE_MS, now = Date.now() } = opts || {};
-  if (typeof refSources === "string") {
-    throw new TypeError("gc: refSources \u8981\u7684\u662F\u5410\u5B57\u7B26\u4E32\u7684\u53EF\u8FED\u4EE3\u5BF9\u8C61\uFF0C\u4E0D\u662F\u5355\u4E2A\u5B57\u7B26\u4E32\uFF08\u4F1A\u88AB\u9010\u5B57\u7B26\u8FED\u4EE3\u3001\u4EC0\u4E48\u90FD\u6807\u8BB0\u4E0D\u5230\uFF09\uFF1B\u53EA\u6709\u4E00\u6BB5\u5C31\u4F20 [str]");
-  }
-  if (!refSources) throw new TypeError("gc: refSources is required");
-  if (!(Symbol.asyncIterator in Object(refSources)) && !(Symbol.iterator in Object(refSources))) {
-    throw new TypeError("gc: refSources \u5FC5\u987B\u662F\uFF08\u5F02\u6B65\uFF09\u53EF\u8FED\u4EE3\u5BF9\u8C61");
-  }
-  for (const [name, value] of [["minAgeMs", minAgeMs], ["now", now]]) {
-    if (typeof value !== "number" || !Number.isFinite(value) || value < 0) {
-      throw new TypeError(`gc: ${name} \u53EA\u80FD\u4E0D\u4F20\uFF08\u8D70\u9ED8\u8BA4\uFF09\u6216\u4F20\u975E\u8D1F\u6709\u9650\u6570\u5B57\uFF0C\u62FF\u5230 ${String(value)}\u2014\u2014NaN/null \u8FD9\u7C7B\u503C\u4F1A\u8BA9\u65B0\u9C9C\u8C41\u514D\u9759\u9ED8\u5931\u6548\uFF0C\u4E0D\u80FD\u5E26\u75C5\u8DD1`);
-    }
-  }
-  const used = /* @__PURE__ */ new Set();
-  let nonStringChunk = false;
-  try {
-    for await (const chunk of refSources) {
-      if (chunk == null) continue;
-      if (typeof chunk !== "string") {
-        nonStringChunk = true;
-        break;
-      }
-      for (const ref of extractRefs(chunk, prefix)) used.add(ref.slice(prefix.length));
-    }
-  } catch {
-    return { deleted: 0, kept: 0, keptBoundary: 0, aborted: true };
-  }
-  if (nonStringChunk) throw new TypeError("gc: refSources \u53EA\u80FD\u5410\u5B57\u7B26\u4E32\uFF08\u6574\u884C\u5BF9\u8C61\u8BF7\u81EA\u5DF1 JSON.stringify \u540E\u518D\u5410\uFF09");
-  let ids;
-  try {
-    ids = await adapter.keys();
-  } catch {
-    return { deleted: 0, kept: 0, keptBoundary: 0, aborted: true };
-  }
-  let deleted = 0;
-  let kept = 0;
-  let keptBoundary = 0;
-  const usedIds = [...used];
-  for (const id of ids) {
-    if (used.has(id)) {
-      kept++;
-      continue;
-    }
-    if (!isIdCharset(id)) {
-      kept++;
-      continue;
-    }
-    const ts = parseIdTimestamp(id, now);
-    if (ts !== null && now - ts < minAgeMs) {
-      kept++;
-      continue;
-    }
-    if (usedIds.some((u) => u.startsWith(id) || id.startsWith(u))) {
-      kept++;
-      keptBoundary++;
-      continue;
-    }
-    try {
-      await adapter.delete(id);
-      deleted++;
-    } catch {
-      kept++;
-    }
-  }
-  return { deleted, kept, keptBoundary, aborted: false };
-}
-async function hashBlob(blob) {
-  if (!blob || typeof blob.arrayBuffer !== "function") {
-    throw new TypeError("hashBlob: \u9700\u8981 Blob");
-  }
-  return hashBytes(await blob.arrayBuffer());
-}
-async function hashBytes(buffer) {
-  const subtle = globalThis.crypto && globalThis.crypto.subtle;
-  if (!subtle) throw new Error("hashBlob: \u5F53\u524D\u73AF\u5883\u6CA1\u6709 crypto.subtle\uFF08\u6D4F\u89C8\u5668\u91CC\u5B83\u53EA\u5728 https / localhost \u8FD9\u7C7B\u5B89\u5168\u4E0A\u4E0B\u6587\u53EF\u7528\uFF09");
-  const bytes = new Uint8Array(await subtle.digest("SHA-256", buffer));
-  let hex = "";
-  for (let i = 0; i < bytes.length; i++) hex += bytes[i].toString(16).padStart(2, "0");
-  return hex;
-}
-async function runContentScan({ adapter, prefix }, opts) {
-  const { onProgress } = opts || {};
-  if (onProgress !== void 0 && typeof onProgress !== "function") {
-    throw new TypeError("scanContent: onProgress \u53EA\u80FD\u4E0D\u4F20\uFF0C\u6216\u8005\u4F20\u4E00\u4E2A\u51FD\u6570");
-  }
-  let ids;
-  try {
-    ids = await adapter.keys();
-  } catch {
-    return { byHash: /* @__PURE__ */ new Map(), duplicateGroups: [], scanned: 0, skipped: 0, wastedBytes: 0, aborted: true };
-  }
-  const total = ids.length;
-  const now = Date.now();
-  const buckets = /* @__PURE__ */ new Map();
-  let scanned = 0;
-  let skipped = 0;
-  let done2 = 0;
-  for (const id of ids) {
-    try {
-      if (!isIdCharset(id)) {
-        skipped++;
-        continue;
-      }
-      const blob = await adapter.get(id);
-      if (!blob || typeof blob.arrayBuffer !== "function") {
-        skipped++;
-        continue;
-      }
-      const buffer = await blob.arrayBuffer();
-      const hash = await hashBytes(buffer);
-      let bucket = buckets.get(hash);
-      if (!bucket) {
-        bucket = { size: buffer.byteLength, entries: [] };
-        buckets.set(hash, bucket);
-      }
-      bucket.entries.push({ id, ts: parseIdTimestamp(id, now) });
-      scanned++;
-    } catch {
-      skipped++;
-    } finally {
-      done2++;
-      onProgress?.(done2, total);
-    }
-  }
-  const byHash = /* @__PURE__ */ new Map();
-  const duplicateGroups = [];
-  let wastedBytes = 0;
-  for (const [hash, bucket] of buckets) {
-    bucket.entries.sort(compareByAge);
-    const tokens = bucket.entries.map((e) => prefix + e.id);
-    byHash.set(hash, tokens);
-    if (tokens.length > 1) {
-      const duplicates = tokens.slice(1);
-      const groupWasted = bucket.size * duplicates.length;
-      wastedBytes += groupWasted;
-      duplicateGroups.push({ canonical: tokens[0], duplicates, size: bucket.size, wastedBytes: groupWasted });
-    }
-  }
-  duplicateGroups.sort((a, b) => b.wastedBytes - a.wastedBytes || compareId(a.canonical, b.canonical));
-  return { byHash, duplicateGroups, scanned, skipped, wastedBytes, aborted: false };
-}
-function compareByAge(a, b) {
-  const ta = a.ts === null ? Infinity : a.ts;
-  const tb = b.ts === null ? Infinity : b.ts;
-  if (ta !== tb) return ta < tb ? -1 : 1;
-  return compareId(a.id, b.id);
-}
-function compareId(a, b) {
-  return a < b ? -1 : a > b ? 1 : 0;
-}
-function createBlobStore(options2) {
-  const { adapter, prefix = DEFAULT_PREFIX } = options2 || {};
-  if (!adapter) throw new TypeError("createBlobStore: adapter is required");
-  if (typeof prefix !== "string" || !prefix) throw new TypeError("createBlobStore: prefix must be a non-empty string");
-  const isRef = (v) => typeof v === "string" && v.startsWith(prefix);
-  const idOf = (ref) => ref.slice(prefix.length);
-  const store = {
-    prefix,
-    isRef,
-    /**
-     * 存入 Blob，返回令牌。适配器失败会上抛。
-     * @param {Blob} blob
-     * @returns {Promise<string>}
-     * @throws {TypeError} 入参不是 Blob——非 Blob 往往能被适配器存下，但 get 侧会归一成
-     *   null，等于静默产出一个永远解析为空的死令牌。编程错误吵着抛；
-     *   跨 realm 的 instanceof 不可靠，按能力鸭子判定。
-     */
-    async put(blob) {
-      if (!blob || typeof blob.arrayBuffer !== "function" || typeof blob.slice !== "function") {
-        throw new TypeError("put: \u9700\u8981 Blob\uFF1Bdata URL \u5B57\u7B26\u4E32\u8BF7\u8D70 migrateDataUrl");
-      }
-      const id = genId();
-      await adapter.put(id, blob);
-      return prefix + id;
-    },
-    /**
-     * 备份导入用：把 Blob 写回令牌原有的 id 下。put 永远生成新 id，而导入要的是
-     * 「原令牌继续有效」——业务字段里存的还是旧令牌，Blob 必须回到旧 id 上，令牌身份才不丢。
-     * 同一 id 重复 restore 是覆盖，属预期语义（同一份备份导两遍幂等）。
-     * 适配器失败会上抛（调用方必须知道没写进去），与 put 同族哲学。
-     * @param {string} token 本 store 前缀的令牌，id 段须完整落在 [A-Za-z0-9_] 内
-     * @param {Blob} blob
-     * @returns {Promise<void>}
-     * @throws {TypeError} token 不是本 store 的令牌、id 为空或含字符集外字符——这是编程/
-     *   数据错误，吵着抛（字符集外的 id 会成为 GC 永不可回收的存量，见 token.js 的 isIdCharset）；
-     *   blob 的鸭子判定与 put 相同，拒收非 Blob。
-     */
-    async restore(token, blob) {
-      if (!isRef(token)) {
-        throw new TypeError(`restore: \u9700\u8981\u672C store \u524D\u7F00\u7684\u4EE4\u724C\uFF08\u5F62\u5982 ${prefix}<id>\uFF09`);
-      }
-      if (!isIdCharset(idOf(token))) {
-        throw new TypeError("restore: \u4EE4\u724C id \u987B\u975E\u7A7A\u4E14\u5B8C\u6574\u843D\u5728 [A-Za-z0-9_] \u5185\u2014\u2014\u5B57\u7B26\u96C6\u5916\u7684 id \u5F15\u7528\u63D0\u53D6\u4E0D\u5168\u3001GC \u6C38\u4E0D\u80FD\u56DE\u6536");
-      }
-      if (!blob || typeof blob.arrayBuffer !== "function" || typeof blob.slice !== "function") {
-        throw new TypeError("restore: \u9700\u8981 Blob");
-      }
-      await adapter.put(idOf(token), blob);
-    },
-    /**
-     * 令牌 → Blob。非令牌 / 不存在 / 读失败一律 null。
-     * @param {unknown} token
-     * @returns {Promise<Blob | null>}
-     */
-    async get(token) {
-      if (!isRef(token)) return null;
-      try {
-        return await adapter.get(idOf(token)) ?? null;
-      } catch {
-        return null;
-      }
-    },
-    /**
-     * best-effort 删除；非令牌不动，失败静默。
-     * @param {unknown} token
-     * @returns {Promise<void>}
-     */
-    async delete(token) {
-      if (!isRef(token)) return;
-      try {
-        await adapter.delete(idOf(token));
-      } catch {
-      }
-    },
-    /**
-     * 令牌 → data URL；非令牌透传；Blob 已丢、或读到的 Blob 编码失败同样返回空串（别把死令牌当 src 用）。
-     * @param {string} value
-     * @returns {Promise<string>}
-     */
-    async resolveToDataUrl(value) {
-      if (!isRef(value)) return value;
-      const blob = await store.get(value);
-      if (!blob) return "";
-      try {
-        return await blobToDataUrl(blob);
-      } catch {
-        return "";
-      }
-    },
-    /**
-     * data URL → 令牌；失败回退原串，调用方永远拿到可渲染的值。
-     * @param {string} dataUrl
-     * @returns {Promise<string>}
-     */
-    async migrateDataUrl(dataUrl) {
-      try {
-        return await store.put(dataUrlToBlob(dataUrl));
-      } catch {
-        return dataUrl;
-      }
-    },
-    /** 深度遍历对象树，令牌原地替换成 data URL（备份导出前调用）。 */
-    async resolveDeep(root) {
-      return resolveDeep(store, root);
-    },
-    /**
-     * 内容查重：扫全库、按内容哈希分组，找出哪些令牌指着同一份内容。纯只读，语义见 content-scan.js。
-     * 合并引用由宿主自己做（引用面长什么样只有宿主知道），合并完多出来的 Blob 交给 GC 收。
-     * @param {import('./content-scan.js').ContentScanOptions} [opts]
-     * @returns {Promise<import('./content-scan.js').ContentScanResult>}
-     */
-    async scanContent(opts) {
-      return runContentScan({ adapter, prefix }, opts);
-    },
-    /**
-     * 孤儿 GC，语义见 gc.js。
-     * @param {import('./gc.js').GcOptions} opts
-     * @returns {Promise<import('./gc.js').GcResult>}
-     */
-    async gc(opts) {
-      return runGc({ adapter, prefix }, opts);
-    }
-  };
-  return store;
-}
-async function resolveDeep(store, root) {
-  if (root === null || typeof root !== "object") return;
-  const hits = [];
-  const seen = /* @__PURE__ */ new WeakSet();
-  const stack = [root];
-  while (stack.length) {
-    const node = stack.pop();
-    if (seen.has(node)) continue;
-    seen.add(node);
-    if (ArrayBuffer.isView(node)) continue;
-    const keys = Object.keys(node);
-    for (const key of keys) {
-      const v = node[key];
-      if (store.isRef(v)) {
-        hits.push({ container: node, key, ref: v });
-      } else if (v !== null && typeof v === "object") {
-        stack.push(v);
-      }
-    }
-  }
-  if (!hits.length) return;
-  const cache = /* @__PURE__ */ new Map();
-  for (const { container, key, ref } of hits) {
-    let dataUrl = cache.get(ref);
-    if (dataUrl === void 0) {
-      dataUrl = await store.resolveToDataUrl(ref);
-      cache.set(ref, dataUrl);
-    }
-    container[key] = dataUrl;
-  }
-}
-var DEFAULT_PREFIX, ID_CHAR, ID_CHARSET, seq2, DEFAULT_MIN_AGE_MS;
-var init_dist = __esm({
-  "node_modules/.pnpm/@rei-standard+blob-store@0.1.0_react@18.3.1/node_modules/@rei-standard/blob-store/dist/index.mjs"() {
-    init_define_import_meta_env();
-    DEFAULT_PREFIX = "blobref:";
-    ID_CHAR = /[A-Za-z0-9_]/;
-    ID_CHARSET = new RegExp(`^${ID_CHAR.source}+$`);
-    seq2 = 0;
-    DEFAULT_MIN_AGE_MS = 72 * 3600 * 1e3;
   }
 });
 
@@ -5522,28 +6518,6 @@ var init_desktopSkinBackup = __esm({
       // 旧版单色相偏好（迁移用，带上无害）
     ];
     BOARD_IMG_KEY = "tama_board_img";
-  }
-});
-
-// utils/backupFormat.ts
-async function readBackupField(value) {
-  const pending = pendingBackupField(value);
-  return pending ? await pending.read() : value;
-}
-var DEFAULT_SHARD_LIMITS, pendingFields, pendingBackupField;
-var init_backupFormat = __esm({
-  "utils/backupFormat.ts"() {
-    "use strict";
-    init_define_import_meta_env();
-    DEFAULT_SHARD_LIMITS = {
-      maxLen: 32 * 1024 * 1024,
-      // 32M 码元，远低于 ~512M 上限
-      maxItems: 5e3,
-      hardMaxLen: 256 * 1024 * 1024
-      // 256M 码元
-    };
-    pendingFields = /* @__PURE__ */ new WeakMap();
-    pendingBackupField = (value) => value !== null && typeof value === "object" ? pendingFields.get(value) : void 0;
   }
 });
 
@@ -6070,9 +7044,9 @@ function normalizeFriendGraph(feed, characters) {
   }
   for (const post of feed.posts) for (const row of [post, ...post.comments]) add(row.authorId, row.accountId || "main");
   if (migrating) graph.follows[user.id] = characters.map((c) => add(c.id).id);
-  const active = new Set(activeFriendAccounts(feed, characters).map((a) => a.id));
-  for (const a of graph.accounts) if (a.ownerId.startsWith("npc:") || a.ownerId.startsWith("weibo:") || a.ownerId.startsWith("external:")) active.add(a.id);
-  for (const key of Object.keys(graph.follows)) graph.follows[key] = active.has(key) ? graph.follows[key].filter((id) => active.has(id)) : [];
+  const active2 = new Set(activeFriendAccounts(feed, characters).map((a) => a.id));
+  for (const a of graph.accounts) if (a.ownerId.startsWith("npc:") || a.ownerId.startsWith("weibo:") || a.ownerId.startsWith("external:")) active2.add(a.id);
+  for (const key of Object.keys(graph.follows)) graph.follows[key] = active2.has(key) ? graph.follows[key].filter((id) => active2.has(id)) : [];
   rememberMutualIdentities(graph);
 }
 function rememberMutualIdentities(graph) {
@@ -6212,27 +7186,6 @@ var init_friendFeedNotes = __esm({
   }
 });
 
-// utils/friendFeedSourceComments.ts
-function isWeiboOriginalComment(value) {
-  const c = value;
-  return !!c && typeof c.id === "string" && /^\d{5,25}$/.test(c.id) && typeof c.authorId === "string" && /^\d{4,25}$/.test(c.authorId) && typeof c.authorName === "string" && c.authorName.length > 0 && c.authorName.length <= 150 && typeof c.text === "string" && c.text.length > 0 && c.text.length <= 4e3 && Number.isFinite(c.createdAt) && c.createdAt > 0 && c.createdAt < 864e13 && (c.parentId === void 0 || typeof c.parentId === "string" && /^\d{5,25}$/.test(c.parentId));
-}
-function isWeiboCommentPage(value) {
-  const page = value;
-  return !!page && Array.isArray(page.rows) && page.rows.length <= 200 && page.rows.every(isWeiboOriginalComment) && (page.cursor === null || typeof page.cursor === "string" && /^\d{1,25}$/.test(page.cursor)) && Number.isFinite(page.fetchedAt) && page.fetchedAt > 0;
-}
-function isFriendSourceReply(value) {
-  const c = value;
-  return !!c && typeof c.id === "string" && /^\d{5,25}$/.test(c.id) && typeof c.authorName === "string" && c.authorName.length <= 150 && typeof c.text === "string" && c.text.length <= FRIEND_FEED_EXCERPT_LIMIT;
-}
-var init_friendFeedSourceComments = __esm({
-  "utils/friendFeedSourceComments.ts"() {
-    "use strict";
-    init_define_import_meta_env();
-    init_friendFeedMaterial();
-  }
-});
-
 // utils/friendFeedActivity.ts
 function syncedPostEnabled(feed, post) {
   if (post.source?.platform === "weibo" && !packageHas("weibo")) return false;
@@ -6268,6 +7221,86 @@ var init_friendFeedActivity = __esm({
     init_define_import_meta_env();
     init_friendFeedGraph();
     init_iosPackage();
+  }
+});
+
+// utils/friendFeedInbox.ts
+function friendUserInbox(feed) {
+  const hideReal = resolveFriendFeedSettings(feed.settings).hideRealPosts;
+  return (feed.userInbox || []).flatMap((notice) => {
+    const post = feed.posts.find((p) => p.id === notice.postId && syncedPostEnabled(feed, p) && (!hideReal || !(p.synced || p.authorKind === "external")));
+    const comment = post?.comments.find((c) => c.id === notice.commentId);
+    return post && comment ? [{ notice, post, comment }] : [];
+  }).sort((a, b) => b.notice.createdAt - a.notice.createdAt || b.notice.id.localeCompare(a.notice.id));
+}
+var init_friendFeedInbox = __esm({
+  "utils/friendFeedInbox.ts"() {
+    "use strict";
+    init_define_import_meta_env();
+    init_friendFeed();
+    init_friendFeedActivity();
+    init_friendFeedSettings();
+  }
+});
+
+// utils/launcherWidgetData/archive.ts
+function friendFeedWidgetDigest(feed) {
+  const hideReal = resolveFriendFeedSettings(feed.settings).hideRealPosts;
+  const posts = feed.posts.filter((post) => syncedPostEnabled(feed, post) && (!hideReal || !(post.synced || post.authorKind === "external"))).sort((a, b) => b.createdAt - a.createdAt).slice(0, FRIEND_FEED_WIDGET_POSTS).map((post) => ({
+    author: post.authorName,
+    text: friendPostText(post).replace(/\s+/g, " ").trim().slice(0, 140),
+    image: friendPostImages(post).map((image) => image.url).find(isLocalFriendImage) || "",
+    createdAt: post.createdAt
+  }));
+  return { v: 1, unread: friendUserInbox(feed).filter((row) => !row.notice.read).length, posts };
+}
+var FRIEND_FEED_WIDGET_POSTS, PREVIEW_MEMORY_NOTE, PREVIEW_FRIEND_FEED;
+var init_archive = __esm({
+  "utils/launcherWidgetData/archive.ts"() {
+    "use strict";
+    init_define_import_meta_env();
+    init_friendFeedInbox();
+    init_friendFeedActivity();
+    init_friendFeedSettings();
+    init_friendFeedImages();
+    FRIEND_FEED_WIDGET_POSTS = 4;
+    PREVIEW_MEMORY_NOTE = {
+      content: "\u4E0B\u96E8\u90A3\u5929\u4E00\u8D77\u8EB2\u5728\u4FBF\u5229\u5E97\u95E8\u53E3\uFF0C\u5206\u7740\u5403\u4E86\u4E00\u4E2A\u70ED\u4E4E\u4E4E\u7684\u8089\u5305\u3002",
+      pinned: true,
+      createdAt: Date.UTC(2026, 9, 12),
+      pinnedDaysLeft: 3
+    };
+    PREVIEW_FRIEND_FEED = {
+      v: 1,
+      unread: 2,
+      posts: [
+        { author: "\u5C0F\u660E", text: "\u4ECA\u5929\u7684\u665A\u971E\u50CF\u6A58\u5B50\u6C7D\u6C34\uFF0C\u62CD\u4E86\u597D\u591A\u5F20\u8FD8\u662F\u6CA1\u62CD\u51FA\u6765\u3002", image: "", createdAt: Date.now() - 12 * 6e4 },
+        { author: "\u963F\u6811", text: "\u65B0\u4E70\u7684\u5496\u5561\u8C46\u6709\u4E00\u70B9\u8393\u679C\u5473\uFF0C\u660E\u65E9\u8BD5\u8BD5\u51B7\u8403\u3002", image: "", createdAt: Date.now() - 2 * 36e5 },
+        { author: "\u5C0F\u660E", text: "\u56FE\u4E66\u9986\u4E09\u697C\u9760\u7A97\u7684\u4F4D\u7F6E\u4ECA\u5929\u5C45\u7136\u7A7A\u7740\u3002", image: "", createdAt: Date.now() - 5 * 36e5 },
+        { author: "\u6A59\u5B50", text: "\u5468\u672B\u53BB\u6D77\u8FB9\u5417\uFF1F\u5E26\u4E0A\u76F8\u673A\u548C\u91CE\u9910\u57AB\u3002", image: "", createdAt: Date.now() - 26 * 36e5 }
+      ]
+    };
+  }
+});
+
+// utils/friendFeedSourceComments.ts
+function isWeiboOriginalComment(value) {
+  const c = value;
+  return !!c && typeof c.id === "string" && /^\d{5,25}$/.test(c.id) && typeof c.authorId === "string" && /^\d{4,25}$/.test(c.authorId) && typeof c.authorName === "string" && c.authorName.length > 0 && c.authorName.length <= 150 && typeof c.text === "string" && c.text.length > 0 && c.text.length <= 4e3 && Number.isFinite(c.createdAt) && c.createdAt > 0 && c.createdAt < 864e13 && (c.parentId === void 0 || typeof c.parentId === "string" && /^\d{5,25}$/.test(c.parentId));
+}
+function isWeiboCommentPage(value) {
+  const page = value;
+  return !!page && Array.isArray(page.rows) && page.rows.length <= 200 && page.rows.every(isWeiboOriginalComment) && (page.cursor === null || typeof page.cursor === "string" && /^\d{1,25}$/.test(page.cursor)) && Number.isFinite(page.fetchedAt) && page.fetchedAt > 0;
+}
+function isFriendSourceReply(value) {
+  const c = value;
+  return !!c && typeof c.id === "string" && /^\d{5,25}$/.test(c.id) && typeof c.authorName === "string" && c.authorName.length <= 150 && typeof c.text === "string" && c.text.length <= FRIEND_FEED_EXCERPT_LIMIT;
+}
+var init_friendFeedSourceComments = __esm({
+  "utils/friendFeedSourceComments.ts"() {
+    "use strict";
+    init_define_import_meta_env();
+    init_friendFeedMaterial();
   }
 });
 
@@ -6445,7 +7478,7 @@ async function mutateFriendFeed(update) {
           normalizePublicFriendFeed(state, chars.result);
           update(state, chars.result, tx);
           normalizePublicFriendFeed(state, chars.result);
-          assets.put({ id: FRIEND_FEED_KEY, data: JSON.stringify(state) });
+          assets.put({ id: FRIEND_FEED_KEY, data: JSON.stringify(state), widgetDigest: friendFeedWidgetDigest(state) });
         } catch (error) {
           failure = error;
           tx.abort();
@@ -6696,6 +7729,7 @@ var init_friendFeed = __esm({
     init_friendFeedCommunity();
     init_friendFeedNotes();
     init_friendFeedSource();
+    init_archive();
     init_friendFeedSourceComments();
     init_friendFeedActivity();
     FRIEND_FEED_KEY = "friend_feed_v1";
@@ -6713,6 +7747,40 @@ var init_friendFeed = __esm({
 });
 
 // utils/db.ts
+function firstSentence(text5, max = 60) {
+  const flat = text5.replace(/[*_#>`]/g, "").trim();
+  const match = flat.match(/^[^\n。！？!?…]*[。！？!?…]*/);
+  const sentence = (match?.[0] || flat).trim();
+  return sentence.length > max ? `${sentence.slice(0, max)}\u2026` : sentence;
+}
+function courseWidgetDigest(course, studiedAt) {
+  const chapters = Array.isArray(course.chapters) ? course.chapters : [];
+  const index2 = Math.min(Math.max(0, digestNumber(course.currentChapterIndex)), Math.max(0, chapters.length - 1));
+  return [digestNumber(studiedAt), digestText(course.title), digestText(chapters[index2]?.title), Math.min(100, Math.max(0, Math.round(digestNumber(course.totalProgress)))), index2, chapters.length];
+}
+function gameWidgetDigest(game) {
+  const logs = Array.isArray(game.logs) ? game.logs : [];
+  let gmLine = "";
+  for (let i = logs.length - 1; i >= 0; i--) {
+    if (logs[i]?.role === "gm" && typeof logs[i].content === "string" && logs[i].content.trim()) {
+      gmLine = firstSentence(logs[i].content);
+      break;
+    }
+  }
+  const status = game.status || {};
+  return [digestNumber(game.lastPlayedAt), digestText(game.title), digestText(game.theme, 20), digestNumber(status.health), digestNumber(status.sanity), digestNumber(status.gold), digestText(status.location), gmLine];
+}
+function apiUsageByDay(entries2) {
+  const days = {};
+  for (const entry of entries2) {
+    if (!entry || entry.superseded || !Number.isFinite(entry.timestamp)) continue;
+    const day = days[getLocalDateKey(new Date(entry.timestamp))] ||= { calls: 0, failures: 0, tokens: 0 };
+    day.calls += 1;
+    if (!entry.ok && !entry.pending) day.failures += 1;
+    day.tokens += digestNumber(entry.totalTokens);
+  }
+  return days;
+}
 function clearStaleMemoryMirror(transaction, charId, newId) {
   const assets = transaction.objectStore(STORE_ASSETS2);
   const key = `mp_hwm_v1_${charId}`;
@@ -6964,6 +8032,7 @@ function makeSpaceOpener(DB_NAME3) {
         }
         createStore(STORE_MED_PLANS, { keyPath: "id" });
         createStore(STORE_LIFE_SETTINGS, { keyPath: "id" });
+        createStore(STORE_WORKOUT_ROUTINES, { keyPath: "id" });
         createStore(STORE_STORY_THEATERS, { keyPath: "id" });
         createStore(STORE_STORY_THEATER_PRESETS, { keyPath: "id" });
         createStore(STORE_STORY_THEATER_MASKS, { keyPath: "id" });
@@ -7069,6 +8138,17 @@ function makeSpaceOpener(DB_NAME3) {
           }
           console.log(`\u{1F5D1}\uFE0F [DB v48] \u4E00\u6B21\u6027\u6E05\u7A7A\u5B8C\u6210\uFF1A${cleared} \u4E2A store\uFF0C${hwmCleared} \u4E2A\u9AD8\u6C34\u4F4D\uFF08oldVersion=${oldVersion}\uFF09`);
         }
+        const ensureIndex = (storeName, indexName, keyPath) => {
+          const store = upgradeTransaction.objectStore(storeName);
+          if (!store.indexNames.contains(indexName)) store.createIndex(indexName, keyPath, { unique: false });
+        };
+        ensureIndex(STORE_TASKS, appointmentIndex, "appointment.charId");
+        ensureIndex(STORE_ANNIVERSARIES, "charId", "charId");
+        ensureIndex(STORE_ANNIVERSARIES, appointmentIndex, "appointment.charId");
+        ensureIndex(STORE_COURSES, WIDGET_DIGEST_INDEX, "widgetDigest");
+        ensureIndex(STORE_GAMES, WIDGET_DIGEST_INDEX, "widgetDigest");
+        ensureIndex(STORE_GUIDEBOOK, "charId_lastPlayedAt", ["charId", "lastPlayedAt"]);
+        ensureIndex("memory_nodes", "charId_pinnedUntil", ["charId", "pinnedUntil"]);
         if (!db.objectStoreNames.contains("pixel_home_assets")) {
           const phaStore = db.createObjectStore("pixel_home_assets", { keyPath: "id" });
           phaStore.createIndex("createdAt", "createdAt", { unique: false });
@@ -7176,22 +8256,30 @@ async function healAllCharactersOnReadFailure(db, spaceId, originalError) {
   if (healedCount > 0) trackEvent("\u81EA\u52A8\u6062\u590D\u635F\u574F\u89D2\u8272\u6863\u6848", { \u7ED3\u679C: "\u6210\u529F" });
   return characters;
 }
-var DB_NAME2, DB_VERSION4, STORE_CHARACTERS, STORE_CHAR_GROUPS, STORE_MESSAGES2, STORE_EMOJIS, STORE_EMOJI_CATEGORIES, STORE_THEMES, STORE_ASSETS2, STORE_BLOB_ASSETS, STORE_SCHEDULED, STORE_GALLERY, STORE_USER, STORE_DIARIES, STORE_TASKS, STORE_TASKS_V2, STORE_CHAR_WALLETS, STORE_WALLET_TX, STORE_CHAR_HOMES, STORE_JOB_SESSIONS, STORE_JOB_POSITIONS, STORE_JOB_NOTES, STORE_JOB_RESUMES, STORE_JOB_PROFILE, STORE_ANNIVERSARIES, STORE_ROOM_TODOS, STORE_ROOM_NOTES, STORE_GROUPS, STORE_JOURNAL_STICKERS, STORE_SOCIAL_POSTS, STORE_COURSES, STORE_GAMES, STORE_WORLDBOOKS, STORE_NOVELS, STORE_BANK_TX, STORE_BANK_DATA, STORE_XHS_STOCK, STORE_XHS_ACTIVITIES, STORE_XHS_OWNED_POSTS, STORE_SONGS, STORE_QUIZZES, STORE_GUIDEBOOK, STORE_LIFE_SIM, STORE_DAILY_SCHEDULE, STORE_HANDBOOK, STORE_TRACKERS, STORE_TRACKER_ENTRIES, STORE_HOTNEWS, STORE_VR_NOVELS, STORE_VR_ANNOTATIONS, STORE_CC_PARTS, STORE_VR_MUSIC, STORE_VR_GUESTBOOK, STORE_VR_SCRIPTS, STORE_VR_PLAYS, STORE_VR_PRESETS, STORE_VR_LETTERS, STORE_VR_SETTINGS, STORE_API_CALL_LOG, STORE_WORLDS, STORE_WORLD_EPISODES, STORE_LIFE_RECORDS, STORE_MED_PLANS, STORE_LIFE_SETTINGS, STORE_STORY_THEATERS, STORE_STORY_THEATER_PRESETS, STORE_STORY_THEATER_MASKS, API_CALL_LOG_MAX_AGE_MS, API_CALL_LOG_MAX_ENTRIES, SULLY_CATEGORY_ID, SULLY_PRESET_EMOJIS, withoutRuntimeRecall, spaceOpeners, openDB2, normalizeWorldRelationships, seededSafetySpaces, DB;
+var DB_NAME2, DB_VERSION4, STORE_CHARACTERS, STORE_CHAR_GROUPS, STORE_MESSAGES2, STORE_EMOJIS, STORE_EMOJI_CATEGORIES, STORE_THEMES, STORE_ASSETS2, STORE_BLOB_ASSETS, STORE_SCHEDULED, STORE_GALLERY, STORE_USER, STORE_DIARIES, STORE_TASKS, STORE_TASKS_V2, STORE_CHAR_WALLETS, STORE_WALLET_TX, STORE_CHAR_HOMES, STORE_JOB_SESSIONS, STORE_JOB_POSITIONS, STORE_JOB_NOTES, STORE_JOB_RESUMES, STORE_JOB_PROFILE, STORE_ANNIVERSARIES, STORE_ROOM_TODOS, STORE_ROOM_NOTES, STORE_GROUPS, STORE_JOURNAL_STICKERS, STORE_SOCIAL_POSTS, STORE_COURSES, STORE_GAMES, STORE_WORLDBOOKS, STORE_NOVELS, STORE_BANK_TX, STORE_BANK_DATA, STORE_XHS_STOCK, STORE_XHS_ACTIVITIES, STORE_XHS_OWNED_POSTS, STORE_SONGS, STORE_QUIZZES, STORE_GUIDEBOOK, STORE_LIFE_SIM, STORE_DAILY_SCHEDULE, STORE_HANDBOOK, STORE_TRACKERS, STORE_TRACKER_ENTRIES, STORE_HOTNEWS, STORE_VR_NOVELS, STORE_VR_ANNOTATIONS, STORE_CC_PARTS, STORE_VR_MUSIC, STORE_VR_GUESTBOOK, STORE_VR_SCRIPTS, STORE_VR_PLAYS, STORE_VR_PRESETS, STORE_VR_LETTERS, STORE_VR_SETTINGS, STORE_API_CALL_LOG, STORE_WORLDS, STORE_WORLD_EPISODES, STORE_LIFE_RECORDS, STORE_MED_PLANS, STORE_LIFE_SETTINGS, STORE_WORKOUT_ROUTINES, STORE_STORY_THEATERS, STORE_STORY_THEATER_PRESETS, STORE_STORY_THEATER_MASKS, API_CALL_LOG_MAX_AGE_MS, API_CALL_LOG_MAX_ENTRIES, WIDGET_DIGEST_INDEX, API_USAGE_DAILY_ID, digestNumber, digestText, SULLY_CATEGORY_ID, SULLY_PRESET_EMOJIS, withoutRuntimeRecall, spaceOpeners, openDB2, normalizeWorldRelationships, seededSafetySpaces, DB;
 var init_db = __esm({
   "utils/db.ts"() {
     "use strict";
     init_define_import_meta_env();
+    init_contractCalendarStore();
+    init_contractAppointments();
     init_messageVoiceStorage();
     init_userSpaces();
     init_letter();
     init_emojiOriginals();
+    init_backupReadSnapshot();
+    init_backupMessageRows();
+    init_backupTableRestore();
+    init_backupPageWriter();
+    init_backupPageReader();
+    init_sullyIdentity();
     init_emojiBackup();
     init_sharedAssetLock();
     init_localRead();
+    init_localDate();
     init_activityBackup();
     init_fontLibrary();
     init_sullyHelpBackup();
-    init_linkPrecision();
     init_databaseHealth();
     init_analytics();
     init_characterSafetySnapshots();
@@ -7223,7 +8311,7 @@ var init_db = __esm({
     init_backupFormat();
     init_library();
     DB_NAME2 = spaceDatabaseName("AetherOS_Data");
-    DB_VERSION4 = 75;
+    DB_VERSION4 = 79;
     STORE_CHARACTERS = "characters";
     STORE_CHAR_GROUPS = "character_groups";
     STORE_MESSAGES2 = "messages";
@@ -7286,11 +8374,16 @@ var init_db = __esm({
     STORE_LIFE_RECORDS = "life_records";
     STORE_MED_PLANS = "med_plans";
     STORE_LIFE_SETTINGS = "life_record_settings";
+    STORE_WORKOUT_ROUTINES = "workout_routines";
     STORE_STORY_THEATERS = "story_theaters";
     STORE_STORY_THEATER_PRESETS = "story_theater_presets";
     STORE_STORY_THEATER_MASKS = "story_theater_masks";
     API_CALL_LOG_MAX_AGE_MS = 5 * 24 * 60 * 60 * 1e3;
     API_CALL_LOG_MAX_ENTRIES = 2e3;
+    WIDGET_DIGEST_INDEX = "widgetDigest";
+    API_USAGE_DAILY_ID = "usage-daily";
+    digestNumber = (value) => typeof value === "number" && Number.isFinite(value) ? value : 0;
+    digestText = (value, max = 60) => typeof value === "string" ? value.trim().slice(0, max) : "";
     SULLY_CATEGORY_ID = "cat_sully_exclusive";
     SULLY_PRESET_EMOJIS = [
       { name: "Sully\u665A\u5B89", url: "https://cdn.jsdelivr.net/gh/qegj567-cloud/SullyOS-assets@main/bgm/SULLY/night.png", categoryId: SULLY_CATEGORY_ID },
@@ -7560,6 +8653,20 @@ var init_db = __esm({
           request2.onerror = () => reject(request2.error);
         });
       },
+      /**
+       * 消息表某个索引下有多少条，同样只走 count()，不读行。
+       * 不给 key 数的是索引里的全部：没有该字段的消息不进索引，所以 groupId 索引的总数就是群消息数。
+       */
+      countMessagesByIndex: async (indexName, key) => {
+        const db = await openDB2();
+        return new Promise((resolve, reject) => {
+          const transaction = db.transaction(STORE_MESSAGES2, "readonly");
+          const index2 = transaction.objectStore(STORE_MESSAGES2).index(indexName);
+          const request2 = key === void 0 ? index2.count() : index2.count(IDBKeyRange.only(key));
+          request2.onsuccess = () => resolve(request2.result || 0);
+          request2.onerror = () => reject(request2.error);
+        });
+      },
       // Performance: Load only the most recent N messages for a character
       getRecentMessagesByCharId: async (charId, limit, includeProcessed = false, beforeId) => {
         const db = await openDB2();
@@ -7747,11 +8854,11 @@ var init_db = __esm({
         return new Promise((resolve, reject) => {
           const tx = db.transaction(["characters", STORE_MESSAGES2, STORE_ASSETS2], "readwrite");
           const characters = tx.objectStore("characters"), messages2 = tx.objectStore(STORE_MESSAGES2);
-          const read2 = characters.get(charId);
+          const read3 = characters.get(charId);
           let failure, committed, firstId = Infinity;
-          read2.onsuccess = () => {
+          read3.onsuccess = () => {
             try {
-              const character2 = read2.result;
+              const character2 = read3.result;
               if (!character2) throw new Error("\u89D2\u8272\u5DF2\u4E0D\u5B58\u5728\uFF0C\u672C\u6B21\u751F\u6210\u672A\u4FDD\u5B58");
               const existingIds = new Set(character2.phoneState?.records?.map((record6) => record6.id));
               committed = { ...generation, records: generation.records.filter((record6) => !existingIds.has(record6.id)).map((record6) => ({ ...record6 })) };
@@ -7805,9 +8912,9 @@ var init_db = __esm({
             failure = error;
             tx.abort();
           };
-          const read2 = characters.get(charId);
-          read2.onsuccess = () => {
-            const character2 = read2.result;
+          const read3 = characters.get(charId);
+          read3.onsuccess = () => {
+            const character2 = read3.result;
             const record6 = character2?.phoneState?.records?.find((item) => item.id === recordId);
             if (!character2 || !record6) {
               fail3(new Error("\u89D2\u8272\u6216\u8FD9\u6761\u624B\u673A\u8BB0\u5F55\u5DF2\u4E0D\u5B58\u5728\uFF0C\u65E0\u6CD5\u540C\u6B65"));
@@ -8260,6 +9367,19 @@ var init_db = __esm({
         const transaction = db.transaction(STORE_SOCIAL_POSTS, "readwrite");
         transaction.objectStore(STORE_SOCIAL_POSTS).delete(id);
       },
+      /** 一个事务删一批帖子（Spark 帖子保留清理用），评论在帖子行里，跟着一起删。 */
+      deleteSocialPosts: async (ids) => {
+        if (ids.length === 0) return;
+        const db = await openDB2();
+        return new Promise((resolve, reject) => {
+          const transaction = db.transaction(STORE_SOCIAL_POSTS, "readwrite");
+          const store = transaction.objectStore(STORE_SOCIAL_POSTS);
+          for (const id of ids) store.delete(id);
+          transaction.oncomplete = () => resolve();
+          transaction.onerror = () => reject(transaction.error);
+          transaction.onabort = () => reject(transaction.error || new Error("deleteSocialPosts aborted"));
+        });
+      },
       clearSocialPosts: async () => {
         const db = await openDB2();
         const transaction = db.transaction(STORE_SOCIAL_POSTS, "readwrite");
@@ -8436,7 +9556,7 @@ var init_db = __esm({
         const cats = await DB.getEmojiCategories();
         if (cats.length === 0) {
           await DB.saveEmojiCategory({ id: "default", name: "\u9ED8\u8BA4", isSystem: true });
-          await DB.saveEmojiCategory({ id: SULLY_CATEGORY_ID, name: "Sully \u4E13\u5C5E", isSystem: false });
+          await DB.saveEmojiCategory({ id: SULLY_CATEGORY_ID, name: "Sully \u4E13\u5C5E", isSystem: false, allowedCharacterIds: [BUILTIN_SULLY_ID] });
           const db = await openDB2();
           const tx = db.transaction(STORE_EMOJIS, "readwrite");
           const store = tx.objectStore(STORE_EMOJIS);
@@ -8444,7 +9564,12 @@ var init_db = __esm({
           await new Promise((resolve) => {
             tx.oncomplete = resolve;
           });
+          return;
         }
+        const sullyCategory = cats.find((c) => c.id === SULLY_CATEGORY_ID);
+        if (!sullyCategory || sullyCategory.allowedCharacterIds !== void 0 || sullyCategory.personalOnly !== void 0) return;
+        const sully = await DB.getCharacter(BUILTIN_SULLY_ID).catch(() => void 0);
+        if (sully) await DB.saveEmojiCategory({ ...sullyCategory, allowedCharacterIds: [BUILTIN_SULLY_ID] });
       },
       getThemes: async () => {
         const db = await openDB2();
@@ -8569,9 +9694,9 @@ var init_db = __esm({
         return new Promise((resolve, reject) => {
           const tx = db.transaction(STORE_ASSETS2, "readwrite");
           const store = tx.objectStore(STORE_ASSETS2);
-          const read2 = store.get(id);
-          read2.onsuccess = () => {
-            if (!(read2.result?.data?.blob instanceof Blob)) store.put({ id, data });
+          const read3 = store.get(id);
+          read3.onsuccess = () => {
+            if (!(read3.result?.data?.blob instanceof Blob)) store.put({ id, data });
           };
           tx.oncomplete = () => resolve();
           tx.onabort = () => reject(tx.error);
@@ -8583,9 +9708,9 @@ var init_db = __esm({
         return new Promise((resolve, reject) => {
           const tx = db.transaction([STORE_MESSAGES2, STORE_ASSETS2], "readwrite");
           let matched = false;
-          const read2 = tx.objectStore(STORE_MESSAGES2).get(message.id);
-          read2.onsuccess = () => {
-            const row = read2.result;
+          const read3 = tx.objectStore(STORE_MESSAGES2).get(message.id);
+          read3.onsuccess = () => {
+            const row = read3.result;
             if (row?.charId !== message.charId || row.type !== message.type || row.content !== message.content) return;
             matched = true;
             putMessageVoice(tx.objectStore(STORE_ASSETS2), message.id, data, source);
@@ -9175,39 +10300,32 @@ var init_db = __esm({
         const transaction = db.transaction(STORE_DIARIES, "readwrite");
         transaction.objectStore(STORE_DIARIES).delete(id);
       },
-      getAllTasks: async () => {
+      getContractRecords: async (charId) => readContractRecords(await openDB2(), charId),
+      getAllTasks: async (excludeMigratedCopies = false) => {
         const db = await openDB2();
         if (!db.objectStoreNames.contains(STORE_TASKS)) return [];
+        const checkLegacy = excludeMigratedCopies && db.objectStoreNames.contains(STORE_TASKS_V2);
+        const transaction = db.transaction(checkLegacy ? [STORE_TASKS, STORE_TASKS_V2] : [STORE_TASKS], "readonly");
+        const request2 = transaction.objectStore(STORE_TASKS).getAll();
+        const migratedKeys = checkLegacy ? transaction.objectStore(STORE_TASKS_V2).getAllKeys() : void 0;
         return new Promise((resolve, reject) => {
-          const transaction = db.transaction(STORE_TASKS, "readonly");
-          const store = transaction.objectStore(STORE_TASKS);
-          const request2 = store.getAll();
-          request2.onsuccess = () => resolve(request2.result || []);
-          request2.onerror = () => reject(request2.error);
+          transaction.oncomplete = () => {
+            const migrated = new Set(migratedKeys?.result);
+            resolve(request2.result.filter((task) => !migrated.has(task.id) || !!task.pactKind));
+          };
+          transaction.onabort = () => reject(transaction.error);
+          transaction.onerror = () => reject(transaction.error);
         });
       },
-      saveTask: async (task) => {
-        const db = await openDB2();
-        const transaction = db.transaction(STORE_TASKS, "readwrite");
-        await new Promise((resolve, reject) => {
-          transaction.oncomplete = () => resolve();
-          transaction.onerror = () => reject(transaction.error || new Error("\u65E5\u7A0B\u4FDD\u5B58\u5931\u8D25"));
-          transaction.onabort = () => reject(transaction.error || new Error("\u65E5\u7A0B\u4FDD\u5B58\u5DF2\u4E2D\u65AD"));
-          transaction.objectStore(STORE_TASKS).put(task);
-        });
+      saveTask: async (task, expected) => writeCalendarRecord(await openDB2(), "tasks", task.id, task, void 0, expected),
+      saveContractTask: async (task, expected, replay = false, stamp2) => writeCalendarRecord(await openDB2(), "tasks", task.id, task, replay ? "insert-only" : void 0, expected, stamp2 ?? {}),
+      saveTaskWitness: async (original, text5, charId, _content) => {
+        if (charId && charId !== (original.appointment?.charId || original.supervisorId)) return false;
+        return syncContractNote(await openDB2(), original, text5);
       },
-      deleteTask: async (id) => {
-        const db = await openDB2();
-        const transaction = db.transaction(STORE_TASKS, "readwrite");
-        await new Promise((resolve, reject) => {
-          transaction.oncomplete = () => resolve();
-          transaction.onerror = () => reject(transaction.error || new Error("\u65E5\u7A0B\u4FDD\u5B58\u5931\u8D25"));
-          transaction.onabort = () => reject(transaction.error || new Error("\u65E5\u7A0B\u4FDD\u5B58\u5DF2\u4E2D\u65AD"));
-          transaction.objectStore(STORE_TASKS).delete(id);
-        });
-      },
+      deleteTask: async (id) => writeCalendarRecord(await openDB2(), "tasks", id),
       // --- TaskV2（时光契约新任务模型） ---
-      // 老的 STORE_TASKS / Task 接口保留做向后兼容 + 启动时迁移；新代码全部走 V2。
+      // Fork 的周期任务独立记奖惩。上游时光契约使用 STORE_TASKS。
       getAllTaskV2: async () => {
         const db = await openDB2();
         if (!db.objectStoreNames.contains(STORE_TASKS_V2)) return [];
@@ -9464,37 +10582,31 @@ var init_db = __esm({
         });
         return { migrated: toWrite.length, skipped: legacy.length - toWrite.length };
       },
-      getAllAnniversaries: async () => {
+      getAllAnniversaries: async (id) => {
         const db = await openDB2();
         if (!db.objectStoreNames.contains(STORE_ANNIVERSARIES)) return [];
         return new Promise((resolve, reject) => {
           const transaction = db.transaction(STORE_ANNIVERSARIES, "readonly");
           const store = transaction.objectStore(STORE_ANNIVERSARIES);
-          const request2 = store.getAll();
+          const request2 = store.getAll(id);
           request2.onsuccess = () => resolve(request2.result || []);
           request2.onerror = () => reject(request2.error);
         });
       },
-      saveAnniversary: async (anniversary) => {
+      getCharacterAnniversaries: async (charId) => {
         const db = await openDB2();
-        const transaction = db.transaction(STORE_ANNIVERSARIES, "readwrite");
-        await new Promise((resolve, reject) => {
-          transaction.oncomplete = () => resolve();
-          transaction.onerror = () => reject(transaction.error || new Error("\u65E5\u7A0B\u4FDD\u5B58\u5931\u8D25"));
-          transaction.onabort = () => reject(transaction.error || new Error("\u65E5\u7A0B\u4FDD\u5B58\u5DF2\u4E2D\u65AD"));
-          transaction.objectStore(STORE_ANNIVERSARIES).put(anniversary);
+        const store = db.transaction(STORE_ANNIVERSARIES).objectStore(STORE_ANNIVERSARIES);
+        const indexed = store.indexNames.contains("charId");
+        const request2 = indexed ? store.index("charId").getAll(charId) : store.getAll();
+        return new Promise((resolve, reject) => {
+          request2.onsuccess = () => resolve(indexed ? request2.result : request2.result.filter((row) => row.charId === charId));
+          request2.onerror = () => reject(request2.error);
         });
       },
-      deleteAnniversary: async (id) => {
-        const db = await openDB2();
-        const transaction = db.transaction(STORE_ANNIVERSARIES, "readwrite");
-        await new Promise((resolve, reject) => {
-          transaction.oncomplete = () => resolve();
-          transaction.onerror = () => reject(transaction.error || new Error("\u65E5\u7A0B\u4FDD\u5B58\u5931\u8D25"));
-          transaction.onabort = () => reject(transaction.error || new Error("\u65E5\u7A0B\u4FDD\u5B58\u5DF2\u4E2D\u65AD"));
-          transaction.objectStore(STORE_ANNIVERSARIES).delete(id);
-        });
-      },
+      saveAnniversary: async (anniversary, preserveThought = false, expected) => writeCalendarRecord(await openDB2(), "anniversaries", anniversary.id, anniversary, preserveThought ? "preserve-thought" : void 0, expected),
+      addChatCalendarEvent: async (anniversary) => writeCalendarRecord(await openDB2(), "anniversaries", anniversary.id, anniversary, "insert-only"),
+      saveAnniversaryThought: async (original, text5) => syncContractNote(await openDB2(), original, text5),
+      deleteAnniversary: async (id) => writeCalendarRecord(await openDB2(), "anniversaries", id),
       getRoomTodo: async (charId, date) => {
         const db = await openDB2();
         const id = `${charId}_${date}`;
@@ -9556,8 +10668,10 @@ var init_db = __esm({
           req.onerror = () => reject(req.error);
         });
       },
-      saveDailySchedule: async (schedule2) => {
-        if (schedule2.voyage) throw new Error("\u65C5\u884C\u65E5\u7A0B\u8BF7\u5728\u65C5\u8FF9\u7684\u884C\u7A0B\u518C\u4E2D\u4FEE\u6539\u3002");
+      saveDailySchedule: async (projection) => {
+        if (projection.voyage) throw new Error("\u65C5\u884C\u65E5\u7A0B\u8BF7\u5728\u65C5\u8FF9\u7684\u884C\u7A0B\u518C\u4E2D\u4FEE\u6539\u3002");
+        if (!projection.generatedAt) return;
+        const schedule2 = stripContractSlots(projection);
         const db = await openDB2();
         return new Promise((resolve, reject) => {
           const transaction = db.transaction(STORE_DAILY_SCHEDULE, "readwrite");
@@ -9785,15 +10899,50 @@ var init_db = __esm({
           req.onerror = () => reject(req.error);
         });
       },
-      saveLifeRecord: async (record6) => {
+      saveLifeRecord: async (record6) => DB.saveLifeRecords([record6]),
+      saveLifeRecords: async (records) => {
+        if (records.some((record6) => !isRecordableLifeDate(record6.date))) throw new Error("\u8BF7\u9009\u62E9\u4ECA\u5929\u6216\u66F4\u65E9\u7684\u8BB0\u5F55\u65E5\u671F");
         const db = await openDB2();
-        const tx = db.transaction(STORE_LIFE_RECORDS, "readwrite");
-        tx.objectStore(STORE_LIFE_RECORDS).put(record6);
+        return new Promise((resolve, reject) => {
+          const tx = db.transaction(STORE_LIFE_RECORDS, "readwrite");
+          const store = tx.objectStore(STORE_LIFE_RECORDS);
+          for (const record6 of records) store.put(record6);
+          tx.oncomplete = () => resolve();
+          tx.onabort = () => reject(tx.error || new Error("\u751F\u6D3B\u8BB0\u5F55\u4FDD\u5B58\u5931\u8D25"));
+        });
       },
       deleteLifeRecord: async (id) => {
         const db = await openDB2();
-        const tx = db.transaction(STORE_LIFE_RECORDS, "readwrite");
-        tx.objectStore(STORE_LIFE_RECORDS).delete(id);
+        return new Promise((resolve, reject) => {
+          const tx = db.transaction(STORE_LIFE_RECORDS, "readwrite");
+          tx.objectStore(STORE_LIFE_RECORDS).delete(id);
+          tx.oncomplete = () => resolve();
+          tx.onabort = () => reject(tx.error || new Error("\u751F\u6D3B\u8BB0\u5F55\u5220\u9664\u5931\u8D25"));
+        });
+      },
+      // Replace only the reviewed day's active boundaries. A simultaneous edit must be shown again.
+      correctPeriodDay: async (date, expectedIds, replacement, append = false) => {
+        if (!isRecordableLifeDate(date) || replacement && (replacement.date !== date || replacement.module !== "period" || !["start", "end"].includes(replacement.kind))) throw new Error("\u7ECF\u671F\u8BB0\u5F55\u65E5\u671F\u6216\u7C7B\u578B\u6709\u8BEF");
+        const db = await openDB2();
+        return new Promise((resolve, reject) => {
+          const tx = db.transaction(STORE_LIFE_RECORDS, "readwrite");
+          const store = tx.objectStore(STORE_LIFE_RECORDS);
+          const query = store.index("date").getAll(date);
+          let conflict = false;
+          query.onsuccess = () => {
+            const active2 = query.result.filter((r) => r.module === "period" && r.reviewStatus !== "rejected");
+            const expected = new Set(expectedIds);
+            if (active2.length !== expected.size || active2.some((r) => !expected.has(r.id))) {
+              conflict = true;
+              tx.abort();
+              return;
+            }
+            if (!append) for (const row of active2) store.delete(row.id);
+            if (replacement) store.add(replacement);
+          };
+          tx.oncomplete = () => resolve();
+          tx.onabort = () => reject(conflict ? new Error("\u8FD9\u4E00\u5929\u7684\u8BB0\u5F55\u521A\u521A\u6709\u53D8\u52A8\uFF0C\u8BF7\u91CD\u65B0\u6838\u5BF9") : tx.error || new Error("\u7ECF\u671F\u66F4\u6B63\u672A\u4FDD\u5B58"));
+        });
       },
       getAllMedPlans: async () => {
         const db = await openDB2();
@@ -9807,13 +10956,21 @@ var init_db = __esm({
       },
       saveMedPlan: async (plan) => {
         const db = await openDB2();
-        const tx = db.transaction(STORE_MED_PLANS, "readwrite");
-        tx.objectStore(STORE_MED_PLANS).put(plan);
+        return new Promise((resolve, reject) => {
+          const tx = db.transaction(STORE_MED_PLANS, "readwrite");
+          tx.objectStore(STORE_MED_PLANS).put(plan);
+          tx.oncomplete = () => resolve();
+          tx.onabort = () => reject(tx.error || new Error("\u4FDD\u5B58\u5931\u8D25"));
+        });
       },
       deleteMedPlan: async (id) => {
         const db = await openDB2();
-        const tx = db.transaction(STORE_MED_PLANS, "readwrite");
-        tx.objectStore(STORE_MED_PLANS).delete(id);
+        return new Promise((resolve, reject) => {
+          const tx = db.transaction(STORE_MED_PLANS, "readwrite");
+          tx.objectStore(STORE_MED_PLANS).delete(id);
+          tx.oncomplete = () => resolve();
+          tx.onabort = () => reject(tx.error || new Error("\u4FDD\u5B58\u5931\u8D25"));
+        });
       },
       getLifeRecordSettings: async () => {
         const db = await openDB2();
@@ -9827,8 +10984,40 @@ var init_db = __esm({
       },
       saveLifeRecordSettings: async (settings) => {
         const db = await openDB2();
-        const tx = db.transaction(STORE_LIFE_SETTINGS, "readwrite");
-        tx.objectStore(STORE_LIFE_SETTINGS).put({ ...settings, id: "main" });
+        return new Promise((resolve, reject) => {
+          const tx = db.transaction(STORE_LIFE_SETTINGS, "readwrite");
+          tx.objectStore(STORE_LIFE_SETTINGS).put({ ...settings, id: "main" });
+          tx.oncomplete = () => resolve();
+          tx.onabort = () => reject(tx.error || new Error("\u4FDD\u5B58\u5931\u8D25"));
+        });
+      },
+      getAllWorkoutRoutines: async () => {
+        const db = await openDB2();
+        if (!db.objectStoreNames.contains(STORE_WORKOUT_ROUTINES)) return [];
+        return new Promise((resolve, reject) => {
+          const tx = db.transaction(STORE_WORKOUT_ROUTINES, "readonly");
+          const req = tx.objectStore(STORE_WORKOUT_ROUTINES).getAll();
+          req.onsuccess = () => resolve((req.result || []).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0)));
+          req.onerror = () => reject(req.error);
+        });
+      },
+      saveWorkoutRoutine: async (routine) => {
+        const db = await openDB2();
+        return new Promise((resolve, reject) => {
+          const tx = db.transaction(STORE_WORKOUT_ROUTINES, "readwrite");
+          tx.objectStore(STORE_WORKOUT_ROUTINES).put(routine);
+          tx.oncomplete = () => resolve();
+          tx.onerror = () => reject(tx.error);
+        });
+      },
+      deleteWorkoutRoutine: async (id) => {
+        const db = await openDB2();
+        return new Promise((resolve, reject) => {
+          const tx = db.transaction(STORE_WORKOUT_ROUTINES, "readwrite");
+          tx.objectStore(STORE_WORKOUT_ROUTINES).delete(id);
+          tx.oncomplete = () => resolve();
+          tx.onerror = () => reject(tx.error);
+        });
       },
       getAllCourses: async () => {
         const db = await openDB2();
@@ -9844,7 +11033,7 @@ var init_db = __esm({
       saveCourse: async (course) => {
         const db = await openDB2();
         const transaction = db.transaction(STORE_COURSES, "readwrite");
-        transaction.objectStore(STORE_COURSES).put(course);
+        transaction.objectStore(STORE_COURSES).put({ ...course, widgetDigest: courseWidgetDigest(course, Date.now()) });
       },
       deleteCourse: async (id) => {
         const db = await openDB2();
@@ -9887,7 +11076,7 @@ var init_db = __esm({
       saveGame: async (game) => {
         const db = await openDB2();
         const transaction = db.transaction(STORE_GAMES, "readwrite");
-        transaction.objectStore(STORE_GAMES).put(game);
+        transaction.objectStore(STORE_GAMES).put({ ...game, widgetDigest: gameWidgetDigest(game) });
       },
       deleteGame: async (id) => {
         const db = await openDB2();
@@ -9931,6 +11120,7 @@ var init_db = __esm({
             for (const book of request2.result) {
               if (!targets.has(book.id)) continue;
               if (updates === null) library.delete(book.id);
+              else if (updates === "refreshMounts") books.push(book);
               else {
                 const next = { ...book, ...updates, id: book.id, createdAt: book.createdAt, updatedAt: Date.now() };
                 books.push(next);
@@ -9942,6 +11132,7 @@ var init_db = __esm({
             chars.onsuccess = () => {
               for (const char of chars.result) {
                 const mounted = char.mountedWorldbooks || [];
+                if (updates === "refreshMounts" && !mounted.some((entry) => worldbookSwitchesDiffer(entry, replacements.get(entry.id)))) continue;
                 if (!mounted.some((book) => updates === null ? targets.has(book.id) : replacements.has(book.id))) continue;
                 const next = { ...char, mountedWorldbooks: updates === null ? mounted.filter((book) => !targets.has(book.id)) : mounted.map((book) => replacements.get(book.id) || book) };
                 changedCharacters.push(next);
@@ -9956,6 +11147,29 @@ var init_db = __esm({
           tx.onerror = () => reject(tx.error || new Error("\u4E16\u754C\u4E66\u4FDD\u5B58\u5931\u8D25"));
           tx.onabort = () => reject(tx.error || new Error("\u4E16\u754C\u4E66\u4FDD\u5B58\u5DF2\u64A4\u9500"));
         });
+      },
+      // At startup and after restore these two lists are already in memory. Only open a
+      // write transaction when a matching library entry and its mounted switches disagree.
+      repairMountedWorldbookSwitches: async (chars, books) => {
+        const byId = new Map(books.map((book) => [book.id, book]));
+        const stale = /* @__PURE__ */ new Set();
+        const candidates = /* @__PURE__ */ new Set();
+        for (const char of chars) {
+          for (const entry of char.mountedWorldbooks || []) {
+            if (worldbookSwitchesDiffer(entry, byId.get(entry.id))) {
+              stale.add(entry.id);
+              candidates.add(char.id);
+            }
+          }
+        }
+        if (!stale.size) return /* @__PURE__ */ new Map();
+        const refreshed = await DB.mutateWorldbooks([...stale], "refreshMounts");
+        const current = new Map(refreshed.characters.map((char) => [char.id, withoutRuntimeRecall(char)]));
+        for (const id of candidates) if (!current.has(id)) {
+          const char = await DB.getCharacter(id);
+          if (char) current.set(id, char);
+        }
+        return current;
       },
       // --- 见面 · 剧情剧场 ---
       getStoryTheaters: async () => {
@@ -10594,13 +11808,13 @@ var init_db = __esm({
       },
       appendVRApiLog: async (entry) => {
         const db = await openDB2();
-        const read2 = () => new Promise((resolve) => {
+        const read3 = () => new Promise((resolve) => {
           const tx2 = db.transaction(STORE_VR_SETTINGS, "readonly");
           const req = tx2.objectStore(STORE_VR_SETTINGS).get("apilog");
           req.onsuccess = () => resolve(req.result?.entries ?? []);
           req.onerror = () => resolve([]);
         });
-        const cur = await read2();
+        const cur = await read3();
         cur.unshift(entry);
         const tx = db.transaction(STORE_VR_SETTINGS, "readwrite");
         tx.objectStore(STORE_VR_SETTINGS).put({ id: "apilog", entries: cur.slice(0, 120) });
@@ -10660,6 +11874,7 @@ var init_db = __esm({
             const cutoff = Date.now() - API_CALL_LOG_MAX_AGE_MS;
             const pruned2 = cur.filter((e) => (e?.timestamp ?? 0) > cutoff).sort((a, b) => (b?.timestamp ?? 0) - (a?.timestamp ?? 0)).slice(0, API_CALL_LOG_MAX_ENTRIES);
             store.put({ id: "log", entries: pruned2 });
+            store.put({ id: API_USAGE_DAILY_ID, days: apiUsageByDay(pruned2) });
           };
           req.onerror = () => tx.abort();
           tx.oncomplete = () => resolve();
@@ -10673,6 +11888,7 @@ var init_db = __esm({
         return new Promise((resolve, reject) => {
           const tx = db.transaction(STORE_API_CALL_LOG, "readwrite");
           tx.objectStore(STORE_API_CALL_LOG).put({ id: "log", entries: [] });
+          tx.objectStore(STORE_API_CALL_LOG).put({ id: API_USAGE_DAILY_ID, days: {} });
           tx.oncomplete = () => resolve();
           tx.onerror = () => reject(tx.error || new Error("clearApiCallLog transaction failed"));
           tx.onabort = () => reject(tx.error || new Error("clearApiCallLog transaction aborted"));
@@ -10895,35 +12111,17 @@ var init_db = __esm({
         });
       },
       /**
-       * 在单个 readonly 事务里用游标逐条同步消费整表。onItem 不能返回 Promise；每次 cursor
-       * success 都只持有当前记录，适合边剥图边写备份分片，同时保留 getAll 的单事务快照语义。
+       * 在同一个只读事务中逐条消费。分片写入可以返回 Promise，完成后才继续读下一行。
        */
       streamRawStoreData: async (storeName, onItem) => {
         const db = await openDB2();
         if (!db.objectStoreNames.contains(storeName)) return;
-        return new Promise((resolve, reject) => {
-          const tx = db.transaction(storeName, "readonly");
-          const req = tx.objectStore(storeName).openCursor();
-          let callbackError;
-          req.onsuccess = () => {
-            const cursor = req.result;
-            if (!cursor || callbackError) return;
-            try {
-              onItem(cursor.value);
-              cursor.continue();
-            } catch (error) {
-              callbackError = error;
-              try {
-                tx.abort();
-              } catch {
-              }
-            }
-          };
-          req.onerror = () => reject(req.error || tx.error || new Error("streamRawStoreData cursor failed"));
-          tx.oncomplete = () => resolve();
-          tx.onerror = () => reject(callbackError || tx.error || new Error("streamRawStoreData tx failed"));
-          tx.onabort = () => reject(callbackError || tx.error || new Error("streamRawStoreData tx aborted"));
-        });
+        const snapshot = openBackupReadSnapshot(db, [storeName]);
+        try {
+          await snapshot.scan(storeName, onItem);
+        } finally {
+          await snapshot.close();
+        }
       },
       /**
        * 游标分批读整表：每攒够 batchSize 条回调一次 onBatch(batch)，回调内消费完即释放，
@@ -10994,7 +12192,7 @@ var init_db = __esm({
             req.onerror = () => resolve([]);
           });
         };
-        const [characters, characterGroups, messages2, themes, emojis, emojiCategories, assets, galleryImages, userProfiles, diaries, tasks, anniversaries, roomTodos, roomNotes, groups, journalStickers, socialPosts, courses, games, worldbooks, storyTheaters, storyTheaterPresets, storyTheaterMasks, novels, bankTx, bankData, xhsActivities, xhsOwnedPosts, xhsStockImages, songs, quizzes, guidebookSessions, scheduledMessages, lifeSimStates, handbooks, trackers, trackerEntries, hotNewsSnapshots, vrNovels, vrAnnotations, customCreatorParts, vrMusic, vrGuestbook, vrScripts, vrStagedPlays, vrPresets, vrLetters, vrSettings, worlds, worldEpisodes, lifeRecords, medPlans, lifeRecordSettings, charWallets, walletTx, charHomes, jobSessions, jobPositions, jobNotes, jobResumes, jobProfiles] = await Promise.all([
+        const [characters, characterGroups, messages2, themes, emojis, emojiCategories, assets, galleryImages, userProfiles, diaries, tasks, anniversaries, roomTodos, roomNotes, groups, journalStickers, socialPosts, courses, games, worldbooks, storyTheaters, storyTheaterPresets, storyTheaterMasks, novels, bankTx, bankData, xhsActivities, xhsOwnedPosts, xhsStockImages, songs, quizzes, guidebookSessions, scheduledMessages, lifeSimStates, handbooks, trackers, trackerEntries, hotNewsSnapshots, vrNovels, vrAnnotations, customCreatorParts, vrMusic, vrGuestbook, vrScripts, vrStagedPlays, vrPresets, vrLetters, vrSettings, worlds, worldEpisodes, lifeRecords, medPlans, lifeRecordSettings, charWallets, walletTx, charHomes, jobSessions, jobPositions, jobNotes, jobResumes, jobProfiles, workoutRoutines] = await Promise.all([
           getAllFromStore(STORE_CHARACTERS),
           getAllFromStore(STORE_CHAR_GROUPS),
           getAllFromStore(STORE_MESSAGES2),
@@ -11055,7 +12253,8 @@ var init_db = __esm({
           getAllFromStore(STORE_JOB_POSITIONS),
           getAllFromStore(STORE_JOB_NOTES),
           getAllFromStore(STORE_JOB_RESUMES),
-          getAllFromStore(STORE_JOB_PROFILE)
+          getAllFromStore(STORE_JOB_PROFILE),
+          getAllFromStore(STORE_WORKOUT_ROUTINES)
         ]);
         const userProfile = userProfiles.length > 0 ? { ...userProfiles[0] } : void 0;
         if (userProfile) delete userProfile.id;
@@ -11111,6 +12310,7 @@ var init_db = __esm({
           lifeRecords,
           medPlans,
           lifeRecordSettings,
+          workoutRoutines,
           hotNewsSnapshots,
           vrNovels,
           vrAnnotations,
@@ -11199,6 +12399,7 @@ var init_db = __esm({
           STORE_LIFE_RECORDS,
           STORE_MED_PLANS,
           STORE_LIFE_SETTINGS,
+          STORE_WORKOUT_ROUTINES,
           STORE_HOTNEWS,
           STORE_VR_NOVELS,
           STORE_VR_ANNOTATIONS,
@@ -11255,7 +12456,7 @@ var init_db = __esm({
             tx.onabort = () => reject(tx.error || new Error("IndexedDB read aborted"));
           });
         };
-        const mediaOnly = data.collaborationBackupMode === "media_only";
+        const mediaOnly = isMediaOnlyBackup(data);
         if (mediaOnly && !data.friendFeedMedia) {
           const legacy = data.friendFeed ?? (await readBackupField(data.assets))?.find((a) => a.id === "friend_feed_v1")?.data;
           if (legacy) {
@@ -11326,6 +12527,7 @@ var init_db = __esm({
           data.lifeRecords !== void 0,
           data.medPlans !== void 0,
           data.lifeRecordSettings !== void 0,
+          data.workoutRoutines !== void 0,
           data.hotNewsSnapshots !== void 0,
           data.vrNovels !== void 0,
           data.vrAnnotations !== void 0,
@@ -11381,41 +12583,83 @@ var init_db = __esm({
           const pending = pendingBackupField(value);
           return pending ? data[pending.field] = await pending.read() : value;
         };
-        const putItems = async (storeName, items, label, restoreAssets = true) => {
-          if (!hasStore(storeName) || !items || items.length === 0) return;
+        const putItems = async (storeName, items, label, restoreAssets = true, previous = 0, reportTotal = items?.length ?? 0, replace = false) => {
+          if (!hasStore(storeName) || !items) return;
           items = await loaded(items);
-          const CHUNK_SIZE = 50;
+          let clearOnCommit = replace;
+          const CHUNK_SIZE = restoreAssets ? 50 : 512;
           const total = items.length;
-          for (let i = 0; i < total; i += CHUNK_SIZE) {
-            const end = Math.min(i + CHUNK_SIZE, total);
+          for (let next = 0; next < total; ) {
+            const i = next;
+            let end = Math.min(i + CHUNK_SIZE, total);
+            if (!restoreAssets) {
+              let bytes = 0;
+              for (let pos = i; pos < end; pos++) {
+                const size = 2 * approxRecordBytes(items[pos]);
+                if (pos > i && bytes + size > PAGE_BYTE_BUDGET) {
+                  end = pos;
+                  break;
+                }
+                bytes += size;
+              }
+            }
+            next = end;
             const chunk = items.slice(i, end).filter(Boolean);
             if (chunk.length === 0) {
-              report(label, "items", end, total);
+              report(label, "items", previous + end, reportTotal);
               continue;
             }
             await beforeWrite(chunk, label, restoreAssets);
-            await withStore(storeName, (store) => {
-              for (const item of chunk) {
-                if (mediaOnly && storeName === STORE_MESSAGES2 && item.type === "emoji") {
-                  const read2 = store.get(item.id);
-                  read2.onsuccess = () => {
-                    const patched = patchSentSticker(read2.result, item);
-                    if (patched) store.put(patched);
-                  };
-                } else store.put(storeName === "memory_links" ? compactMemoryLink(item) : item);
+            if (mediaOnly && storeName === STORE_MESSAGES2) {
+              await restoreMessageMedia(db, chunk);
+            } else await writeBackupPage(db, storeName, chunk, clearOnCommit);
+            clearOnCommit = false;
+            if (storeName === STORE_CHARACTERS) {
+              for (const char of chunk) {
+                if (replace) await writeCharacterSafetySnapshotNow(SESSION_SPACE_ID, withoutRuntimeRecall(char), Date.now(), true);
+                else scheduleCharacterSafetySnapshot(SESSION_SPACE_ID, withoutRuntimeRecall(char));
               }
-            });
+            }
             for (let j = i; j < end; j++) {
               items[j] = void 0;
             }
-            report(label, "items", end, total);
+            report(label, "items", previous + end, reportTotal);
           }
+          if (clearOnCommit) await clearStore(storeName);
         };
         const clearAndAdd = async (storeName, items, label, restoreAssets = true) => {
           if (!hasStore(storeName) || items === void 0 || items === null) return;
+          const pending = pendingBackupField(items);
+          const pages = pending?.pages;
+          if (storeName === "memory_nodes" || storeName === "memory_links" || storeName === "memory_vectors" && pages) {
+            const records = pages ? items : await loaded(items);
+            async function* arrayPages() {
+              for (let i = 0; i < records.length; i += 1024) yield records.slice(i, i + 1024);
+            }
+            await restoreBackupTablePages(
+              db,
+              storeName,
+              pages ? pages() : arrayPages(),
+              pending?.orderedRows === true,
+              (done2) => report(label, "items", done2, records.length)
+            );
+            return;
+          }
+          if (pages) {
+            const total = items.length;
+            let first = true;
+            let written = 0;
+            for await (const page of pages()) {
+              await writeBackupPage(db, storeName, page, first, (done2) => report(label, "items", written + done2, total));
+              first = false;
+              written += page.length;
+              report(label, "items", written, total);
+            }
+            if (first) await clearStore(storeName);
+            return;
+          }
           items = await loaded(items);
-          await clearStore(storeName);
-          await putItems(storeName, items, label, restoreAssets);
+          await putItems(storeName, items, label, restoreAssets, 0, items.length, true);
         };
         const mergeStore = async (storeName, items, label, restoreAssets = true) => {
           if (!hasStore(storeName) || !items || items.length === 0) return;
@@ -11460,9 +12704,9 @@ var init_db = __esm({
                 return media ? applyMediaToChar(c, media) : c;
               });
             }
+            const restoredIds = new Set(data.characters.filter(Boolean).map((char) => char.id));
             await clearAndAdd(STORE_CHARACTERS, data.characters, "\u89D2\u8272\u8D44\u6599", true);
-            await deleteSpaceSafetySnapshots(SESSION_SPACE_ID);
-            for (const char of data.characters) scheduleCharacterSafetySnapshot(SESSION_SPACE_ID, withoutRuntimeRecall(char));
+            await deleteSpaceSafetySnapshots(SESSION_SPACE_ID, restoredIds);
           } else if (data.mediaAssets && hasStore(STORE_CHARACTERS)) {
             await beforeWrite(data.mediaAssets, "\u89D2\u8272\u5A92\u4F53", true);
             const mediaAssets = data.mediaAssets;
@@ -11473,7 +12717,6 @@ var init_db = __esm({
                 return media ? applyMediaToChar(c, media) : c;
               });
               await putItems(STORE_CHARACTERS, updatedChars, "\u89D2\u8272\u8D44\u6599", false);
-              for (const char of updatedChars) scheduleCharacterSafetySnapshot(SESSION_SPACE_ID, withoutRuntimeRecall(char));
             }
           }
           data.characters = void 0;
@@ -11487,11 +12730,31 @@ var init_db = __esm({
           if (!hasStore(STORE_MESSAGES2)) return;
           try {
             const isPatchMode = !hasCharacterBackup;
-            await loaded(data.messages);
+            const total = data.messages?.length ?? 0;
+            const pending = pendingBackupField(data.messages);
+            const source = pending?.pages ? { pages: pending.pages, orderedRows: pending.orderedRows } : await openLegacyMessageRows(await loaded(data.messages) || []);
+            const batches = prepareMessageBatches(
+              source.pages(),
+              mediaOnly ? void 0 : (batch) => beforeWrite(batch, "\u804A\u5929\u8BB0\u5F55", true),
+              options2.beforeWriteOnlyForLegacyPictures
+            );
             if (!isPatchMode) {
-              await clearStore(STORE_MESSAGES2);
+              await restoreBackupTablePages(
+                db,
+                STORE_MESSAGES2,
+                batches,
+                source.orderedRows === true,
+                (n) => report("\u804A\u5929\u8BB0\u5F55", "items", n, total)
+              );
+            } else {
+              let done2 = 0;
+              for await (const batch of batches) {
+                if (mediaOnly) await putItems(STORE_MESSAGES2, batch, "\u804A\u5929\u8BB0\u5F55", true, done2, total);
+                else await writeBackupPage(db, STORE_MESSAGES2, batch);
+                done2 += batch.length;
+                report("\u804A\u5929\u8BB0\u5F55", "items", done2, total);
+              }
             }
-            await putItems(STORE_MESSAGES2, data.messages || [], "\u804A\u5929\u8BB0\u5F55", true);
             data.messages = void 0;
           } finally {
             invalidateStoryTimelineRepair(db);
@@ -11507,9 +12770,9 @@ var init_db = __esm({
             await beforeWrite(rows, "\u8868\u60C5\u5305", true);
             await withStore(STORE_EMOJIS, (store) => {
               for (const row of rows) {
-                const read2 = store.get(row.name);
-                read2.onsuccess = () => {
-                  const next = patchEmojiOriginal(read2.result, row);
+                const read3 = store.get(row.name);
+                read3.onsuccess = () => {
+                  const next = patchEmojiOriginal(read3.result, row);
                   if (next) store.put(next);
                 };
               }
@@ -11826,6 +13089,11 @@ var init_db = __esm({
             data.memoryVectors = void 0;
             return;
           }
+          if (pendingBackupField(data.memoryVectors)?.pages) {
+            await clearAndAdd("memory_vectors", data.memoryVectors, "\u8BB0\u5FC6\u5411\u91CF", false);
+            data.memoryVectors = void 0;
+            return;
+          }
           await loaded(data.memoryVectors);
           await clearStore("memory_vectors");
           const CHUNK_SIZE = 50;
@@ -11903,6 +13171,10 @@ var init_db = __esm({
           await clearAndAdd(STORE_LIFE_SETTINGS, data.lifeRecordSettings, "\u751F\u6D3B\u8BB0\u5F55\u8BBE\u7F6E", false);
           data.lifeRecordSettings = void 0;
         }, data.lifeRecordSettings?.length || 0);
+        await runSection("\u8DDF\u7EC3\u52A8\u4F5C\u672C", data.workoutRoutines !== void 0, async () => {
+          await clearAndAdd(STORE_WORKOUT_ROUTINES, data.workoutRoutines, "\u8DDF\u7EC3\u52A8\u4F5C\u672C", false);
+          data.workoutRoutines = void 0;
+        }, data.workoutRoutines?.length || 0);
         await runSection("\u70ED\u70B9\u5FEB\u7167", data.hotNewsSnapshots !== void 0, async () => {
           await clearAndAdd(STORE_HOTNEWS, data.hotNewsSnapshots, "\u70ED\u70B9\u5FEB\u7167", false);
           data.hotNewsSnapshots = void 0;
@@ -12092,8 +13364,8 @@ function toAnthropicRequest(body) {
   return request2;
 }
 function anthropicUsage(usage = {}) {
-  const input = usage.input_tokens || 0, read2 = usage.cache_read_input_tokens || 0, write = usage.cache_creation_input_tokens || 0;
-  return { ...usage, prompt_tokens: input + read2 + write, completion_tokens: usage.output_tokens || 0, total_tokens: input + read2 + write + (usage.output_tokens || 0), prompt_tokens_details: { cached_tokens: read2 }, cache_creation_input_tokens: write };
+  const input = usage.input_tokens || 0, read3 = usage.cache_read_input_tokens || 0, write = usage.cache_creation_input_tokens || 0;
+  return { ...usage, prompt_tokens: input + read3 + write, completion_tokens: usage.output_tokens || 0, total_tokens: input + read3 + write + (usage.output_tokens || 0), prompt_tokens_details: { cached_tokens: read3 }, cache_creation_input_tokens: write };
 }
 var formatAnthropicErrorPayload = (err6, fallback) => {
   const msg = typeof err6?.message === "string" ? err6.message.trim() : "";
@@ -12117,7 +13389,7 @@ function fromAnthropicMessage(message) {
 }
 function convertAnthropicStream(response) {
   const reader = response.body.getReader();
-  const decoder = new TextDecoder(), encoder2 = new TextEncoder();
+  const decoder = new TextDecoder(), encoder3 = new TextEncoder();
   let pending = "", eventData = [], stopped = false, id = "", model = "", usage = {}, emitted = 0;
   const toolIndices = /* @__PURE__ */ new Map();
   const thinking = /* @__PURE__ */ new Map();
@@ -12188,11 +13460,11 @@ function convertAnthropicStream(response) {
     if (Object.keys(delta).length || stopped || event.type === "message_delta") {
       emitted++;
       const { __stop_reason, ...reportedUsage } = usage;
-      controller.enqueue(encoder2.encode(`data: ${JSON.stringify({ id, model, object: "chat.completion.chunk", choices: [{ index: 0, delta, finish_reason: end }], usage: anthropicUsage(reportedUsage) })}
+      controller.enqueue(encoder3.encode(`data: ${JSON.stringify({ id, model, object: "chat.completion.chunk", choices: [{ index: 0, delta, finish_reason: end }], usage: anthropicUsage(reportedUsage) })}
 
 `));
     }
-    if (stopped) controller.enqueue(encoder2.encode("data: [DONE]\n\n"));
+    if (stopped) controller.enqueue(encoder3.encode("data: [DONE]\n\n"));
   };
   const stream = new ReadableStream({
     async pull(controller) {
@@ -12674,9 +13946,9 @@ var formatRemaining = (ms) => {
   return rest ? `\u7EA6 ${hours} \u5C0F\u65F6 ${rest} \u5206\u949F` : `\u7EA6 ${hours} \u5C0F\u65F6`;
 };
 var buildAppLockStatus = (locks, now) => {
-  const active = locks.filter((l) => l.until > now).sort((a, b) => a.until - b.until);
-  if (active.length === 0) return "\n### \u4F60\u8BBE\u4E0B\u7684\u9501\n\u4F60\u73B0\u5728\u6CA1\u6709\u9501\u7740\u4EFB\u4F55\u4E1C\u897F\u3002\n";
-  const rows = active.map((l) => `- ${l.label}\uFF1A\u8FD8\u5269${formatRemaining(l.until - now)}`);
+  const active2 = locks.filter((l) => l.until > now).sort((a, b) => a.until - b.until);
+  if (active2.length === 0) return "\n### \u4F60\u8BBE\u4E0B\u7684\u9501\n\u4F60\u73B0\u5728\u6CA1\u6709\u9501\u7740\u4EFB\u4F55\u4E1C\u897F\u3002\n";
+  const rows = active2.map((l) => `- ${l.label}\uFF1A\u8FD8\u5269${formatRemaining(l.until - now)}`);
   return `
 ### \u4F60\u8BBE\u4E0B\u7684\u9501
 ${rows.join("\n")}
@@ -14312,6 +15584,51 @@ function buildCloudGenResult(args) {
   };
 }
 
+// utils/amsgChatBlobs.ts
+init_define_import_meta_env();
+var CHAT_BLOB_NAMESPACE = "amsg:chat-blob";
+var CHAT_BLOB_TTL_DAYS = 7;
+var CHAT_BLOB_POOL_STORED_BYTES = 250 * 1024 * 1024;
+var CHAT_BLOB_TOUCH_OLDER_THAN_MS = 24 * 60 * 60 * 1e3;
+var CHAT_BLOB_MIN_BYTES = 8 * 1024;
+var CHAT_BLOB_PART_BYTES = 2 * 1024 * 1024;
+var CHAT_ASSEMBLED_BUDGET_BYTES = 16 * 1024 * 1024;
+var TOKEN_RE = /^amsgblob:([0-9a-f]{64}(?:,[0-9a-f]{64})*)$/;
+var CHAT_BLOB_KEY_RE = /^[0-9a-f]{64}$/;
+var encoder = new TextEncoder();
+var mapLeaves = (value, visit) => {
+  if (typeof value === "string") return visit(value);
+  if (Array.isArray(value)) return value.map((item) => mapLeaves(item, visit));
+  if (value && typeof value === "object") {
+    return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, mapLeaves(item, visit)]));
+  }
+  return value;
+};
+var mapNonTextLeaves = (content, visit) => Array.isArray(content) ? content.map((part) => part?.type === "text" ? part : mapLeaves(part, visit)) : content;
+var collectChatBlobKeys = (messages2) => {
+  const keys = /* @__PURE__ */ new Set();
+  for (const message of messages2) {
+    mapNonTextLeaves(message.content, (leaf) => {
+      const match = TOKEN_RE.exec(leaf);
+      if (match) match[1].split(",").forEach((key) => keys.add(key));
+      return leaf;
+    });
+  }
+  return [...keys];
+};
+var inlineChatBlobs = (messages2, lookup) => messages2.map((message) => ({
+  ...message,
+  content: mapNonTextLeaves(message.content, (leaf) => {
+    const match = TOKEN_RE.exec(leaf);
+    if (!match) return leaf;
+    return match[1].split(",").map((key) => {
+      const value = lookup.get(key);
+      if (value === void 0) throw new Error(`\u804A\u5929\u56FE\u7247\u7F3A\u5931\uFF1A${key}`);
+      return value;
+    }).join("");
+  })
+}));
+
 // worker/amsg/src/cloudDataOwnership.ts
 var record3 = (value) => value && typeof value === "object" && !Array.isArray(value) ? value : {};
 var text3 = (value) => typeof value === "string" && value.trim() ? value : void 0;
@@ -14344,6 +15661,7 @@ async function resolveSullyCloudOwnership(input) {
       }
       return null;
     }
+    if (input.namespace === CHAT_BLOB_NAMESPACE) return { owner: null, kind: "chat-blob" };
     if (input.namespace === INSTANT_INPUT_NAMESPACE && typeof input.value === "string") {
       const envelope = parseInstantInputEnvelope(input.value);
       return envelope ? character(envelope.charId, "instant-input") : null;
@@ -14570,6 +15888,7 @@ var buildTaskInstruction = (mode2, promptHint) => {
 };
 var AMSG_AWAY_MESSAGE_META = "amsgAwayMessage";
 var AMSG_AWAY_DELAY_META = "amsgAwayDelayMinutes";
+var AMSG_AWAY_QUIET_META = "amsgAwayQuietHours";
 var AMSG_DATE_LEAVE_META = "amsgDateLeave";
 var AMSG_DATE_LEAVE_DELAY_META = "amsgDateLeaveDelayMinutes";
 var pad22 = (n) => n.toString().padStart(2, "0");
@@ -14931,10 +16250,7 @@ var fetchOwmWeather = async (city, apiKey, timeoutMs = WEATHER_REQUEST_TIMEOUT_M
     city: data.name
   };
 };
-var fetchOpenMeteoWeather = async (city, timeoutMs = WEATHER_REQUEST_TIMEOUT_MS) => {
-  city = city.trim();
-  if (!city) throw new Error("\u8BF7\u5148\u586B\u5199\u57CE\u5E02");
-  const deadline = Date.now() + timeoutMs;
+var resolveOpenMeteoPlace = async (city, deadline) => {
   let geo = geocodeCache.get(city);
   if (!geo) {
     const lookup = (name) => fetchWeatherJson(
@@ -14955,6 +16271,13 @@ var fetchOpenMeteoWeather = async (city, timeoutMs = WEATHER_REQUEST_TIMEOUT_MS)
     geo = { latitude: hit.latitude, longitude: hit.longitude, name: hit.name };
     geocodeCache.set(city, geo);
   }
+  return geo;
+};
+var fetchOpenMeteoWeather = async (city, timeoutMs = WEATHER_REQUEST_TIMEOUT_MS) => {
+  city = city.trim();
+  if (!city) throw new Error("\u8BF7\u5148\u586B\u5199\u57CE\u5E02");
+  const deadline = Date.now() + timeoutMs;
+  const geo = await resolveOpenMeteoPlace(city, deadline);
   const url = `https://api.open-meteo.com/v1/forecast?latitude=${geo.latitude}&longitude=${geo.longitude}&current=temperature_2m,apparent_temperature,relative_humidity_2m,weather_code&timezone=auto`;
   const data = await fetchWeatherJson(url, "Open-Meteo \u5929\u6C14\u670D\u52A1", deadline - Date.now());
   const current = data?.current;
@@ -15021,6 +16344,7 @@ var WWO_TO_WMO = {
   392: 95,
   395: 95
 };
+var wttrCondition = (code2) => code2 === 149 ? { description: "\u973E", icon: "50d" } : [182, 317, 320, 362, 365].includes(code2) ? { description: "\u96E8\u5939\u96EA", icon: "13d" } : [392, 395].includes(code2) ? { description: "\u96F7\u9635\u96EA", icon: "13d" } : WMO_WEATHER_CODES[WWO_TO_WMO[code2]];
 var fetchWttrWeather = async (city, timeoutMs = WEATHER_REQUEST_TIMEOUT_MS) => {
   city = city.trim();
   if (!city) throw new Error("\u8BF7\u5148\u586B\u5199\u57CE\u5E02");
@@ -15032,8 +16356,7 @@ var fetchWttrWeather = async (city, timeoutMs = WEATHER_REQUEST_TIMEOUT_MS) => {
   if (![temp, feelsLike, humidity].every(isWeatherNumber) || humidity < 0 || humidity > 100) {
     throw new Error("wttr.in \u5929\u6C14\u6570\u636E\u4E0D\u5B8C\u6574\uFF0C\u8BF7\u7A0D\u540E\u91CD\u8BD5");
   }
-  const code2 = number(current?.weatherCode);
-  const mapped = code2 === 149 ? { description: "\u973E", icon: "50d" } : [182, 317, 320, 362, 365].includes(code2) ? { description: "\u96E8\u5939\u96EA", icon: "13d" } : [392, 395].includes(code2) ? { description: "\u96F7\u9635\u96EA", icon: "13d" } : WMO_WEATHER_CODES[WWO_TO_WMO[code2]];
+  const mapped = wttrCondition(number(current?.weatherCode));
   const description = current.lang_zh?.[0]?.value || current.lang_xx?.[0]?.value || current.weatherDesc?.[0]?.value;
   return {
     temp: Math.round(temp),
@@ -15054,8 +16377,7 @@ var fetchWeatherOrThrow = async (city, apiKey, freeSource) => {
   city = city.trim();
   if (!city) throw new Error("\u8BF7\u5148\u586B\u5199\u57CE\u5E02");
   const key = apiKey?.trim() || "";
-  const preferred = normalizeFreeWeatherSource(freeSource);
-  const sources = [...key ? ["owm"] : [], preferred, preferred === "wttr" ? "open-meteo" : "wttr"];
+  const sources = weatherSourceOrder(key, freeSource);
   const failures = [];
   for (const source of sources) {
     try {
@@ -16804,13 +18126,13 @@ function pickStaleStoppedReplyKeys(rows, nowMs = Date.now(), protectKey) {
   return [...stale];
 }
 
-// node_modules/.pnpm/@rei-standard+amsg-server@4_059af75bf5056a8e485dc2d3044b5791/node_modules/@rei-standard/amsg-server/dist/cloudflare.mjs
+// node_modules/.pnpm/@rei-standard+amsg-server@4_c4cb3ee2afa5374287e1c367a690888e/node_modules/@rei-standard/amsg-server/dist/cloudflare.mjs
 init_define_import_meta_env();
 
-// node_modules/.pnpm/@rei-standard+amsg-server@4_059af75bf5056a8e485dc2d3044b5791/node_modules/@rei-standard/amsg-server/dist/chunk-3XOIP54U.mjs
+// node_modules/.pnpm/@rei-standard+amsg-server@4_c4cb3ee2afa5374287e1c367a690888e/node_modules/@rei-standard/amsg-server/dist/chunk-L2KV2JUZ.mjs
 init_define_import_meta_env();
 
-// node_modules/.pnpm/@rei-standard+amsg-server@4_059af75bf5056a8e485dc2d3044b5791/node_modules/@rei-standard/amsg-server/dist/chunk-R2CRPRKR.mjs
+// node_modules/.pnpm/@rei-standard+amsg-server@4_c4cb3ee2afa5374287e1c367a690888e/node_modules/@rei-standard/amsg-server/dist/chunk-R2CRPRKR.mjs
 init_define_import_meta_env();
 var CLEANUP_BATCH_LIMIT = 100;
 var UPDATABLE_COLUMNS = /* @__PURE__ */ new Set([
@@ -16831,7 +18153,7 @@ var UPDATABLE_COLUMNS = /* @__PURE__ */ new Set([
 var TASK_DELIVERY_COLUMNS = "id, user_id, uuid, encrypted_payload, message_type, next_send_at, retry_after, status, retry_count";
 var TASK_DETAIL_COLUMNS = "id, user_id, uuid, encrypted_payload, message_type, next_send_at, status, retry_count, last_error, created_at, updated_at";
 
-// node_modules/.pnpm/@rei-standard+amsg-shared@0.5.0-next.1/node_modules/@rei-standard/amsg-shared/dist/index.mjs
+// node_modules/.pnpm/@rei-standard+amsg-shared@0.5.0-next.2/node_modules/@rei-standard/amsg-shared/dist/index.mjs
 init_define_import_meta_env();
 var TEXT_ENCODER = new TextEncoder();
 var TEXT_DECODER = new TextDecoder("utf-8", { fatal: false });
@@ -16858,13 +18180,31 @@ function utf8(str) {
 function utf8Decode(buf) {
   return TEXT_DECODER.decode(toUint8(buf));
 }
+var BASE64_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+var BASE64_CODES = new Uint8Array(64);
+for (let i = 0; i < 64; i++) BASE64_CODES[i] = BASE64_ALPHABET.charCodeAt(i);
+var BASE64_PAD = 61;
 function bytesToBase642(buf) {
   const bytes = toUint8(buf);
-  let bin = "";
-  for (let i = 0; i < bytes.length; i++) {
-    bin += String.fromCharCode(bytes[i]);
+  const tail2 = bytes.length % 3;
+  const full = bytes.length - tail2;
+  const out = new Uint8Array(Math.ceil(bytes.length / 3) * 4);
+  let o = 0;
+  for (let i = 0; i < full; i += 3) {
+    const v = bytes[i] << 16 | bytes[i + 1] << 8 | bytes[i + 2];
+    out[o++] = BASE64_CODES[v >> 18];
+    out[o++] = BASE64_CODES[v >> 12 & 63];
+    out[o++] = BASE64_CODES[v >> 6 & 63];
+    out[o++] = BASE64_CODES[v & 63];
   }
-  return typeof btoa === "function" ? btoa(bin) : Buffer.from(bin, "binary").toString("base64");
+  if (tail2 > 0) {
+    const v = bytes[full] << 16 | (tail2 === 2 ? bytes[full + 1] << 8 : 0);
+    out[o++] = BASE64_CODES[v >> 18];
+    out[o++] = BASE64_CODES[v >> 12 & 63];
+    out[o++] = tail2 === 2 ? BASE64_CODES[v >> 6 & 63] : BASE64_PAD;
+    out[o++] = BASE64_PAD;
+  }
+  return TEXT_DECODER.decode(out);
 }
 function bytesToBase64Url(buf) {
   return bytesToBase642(buf).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
@@ -16881,16 +18221,43 @@ function base64UrlToBytes(input) {
 function jsonToBase64Url(value) {
   return bytesToBase64Url(utf8(JSON.stringify(value)));
 }
+var IS_LITTLE_ENDIAN = new Uint8Array(new Uint16Array([1]).buffer)[0] === 1;
+var HEX_PAIR_CODES = new Uint16Array(256);
+for (let i = 0; i < 256; i++) {
+  const pair = i.toString(16).padStart(2, "0");
+  const first = pair.charCodeAt(0);
+  const second = pair.charCodeAt(1);
+  HEX_PAIR_CODES[i] = IS_LITTLE_ENDIAN ? first | second << 8 : first << 8 | second;
+}
+var HEX_NIBBLE_VALUES = new Int8Array(256).fill(-1);
+for (let i = 0; i < 16; i++) {
+  HEX_NIBBLE_VALUES[i.toString(16).charCodeAt(0)] = i;
+  HEX_NIBBLE_VALUES[i.toString(16).toUpperCase().charCodeAt(0)] = i;
+}
 function bytesToHex(buf) {
   const bytes = toUint8(buf);
-  let out = "";
-  for (let i = 0; i < bytes.length; i++) {
-    out += bytes[i].toString(16).padStart(2, "0");
-  }
-  return out;
+  const pairs = new Uint16Array(bytes.length);
+  for (let i = 0; i < bytes.length; i++) pairs[i] = HEX_PAIR_CODES[bytes[i]];
+  return TEXT_DECODER.decode(new Uint8Array(pairs.buffer));
 }
 function hexToBytes(hex) {
   const out = new Uint8Array(hex.length / 2);
+  if (typeof hex === "string") {
+    const codes = TEXT_ENCODER.encode(hex);
+    if (codes.length === hex.length) {
+      let ok = true;
+      for (let i = 0; i < out.length; i++) {
+        const hi = HEX_NIBBLE_VALUES[codes[i * 2]];
+        const lo = HEX_NIBBLE_VALUES[codes[i * 2 + 1]];
+        if ((hi | lo) < 0) {
+          ok = false;
+          break;
+        }
+        out[i] = hi << 4 | lo;
+      }
+      if (ok) return out;
+    }
+  }
   for (let i = 0; i < out.length; i++) {
     out[i] = parseInt(hex.slice(i * 2, i * 2 + 2), 16);
   }
@@ -18071,7 +19438,7 @@ function stringifyDecisionForError(value) {
   }
 }
 
-// node_modules/.pnpm/@rei-standard+amsg-server@4_059af75bf5056a8e485dc2d3044b5791/node_modules/@rei-standard/amsg-server/dist/chunk-3XOIP54U.mjs
+// node_modules/.pnpm/@rei-standard+amsg-server@4_c4cb3ee2afa5374287e1c367a690888e/node_modules/@rei-standard/amsg-server/dist/chunk-L2KV2JUZ.mjs
 var DAY_MS2 = 24 * 60 * 60 * 1e3;
 var MAX_LISTED_SKIPPED_OCCURRENCES = 32;
 var MAX_ADJUST_STEPS = 32;
@@ -19191,6 +20558,15 @@ function parseChunkedRootCount(value) {
 function splitStateValue(value) {
   return chunkReasoningByUtf8Bytes(value, STATE_CHUNK_SLICE_BYTES);
 }
+function completeChunkRows(root, count2, chunkMap) {
+  const chunkRows = [];
+  for (let i = 0; i < count2; i++) {
+    const chunk = chunkMap.get(chunkKeyFor(root.key, i));
+    if (!chunk || chunk.updated_at !== root.updated_at) return null;
+    chunkRows.push(chunk);
+  }
+  return chunkRows;
+}
 async function resolveClientStateEntries(rows, fetchChunkRows, decryptValue, onUndecryptable) {
   let chunkMap = null;
   const loadChunks = async () => {
@@ -19205,14 +20581,8 @@ async function resolveClientStateEntries(rows, fetchChunkRows, decryptValue, onU
     const count2 = parseChunkedRootCount(row.value);
     let valueSources = [row.value];
     if (count2 !== null) {
-      const map = await loadChunks();
-      const chunkRows = [];
-      for (let i = 0; i < count2; i++) {
-        const chunk = map.get(chunkKeyFor(row.key, i));
-        if (!chunk || chunk.updated_at !== row.updated_at) break;
-        chunkRows.push(chunk);
-      }
-      if (chunkRows.length !== count2) continue;
+      const chunkRows = completeChunkRows(row, count2, await loadChunks());
+      if (chunkRows === null) continue;
       valueSources = chunkRows.map((chunk) => chunk.value);
     }
     let value;
@@ -19260,7 +20630,82 @@ function planClientStateCleanup(ttl, now) {
   }
   return targets;
 }
-async function writeClientStateEntries({ db, userId, userKey, entries: entries2, now }) {
+var warnedInvalidQuota = /* @__PURE__ */ new Set();
+var warnedQuotaUnsupported = false;
+function planClientStateQuota(quota) {
+  const limits = /* @__PURE__ */ new Map();
+  if (!quota || typeof quota !== "object" || Array.isArray(quota)) return limits;
+  for (const [namespace, rule] of Object.entries(quota)) {
+    const max = rule && typeof rule === "object" ? rule.maxStoredBytes : void 0;
+    if (!Number.isSafeInteger(max) || max <= 0) {
+      if (!warnedInvalidQuota.has(namespace)) {
+        warnedInvalidQuota.add(namespace);
+        console.warn(
+          `[amsg-server] clientStateQuota['${namespace}'].maxStoredBytes \u4E0D\u662F\u6B63\u6574\u6570\uFF08\u6536\u5230 ${JSON.stringify(max)}\uFF09\uFF0C\u8FD9\u4E2A\u547D\u540D\u7A7A\u95F4\u4E0D\u9650\u91CF`
+        );
+      }
+      continue;
+    }
+    limits.set(namespace, max);
+  }
+  return limits;
+}
+var ENCRYPTED_ROW_OVERHEAD = 66;
+function storedStateBytes(value) {
+  const bytes = stateValueBytes(value);
+  if (bytes <= STATE_CHUNK_SLICE_BYTES) return 2 * bytes + ENCRYPTED_ROW_OVERHEAD;
+  const sliceCount = splitStateValue(value).length;
+  return buildChunkedRootValue(sliceCount).length + 2 * bytes + sliceCount * ENCRYPTED_ROW_OVERHEAD;
+}
+function findOversizeQuotaNamespaces(entries2, limits) {
+  const totals = /* @__PURE__ */ new Map();
+  for (const entry of entries2) {
+    if (typeof entry.value !== "string" || !limits.has(entry.namespace)) continue;
+    totals.set(entry.namespace, (totals.get(entry.namespace) || 0) + storedStateBytes(entry.value));
+  }
+  const oversize = /* @__PURE__ */ new Map();
+  for (const [namespace, storedBytes] of totals) {
+    const maxStoredBytes = limits.get(namespace);
+    if (storedBytes > maxStoredBytes) oversize.set(namespace, { storedBytes, maxStoredBytes });
+  }
+  return oversize;
+}
+async function enforceClientStateQuota({ db, userId, limits, protectedKeys }) {
+  if (protectedKeys.size === 0) return 0;
+  if (typeof db.getClientStateUsage !== "function" || typeof db.evictClientState !== "function") {
+    if (!warnedQuotaUnsupported) {
+      warnedQuotaUnsupported = true;
+      console.warn("[amsg-server] \u914D\u4E86 clientStateQuota\uFF0C\u4F46\u5F53\u524D\u6570\u636E\u5E93\u9002\u914D\u5668\u4E0D\u652F\u6301\u6309\u914D\u989D\u6DD8\u6C70\uFF0C\u914D\u989D\u4E0D\u751F\u6548");
+    }
+    return 0;
+  }
+  const namespaces = [...protectedKeys.keys()];
+  const usage = await db.getClientStateUsage(userId, namespaces.map((namespace) => ({
+    namespace,
+    chunkNamespace: chunkNamespaceFor(namespace)
+  })));
+  const victims = [];
+  namespaces.forEach((namespace, i) => {
+    const own = protectedKeys.get(namespace);
+    const roots = usage[i] || [];
+    let total = roots.reduce((sum, root) => sum + root.storedBytes, 0);
+    for (const root of roots) {
+      if (total <= limits.get(namespace)) break;
+      if (own.has(root.key)) continue;
+      victims.push({
+        namespace,
+        key: root.key,
+        updatedAt: root.updatedAt,
+        chunkNamespace: chunkNamespaceFor(namespace),
+        chunkKeyPrefix: chunkKeyPrefixFor(root.key)
+      });
+      total -= root.storedBytes;
+    }
+  });
+  if (victims.length === 0) return 0;
+  return db.evictClientState(userId, victims);
+}
+async function writeClientStateEntries({ db, userId, userKey, entries: entries2, now, quota }) {
   const nowFn = typeof now === "function" ? now : Date.now;
   const at = nowFn();
   const physicalRows = [];
@@ -19359,24 +20804,104 @@ async function writeClientStateEntries({ db, userId, userKey, entries: entries2,
       deleted++;
     }
   }
-  return { upserted, skipped, deleted, skippedEntries, ...unknown > 0 ? { unknown } : {} };
+  const limits = planClientStateQuota(quota);
+  const protectedKeys = /* @__PURE__ */ new Map();
+  for (const entry of entries2) {
+    if (entry.value === null || !limits.has(entry.namespace)) continue;
+    if (!protectedKeys.has(entry.namespace)) protectedKeys.set(entry.namespace, /* @__PURE__ */ new Set());
+    protectedKeys.get(entry.namespace).add(entry.key);
+  }
+  let evicted = 0;
+  try {
+    evicted = await enforceClientStateQuota({ db, userId, limits, protectedKeys });
+  } catch (error) {
+    console.warn("[amsg-server] clientStateQuota \u6DD8\u6C70\u5931\u8D25\uFF08\u5199\u5165\u5DF2\u5B8C\u6210\uFF09:", error && error.message);
+  }
+  return {
+    upserted,
+    skipped,
+    deleted,
+    skippedEntries,
+    ...unknown > 0 ? { unknown } : {},
+    ...evicted > 0 ? { evicted } : {}
+  };
 }
-function createStateAccessors({ db, userId, userKey, maxStateValueBytes, now }) {
+async function queryClientStatePresence({ db, userId, namespace, keys, touchBefore, now }) {
+  const roots = await db.getClientStateStamps(userId, namespace, { keys });
+  const chunkCounts = /* @__PURE__ */ new Map();
+  for (const root of roots) {
+    const count2 = parseChunkedRootCount(root.value_prefix);
+    if (count2 !== null) chunkCounts.set(root.key, count2);
+  }
+  const chunkNamespace = chunkNamespaceFor(namespace);
+  const chunkRows = chunkCounts.size === 0 ? [] : await db.getClientStateStamps(userId, chunkNamespace, {
+    keyPrefixes: [...chunkCounts.keys()].map(chunkKeyPrefixFor)
+  });
+  const chunkMap = new Map(chunkRows.map((row) => [row.key, row]));
+  const stamps = /* @__PURE__ */ new Map();
+  for (const root of roots) {
+    const count2 = chunkCounts.get(root.key);
+    if (count2 === void 0 || completeChunkRows(root, count2, chunkMap) !== null) {
+      stamps.set(root.key, root.updated_at);
+    }
+  }
+  if (touchBefore !== void 0) {
+    const targets = [...stamps].filter(([, updatedAt]) => updatedAt < touchBefore).map(([key, updatedAt]) => chunkCounts.has(key) ? { namespace, key, updatedAt, chunkNamespace, chunkKeyPrefix: chunkKeyPrefixFor(key) } : { namespace, key, updatedAt });
+    const touched = await db.touchClientState(userId, targets, now);
+    targets.forEach((target, i) => {
+      if (touched[i]) stamps.set(target.key, now);
+      else stamps.delete(target.key);
+    });
+  }
+  const present = [];
+  const missing = [];
+  for (const key of keys) {
+    if (stamps.has(key)) present.push({ key, updatedAt: stamps.get(key) });
+    else missing.push(key);
+  }
+  return { present, missing };
+}
+function createStateAccessors({ db, userId, userKey, maxStateValueBytes, clientStateQuota, now }) {
   const nowFn = typeof now === "function" ? now : Date.now;
   const valueCeiling = Number.isInteger(maxStateValueBytes) && maxStateValueBytes > 0 ? maxStateValueBytes : DEFAULT_MAX_STATE_VALUE_BYTES;
-  const readState = async (namespace, { key } = {}) => {
+  const invalidKey = (key) => typeof key !== "string" || !key.trim() || key.length > MAX_KEY_CHARS || INTERNAL_STATE_CHAR_RE.test(key);
+  const readState = async (namespace, { key, keys } = {}) => {
     if (typeof namespace !== "string" || !namespace.trim()) {
       throw new TypeError("readState(namespace) requires a non-empty string");
     }
-    if (key !== void 0 && (typeof key !== "string" || !key.trim() || key.length > MAX_KEY_CHARS || INTERNAL_STATE_CHAR_RE.test(key))) {
+    if (key !== void 0 && keys !== void 0) {
+      throw new TypeError("readState: key and keys cannot be used together");
+    }
+    if (key !== void 0 && invalidKey(key)) {
       throw new TypeError(`readState key must be a non-empty string of at most ${MAX_KEY_CHARS} characters without control characters`);
     }
+    if (keys !== void 0) {
+      if (!Array.isArray(keys) || keys.length === 0 || keys.length > MAX_STATE_ENTRIES_PER_BATCH) {
+        throw new TypeError(`readState keys must be a non-empty array of at most ${MAX_STATE_ENTRIES_PER_BATCH} keys`);
+      }
+      if (keys.some(invalidKey)) {
+        throw new TypeError(`readState keys must be non-empty strings of at most ${MAX_KEY_CHARS} characters without control characters`);
+      }
+    }
     if (!db || typeof db.getClientState !== "function") return [];
+    const chunkNamespace = chunkNamespaceFor(namespace);
+    if (keys !== void 0) {
+      const wanted = new Set(keys);
+      const rows2 = await db.getClientState(userId, namespace, { keys: [...wanted] });
+      const roots = rows2.filter((row) => wanted.has(row.key));
+      return resolveClientStateEntries(
+        roots,
+        () => db.getClientState(userId, chunkNamespace, {
+          keyPrefixes: roots.filter((row) => parseChunkedRootCount(row.value) !== null).map((row) => chunkKeyPrefixFor(row.key))
+        }),
+        (value) => decryptFromStorage(value, userKey)
+      );
+    }
     const rows = await db.getClientState(userId, namespace, key === void 0 ? void 0 : { key });
     return resolveClientStateEntries(
       // 老适配器可能忽略第三个参数，仍在解密前过滤根行，保持返回契约。
       key === void 0 ? rows : rows.filter((row) => row.key === key),
-      () => db.getClientState(userId, chunkNamespaceFor(namespace), key === void 0 ? void 0 : { keyPrefix: chunkKeyPrefixFor(key) }),
+      () => db.getClientState(userId, chunkNamespace, key === void 0 ? void 0 : { keyPrefix: chunkKeyPrefixFor(key) }),
       (value) => decryptFromStorage(value, userKey)
     );
   };
@@ -19439,7 +20964,14 @@ function createStateAccessors({ db, userId, userKey, maxStateValueBytes, now }) 
         ...entry.version !== void 0 ? { version: entry.version } : {}
       };
     });
-    return writeClientStateEntries({ db, userId, userKey, entries: normalized, now: nowFn });
+    const over = findOversizeQuotaNamespaces(normalized, planClientStateQuota(clientStateQuota)).get(namespace);
+    if (over) {
+      throw Object.assign(
+        new RangeError(`writeState: \u5199\u8FDB ${namespace} \u7684\u5185\u5BB9\u5B58\u50A8\u540E\u7EA6 ${over.storedBytes} \u5B57\u8282\uFF0C\u8D85\u8FC7\u5B83\u7684\u914D\u989D ${over.maxStoredBytes} \u5B57\u8282`),
+        { code: "STATE_QUOTA_EXCEEDED", ...over }
+      );
+    }
+    return writeClientStateEntries({ db, userId, userKey, entries: normalized, now: nowFn, quota: clientStateQuota });
   };
   return { readState, writeState };
 }
@@ -19910,6 +21442,7 @@ async function runAgenticFire({ task, decryptedPayload, userKey, ctx }) {
     userId: task.user_id,
     userKey,
     maxStateValueBytes: ctx.maxStateValueBytes,
+    clientStateQuota: ctx.clientStateQuota,
     now: nowFn
   });
   const writeState = async (namespace, entries2) => {
@@ -21900,7 +23433,8 @@ async function deliverTasks(ctx, tasks, fixedLeaseToken = null) {
           db: guardedDb,
           userId: task.user_id,
           userKey,
-          maxStateValueBytes: ctx.maxStateValueBytes
+          maxStateValueBytes: ctx.maxStateValueBytes,
+          clientStateQuota: ctx.clientStateQuota
         });
         const { emitResult } = createResultEmitter({
           db: guardedDb,
@@ -23810,7 +25344,7 @@ var D1Adapter = class {
     const row = await this._db.prepare("SELECT active,generation,updated_at FROM cloud_data_owners WHERE user_id=? AND owner_type=? AND owner_id=?").bind(userId, owner.type, owner.id).first();
     return row ? { active: !!row.active, generation: row.generation, updatedAt: row.updated_at } : { active: true, generation: 0, updatedAt: null };
   }
-  async setCloudOwnerActive(userId, owner, active, expectedGeneration) {
+  async setCloudOwnerActive(userId, owner, active2, expectedGeneration) {
     const statements = [];
     if (expectedGeneration !== void 0) {
       if (!Number.isSafeInteger(expectedGeneration) || expectedGeneration < 0) throw new Error("Invalid expected owner generation");
@@ -23823,7 +25357,7 @@ var D1Adapter = class {
       `INSERT INTO cloud_data_owners (user_id,owner_type,owner_id,active,generation,updated_at)
       VALUES (?,?,?,?,1,?) ON CONFLICT (user_id,owner_type,owner_id) DO UPDATE SET
       active=excluded.active,generation=cloud_data_owners.generation+1,updated_at=excluded.updated_at`
-    ).bind(userId, owner.type, owner.id, active ? 1 : 0, Date.now()));
+    ).bind(userId, owner.type, owner.id, active2 ? 1 : 0, Date.now()));
     statements.push(this._db.prepare("SELECT active,generation,updated_at FROM cloud_data_owners WHERE user_id=? AND owner_type=? AND owner_id=?").bind(userId, owner.type, owner.id));
     try {
       if (!this.cloudDataManagement) throw new Error("Cloud management requires transactional batches");
@@ -24470,13 +26004,38 @@ var D1Adapter = class {
     return result;
   }
   /**
-   * Entries of one namespace (values still encrypted); optional exact/prefix selection.
+   * Entries of one namespace (values still encrypted); optional selection.
+   *
+   * 选法（最多一种）：
+   *   - `key`：精确匹配这一个 key；
+   *   - `keyPrefix`：这个前缀名下的全部行；
+   *   - `keys`：精确匹配这几个 key。多时按 D1 单条语句 100 个绑定参数的上限切成
+   *     几条 IN（见 chunkForBoundParams）；
+   *   - `keyPrefixes`：每个前缀名下的全部行，每个前缀一条语句（取大值切片用）。
+   * 前缀一律走字典序范围，不用 LIKE，理由同 upsertClientState。多条语句放进一次
+   * batch()：Cloudflare 按调用次数算 D1 查询（免费套餐每次 Worker 调用 50 次），
+   * 一次 batch 只算一次，查询次数不随 key 数增长。
+   *
+   * 单条语句内按 key 升序；`keys` / `keyPrefixes` 切成多条时只是逐条拼接，不保证
+   * 整体有序。
    *
    * @param {string} userId
    * @param {string} namespace
+   * @param {{ key?: string, keyPrefix?: string, keys?: string[], keyPrefixes?: string[] }} [options]
    * @returns {Promise<Array<{ namespace: string, key: string, value: string, updated_at: number }>>}
    */
   async getClientState(userId, namespace, options2 = {}) {
+    const SELECT = "SELECT namespace, key, value, updated_at FROM client_state WHERE user_id = ? AND namespace = ?";
+    if (options2.keys !== void 0) {
+      return this._allStatements(this._prepareInClauseStatements(
+        (placeholders) => `${SELECT} AND key IN (${placeholders}) ORDER BY key ASC`,
+        [userId, namespace],
+        options2.keys
+      ));
+    }
+    if (options2.keyPrefixes !== void 0) {
+      return this._allStatements(options2.keyPrefixes.map((prefix) => this._db.prepare(`${SELECT} AND key >= ? AND key < ? ORDER BY key ASC`).bind(userId, namespace, prefix, prefixRangeEnd(prefix))));
+    }
     const params = [userId, namespace];
     let selector = "";
     if (options2.key !== void 0) {
@@ -24486,13 +26045,193 @@ var D1Adapter = class {
       selector = " AND key >= ? AND key < ?";
       params.push(options2.keyPrefix, prefixRangeEnd(options2.keyPrefix));
     }
-    const res = await this._db.prepare(
-      `SELECT namespace, key, value, updated_at
-       FROM client_state
-       WHERE user_id = ? AND namespace = ?${selector}
-       ORDER BY key ASC`
-    ).bind(...params).all();
+    const res = await this._db.prepare(`${SELECT}${selector} ORDER BY key ASC`).bind(...params).all();
     return res.results || [];
+  }
+  /**
+   * 跑一组只读语句，结果逐条拼接。一条就单发；多条进一次 batch()（D1 按一次
+   * 查询计）；没有 batch() 的绑定退回顺序执行。
+   *
+   * @private
+   * @param {any[]} statements - 已经 bind 好的 SELECT
+   * @returns {Promise<any[]>}
+   */
+  async _allStatements(statements) {
+    if (statements.length === 0) return [];
+    if (statements.length === 1) return (await statements[0].all()).results || [];
+    let results;
+    if (typeof this._db.batch === "function") {
+      results = await this._db.batch(statements);
+    } else {
+      results = [];
+      for (const stmt of statements) results.push(await stmt.all());
+    }
+    return results.flatMap((res) => res.results || []);
+  }
+  /**
+   * 只取时间戳、不读 value 本体的查询（`POST /client-state/presence` 用，判断
+   * 一批 key 在不在）。两种选法二选一：
+   *   - `keys`：精确匹配这几个 key，额外回 `value_prefix`（value 的前 64 个字符）。
+   *     分块根行的 marker 远短于 64 个字符，调用方够用它认出 marker；普通行的
+   *     前缀只是密文开头，不解密。
+   *   - `keyPrefixes`：每个前缀名下的全部行，只回 key 和 updated_at（取大值的
+   *     切片行用）。前缀走字典序范围，不用 LIKE，理由同 upsertClientState。
+   *
+   * keys 多时按 D1 单条语句 100 个绑定参数的上限切成几条 IN（见
+   * chunkForBoundParams）；前缀每个一条语句。多条语句放进一次 batch()，一个来回。
+   *
+   * @param {string} userId
+   * @param {string} namespace
+   * @param {{ keys?: string[], keyPrefixes?: string[] }} selector
+   * @returns {Promise<Array<{ key: string, updated_at: number, value_prefix?: string }>>}
+   */
+  async getClientStateStamps(userId, namespace, { keys, keyPrefixes } = {}) {
+    return this._allStatements(keys ? this._prepareInClauseStatements(
+      (placeholders) => `SELECT key, updated_at, substr(value, 1, 64) AS value_prefix
+          FROM client_state
+          WHERE user_id = ? AND namespace = ? AND key IN (${placeholders})`,
+      [userId, namespace],
+      keys
+    ) : (keyPrefixes || []).map((prefix) => this._db.prepare(
+      `SELECT key, updated_at FROM client_state
+         WHERE user_id = ? AND namespace = ? AND key >= ? AND key < ?`
+    ).bind(userId, namespace, prefix, prefixRangeEnd(prefix))));
+  }
+  /**
+   * 给还在用的条目续期：`updated_at` 改成 `now`，value 不动，TTL 清理
+   * （cleanupClientState）就不会按旧时间戳把它扫走。
+   *
+   * 每个 target 一条根行 UPDATE；带 `chunkNamespace` 的再跟一条，把
+   * `chunkKeyPrefix` 名下的切片行一起改。两条都带「updated_at 仍等于
+   * target.updatedAt」：查完到续期之间有并发写入的话，这个 target 不动，
+   * 新写入自己带着新时间戳。切片那条另加 `changes() > 0`（紧挨着的根行 UPDATE
+   * 改到了才动切片）：根行刚被删掉或改掉时，不给留下的孤儿切片续命。
+   *
+   * 根行和切片必须同戳，否则读取的完整性判据（lib/state-chunks.js 的
+   * completeChunkRows）会把这个 key 判成不存在，所以全部语句进同一次 batch()
+   * （D1 的 batch 是事务）。没有 batch() 的绑定退回顺序执行。
+   *
+   * @param {string} userId
+   * @param {Array<{ namespace: string, key: string, updatedAt: number, chunkNamespace?: string, chunkKeyPrefix?: string }>} targets
+   * @param {number} now - 服务端当前时刻（epoch 毫秒），续期后的新 updated_at
+   * @returns {Promise<boolean[]>} targets[i] 的根行是否续上了
+   */
+  async touchClientState(userId, targets, now) {
+    if (!Array.isArray(targets) || targets.length === 0) return [];
+    const ROOT_SQL = `UPDATE client_state SET updated_at = ?
+       WHERE user_id = ? AND namespace = ? AND key = ? AND updated_at = ?`;
+    const CHUNKS_SQL = `UPDATE client_state SET updated_at = ?
+       WHERE user_id = ? AND namespace = ? AND key >= ? AND key < ? AND updated_at = ?
+         AND changes() > 0`;
+    const statements = [];
+    const rootIndexes = [];
+    for (const t of targets) {
+      rootIndexes.push(statements.length);
+      statements.push(this._db.prepare(ROOT_SQL).bind(now, userId, t.namespace, t.key, t.updatedAt));
+      if (t.chunkNamespace !== void 0) {
+        statements.push(this._db.prepare(CHUNKS_SQL).bind(
+          now,
+          userId,
+          t.chunkNamespace,
+          t.chunkKeyPrefix,
+          prefixRangeEnd(t.chunkKeyPrefix),
+          t.updatedAt
+        ));
+      }
+    }
+    let results;
+    if (typeof this._db.batch === "function") {
+      results = await this._db.batch(statements);
+    } else {
+      results = [];
+      for (const stmt of statements) results.push(await stmt.run());
+    }
+    return rootIndexes.map((i) => (results[i].meta.changes || 0) > 0);
+  }
+  /**
+   * 几个命名空间各自的逻辑条目占了多少存储字节（`clientStateQuota` 守配额用）。
+   *
+   * 每个根行回 key、updated_at 和 stored_bytes = 根行 value 的字节数 + 它名下切片行
+   * value 的字节数合计，按 updated_at、key 升序（淘汰顺序）。不取 value 本体。
+   *
+   * 口径用 `octet_length(value)`：SQLite 文档写明参数是表的列时它不读内容，只看记录
+   * 头里登记的长度（3.43 起有；workerd 的函数白名单里有它）。`length()` 对 TEXT 要把
+   * 整段内容读出来数字符，`length(CAST(value AS BLOB))` 也要读内容；几百 MB 的命名空
+   * 间每次 PUT 读一遍等于把 value 全扫一次。本地实测 600 条 × 400KB：octet_length
+   * 不到 1ms，length 约 80ms。
+   *
+   * 读到的行数 = 根行数 + 切片行数（根行走 (namespace, updated_at) 索引，切片走主键
+   * 范围），和存储字节数无关。没有根行的孤儿切片不计——它们挂不到任何条目上，淘汰
+   * 也删不到。全部语句一次 batch()，算一次 D1 查询。
+   *
+   * @param {string} userId
+   * @param {Array<{ namespace: string, chunkNamespace: string }>} targets
+   * @returns {Promise<Array<Array<{ key: string, updatedAt: number, storedBytes: number }>>>} 与 targets 一一对应
+   */
+  async getClientStateUsage(userId, targets) {
+    if (!Array.isArray(targets) || targets.length === 0) return [];
+    const SQL = `SELECT r.key AS key, r.updated_at AS updated_at,
+         octet_length(r.value) + COALESCE((
+           SELECT SUM(octet_length(c.value)) FROM client_state c
+           WHERE c.user_id = r.user_id AND c.namespace = ?
+             AND c.key >= r.key || char(31) AND c.key < r.key || char(32)
+         ), 0) AS stored_bytes
+       FROM client_state r
+       WHERE r.user_id = ? AND r.namespace = ?
+       ORDER BY r.updated_at ASC, r.key ASC`;
+    const statements = targets.map((t) => this._db.prepare(SQL).bind(t.chunkNamespace, userId, t.namespace));
+    let results;
+    if (statements.length === 1) {
+      results = [await statements[0].all()];
+    } else if (typeof this._db.batch === "function") {
+      results = await this._db.batch(statements);
+    } else {
+      results = [];
+      for (const stmt of statements) results.push(await stmt.all());
+    }
+    return results.map((res) => (res.results || []).map((row) => ({
+      key: row.key,
+      updatedAt: Number(row.updated_at),
+      storedBytes: Number(row.stored_bytes || 0)
+    })));
+  }
+  /**
+   * 为守配额整条淘汰几个逻辑条目，一次 batch()（D1 的 batch 是事务），不会删出半截。
+   *
+   * 每个 victim 两条语句：根行按 key 删，带「updated_at 仍等于 victim.updatedAt」——
+   * 查完用量到这里之间被重写或续期过的条目不删；切片行按 key 前缀删，带
+   * `changes() > 0`，紧挨着的根行删掉了才删（那时这个前缀下的切片不是它的就是孤儿）。
+   * 删除触发器同步清掉云端归属元数据，和其他删除路径一样。
+   *
+   * @param {string} userId
+   * @param {Array<{ namespace: string, key: string, updatedAt: number, chunkNamespace: string, chunkKeyPrefix: string }>} victims
+   * @returns {Promise<number>} 删掉的根行数（= 淘汰的逻辑条目数）
+   */
+  async evictClientState(userId, victims) {
+    if (!Array.isArray(victims) || victims.length === 0) return 0;
+    const ROOT_SQL = `DELETE FROM client_state
+       WHERE user_id = ? AND namespace = ? AND key = ? AND updated_at = ?`;
+    const CHUNKS_SQL = `DELETE FROM client_state
+       WHERE user_id = ? AND namespace = ? AND key >= ? AND key < ?
+         AND changes() > 0`;
+    const statements = [];
+    for (const v of victims) {
+      statements.push(this._db.prepare(ROOT_SQL).bind(userId, v.namespace, v.key, v.updatedAt));
+      statements.push(this._db.prepare(CHUNKS_SQL).bind(
+        userId,
+        v.chunkNamespace,
+        v.chunkKeyPrefix,
+        prefixRangeEnd(v.chunkKeyPrefix)
+      ));
+    }
+    let results;
+    if (typeof this._db.batch === "function") {
+      results = await this._db.batch(statements);
+    } else {
+      results = [];
+      for (const stmt of statements) results.push(await stmt.run());
+    }
+    return results.filter((_, i) => i % 2 === 0).reduce((n, res) => n + ((res.meta.changes || 0) > 0 ? 1 : 0), 0);
   }
   /**
    * 例行清理：把指定命名空间下太久没更新的条目删掉（run-tick 每跳顺手调，
@@ -25134,21 +26873,24 @@ function rejectEntry(entry, index2, code2, message, extra) {
   }
   return rejection;
 }
+function stateNameProblem(value, maxChars) {
+  if (typeof value !== "string" || !value.trim() || value.length > maxChars) {
+    return `\u5FC5\u987B\u662F 1-${maxChars} \u5B57\u7B26\u7684\u5B57\u7B26\u4E32`;
+  }
+  if (INTERNAL_STATE_CHAR_RE.test(value)) return "\u4E0D\u80FD\u5305\u542B\u63A7\u5236\u5B57\u7B26\uFF08\\u0000-\\u001f \u4E3A\u5E93\u5185\u90E8\u4FDD\u7559\uFF09";
+  return null;
+}
 function validateEntry(entry, index2, maxValueBytes) {
   if (!isPlainObject(entry)) {
     return rejectEntry(entry, index2, "INVALID_STATE_ENTRY", `entries[${index2}] \u5FC5\u987B\u662F\u5BF9\u8C61`);
   }
-  if (typeof entry.namespace !== "string" || !entry.namespace.trim() || entry.namespace.length > MAX_NAMESPACE_CHARS) {
-    return rejectEntry(entry, index2, "INVALID_STATE_NAMESPACE", `entries[${index2}].namespace \u5FC5\u987B\u662F 1-${MAX_NAMESPACE_CHARS} \u5B57\u7B26\u7684\u5B57\u7B26\u4E32`);
+  const namespaceProblem = stateNameProblem(entry.namespace, MAX_NAMESPACE_CHARS);
+  if (namespaceProblem) {
+    return rejectEntry(entry, index2, "INVALID_STATE_NAMESPACE", `entries[${index2}].namespace ${namespaceProblem}`);
   }
-  if (INTERNAL_STATE_CHAR_RE.test(entry.namespace)) {
-    return rejectEntry(entry, index2, "INVALID_STATE_NAMESPACE", `entries[${index2}].namespace \u4E0D\u80FD\u5305\u542B\u63A7\u5236\u5B57\u7B26\uFF08\\u0000-\\u001f \u4E3A\u5E93\u5185\u90E8\u4FDD\u7559\uFF09`);
-  }
-  if (typeof entry.key !== "string" || !entry.key.trim() || entry.key.length > MAX_KEY_CHARS) {
-    return rejectEntry(entry, index2, "INVALID_STATE_KEY", `entries[${index2}].key \u5FC5\u987B\u662F 1-${MAX_KEY_CHARS} \u5B57\u7B26\u7684\u5B57\u7B26\u4E32`);
-  }
-  if (INTERNAL_STATE_CHAR_RE.test(entry.key)) {
-    return rejectEntry(entry, index2, "INVALID_STATE_KEY", `entries[${index2}].key \u4E0D\u80FD\u5305\u542B\u63A7\u5236\u5B57\u7B26\uFF08\\u0000-\\u001f \u4E3A\u5E93\u5185\u90E8\u4FDD\u7559\uFF09`);
+  const keyProblem = stateNameProblem(entry.key, MAX_KEY_CHARS);
+  if (keyProblem) {
+    return rejectEntry(entry, index2, "INVALID_STATE_KEY", `entries[${index2}].key ${keyProblem}`);
   }
   if (entry.value !== null && typeof entry.value !== "string") {
     return rejectEntry(entry, index2, "INVALID_STATE_VALUE", `entries[${index2}].value \u5FC5\u987B\u662F\u5B57\u7B26\u4E32\uFF08\u5BBF\u4E3B\u81EA\u884C\u5E8F\u5217\u5316\uFF09\uFF0C\u6216 null \u8868\u793A\u5220\u9664`);
@@ -25174,33 +26916,39 @@ function validateEntry(entry, index2, maxValueBytes) {
   }
   return null;
 }
+async function openEncryptedRequest(ctx, headers, body) {
+  const tenantResult = await ctx.tenantManager.resolveTenant(headers);
+  if (!tenantResult.ok) return { error: tenantResult.error };
+  const { db, masterKey } = tenantResult.context;
+  if (getHeader(headers, "x-payload-encrypted") !== "true") {
+    return { error: err3(400, "ENCRYPTION_REQUIRED", "\u8BF7\u6C42\u4F53\u5FC5\u987B\u52A0\u5BC6") };
+  }
+  const gate = requireUserId(headers);
+  if (gate.error) return { error: gate.error };
+  const { userId } = gate;
+  if (getHeader(headers, "x-encryption-version") !== "1") {
+    return { error: err3(400, "UNSUPPORTED_ENCRYPTION_VERSION", "\u52A0\u5BC6\u7248\u672C\u4E0D\u652F\u6301") };
+  }
+  const parsedBody = parseEncryptedBody(body);
+  if (!parsedBody.ok) return { error: { status: 400, body: { success: false, error: parsedBody.error } } };
+  const userKey = await deriveUserEncryptionKey(userId, masterKey);
+  let payload;
+  try {
+    payload = await decryptPayload(parsedBody.data, userKey);
+  } catch (error) {
+    if (error instanceof SyntaxError) {
+      return { error: err3(400, "INVALID_PAYLOAD_FORMAT", "\u89E3\u5BC6\u540E\u7684\u6570\u636E\u4E0D\u662F\u6709\u6548 JSON") };
+    }
+    return { error: err3(400, "DECRYPTION_FAILED", "\u8BF7\u6C42\u4F53\u89E3\u5BC6\u5931\u8D25") };
+  }
+  if (!isPlainObject(payload)) return { error: err3(400, "INVALID_PAYLOAD_FORMAT", "\u89E3\u5BC6\u540E\u7684\u6570\u636E\u5FC5\u987B\u662F JSON \u5BF9\u8C61") };
+  return { db, userId, userKey, payload };
+}
 function createClientStateHandler(ctx) {
   async function PUT(headers, body) {
-    const tenantResult = await ctx.tenantManager.resolveTenant(headers);
-    if (!tenantResult.ok) return tenantResult.error;
-    const { db, masterKey } = tenantResult.context;
-    if (getHeader(headers, "x-payload-encrypted") !== "true") {
-      return err3(400, "ENCRYPTION_REQUIRED", "\u8BF7\u6C42\u4F53\u5FC5\u987B\u52A0\u5BC6");
-    }
-    const gate = requireUserId(headers);
-    if (gate.error) return gate.error;
-    const { userId } = gate;
-    if (getHeader(headers, "x-encryption-version") !== "1") {
-      return err3(400, "UNSUPPORTED_ENCRYPTION_VERSION", "\u52A0\u5BC6\u7248\u672C\u4E0D\u652F\u6301");
-    }
-    const parsedBody = parseEncryptedBody(body);
-    if (!parsedBody.ok) return { status: 400, body: { success: false, error: parsedBody.error } };
-    const userKey = await deriveUserEncryptionKey(userId, masterKey);
-    let payload;
-    try {
-      payload = await decryptPayload(parsedBody.data, userKey);
-    } catch (error) {
-      if (error instanceof SyntaxError) {
-        return err3(400, "INVALID_PAYLOAD_FORMAT", "\u89E3\u5BC6\u540E\u7684\u6570\u636E\u4E0D\u662F\u6709\u6548 JSON");
-      }
-      return err3(400, "DECRYPTION_FAILED", "\u8BF7\u6C42\u4F53\u89E3\u5BC6\u5931\u8D25");
-    }
-    if (!isPlainObject(payload)) return err3(400, "INVALID_PAYLOAD_FORMAT", "\u89E3\u5BC6\u540E\u7684\u6570\u636E\u5FC5\u987B\u662F JSON \u5BF9\u8C61");
+    const opened = await openEncryptedRequest(ctx, headers, body);
+    if (opened.error) return opened.error;
+    const { db, userId, userKey, payload } = opened;
     const entries2 = payload.entries;
     if (!Array.isArray(entries2) || entries2.length === 0) {
       return err3(400, "INVALID_STATE_ENTRIES", "entries \u5FC5\u987B\u662F\u975E\u7A7A\u6570\u7EC4");
@@ -25209,7 +26957,7 @@ function createClientStateHandler(ctx) {
       return err3(400, "TOO_MANY_STATE_ENTRIES", `\u5355\u6B21\u6700\u591A ${MAX_STATE_ENTRIES_PER_REQUEST} \u6761`, { count: entries2.length });
     }
     const maxValueBytes = Number.isInteger(ctx.maxStateValueBytes) && ctx.maxStateValueBytes > 0 ? ctx.maxStateValueBytes : DEFAULT_MAX_STATE_VALUE_BYTES;
-    const accepted = [];
+    const valid2 = [];
     const rejected = [];
     for (let i = 0; i < entries2.length; i++) {
       const rejection = validateEntry(entries2[i], i, maxValueBytes);
@@ -25218,16 +26966,41 @@ function createClientStateHandler(ctx) {
       } else {
         const entry = entries2[i];
         const guard = entry.version ?? entry.builtAt;
-        accepted.push(guard !== void 0 ? { ...entry, version: guard } : entry);
+        valid2.push({ index: i, entry: guard !== void 0 ? { ...entry, version: guard } : entry });
       }
     }
+    const quotaLimits = planClientStateQuota(ctx.clientStateQuota);
+    const oversize = findOversizeQuotaNamespaces(valid2.map((item) => item.entry), quotaLimits);
+    const accepted = [];
+    for (const { index: index2, entry } of valid2) {
+      const over = typeof entry.value === "string" ? oversize.get(entry.namespace) : void 0;
+      if (over) {
+        rejected.push(rejectEntry(
+          entry,
+          index2,
+          "STATE_QUOTA_EXCEEDED",
+          `entries[${index2}]\uFF1A\u8FD9\u6279\u5199\u8FDB\u547D\u540D\u7A7A\u95F4 ${entry.namespace} \u7684\u5185\u5BB9\u5408\u8BA1\u8D85\u8FC7\u5B83\u7684\u5B58\u50A8\u914D\u989D`,
+          over
+        ));
+      } else {
+        accepted.push(entry);
+      }
+    }
+    rejected.sort((a, b) => a.index - b.index);
     if (typeof db.upsertClientState !== "function") {
       return err3(501, "CLIENT_STATE_NOT_SUPPORTED", "\u5F53\u524D\u6570\u636E\u5E93\u9002\u914D\u5668\u4E0D\u652F\u6301 client_state");
     }
-    const { upserted, skipped, deleted, skippedEntries, unknown } = await writeClientStateEntries({ db, userId, userKey, entries: accepted });
+    const { upserted, skipped, deleted, evicted, skippedEntries, unknown } = await writeClientStateEntries({
+      db,
+      userId,
+      userKey,
+      entries: accepted,
+      quota: ctx.clientStateQuota
+    });
     const data = { upserted, skipped };
     if (unknown > 0) data.unknown = unknown;
     if (deleted > 0) data.deleted = deleted;
+    if (evicted > 0) data.evicted = evicted;
     if (skippedEntries.length > 0) data.skippedEntries = skippedEntries;
     if (rejected.length > 0) data.rejected = rejected;
     return { status: 200, body: { success: true, data } };
@@ -25297,6 +27070,44 @@ function createClientStateHandler(ctx) {
   }
   return { PUT, GET, DELETE };
 }
+function createClientStatePresenceHandler(ctx) {
+  async function POST(headers, body) {
+    const opened = await openEncryptedRequest(ctx, headers, body);
+    if (opened.error) return opened.error;
+    const { db, userId, payload } = opened;
+    const namespaceProblem = stateNameProblem(payload.namespace, MAX_NAMESPACE_CHARS);
+    if (namespaceProblem) return err3(400, "INVALID_STATE_NAMESPACE", `namespace ${namespaceProblem}`);
+    const keys = payload.keys;
+    if (!Array.isArray(keys) || keys.length === 0) {
+      return err3(400, "INVALID_STATE_KEYS", "keys \u5FC5\u987B\u662F\u975E\u7A7A\u6570\u7EC4");
+    }
+    if (keys.length > MAX_STATE_ENTRIES_PER_BATCH) {
+      return err3(400, "TOO_MANY_STATE_KEYS", `\u5355\u6B21\u6700\u591A ${MAX_STATE_ENTRIES_PER_BATCH} \u4E2A key`, { count: keys.length });
+    }
+    for (let i = 0; i < keys.length; i++) {
+      const keyProblem = stateNameProblem(keys[i], MAX_KEY_CHARS);
+      if (keyProblem) return err3(400, "INVALID_STATE_KEY", `keys[${i}] ${keyProblem}`, { index: i });
+    }
+    const touchOlderThanMs = payload.touchOlderThanMs ?? void 0;
+    if (touchOlderThanMs !== void 0 && (!Number.isSafeInteger(touchOlderThanMs) || touchOlderThanMs <= 0)) {
+      return err3(400, "INVALID_TOUCH_OLDER_THAN_MS", "touchOlderThanMs \u5FC5\u987B\u662F\u6B63\u6574\u6570\uFF08\u6BEB\u79D2\uFF09");
+    }
+    if (typeof db.getClientStateStamps !== "function" || touchOlderThanMs !== void 0 && typeof db.touchClientState !== "function") {
+      return err3(501, "CLIENT_STATE_PRESENCE_NOT_SUPPORTED", "\u5F53\u524D\u6570\u636E\u5E93\u9002\u914D\u5668\u4E0D\u652F\u6301 client_state \u5B58\u5728\u6027\u67E5\u8BE2");
+    }
+    const now = Date.now();
+    const data = await queryClientStatePresence({
+      db,
+      userId,
+      namespace: payload.namespace,
+      keys: [...new Set(keys)],
+      touchBefore: touchOlderThanMs === void 0 ? void 0 : now - touchOlderThanMs,
+      now
+    });
+    return { status: 200, body: { success: true, data } };
+  }
+  return { POST };
+}
 var MAX_CLIENT_STATE_NAMESPACES = 200;
 function err4(status, code2, message, details) {
   const error = details === void 0 ? { code: code2, message } : { code: code2, message, details };
@@ -25336,7 +27147,7 @@ function createClientStateNamespacesHandler(ctx) {
   }
   return { GET };
 }
-var SERVER_VERSION = true ? "4.0.0-next.6" : "0.0.0-dev";
+var SERVER_VERSION = true ? "4.0.0-next.9" : "0.0.0-dev";
 var SERVER_FEATURES = Object.freeze([
   "client-state",
   "client-state-chunking",
@@ -25430,6 +27241,13 @@ var SERVER_FEATURES = Object.freeze([
   // DELETE /client-state?namespace=<ns>：只清这一个命名空间（连它的切片行一起）。
   // 不带参数仍是整表全清。
   "client-state-delete-namespace",
+  // POST /client-state/presence：一批 key 在不在（不读 value、不解密），可选给够旧的续期。
+  "client-state-presence",
+  // config 的 clientStateQuota：按命名空间限制存储字节，PUT 写完超限就淘汰最久没用
+  // 的条目（data.evicted）；这批自己就超限的写入以 STATE_QUOTA_EXCEEDED 拒掉。
+  "client-state-quota",
+  // hook 的 readState(ns, { keys })：一次读多个 key，库里查询次数是常数（根行一次、切片一次）。
+  "read-state-keys",
   // DELETE /llm-credentials 认 credIdPrefix：按 cred_id 前缀删（`char:<charId>/`
   // 一把清掉一个角色名下的几行）。
   "llm-credentials-delete-prefix",
@@ -25475,9 +27293,9 @@ function createCapabilitiesHandler(ctx) {
   }
   return { GET };
 }
-var encoder = new TextEncoder();
+var encoder2 = new TextEncoder();
 async function cloudDataHash(value) {
-  const digest = await crypto.subtle.digest("SHA-256", encoder.encode(value));
+  const digest = await crypto.subtle.digest("SHA-256", encoder2.encode(value));
   return Array.from(
     new Uint8Array(digest),
     (byte) => byte.toString(16).padStart(2, "0")
@@ -25506,7 +27324,7 @@ function objectOrText(value) {
 }
 function utf8ByteLength(text5) {
   if (typeof text5 !== "string" || text5.length === 0) return 0;
-  return /[^\x00-\x7f]/.test(text5) ? encoder.encode(text5).length : text5.length;
+  return /[^\x00-\x7f]/.test(text5) ? encoder2.encode(text5).length : text5.length;
 }
 function rowByteSize(row) {
   if (typeof row.byte_size === "number") return row.byte_size;
@@ -25534,7 +27352,7 @@ function isValidStorageCiphertext(fullText, prefix, suffix, byteSize) {
 }
 function hasCompleteStoredMetadata(stored2) {
   return Boolean(
-    stored2 && safeOwner(stored2.owner) !== null && typeof stored2.kind === "string" && stored2.kind.length > 0
+    stored2 && (stored2.owner === null || safeOwner(stored2.owner) !== null) && typeof stored2.kind === "string" && stored2.kind.length > 0
   );
 }
 async function buildCloudDataInventory({
@@ -26764,6 +28582,9 @@ function createSingleUserServer(config) {
     maxToolIterations: config.maxToolIterations,
     totalTimeoutMs: config.totalTimeoutMs,
     maxStateValueBytes: config.maxStateValueBytes,
+    // client_state 按命名空间的存储配额（PUT 与 hook 的 writeState 共用，见
+    // lib/client-state-store.js 的 enforceClientStateQuota）。
+    clientStateQuota: config.clientStateQuota,
     // 推送发出（或发挂）之后的 hook（见 lib/agentic-fire.js 的 notifyAfterSend）。
     onAfterSend: config.onAfterSend,
     // 一次 fire 收尾的 hook，什么结局都会调一次（见 lib/agentic-fire.js 的
@@ -26790,6 +28611,7 @@ function createSingleUserServer(config) {
       vapidPublicKey: createVapidPublicKeyHandler(ctx),
       clientState: createClientStateHandler(ctx),
       clientStateNamespaces: createClientStateNamespacesHandler(ctx),
+      clientStatePresence: createClientStatePresenceHandler(ctx),
       pushSubscription: createPushSubscriptionHandler(ctx),
       llmCredentials: createLlmCredentialsHandler(ctx),
       capabilities: createCapabilitiesHandler(ctx),
@@ -27009,6 +28831,8 @@ function createSingleUserCloudflareWorker(buildConfig, options2 = {}) {
       totalTimeoutMs: cfg.totalTimeoutMs,
       // hook 的 ctx.writeState() 用它判断单条 value 的上限，和 PUT /client-state 同一个配置。
       maxStateValueBytes: cfg.maxStateValueBytes,
+      // hook 的 ctx.writeState() 守的命名空间存储配额，和 PUT /client-state 同一个配置。
+      clientStateQuota: cfg.clientStateQuota,
       // hook 的 ctx.scheduleTask() 单次 fire 建任务的条数上限（默认 2）。
       maxScheduledTasksPerFire: cfg.maxScheduledTasksPerFire,
       // 任务错过触发时刻太久（> 60 分钟）不再补发时的回执 hook：
@@ -27081,9 +28905,9 @@ function createSingleUserCloudflareWorker(buildConfig, options2 = {}) {
       const headers = headersToObject(request2.headers);
       let body = "";
       if (method === "POST" || method === "PUT" || method === "DELETE") {
-        const read2 = await readRequestBody(request2, { maxBytes: cfg.maxRequestBodyBytes });
-        if (!read2.ok) return jsonResponse(read2.error.status, read2.error.body, cors);
-        body = read2.body;
+        const read3 = await readRequestBody(request2, { maxBytes: cfg.maxRequestBodyBytes });
+        if (!read3.ok) return jsonResponse(read3.error.status, read3.error.body, cors);
+        body = read3.body;
       }
       let result;
       if (pathname.includes("/cloud-data/") && (method === "GET" || method === "POST")) {
@@ -27112,6 +28936,8 @@ function createSingleUserCloudflareWorker(buildConfig, options2 = {}) {
         result = await server.handlers.clientStateNamespaces.GET(url, headers);
       } else if (method === "GET" && pathname.endsWith("/client-state")) {
         result = await server.handlers.clientState.GET(url, headers);
+      } else if (method === "POST" && pathname.endsWith("/client-state/presence")) {
+        result = await server.handlers.clientStatePresence.POST(headers, body);
       } else if (method === "DELETE" && pathname.endsWith("/client-state")) {
         result = await server.handlers.clientState.DELETE(url, headers);
       } else if (method === "GET" && pathname.endsWith("/outbox")) {
@@ -27319,12 +29145,105 @@ function extractFriendFeedReplyTags(raw2, namespace = "FRIEND_FEED_REPLY") {
 
 // node_modules/.pnpm/@rei-standard+amsg-instant@0.12.0-next.1/node_modules/@rei-standard/amsg-instant/dist/index.mjs
 init_define_import_meta_env();
+
+// node_modules/.pnpm/@rei-standard+amsg-shared@0.5.0-next.1/node_modules/@rei-standard/amsg-shared/dist/index.mjs
+init_define_import_meta_env();
+var TEXT_ENCODER2 = new TextEncoder();
+var TEXT_DECODER2 = new TextDecoder("utf-8", { fatal: false });
+function utf83(str) {
+  return TEXT_ENCODER2.encode(String(str));
+}
+var LLM_MESSAGES_ERROR2 = Object.freeze({
+  MESSAGES_NOT_ARRAY: "MESSAGES_NOT_ARRAY",
+  MESSAGE_NOT_OBJECT: "MESSAGE_NOT_OBJECT",
+  INVALID_ROLE: "INVALID_ROLE",
+  TOOL_CALL_MALFORMED: "TOOL_CALL_MALFORMED",
+  TOOL_CONTENT_INVALID: "TOOL_CONTENT_INVALID",
+  TOOL_CALL_ID_MISSING: "TOOL_CALL_ID_MISSING",
+  CONTENT_EMPTY_STRING: "CONTENT_EMPTY_STRING",
+  CONTENT_EMPTY_ARRAY: "CONTENT_EMPTY_ARRAY",
+  CONTENT_INVALID_TYPE: "CONTENT_INVALID_TYPE"
+});
+var UPSTREAM_ERROR_BODY_MAX_BYTES2 = 16 * 1024;
+var KEY_INFO_PREFIX2 = utf83("WebPush: info\0");
+var CEK_INFO2 = utf83("Content-Encoding: aes128gcm\0");
+var NONCE_INFO2 = utf83("Content-Encoding: nonce\0");
+var VAPID_TOKEN_LIFETIME2 = 12 * 3600;
+var VAPID_MAX_TOKEN_LIFETIME2 = 24 * 3600;
+var RESPONSE_BODY_MAX_BYTES2 = 16 * 1024;
+var REI_SW_EVENT2 = Object.freeze({
+  CONTENT_RECEIVED: "rei-amsg-content-received",
+  REASONING_RECEIVED: "rei-amsg-reasoning-received",
+  TOOL_REQUEST_RECEIVED: "rei-amsg-tool-request-received",
+  ERROR_RECEIVED: "rei-amsg-error-received",
+  /** 宿主自定义的一条结果（`messageKind: 'result'`），不是聊天内容。 */
+  RESULT_RECEIVED: "rei-amsg-result-received",
+  MULTIPART_EXPIRED: "rei-amsg-multipart-expired",
+  UNKNOWN_RECEIVED: "rei-amsg-unknown-received"
+});
+var MULTIPART_FAILURE_REASON2 = Object.freeze({
+  /** TTL 到期仍未收齐，或收到的分片本身已经过期。 */
+  TTL_EXPIRED: "ttl-expired",
+  /** 分片信封不合规：version / encoding 对不上、index 越界、chunk 不是合法 base64url。 */
+  INVALID_CHUNK: "invalid-chunk",
+  /** 同一个 id 的分片报了不一样的 total / encoding，已收的部分拼不回去。 */
+  CHUNK_CONFLICT: "chunk-conflict",
+  /** 累计字节数超过 maxTotalBytes。 */
+  SIZE_LIMIT_EXCEEDED: "size-limit-exceeded",
+  /** 收齐了但拼不回原 payload（缺片、超限、JSON 解不开）。 */
+  RESTORE_FAILED: "restore-failed",
+  /** 分片仓库（IndexedDB）读写失败。 */
+  STORAGE_FAILED: "storage-failed",
+  /** 接收端把 multipart 关了（`multipart.enabled === false`），分片没法重组。 */
+  DISABLED: "disabled"
+});
+var REI_SW_MESSAGE_TYPE2 = Object.freeze({
+  ENQUEUE_REQUEST: "REI_ENQUEUE_REQUEST",
+  DELIVER: "REI_AMSG_DELIVER",
+  FLUSH_QUEUE: "REI_FLUSH_QUEUE",
+  /**
+   * 入队的点对点回执：谁发的 ENQUEUE_REQUEST 就回给谁一条，一次一条。
+   * 没转 MessagePort 过来时会落到全局的 `navigator.serviceWorker` message
+   * 监听器上。
+   */
+  QUEUE_RESULT: "REI_QUEUE_RESULT",
+  /**
+   * 队列请求被永久拒绝、即将从队列里删掉时广播给所有窗口的一条。
+   *
+   * 跟 QUEUE_RESULT 分开是因为两者的收信人不是一回事：这条是广播，可能来自后台
+   * `sync` 冲刷、说的也可能是另一条八竿子打不着的旧请求。共用一个 type 的话，
+   * 页面等自己那条入队回执时会先收到这一条、当成自己的结果处理。
+   */
+  QUEUE_DROPPED: "REI_QUEUE_DROPPED"
+});
+var REI_AMSG_DELIVER_MESSAGE_TYPE2 = REI_SW_MESSAGE_TYPE2.DELIVER;
+var MESSAGE_KIND2 = Object.freeze({
+  CONTENT: "content",
+  REASONING: "reasoning",
+  TOOL_REQUEST: "tool_request",
+  ERROR: "error",
+  RESULT: "result"
+});
+var MESSAGE_TYPE2 = Object.freeze({
+  INSTANT: "instant",
+  FIXED: "fixed",
+  PROMPTED: "prompted",
+  AUTO: "auto"
+});
+var PUSH_SOURCE2 = Object.freeze({
+  INSTANT: "instant",
+  SCHEDULED: "scheduled"
+});
+var REASONING_CHUNK_ENCODER2 = new TextEncoder();
+var REASONING_CHUNK_DECODER2 = new TextDecoder("utf-8", { fatal: true });
+
+// node_modules/.pnpm/@rei-standard+amsg-instant@0.12.0-next.1/node_modules/@rei-standard/amsg-instant/dist/index.mjs
 var MAX_REQUEST_BODY_BYTES = 32 * 1024 * 1024;
 var WEB_PUSH_MAX_BODY_BYTES2 = 4096;
 var WEB_PUSH_ENCRYPTION_OVERHEAD_BYTES2 = 16 + 4 + 1 + 65 + 1 + 16;
 var MAX_PUSH_PAYLOAD_BYTES2 = WEB_PUSH_MAX_BODY_BYTES2 - WEB_PUSH_ENCRYPTION_OVERHEAD_BYTES2;
 var PROBE_BYTE_ENCODER = new TextEncoder();
-var LONGEST_MESSAGE_KIND = Object.values(MESSAGE_KIND).reduce((longest, kind) => kind.length > longest.length ? kind : longest, "");
+var LONGEST_MESSAGE_KIND = Object.values(MESSAGE_KIND2).reduce((longest, kind) => kind.length > longest.length ? kind : longest, "");
 var PUSH_PAYLOAD_BYTE_ENCODER = new TextEncoder();
 function segmentTextWithProtectedBlocks(text5, options2) {
   if (!text5) return [];
@@ -27960,6 +29879,20 @@ var extractAppLockDirectives = (text5) => {
   };
 };
 
+// utils/contractDirective.ts
+init_define_import_meta_env();
+function extractContractDirectives(input) {
+  const actions = [];
+  const text5 = input.replace(
+    /\[\[ACTION:CONTRACT\s*\|([\s\S]*?)(\]\]|$)/gi,
+    (tag2, fields, closed, index2) => {
+      if (closed) actions.push({ fields: fields.trim(), index: index2, tag: tag2 });
+      return "";
+    }
+  );
+  return { text: text5, actions };
+}
+
 // worker/amsg/src/classifier.ts
 var DATA_TAGS = [
   // [[RECALL: 2024-05]] / [[RECALL: 2024年5]]
@@ -28153,7 +30086,8 @@ function parseDiaryShort(m, type) {
 }
 function classifyLLMOutput(text5, extraTags = []) {
   const dataTags = extraTags.length ? [...DATA_TAGS, ...extraTags] : DATA_TAGS;
-  const social = extractFriendFeedReplyTags(text5);
+  const contracts = extractContractDirectives(text5);
+  const social = extractFriendFeedReplyTags(contracts.text);
   const visits = extractFriendFeedReplyTags(social.text, "HOME_VISIT_REPLY");
   text5 = visits.text;
   const toolCalls = [];
@@ -28174,12 +30108,14 @@ function classifyLLMOutput(text5, extraTags = []) {
     let prefix = text5;
     for (const spec of dataTags) prefix = prefix.replace(spec.re, "");
     prefix = prefix.trim();
+    if (contracts.actions.length) prefix += "\n" + contracts.actions.map((action) => action.tag).join("\n");
     if (social.actions.length) prefix += "\n" + social.actions.map((action) => "[[FRIEND_FEED_REPLY:" + JSON.stringify(action) + "]]").join("\n");
     if (visits.actions.length) prefix += "\n" + visits.actions.map((action) => "[[HOME_VISIT_REPLY:" + JSON.stringify(action) + "]]").join("\n");
     const sanitizedPrefix = sanitizeForNotification(prefix);
     return { kind: "tool-request", prefix, sanitizedPrefix, toolCalls };
   }
   const directives = social.actions.map((action) => ({ type: "friend_feed_reply", action }));
+  directives.push(...contracts.actions.map((action) => ({ type: "contract", fields: action.fields })));
   directives.push(...visits.actions.map((action) => ({ type: "home_visit_reply", action })));
   const { text: textAfterTransfers, events: transferEvents } = extractTransferCommands(visits.text);
   for (const ev of transferEvents) {
@@ -28756,7 +30692,7 @@ function buildScheduledPush(message, build, extraMeta, bannerBody) {
 
 // utils/amsgBundleVersion.ts
 init_define_import_meta_env();
-var AMSG_BUNDLE_VERSION = "2026-12-03.4";
+var AMSG_BUNDLE_VERSION = "2026-12-04.1";
 
 // worker/amsg/src/reproduction.ts
 async function writeDiagnosticStage(writeState, runId, event, fields = {}) {
@@ -29313,6 +31249,22 @@ init_define_import_meta_env();
 // utils/awayMessageCore.ts
 init_define_import_meta_env();
 var AWAY_RENEW_SLACK_MS = 10 * 6e4;
+var DEFAULT_AWAY_QUIET_HOURS = { start: 23 * 60, end: 7 * 60 };
+var isMinuteOfDay = (v) => Number.isInteger(v) && v >= 0 && v < 1440;
+var readAwayQuietHours = (value) => {
+  const v = value;
+  if (!v || !isMinuteOfDay(v.start) || !isMinuteOfDay(v.end) || v.start === v.end) return null;
+  return v.zone === "char" ? { start: v.start, end: v.end, zone: "char" } : { start: v.start, end: v.end };
+};
+var awayQuietHoursEndAt = (ms, quiet2, clocks2) => {
+  if (!quiet2) return null;
+  const tzId = quiet2.zone === "char" ? clocks2.charTzId : clocks2.userTzId;
+  const { hour, minute } = wallClockPartsInZone(ms, { tzId });
+  const m = hour * 60 + minute;
+  const inside = quiet2.start < quiet2.end ? m >= quiet2.start && m < quiet2.end : m >= quiet2.start || m < quiet2.end;
+  if (!inside) return null;
+  return ms - ms % 6e4 + (quiet2.end - m + 1440) % 1440 * 6e4;
+};
 
 // utils/awayMessagePrompt.ts
 var DATE_AFTERGLOW_MS = 3 * 60 * 6e4;
@@ -29434,6 +31386,12 @@ var readMaybeGzippedBody = async (request2) => {
   const stream = new Response(raw2).body.pipeThrough(new DecompressionStream("gzip"));
   return new Response(stream).text();
 };
+var MAX_CHAT_BLOB_KEYS = 200;
+var readChatBlobKeys = (value) => {
+  if (!Array.isArray(value) || !value.every((key) => typeof key === "string" && CHAT_BLOB_KEY_RE.test(key))) return null;
+  const keys = [...new Set(value)];
+  return keys.length <= MAX_CHAT_BLOB_KEYS ? keys : null;
+};
 var isEncryptedEnvelope2 = (value) => {
   if (!value || typeof value !== "object" || Array.isArray(value)) return false;
   const env = value;
@@ -29472,13 +31430,24 @@ var handleInstantChat = async (args) => {
     return fail3(400, "INVALID_CRED_PAYLOAD", "credPayload \u5FC5\u987B\u662F\u52A0\u5BC6\u4FE1\u5C01\uFF08iv / authTag / encryptedData\uFF09");
   }
   let inputKey = "";
+  let userKey = "";
+  let chatBlobKeys = [];
   try {
     if (!env.AMSG_MASTER_KEY) throw new Error("Worker \u7F3A\u5C11 AMSG_MASTER_KEY");
     const key = await deriveUserEncryptionKey(userId, env.AMSG_MASTER_KEY);
+    userKey = key;
     const [state, task] = await Promise.all([
       decryptPayload(body.statePayload, key),
       decryptPayload(body.taskPayload, key)
     ]);
+    if (state && typeof state === "object" && state.chatBlobKeys !== void 0) {
+      const keys = readChatBlobKeys(state.chatBlobKeys);
+      if (!keys) {
+        return fail3(400, "INVALID_CHAT_BLOB_KEYS", `chatBlobKeys \u5FC5\u987B\u662F\u4E0D\u8D85\u8FC7 ${MAX_CHAT_BLOB_KEYS} \u4E2A 64 \u4F4D\u5C0F\u5199 hex \u7684\u6570\u7EC4`);
+      }
+      chatBlobKeys = keys;
+      delete state.chatBlobKeys;
+    }
     const charId = task?.metadata?.charId;
     if (typeof charId !== "string" || !charId || !Array.isArray(state?.entries)) throw new Error("\u7F3A\u5C11\u89D2\u8272\u72B6\u6001");
     const inputEntry = state.entries.find((entry) => entry.namespace === amsgStateNamespace(charId) && entry.key === AMSG_FIRE_PACK_KEY);
@@ -29528,7 +31497,7 @@ var handleInstantChat = async (args) => {
       return null;
     }
   };
-  const forwardIdempotentPut = async (path, envelope, label) => {
+  const forwardIdempotentPut = async (path, envelope, label, method = "PUT") => {
     let response;
     let responseBody = null;
     let cause = null;
@@ -29539,7 +31508,7 @@ var handleInstantChat = async (args) => {
       }
       response = await upstream2.fetch(
         new Request(internalUrl(path), {
-          method: "PUT",
+          method,
           headers: encryptedHeaders,
           body: JSON.stringify(envelope)
         }),
@@ -29551,6 +31520,37 @@ var handleInstantChat = async (args) => {
     }
     return { response, body: responseBody, cause };
   };
+  if (chatBlobKeys.length > 0) {
+    const presenceEnvelope = await encryptPayload({
+      namespace: CHAT_BLOB_NAMESPACE,
+      keys: chatBlobKeys,
+      touchOlderThanMs: CHAT_BLOB_TOUCH_OLDER_THAN_MS
+    }, userKey);
+    const {
+      response: presenceResponse,
+      body: presenceBody,
+      cause: presenceCause
+    } = await forwardIdempotentPut("/client-state/presence", presenceEnvelope, "\u804A\u5929\u56FE\u7247\u67E5\u8BE2", "POST");
+    const presenceData = presenceBody;
+    const missingRaw = presenceData?.data?.missing;
+    if (!presenceResponse.ok || presenceData?.success === false || !Array.isArray(missingRaw)) {
+      return json(presenceResponse.ok ? 502 : presenceResponse.status, {
+        success: false,
+        error: {
+          code: "INSTANT_CHAT_BLOBS_CHECK_FAILED",
+          message: "\u6CA1\u80FD\u786E\u8BA4\u4E91\u7AEF\u5DF2\u6709\u7684\u804A\u5929\u56FE\u7247\uFF0C\u8FD9\u6761\u6CA1\u53D1\u51FA\u53BB",
+          step: "client-state-presence",
+          upstream: presenceBody,
+          ...presenceCause ? { upstreamLog: presenceCause } : {}
+        }
+      });
+    }
+    const requested = new Set(chatBlobKeys);
+    const missing = missingRaw.filter((key) => typeof key === "string" && requested.has(key));
+    if (missing.length > 0) {
+      return fail3(409, "CHAT_BLOBS_MISSING", "\u4E91\u7AEF\u7F3A\u8FD9\u4E00\u8F6E\u8981\u7528\u7684\u56FE\u7247\uFF0C\u8865\u4F20\u540E\u91CD\u53D1", { details: { missing } });
+    }
+  }
   const {
     response: stateResponse,
     body: stateBody,
@@ -32760,6 +34760,65 @@ function buildScheduleChangeResult(args) {
 // worker/amsg/src/nativeFcm.ts
 init_define_import_meta_env();
 
+// utils/amsgApnsPush.ts
+init_define_import_meta_env();
+var APNS_RELAY_ENDPOINT = /^https:\/\/[^/?#]+\/apns\/v1\/[0-9a-f]{64,200}$/;
+var isApnsRelayEndpoint = (endpoint) => typeof endpoint === "string" && APNS_RELAY_ENDPOINT.test(endpoint);
+var isSilentPushPayload = (payload) => {
+  const show = payload.notification?.show;
+  if (show === "never" || show === false) return true;
+  const kind = payload.messageKind;
+  return kind === "reasoning" || kind === "tool-request";
+};
+var readPushDisplay = (rawPayload) => {
+  let payload;
+  try {
+    payload = JSON.parse(rawPayload);
+  } catch {
+    payload = { body: rawPayload };
+  }
+  if (!payload || typeof payload !== "object") payload = { body: rawPayload };
+  if (isSilentPushPayload(payload)) return null;
+  const title = String(
+    payload.notification?.title ?? payload.title ?? payload.contactName ?? payload.metadata?.charName ?? "\u4E3B\u52A8\u6D88\u606F"
+  ).trim() || "\u4E3B\u52A8\u6D88\u606F";
+  const body = String(
+    payload.notification?.body ?? payload.message ?? payload.body ?? ""
+  ).trim() || "\u6709\u4E00\u6761\u65B0\u6D88\u606F";
+  const charId = String(payload.charId ?? payload.metadata?.charId ?? "").trim() || void 0;
+  return { payload, title, body, charId };
+};
+var utf84 = new TextEncoder();
+var jsonBytes = (text5) => utf84.encode(JSON.stringify(text5)).byteLength - 2;
+var truncateJsonText = (text5, maxBytes) => {
+  if (jsonBytes(text5) <= maxBytes) return text5;
+  const budget2 = maxBytes - jsonBytes("\u2026");
+  let used = 0;
+  let kept = "";
+  for (const char of text5) {
+    const cost = jsonBytes(char);
+    if (used + cost > budget2) break;
+    used += cost;
+    kept += char;
+  }
+  return `${kept}\u2026`;
+};
+var TITLE_MAX_BYTES = 120;
+var BODY_MAX_BYTES = 2e3;
+var CHAR_ID_MAX_BYTES = 200;
+var buildApnsAlertContent = (rawPayload) => {
+  const display = readPushDisplay(rawPayload);
+  if (!display) return null;
+  const { payload, title, body, charId } = display;
+  return JSON.stringify({
+    title: truncateJsonText(title, TITLE_MAX_BYTES),
+    body: truncateJsonText(body, BODY_MAX_BYTES),
+    ...charId && jsonBytes(charId) <= CHAR_ID_MAX_BYTES ? { charId } : {},
+    // 'when-visible' 由 App 前台展示时自己处理，不算静音。
+    ...payload.notification?.silent === true ? { silent: true } : {}
+  });
+};
+
 // utils/amsgThirdPartyPush.ts
 init_define_import_meta_env();
 var WXPUSHER_SIMPLE_PUSH_URL = "https://wxpusher.zjiecode.com/api/send/message/simple-push";
@@ -32813,13 +34872,13 @@ function buildThirdPartyClickUrl(baseUrl, charId) {
 
 // worker/amsg/src/nativeFcm.ts
 var accessTokenCache = null;
-var utf83 = new TextEncoder();
+var utf85 = new TextEncoder();
 var bytesToB64u = (bytes) => {
   let binary = "";
   for (const byte of bytes) binary += String.fromCharCode(byte);
   return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
 };
-var textToB64u = (value) => bytesToB64u(utf83.encode(value));
+var textToB64u = (value) => bytesToB64u(utf85.encode(value));
 var pemToPkcs8 = (raw2) => {
   const base64 = raw2.replace(/\\n/g, "\n").replace(/-----BEGIN PRIVATE KEY-----/g, "").replace(/-----END PRIVATE KEY-----/g, "").replace(/\s+/g, "");
   if (!base64) throw new Error("FCM_SERVICE_ACCOUNT_PRIVATE_KEY \u4E0D\u662F\u6709\u6548\u7684 PKCS#8 PEM");
@@ -32856,7 +34915,7 @@ var fetchFcmAccessToken = async (env) => {
     false,
     ["sign"]
   );
-  const signature = await crypto.subtle.sign("RSASSA-PKCS1-v1_5", key, utf83.encode(unsigned));
+  const signature = await crypto.subtle.sign("RSASSA-PKCS1-v1_5", key, utf85.encode(unsigned));
   const assertion = `${unsigned}.${bytesToB64u(new Uint8Array(signature))}`;
   const response = await fetch("https://oauth2.googleapis.com/token", {
     method: "POST",
@@ -32911,7 +34970,7 @@ var buildFcmMessage = (token, rawPayload) => {
       }
     }
   };
-  const bytes = utf83.encode(JSON.stringify(result)).byteLength;
+  const bytes = utf85.encode(JSON.stringify(result)).byteLength;
   if (bytes > 4e3) throw new Error(`FCM_PAYLOAD_TOO_LARGE: ${bytes} bytes\uFF08\u5B89\u5168\u4E0A\u9650 4000\uFF09`);
   return result;
 };
@@ -32944,31 +35003,10 @@ var summarizePushErrorText = (raw2) => {
   return trimmed.replace(/\s+/g, " ").slice(0, 300);
 };
 var createPushChannelError = (code2, status, message) => Object.assign(new Error(message), { code: code2, statusCode: status });
-var isSilentPushPayload = (payload) => {
-  const show = payload.notification?.show;
-  if (show === "never" || show === false) return true;
-  const kind = payload.messageKind;
-  if (kind === "reasoning" || kind === "tool-request") return true;
-  return false;
-};
 var buildThirdPartyPushRequest = (parsed, subscription, rawPayload) => {
-  let payload = {};
-  try {
-    payload = JSON.parse(rawPayload);
-  } catch {
-    payload = { body: rawPayload };
-  }
-  if (isSilentPushPayload(payload)) {
-    return null;
-  }
-  const title = String(
-    payload.notification?.title ?? payload.title ?? payload.contactName ?? payload.metadata?.charName ?? "\u4E3B\u52A8\u6D88\u606F"
-  ).trim() || "\u4E3B\u52A8\u6D88\u606F";
-  const actualBody = String(
-    payload.notification?.body ?? payload.message ?? payload.body ?? ""
-  ).trim();
-  const body = actualBody || "\u6709\u4E00\u6761\u65B0\u6D88\u606F";
-  const charId = String(payload.charId ?? payload.metadata?.charId ?? "").trim() || void 0;
+  const display = readPushDisplay(rawPayload);
+  if (!display) return null;
+  const { payload, title, body, charId } = display;
   const rawAvatarUrl = String(
     payload.avatarUrl ?? payload.notification?.icon ?? payload.metadata?.avatarUrl ?? ""
   ).trim();
@@ -33067,6 +35105,11 @@ var createHybridPushTransport = (env, webPush) => ({
     if (isPollEndpoint(subscription?.endpoint)) return { statusCode: 200, poll: true };
     const thirdParty = parseThirdPartyPushEndpoint(typeof endpoint === "string" ? endpoint : null);
     if (thirdParty) return sendThirdPartyNotification(thirdParty, subscription, payload);
+    if (isApnsRelayEndpoint(endpoint)) {
+      const content = buildApnsAlertContent(payload);
+      if (!content) return { skipped: true, reason: "silent-payload" };
+      return webPush.sendNotification(subscription, content);
+    }
     return webPush.sendNotification(subscription, payload);
   }
 });
@@ -33192,9 +35235,9 @@ var observeRescue = async (env, deps) => {
   const db = dbOf(env);
   if (!db) return null;
   const nowMs = deps.now?.() ?? Date.now();
-  const active = isRescueActive(env);
+  const active2 = isRescueActive(env);
   const current = await readRescueEpisode(db);
-  if (active) {
+  if (active2) {
     if (!current || current.endedAt !== null) {
       const episode = freshEpisode(nowMs);
       if (await startEpisode(db, episode, nowMs)) {
@@ -33404,9 +35447,9 @@ var buildRescueManifest = async (db, nowMs) => {
   if (tables.has("client_state")) {
     const { results } = await db.prepare(
       `SELECT user_id, namespace, key, updated_at, length(value) AS bytes, substr(value, 1, ?) = ? AS chunked
-         FROM client_state WHERE substr(namespace, 1, 1) <> ?
+         FROM client_state WHERE substr(namespace, 1, 1) <> ? AND namespace <> ?
          ORDER BY user_id, namespace, key`
-    ).bind(ROOT_MARKER_PREFIX2.length, ROOT_MARKER_PREFIX2, SEP2).all();
+    ).bind(ROOT_MARKER_PREFIX2.length, ROOT_MARKER_PREFIX2, SEP2, CHAT_BLOB_NAMESPACE).all();
     for (const row of results ?? []) {
       items.push({
         id: `cs:${base64UrlEncode(JSON.stringify([row.user_id, row.namespace, row.key]))}`,
@@ -33850,8 +35893,8 @@ var offloadOversizedPush = async (payload, writeState, charId, clientTaskId, seg
     const value = meta[baton.field];
     if (!hasOffloadable(value)) continue;
     const serialized = typeof value === "string" ? value : JSON.stringify(value);
-    const occurrence = meta.amsgOccurrenceMs;
-    const key = baton.key(typeof occurrence === "number" ? `${clientTaskId}@${occurrence}` : clientTaskId, segmentIndex);
+    const occurrence2 = meta.amsgOccurrenceMs;
+    const key = baton.key(typeof occurrence2 === "number" ? `${clientTaskId}@${occurrence2}` : clientTaskId, segmentIndex);
     const attachment = storeAttachment ? await storeAttachment(serialized, { owner: { type: "character", id: charId }, kind: "sidechannel" }) : null;
     if (!attachment) await writeState(amsgStateNamespace(charId), [{ key, value: serialized }]);
     const { [baton.field]: _moved, ...restMeta } = meta;
@@ -34667,6 +36710,21 @@ var amsgHooks = {
     if (instant && !pack.chat) {
       throw fail3("\u5373\u65F6\u5BF9\u8BDD\u4EFB\u52A1\u7684 fire_pack \u91CC\u6CA1\u6709 chat \u6BB5\uFF08\u4E91\u7AEF\u72B6\u6001\u6CA1\u8DDF\u4E0A\uFF09");
     }
+    let instantChatMessages = pack.chat?.messages ?? [];
+    const chatBlobKeys = instant ? collectChatBlobKeys(instantChatMessages) : [];
+    if (chatBlobKeys.length > 0) {
+      const batchSize = Math.max(4, Math.ceil(chatBlobKeys.length / 8));
+      const blobs = /* @__PURE__ */ new Map();
+      for (let start = 0; start < chatBlobKeys.length; start += batchSize) {
+        const blobRows = await ctx.readState(CHAT_BLOB_NAMESPACE, { keys: chatBlobKeys.slice(start, start + batchSize) });
+        for (const row of blobRows) if (typeof row.value === "string") blobs.set(row.key, row.value);
+      }
+      const missingBlobs = chatBlobKeys.filter((key) => !blobs.has(key));
+      if (missingBlobs.length > 0) {
+        throw fail3("\u8FD9\u4E00\u8F6E\u5E26\u7684\u56FE\u7247\u5728\u4E91\u7AEF\u5DF2\u7ECF\u4E0D\u5B58\u5728\u4E86\uFF08\u8D85\u8FC7\u4FDD\u7559\u671F\u88AB\u6E05\u7406\uFF09\uFF0C\u91CD\u53D1\u4E00\u6B21\u5373\u53EF", { missingBlobs: missingBlobs.length });
+      }
+      instantChatMessages = inlineChatBlobs(instantChatMessages, blobs);
+    }
     if (!instant && pack.template === AMSG2_INSTANT_STUB_TEMPLATE) {
       console.warn("[amsg:fire-pack-stub] fire_pack \u8FD8\u662F\u5373\u65F6\u5BF9\u8BDD\u7684\u5360\u4F4D\u6A21\u677F\uFF0C\u7B49\u5BA2\u6237\u7AEF\u8865\u4F20\u540E\u91CD\u8BD5", {
         taskId: ctx.task.id,
@@ -34713,6 +36771,15 @@ var amsgHooks = {
       if (waitMs > AWAY_DUE_TOLERANCE_MS) {
         console.log("[amsg:defer]", { taskId: ctx.task.id, reason: "away-not-due", dueAt });
         return { defer: { afterMs: Math.min(waitMs, AWAY_MAX_DEFER_MS), reschedule: true } };
+      }
+      const quietEndAt = awayQuietHoursEndAt(
+        ctx.now.getTime(),
+        readAwayQuietHours(taskMeta[AMSG_AWAY_QUIET_META]),
+        { userTzId: pack.userTzId, charTzId: pack.tzId }
+      );
+      if (quietEndAt != null) {
+        console.log("[amsg:defer]", { taskId: ctx.task.id, reason: "away-quiet-hours", dueAt: quietEndAt });
+        return { defer: { afterMs: Math.min(quietEndAt - ctx.now.getTime(), AWAY_MAX_DEFER_MS), reschedule: true } };
       }
     }
     if (!instant && typeof taskMeta.amsgTaskInstruction !== "string") {
@@ -35010,7 +37077,7 @@ ${buildReplyScopeRule(instant ? "user" : "scheduled")}
           replyScopeBlock
         ]
       });
-      const chatMessages = pack.chat.messages;
+      const chatMessages = instantChatMessages;
       const insertAt = pack.chat.timelyInsertAt;
       const timelyAt = Number.isInteger(insertAt) && insertAt >= 1 && insertAt <= chatMessages.length ? insertAt : chatMessages.length;
       const instantMessages = [
@@ -35576,9 +37643,16 @@ var buildWorkerConfig = (env) => {
     // 角色的云端状态抹掉。判据是行本来就有的 updated_at 列，不加列、不动表结构。
     clientStateTtl: {
       [INSTANT_INPUT_NAMESPACE]: INSTANT_INPUT_TTL_DAYS,
+      // 聊天图片按最后一次被引用算：每轮对话受理时会给超过一天没动的图续期（见 instantChat.ts 的查缺）。
+      [CHAT_BLOB_NAMESPACE]: CHAT_BLOB_TTL_DAYS,
       [AMSG_JOB_NAMESPACE]: AMSG_JOB_TTL_DAYS,
       [CLOUD_GEN_NAMESPACE]: CLOUD_GEN_TTL_DAYS,
       [DIAGNOSTIC_NAMESPACE]: DIAGNOSTIC_RETENTION_DAYS
+    },
+    // 聊天图片的总量上限：保留期按时间清，这一条按空间兜底，库不会被图片写满。写入图片后超了
+    // 就从最久没被引用的开始清（判据同样是 updated_at），被清的图下次用到时前端会补传。
+    clientStateQuota: {
+      [CHAT_BLOB_NAMESPACE]: { maxStoredBytes: CHAT_BLOB_POOL_STORED_BYTES }
     },
     cloudData: { resolveOwner: resolveSullyCloudOwnership },
     // 满血 fire-time hooks（onBeforeFire 现场填槽 + onLLMOutput 分类 +
