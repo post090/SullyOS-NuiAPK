@@ -17,7 +17,7 @@ const io = vi.hoisted(() => ({
 vi.mock('./invitations', () => ({ listInvitations: io.list, updateVoyageStopAdjustment: io.update }));
 vi.mock('./wishes', () => ({requestVoyageScheduleWish:io.wish}));
 vi.mock('../activeMsgClient', () => ({ ActiveMsgClient: { writeClientStateValue: io.writeCloud, queueAdjustedVoyageStop:vi.fn() } }));
-vi.mock('../db', () => ({ DB: { getDailySchedule: io.routine } }));
+vi.mock('../db', () => ({ DB: { getDailySchedule: io.routine, getContractRecords: async () => [] } }));
 
 const stop = (day: number, startLocal: string, place: string, durationMinutes = 40): VoyageStop => ({
     day, startLocal, place, durationMinutes, route: '步行', cost: '免费', weatherPlan: '雨天备选',

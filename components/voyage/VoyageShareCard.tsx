@@ -32,8 +32,7 @@ export function VoyageShareCard({ card, text, disabled, onOpen }: { card: Share;
         <span className="voyage-share-paper">
             <span className="voyage-share-head"><span className="voyage-share-from"><small>{title}</small><strong>{card.place}</strong></span>
                 {!picture && <span className="voyage-share-stamp" aria-hidden="true"><Waves size={30}/><PaperPlaneTilt weight="duotone" size={20}/></span>}</span>
-            {card.photo && <><span className="voyage-share-print"><JourneyPhoto photo={card.photo} photoRef={card.photoRef} className="voyage-share-image"/></span>
-                <small className="voyage-share-credit">{card.photo.credit}　{card.photo.license}</small></>}
+            {card.photo && <span className="voyage-share-print"><JourneyPhoto photo={card.photo} photoRef={card.photoRef} className="voyage-share-image"/></span>}
             {picture && !card.photo && <span className="voyage-photo-missing"><ImageSquare aria-hidden="true"/>照片暂不可用</span>}
             <span id={bodyId} className="voyage-share-words">{text}</span>
             <span className="voyage-share-foot"><time>{card.localDate}</time><span>翻到这一页 <ArrowRight size={14} aria-hidden="true"/></span></span>

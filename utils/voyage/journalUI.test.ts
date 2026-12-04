@@ -76,7 +76,11 @@ it('opens only the recipient’s saved photos, credits the work and returns to t
     host.querySelector<HTMLButtonElement>('button[aria-label="查看照片 Bridge"]')!.click();
     const key: string = choose.mock.lastCall![0];
     await render(letter.id,key);
-    expect(Array.from(host.querySelectorAll('figcaption a'), a => a.getAttribute('href'))).toEqual([bridge.sourceUrl,bridge.licenseUrl]);
+    const info = host.querySelector<HTMLDetailsElement>('figcaption details')!;
+    expect(info.open).toBe(false);
+    info.querySelector('summary')!.click();
+    expect(info.open).toBe(true);
+    expect(Array.from(info.querySelectorAll('a'), a => a.getAttribute('href'))).toEqual([bridge.sourceUrl,bridge.licenseUrl]);
     host.querySelector<HTMLButtonElement>('figcaption button')!.click();
     expect(open).toHaveBeenCalledWith(letter.id,entry.id);
     await render(other.id); expect(host.querySelector('img')).toBeNull();
@@ -99,6 +103,8 @@ it('renders assistant mail as a scalloped postcard or a corner-mounted photo and
     find()!.click(); expect(open).toHaveBeenCalledWith(letter.id,actor.id,entry.id,5);
     await render({ ...card, kind:'photo', photo:bridge });
     expect(find()?.querySelector('img')?.getAttribute('src')).toBe(bridge.imageUrl);
+    expect(find()?.textContent).not.toContain(bridge.credit);
+    expect(find()?.textContent).not.toContain(bridge.license);
     await act(async () => find()!.querySelector('img')!.dispatchEvent(new Event('error')));
     expect(find()?.textContent).toContain('图片暂不可用'); expect(find()?.textContent).toContain('从码头给你寄来一封信。');
     expect(find()?.textContent).not.toContain(entry.reply);

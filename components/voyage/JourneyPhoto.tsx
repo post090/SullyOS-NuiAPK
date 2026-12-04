@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { ImageSquare } from '@phosphor-icons/react';
+import { CaretDown, ImageSquare, Info } from '@phosphor-icons/react';
 import { getBlobForRef, isBlobRef } from '../../utils/blobRef';
 import type { VoyagePhoto } from '../../utils/voyage/photos';
 import './JourneyPhoto.css';
@@ -31,9 +31,13 @@ export function JourneyPhoto({ photo, photoRef, className = '' }: { photo: Voyag
         referrerPolicy="no-referrer" onError={() => setFailed(previous => previous.includes(src) ? previous : [...previous, src])}/>;
 }
 
-export function PhotoCredit({ photo }: { photo: VoyagePhoto }) {
-    return <span className="voyage-photo-credit">
-        <a href={photo.sourceUrl} target="_blank" rel="noopener noreferrer">{photo.credit}</a>
-        <a href={photo.licenseUrl} target="_blank" rel="noopener noreferrer">{photo.license}</a>
-    </span>;
+export function PhotoCredit({ photo, showOriginal = false }: { photo: VoyagePhoto; showOriginal?: boolean }) {
+    return <details className="voyage-photo-info">
+        <summary><Info size={16} aria-hidden="true"/>照片信息<CaretDown size={14} aria-hidden="true"/></summary>
+        <span className="voyage-photo-credit">
+            <a href={photo.sourceUrl} target="_blank" rel="noopener noreferrer">{photo.credit}</a>
+            <a href={photo.licenseUrl} target="_blank" rel="noopener noreferrer">{photo.license}</a>
+            {showOriginal && <a href={photo.imageUrl} target="_blank" rel="noopener noreferrer">打开原图</a>}
+        </span>
+    </details>;
 }

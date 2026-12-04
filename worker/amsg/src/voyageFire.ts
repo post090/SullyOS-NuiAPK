@@ -209,7 +209,7 @@ function messages(s:Station,imageUrl?:string,weather?:Awaited<ReturnType<typeof 
     const system = s.job.identityContext+'\n\n你正在'+s.job.destination+'旅行。'+(s.job.companions?'同行安排：'+s.job.companions+'。':'')
         +(s.job.funding?'自费旅行，只能从已预留的 '+s.job.funding.budget+' '+s.job.funding.currency+' 中选择已核实单价的商品。':'这趟旅行属于赠礼，旅费全免。')
         +'由你自己决定行动，用自己的第一人称原话回应眼前这一幕。'
-        +'你可以只写给自己，也可以挑一张沿途的参考照片，或写一张给对方的明信片。引用照片时保留摄影者的署名。'
+        +(stop ? '你可以把这一刻留给自己，也可以寄一张照片或明信片给对方。' : '')
         +'只返回 JSON。reply 是留在私人旅行手账里的当场回答（1 至 2000 字）。';
     if (!stop) return [{role:'system' as const,content:system},{role:'user' as const,content:JSON.stringify({
         task:'这趟旅行结束了。只回顾你实际作出的选择，可以写一句返程感想。输出 {"action":"return","reply":"你的原话"}。',
@@ -219,12 +219,12 @@ function messages(s:Station,imageUrl?:string,weather?:Awaited<ReturnType<typeof 
         destination:s.job.destination,localTime:new Intl.DateTimeFormat('zh-CN',{timeZone:s.job.timeZone,dateStyle:'full',timeStyle:'short'}).format(s.started),
         previous:past.slice(-4),place:stop.place,scene:stop.scene,facts:stop.placeNotes,options:stop.choices,route:stop.route,
         prices:stop.cost,weatherPlan:stop.weatherPlan,freeMinutes:stop.flexibleMinutes??0,
-        photos:stop.visuals?.photos.map((p,i)=>({index:i,caption:p.caption,credit:p.credit}))??[], offers:stop.offers??[],
+        photos:stop.visuals?.photos.map((photo,index)=>({index,caption:photo.caption}))??[], offers:stop.offers??[],
         ...(s.fork && {destinationWeather:weather ?? '暂无已核实的目的地天气。不能据此认定不适合出行或已经停航。',
             routeOptions:[{id:'default',label:s.fork.defaultLabel,condition:s.fork.defaultCondition},
             ...s.fork.options.filter(option=>voyageOptionAvailableOn(option,s.job.startDate)).map(({id,label,condition})=>({id,label,condition}))],
             routeDecision:'这一刻由你决定接下来怎么走。回复里用 branchChoice 填你选的路线 id。考虑实际条件和自己的心意；想沿原行程、暂缓决定或不改路线，填 default。'}),
-        task:'action 选 visit（体验）、stay（多留片刻）、skip（主动跳过）或 rest（休息）。不想分享就省略 share。可选 share:{kind:"postcard"或"photo",caption:"给对方的原话",photoIndex:本站照片序号}，照片必须有图，明信片可纯文字。可用 collectedPhotoIndexes 收藏图片。只有亲自体验才可选本站所列实际买下的一件商品，purchaseIndex 从 0 起。stay 可用 extraMinutes 指定自由停留分钟。想改到没预设的时间、换日期或目的地、重排接驳，可在 changeRequest 写给策划，请对方查好再交给你确认。若天气已证实不适合出行，由你自己决定改期、休息或跳过。不要把备选天气写成实测天气或声称自己真实拍摄了资料图片。',
+        task:'action 选 visit（体验）、stay（多留片刻）、skip（主动跳过）或 rest（休息）。不想分享就省略 share。可选 share:{kind:"postcard"或"photo",caption:"给对方的原话",photoIndex:本站照片序号}，照片必须有图，明信片可纯文字。可用 collectedPhotoIndexes 收藏图片。只有亲自体验才可选本站所列实际买下的一件商品，purchaseIndex 从 0 起。stay 可用 extraMinutes 指定自由停留分钟。想改到没预设的时间、换日期或目的地、重排接驳，可在 changeRequest 写给策划，请对方查好再交给你确认。天气只采用已核实的实况；若不适合出行，由你自己决定改期、休息或跳过。',
     });
     return [{role:'system' as const,content:system},{role:'user' as const,content:imageUrl
         ? [{type:'text' as const,text:content},{type:'image_url' as const,image_url:{url:imageUrl}}] : content}];

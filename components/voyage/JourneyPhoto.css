@@ -1,3 +1,12 @@
 .voyage-photo-missing { display:flex; align-items:center; justify-content:center; gap:.4rem; padding:.6rem; overflow-wrap:anywhere; text-align:center; color:var(--voyage-muted,#746349); background:var(--voyage-tint,#f0e6cc); }
-.voyage-photo-credit { display:flex; flex-wrap:wrap; gap:.35rem .75rem; font-size:.78rem; }
-.voyage-photo-credit a { text-decoration:underline; text-underline-offset:.15em; }
+.voyage-photo-info > summary {
+  display:inline-flex; align-items:center; gap:.35rem; min-height:44px; padding:0 .35rem;
+  cursor:pointer; list-style:none; font-size:.8rem; color:var(--voyage-ink); text-decoration:none;
+}
+.voyage-photo-info > summary::-webkit-details-marker { display:none; }
+.voyage-photo-info[open] > summary > svg:last-child { transform:rotate(180deg); }
+.voyage-photo-credit { display:flex; align-items:center; flex-wrap:wrap; gap:.25rem .5rem; font-size:.78rem; }
+.voyage-photo-credit a {
+  display:inline-flex; align-items:center; min-height:44px; max-width:100%; padding-inline:.65rem;
+  border-radius:.45rem; color:var(--voyage-ink); background:var(--voyage-tint); overflow-wrap:anywhere;
+}

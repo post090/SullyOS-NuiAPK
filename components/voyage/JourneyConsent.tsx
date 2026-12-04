@@ -3,7 +3,7 @@ import React from 'react';
 export function JourneyVision({ name, checked, disabled, onChange }: { name?:string; checked:boolean; disabled:boolean; onChange:(value:boolean)=>void }) {
     return <label className="voyage-journey-consent">
         <input type="checkbox" checked={checked} disabled={disabled} onChange={event => onChange(event.target.checked)}/>
-        <span><strong>让{name || '角色'}看看沿途的照片</strong><small>使用角色模型的读图能力，按需附上有出处的实景照。</small></span>
+        <span><strong>让{name || '角色'}看看沿途的照片</strong></span>
     </label>;
 }
 

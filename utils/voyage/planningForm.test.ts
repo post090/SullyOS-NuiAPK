@@ -278,7 +278,11 @@ it('loads reference photos on opening a stop and retains the attribution and sou
         expect(host.textContent).toContain('图片暂时无法加载');
         expect(host.textContent).toContain(photo.credit);
         expect(host.textContent).toContain('展馆没有发布可转载的照片');
-        expect(Array.from(host.querySelectorAll('figcaption a'), a => a.getAttribute('href'))).toEqual([photo.licenseUrl, photo.sourceUrl, photo.imageUrl]);
+        const info = host.querySelector<HTMLDetailsElement>('figcaption details')!;
+        expect(info.open).toBe(false);
+        info.querySelector('summary')!.click();
+        expect(info.open).toBe(true);
+        expect(Array.from(info.querySelectorAll('a'), a => a.getAttribute('href'))).toEqual([photo.sourceUrl, photo.licenseUrl, photo.imageUrl]);
     } finally {
         await act(async () => root.unmount());
         vi.unstubAllGlobals();

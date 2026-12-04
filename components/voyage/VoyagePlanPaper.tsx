@@ -1,7 +1,9 @@
 import React, { useState } from 'react';
+import { CaretDown } from '@phosphor-icons/react';
 import { travelEffortLabels, type VoyageStop } from '../../utils/voyage/itinerary';
 import { readStopPhotos, type VoyagePhoto } from '../../utils/voyage/photos';
 import type { TripDraft } from '../../utils/voyage/letter';
+import { PhotoCredit } from './JourneyPhoto';
 
 function ReferencePhoto({ photo }: { photo: VoyagePhoto }) {
     const [failed, setFailed] = useState(false);
@@ -13,9 +15,7 @@ function ReferencePhoto({ photo }: { photo: VoyagePhoto }) {
     return <figure className="voyage-photo">
         {failed ? <small>图片暂时无法加载</small> :
             <img src={preview} alt={photo.caption} loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={() => setFailed(true)}/>}
-        <figcaption>{photo.caption}<small className="voyage-meta"><span>{photo.credit}</span><a href={photo.licenseUrl} target="_blank" rel="noopener noreferrer">{photo.license}</a>
-            <a href={photo.sourceUrl} target="_blank" rel="noopener noreferrer">原始作品</a>
-            <a href={photo.imageUrl} target="_blank" rel="noopener noreferrer">打开图片</a></small></figcaption>
+        <figcaption>{photo.caption}<PhotoCredit photo={photo} showOriginal/></figcaption>
     </figure>;
 }
 
@@ -23,10 +23,11 @@ function StopReferences({ stop }: { stop: VoyageStop }) {
     if (!stop.visuals) return null;
     // Imported approvals can predate this client or come from an edited backup.
     let visuals;
-    try { visuals = readStopPhotos(stop.visuals); } catch { return <><dt>实景参考照</dt><dd>本站照片资料无效</dd></>; }
-    return <><dt>实景参考照</dt><dd>{visuals.photos.length
+    try { visuals = readStopPhotos(stop.visuals); } catch { return <><dt>沿途照片</dt><dd>照片暂不可用</dd></>; }
+    return <><dt>沿途照片</dt><dd>{visuals.photos.length
         ? visuals.photos.map(photo => <ReferencePhoto key={photo.imageUrl} photo={photo}/>)
-        : visuals.unavailableReason}</dd></>;
+        : <details className="voyage-photo-info"><summary>暂无照片<CaretDown size={14} aria-hidden="true"/></summary>
+            <p>{visuals.unavailableReason}</p></details>}</dd></>;
 }
 
 function PlanStop({ stop, sources }: { stop: VoyageStop; sources: string[] }) {

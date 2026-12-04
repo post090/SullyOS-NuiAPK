@@ -215,6 +215,12 @@ describe('后台旅行',()=>{
         const second=JSON.stringify(await r.start());
         expect(second).toContain(picture.caption);
         expect(second).not.toContain(picture.imageUrl);
+        for (const request of [first, second]) {
+            expect(request).toContain(picture.caption);
+            expect(request).not.toContain(picture.credit);
+            expect(request).not.toContain(picture.license);
+            expect(request).not.toMatch(/摄影者|资料图片|声称自己.{0,6}拍摄/);
+        }
         await r.reply({action:'visit',reply:'我在岸边站了一会。',collectedPhotoIndexes:[0,9],share:{kind:'photo',caption:'寄你水边的这张。',photoIndex:0}});
         expect(parseVoyageExperience(r.rows.get('experience:0'))).toMatchObject({collectedPhotoIndexes:[0],
             share:{kind:'photo',photoIndex:0,caption:'寄你水边的这张。'}});
