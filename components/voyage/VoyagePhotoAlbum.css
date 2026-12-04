@@ -1,18 +1,43 @@
-.voyage-photo-album { flex:1; min-height:0; overflow:auto; overscroll-behavior:contain; padding:1rem 1rem calc(1rem + var(--safe-bottom,0px)); background:var(--voyage-bg); color:var(--voyage-text); overflow-wrap:anywhere; }
-.voyage-photo-album > * { max-width:36rem; margin:0 auto; }
-.voyage-photo-album > p { color:var(--voyage-muted); padding:.75rem; }
-.voyage-photo-album > p button { min-height:44px; padding-inline:1rem; text-decoration:underline; }
-.voyage-photo-album h2 { font:650 1.36rem/1.4 var(--voyage-serif); }
-.voyage-album-trips { display:grid; gap:.8rem; }
-.voyage-album-trips button { display:grid; grid-template-columns:4.5rem minmax(0,1fr) auto; align-items:center; gap:1rem; padding:.5rem 1rem .5rem .5rem; text-align:start; background:var(--voyage-face); border:1px solid var(--voyage-line); border-radius:5px 13px 9px 5px; }
-.voyage-album-trips button > :first-child { width:4.5rem; height:4.5rem; object-fit:cover; border-radius:3px; }
-.voyage-album-trips small, .voyage-album-print time { display:block; font-size:.78rem; color:var(--voyage-muted); }
-.voyage-album-day h3 { padding:1rem 0 .5rem; color:var(--voyage-muted); font-size:.82rem; }
-.voyage-album-day > div { display:grid; grid-template-columns:repeat(auto-fill,minmax(min(8rem,100%),1fr)); gap:.65rem; }
-.voyage-album-day button, .voyage-album-print { background:var(--voyage-face); border:1px solid var(--voyage-line); border-radius:5px; box-shadow:0 2px 0 var(--voyage-tint); padding:.38rem; }
-.voyage-album-day button > :first-child { width:100%; aspect-ratio:1; object-fit:cover; }
-.voyage-album-day button > span:last-child { display:block; padding-top:.38rem; font-size:.8rem; }
-.voyage-album-print { padding:clamp(.5rem,3%,1rem); }
-.voyage-album-print > :first-child { display:block; width:100%; max-height:65dvh; object-fit:contain; }
-.voyage-album-print figcaption { display:grid; gap:.4rem; padding:.75rem .25rem .1rem; }
-.voyage-album-print button { display:flex; align-items:center; gap:.45rem; min-height:44px; justify-self:start; font-weight:600; color:var(--voyage-ink); }
+.voyage-album-entry {
+  display: flex; align-items: center; gap: 12px; min-height: 48px; margin: 8px 12px 0; padding: 8px 16px;
+  color: var(--voyage-text); background: var(--voyage-face); border: 1px solid var(--voyage-line); border-radius: var(--voyage-control-edge); text-align: start;
+}
+.voyage-album-entry > svg:first-child { color: var(--voyage-blue-ink); }
+.voyage-album-entry > svg:last-child { margin-inline-start: auto; }
+.voyage-photo-album {
+  flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; overflow-wrap: anywhere;
+  padding: 20px max(20px,env(safe-area-inset-right)) calc(24px + var(--safe-bottom,0px)) max(20px,env(safe-area-inset-left));
+  background-color: var(--voyage-bg); background-image: var(--voyage-grain); color: var(--voyage-text); font-size: 15px;
+}
+.voyage-photo-album > * { max-width: 36rem; margin: 0 auto; }
+.voyage-photo-album > p { color: var(--voyage-muted); }
+.voyage-photo-album > p button, .voyage-album-print button {
+  display: inline-flex; align-items: center; gap: 8px; min-height: 44px; min-width: 44px; padding: 8px 12px;
+  border: 1.5px solid var(--voyage-blue); border-radius: var(--voyage-control-edge); color: var(--voyage-blue-ink); font-size: 13px; text-align: start;
+}
+.voyage-photo-album > p button { margin-inline-start: 8px; }
+.voyage-photo-album h2 { font: 500 24px/1.4 var(--voyage-serif); }
+.voyage-album-empty { display: grid; justify-items: center; gap: 16px; padding: 32px 4px; font-size: 15px; }
+.voyage-album-empty .voyage-spot { --voyage-spot-size: 80px; }
+.voyage-album-trips { display: grid; gap: 16px; }
+.voyage-album-trips button {
+  display: grid; grid-template-columns: clamp(60px,20%,84px) minmax(0,1fr) 16px; gap: 16px; align-items: center; padding: 4px 16px 4px 4px;
+  text-align: start; color: var(--voyage-text); background: var(--voyage-face); border: 1px solid var(--voyage-line); border-radius: var(--voyage-edge);
+}
+.voyage-album-trips button > :first-child { inline-size: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 14px; }
+.voyage-album-trips strong, .voyage-album-print strong { font: 500 17px/1.4 var(--voyage-serif); }
+.voyage-album-trips small, .voyage-album-print time { display: block; margin-top: 4px; color: var(--voyage-muted); font-size: 13px; }
+.voyage-album-day h3 { display: flex; align-items: center; gap: 12px; margin: 24px 0 12px; font: 500 22px/1.4 var(--voyage-script); }
+.voyage-album-day h3::after { content: ''; flex: 1; height: 1px; background: var(--voyage-line); }
+.voyage-album-day > div { display: grid; grid-template-columns: repeat(auto-fill,minmax(min(124px,100%),1fr)); gap: 12px; }
+.voyage-album-day button, .voyage-album-print { min-width: 0; padding: 3px; color: var(--voyage-text); background: var(--voyage-face); border: 1px solid var(--voyage-line); border-radius: var(--voyage-edge); }
+.voyage-album-day button > :first-child { width: 100%; display: block; aspect-ratio: 1; object-fit: cover; border-radius: 14px; }
+.voyage-album-day button > .voyage-photo-missing { display: grid; align-content: center; justify-items: center; }
+.voyage-album-day button > span:last-child { display: block; padding: 8px; text-align: start; font-size: 13px; }
+.voyage-album-print { box-shadow: var(--voyage-shadow); }
+.voyage-album-print > :first-child { width: 100%; max-height: 64vh; max-height: 64dvh; object-fit: contain; border-radius: 14px; }
+.voyage-photo-album img { display: block; filter: var(--voyage-photo-tone); }
+.voyage-album-print figcaption { display: grid; gap: 8px; padding: 16px; }
+.voyage-album-print figcaption time { margin: 0; font: 500 21px/1.2 var(--voyage-script); }
+.voyage-album-print figcaption p { margin: 0; }
+.voyage-album-print button { justify-self: start; }

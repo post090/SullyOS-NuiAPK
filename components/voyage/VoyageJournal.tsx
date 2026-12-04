@@ -8,6 +8,8 @@ import type { TravelInvitation } from '../../utils/voyage/letter';
 import type { VoyageExperience } from '../../utils/voyage/journalTypes';
 import { keptPhotos } from '../../utils/voyage/journalPhotos';
 import { JourneyPhoto, PhotoCredit } from './JourneyPhoto';
+import VoyageSpot from './VoyageSpot';
+import './VoyageJournal.css';
 import VoyageUpcoming from './VoyageUpcoming';
 import { JourneyVision } from './JourneyConsent';
 
@@ -30,7 +32,7 @@ function JournalEntry({ entry, letter, selected }: { entry: VoyageExperience; le
     }, [selected]);
     return <article className="voyage-journal-entry" ref={ref} tabIndex={-1} data-current={selected || undefined}>
         <header><small><time dateTime={new Date(entry.scheduledAt).toISOString()}>{entry.localDate}　{new Intl.DateTimeFormat('zh-CN', {timeZone: letter.approvedPlan?.travelDates?.timeZone, hour:'2-digit',minute:'2-digit',hour12:false}).format(entry.scheduledAt)}</time>
-            <span>{actionLabels[entry.action]}{entry.delayMinutes ? ' ' + entry.delayMinutes + ' 分钟' : ''}</span></small><h3>{entry.place}</h3></header>
+            <span>{actionLabels[entry.action]}{entry.delayMinutes ? ' ' + entry.delayMinutes + ' 分钟' : ''}</span></small><h3><MapPin size={17} weight="light" aria-hidden="true"/>{entry.place}</h3></header>
         {entry.reply && <blockquote>{entry.reply}</blockquote>}
         {entry.action !== 'skip' && stop?.scene && <details><summary>当时的现场 <CaretDown size={15}/></summary><p>{stop.scene}</p></details>}
         {entry.changeRequest && <p className="voyage-entry-change">想调整的安排　{entry.changeRequest}</p>}
@@ -95,7 +97,7 @@ export function VoyageJournal({ letter, actor, experienceId, onAlbum }: {
         } finally { pending.current = false; setBusy(false); }
     }
     return <div className="voyage-journal">
-        <header className="voyage-book-title voyage-journal-title"><span className="voyage-journal-sticker" aria-hidden="true"><Suitcase size={24} weight="duotone"/></span>
+        <header className="voyage-book-title voyage-journal-title"><VoyageSpot subject={journey?.status === 'traveling' ? 'pin' : 'notebook'} className="voyage-journal-sticker"/>
             <div><small>{primary}</small><h2>{plan.content.destination}</h2>
                 {plan.travelDates && <p><time>{plan.travelDates.startDate}</time> 至 <time>{plan.travelDates.endDate}</time></p>}</div>
         </header>

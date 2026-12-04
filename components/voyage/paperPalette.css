@@ -1,17 +1,109 @@
-.voyage-app, .voyage-invite-message, .voyage-share, .voyage-photo-album, .voyage-receipt-note {
-  --voyage-bg: #f9f3e5;
-  --voyage-face: #fffbf1;
-  --voyage-text: #49391f;
-  --voyage-muted: #746349;
-  --voyage-line: #d8c9a9;
-  --voyage-ink: #75511e;
-  --voyage-tint: #f0e6cc;
-  --voyage-honey: #f3ce6e;
-  --voyage-button-text: #473319;
-  --voyage-sheet-edge: #d9c184;
-  --voyage-grid: #e9dfc8;
-  --voyage-coral: #cd8772;
-  --voyage-mint: #90b4a0;
-  --voyage-lilac: #b6a4c5;
-  --voyage-serif: 'Noto Serif CJK SC', 'Songti SC', SimSun, serif;
+@font-face {
+  font-family: 'Voyage Caveat';
+  src: url('../../assets/fonts/voyage-caveat-latin.woff2') format('woff2');
+  font-style: normal;
+  font-weight: 400 600;
+  font-display: swap;
+  unicode-range: U+0020-007E, U+00A0-00FF, U+2010-202F;
 }
+
+:where(.voyage-app, .voyage-invite-message, .voyage-share, .voyage-photo-album, .voyage-album-bar, .voyage-album-entry, .voyage-receipt-note) {
+  --voyage-bg: #fbf7ef;
+  --voyage-face: #fffdf8;
+  --voyage-text: #33302b;
+  --voyage-pencil: #8a857c;
+  --voyage-muted: #706a61;
+  --voyage-line: #efe8da;
+  --voyage-sheet-edge: #d9cdb7;
+  --voyage-ink: #4d4941;
+  --voyage-honey: #ecb73d;
+  --voyage-honey-pressed: #d8a535;
+  --voyage-button-text: #33302b;
+  --voyage-tint: #fae8b0;
+  --voyage-blue: #9cb8c4;
+  --voyage-blue-ink: #4e6670;
+  --voyage-coral: #d99a86;
+  --voyage-mint: #a9bca0;
+  --voyage-neutral: #ece9e2;
+  --voyage-note-paper: #fcf4db;
+  --voyage-shadow: 0 8px 24px rgba(90,70,30,.06);
+  --voyage-photo-tone: saturate(.94) sepia(.035);
+  --voyage-grain: url('../../assets/voyage-paper-grain.png');
+  --voyage-sans: 'Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif;
+  --voyage-serif: 'Noto Serif SC','Noto Serif CJK SC','Songti SC','STSong',serif;
+  --voyage-script: 'Voyage Caveat',cursive;
+  --voyage-edge: 18px;
+  --voyage-control-edge: 12px;
+  font-family: var(--voyage-sans);
+  line-height: 1.6;
+  color: var(--voyage-text);
+  color-scheme: light;
+}
+:where(.voyage-app.voyage-dark, .voyage-app.voyage-dark .voyage-receipt-note, :is(.voyage-photo-album,.voyage-album-bar,.voyage-album-entry).voyage-dark,
+       [data-voyage-theme='dark'] :is(.voyage-invite-message,.voyage-share,.voyage-receipt-note)) {
+  --voyage-bg: #292724;
+  --voyage-face: #33302c;
+  --voyage-text: #f3ede1;
+  --voyage-pencil: #b2a99b;
+  --voyage-muted: #c6beb0;
+  --voyage-line: #4f4a41;
+  --voyage-sheet-edge: #736855;
+  --voyage-ink: #e3dacb;
+  --voyage-tint: #554a32;
+  --voyage-blue: #91a9b2;
+  --voyage-blue-ink: #bbd0d6;
+  --voyage-coral: #c59280;
+  --voyage-mint: #95a98e;
+  --voyage-neutral: #403d38;
+  --voyage-note-paper: #3d382d;
+  color-scheme: dark;
+}
+
+.voyage-bar {
+  flex: none; display: grid; align-items: center; grid-template-columns: 44px minmax(0,1fr) 44px;
+  min-height: calc(52px + var(--chrome-top,0px));
+  padding: var(--chrome-top,0px) max(12px,env(safe-area-inset-right)) 0 max(12px,env(safe-area-inset-left));
+  border-bottom: 1px solid var(--voyage-line); background-color: var(--voyage-bg);
+}
+.voyage-bar h1 { margin: 0; text-align: center; font: 500 20px/1.4 var(--voyage-serif); color: var(--voyage-text); }
+.voyage-bar button { display: grid; place-items: center; margin: 0; width: 44px; height: 44px; border-radius: var(--voyage-control-edge); }
+:is(.voyage-album-bar button,.voyage-album-entry):focus-visible { outline: 2px solid var(--voyage-blue-ink); outline-offset: 2px; }
+:where(.voyage-app, .voyage-photo-album, .voyage-invite-message, .voyage-share, .voyage-receipt-note) :where(button, input, select, textarea, summary, a):focus-visible,
+:is(button.voyage-invite-message, button.voyage-share, button.voyage-receipt-note):focus-visible {
+  outline: 2px solid var(--voyage-blue-ink);
+  outline-offset: 2px;
+}
+:where(.voyage-app, .voyage-photo-album) :where(button, summary, select),
+:is(button.voyage-invite-message, button.voyage-share, button.voyage-receipt-note) {
+  -webkit-tap-highlight-color: transparent;
+}
+@media (prefers-reduced-motion: no-preference) {
+  :where(.voyage-app, .voyage-photo-album) button:not(:disabled),
+  :is(button.voyage-invite-message,button.voyage-share,button.voyage-receipt-note):not(:disabled) {
+    transition: transform 160ms ease-out, background-color 160ms ease-out;
+  }
+  :where(.voyage-app, .voyage-photo-album) button:not(:disabled):active,
+  :is(button.voyage-invite-message,button.voyage-share,button.voyage-receipt-note):not(:disabled):active {
+    transform: scale(.98);
+  }
+}
+.voyage-spot {
+  display: inline-block;
+  flex: none;
+  inline-size: var(--voyage-spot-size, 44px);
+  aspect-ratio: 1;
+  vertical-align: middle;
+  pointer-events: none;
+  background: url('../../assets/voyage-journal-spots.webp') no-repeat;
+  background-size: 500% 200%;
+}
+.voyage-spot[data-spot='suitcase'] { background-position: 0 0; }
+.voyage-spot[data-spot='camera'] { background-position: 25% 0; }
+.voyage-spot[data-spot='map'] { background-position: 50% 0; }
+.voyage-spot[data-spot='compass'] { background-position: 75% 0; }
+.voyage-spot[data-spot='balloon'] { background-position: 100% 0; }
+.voyage-spot[data-spot='plane'] { background-position: 0 100%; }
+.voyage-spot[data-spot='pin'] { background-position: 25% 100%; }
+.voyage-spot[data-spot='postcard'] { background-position: 50% 100%; }
+.voyage-spot[data-spot='notebook'] { background-position: 75% 100%; }
+.voyage-spot[data-spot='sailboat'] { background-position: 100% 100%; }

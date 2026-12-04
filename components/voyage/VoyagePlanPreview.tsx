@@ -7,6 +7,7 @@ import { readVoyageReviewSnapshot } from '../../utils/voyage/reviewHistory';
 import VoyagePlanPaper from './VoyagePlanPaper';
 import './paperPalette.css';
 import '../../apps/voyage.css';
+import './VoyagePlanPreview.css';
 
 export interface ReviewTarget { letterId:string; charId:string; version:number; digest:string; reading?:string }
 

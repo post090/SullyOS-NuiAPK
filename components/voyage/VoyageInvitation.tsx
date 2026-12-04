@@ -2,6 +2,7 @@ import React, { type ReactNode } from 'react';
 import { ArrowRight, Heart, PaperPlaneTilt } from '@phosphor-icons/react';
 import { companionOptions, invitationBodyFor, invitationTitle, type InvitationOccasion } from '../../utils/voyage/letter';
 import './paperPalette.css';
+import VoyageSpot from './VoyageSpot';
 import './VoyageInvitation.css';
 
 function InvitationHeading({ occasion, recipient }: { occasion: InvitationOccasion; recipient?: string }) {
@@ -12,7 +13,8 @@ function InvitationHeading({ occasion, recipient }: { occasion: InvitationOccasi
             {occasion === 'birthday' && <span className="voyage-invite-script" lang="en">Happy Birthday</span>}
             <span className="voyage-invite-title">{invitationTitle(occasion)}</span>
         </span>
-        <span className="voyage-invite-sticker" aria-hidden="true"/>
+        {occasion === 'birthday' ? <span className="voyage-birthday-postage" aria-hidden="true"><VoyageSpot subject="postcard"/><Heart className="voyage-birthday-mark" size={18} weight="light"/></span>
+            : <VoyageSpot subject="plane" className="voyage-invite-sticker"/>}
     </Heading>;
 }
 

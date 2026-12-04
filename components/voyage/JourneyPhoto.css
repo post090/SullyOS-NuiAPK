@@ -1,12 +1,21 @@
-.voyage-photo-missing { display:flex; align-items:center; justify-content:center; gap:.4rem; padding:.6rem; overflow-wrap:anywhere; text-align:center; color:var(--voyage-muted,#746349); background:var(--voyage-tint,#f0e6cc); }
-.voyage-photo-info > summary {
-  display:inline-flex; align-items:center; gap:.35rem; min-height:44px; padding:0 .35rem;
-  cursor:pointer; list-style:none; font-size:.8rem; color:var(--voyage-ink); text-decoration:none;
+.voyage-photo-missing {
+  display: flex; align-items: center; justify-content: center; gap: 8px; min-width: 0; padding: 12px;
+  overflow-wrap: anywhere; text-align: center; color: var(--voyage-muted); background: var(--voyage-neutral); font: 400 13px/1.5 var(--voyage-sans);
 }
-.voyage-photo-info > summary::-webkit-details-marker { display:none; }
-.voyage-photo-info[open] > summary > svg:last-child { transform:rotate(180deg); }
-.voyage-photo-credit { display:flex; align-items:center; flex-wrap:wrap; gap:.25rem .5rem; font-size:.78rem; }
+.voyage-photo-missing > svg { flex: none; }
+.voyage-journal-entry figure > img, .voyage-plan figure > img {
+  box-sizing: border-box; display: block; width: 100%; height: auto; padding: 3px; background: var(--voyage-face);
+  border: 1px solid var(--voyage-line); border-radius: var(--voyage-edge); filter: var(--voyage-photo-tone);
+}
+.voyage-photo-info > summary {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding-inline: 4px;
+  cursor: pointer; list-style: none; color: var(--voyage-blue-ink); font: 400 13px/1.6 var(--voyage-sans); text-decoration: none;
+}
+.voyage-photo-info > summary::-webkit-details-marker { display: none; }
+.voyage-photo-info[open] > summary > svg:last-child { transform: rotate(180deg); }
+.voyage-photo-credit { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; font-size: 13px; }
 .voyage-photo-credit a {
-  display:inline-flex; align-items:center; min-height:44px; max-width:100%; padding-inline:.65rem;
-  border-radius:.45rem; color:var(--voyage-ink); background:var(--voyage-tint); overflow-wrap:anywhere;
+  display: inline-flex; align-items: center; min-height: 44px; max-width: 100%; padding-inline: 12px;
+  border: 1px solid var(--voyage-line); border-radius: var(--voyage-control-edge); color: var(--voyage-blue-ink);
+  background: var(--voyage-face); overflow-wrap: anywhere; text-decoration: none;
 }

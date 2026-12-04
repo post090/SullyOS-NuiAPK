@@ -1,0 +1,60 @@
+.voyage-journal { display: grid; gap: 16px; }
+.voyage-journal-title { display: flex; align-items: center; gap: 16px; padding: 12px 0 20px; border-bottom: 1px solid var(--voyage-sheet-edge); }
+.voyage-journal-title > div { min-width: 0; }
+.voyage-journal-title .voyage-spot { --voyage-spot-size: clamp(48px,15vw,76px); }
+.voyage-journal-title small { margin-bottom: 4px; }
+.voyage-journal-title p { margin: 4px 0 0; color: var(--voyage-muted); font-size: 13px; }
+.voyage-journal-title time, .voyage-journal-entry header time { font: 500 19px/1.4 var(--voyage-script); }
+.voyage-journal-progress, .voyage-journal-entry header small, .voyage-journal-entry header h3, .voyage-return-note h3, .voyage-wishes h3 {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 8px;
+}
+.voyage-journal-progress { color: var(--voyage-muted); font-size: 13px; }
+.voyage-journal-progress .voyage-link { margin-inline-start: auto; }
+.voyage-journal-entry { min-width: 0; padding-block: 4px 20px; border-bottom: 1px solid var(--voyage-line); overflow-wrap: anywhere; }
+.voyage-journal-entry[data-current] { border-inline-start: 3px solid var(--voyage-mint); padding-inline-start: 12px; }
+.voyage-journal-entry header small { justify-content: space-between; color: var(--voyage-muted); }
+.voyage-journal .voyage-journal-entry h3 { margin: 8px 0; }
+.voyage-journal-entry header h3 svg { flex: none; color: var(--voyage-blue-ink); }
+.voyage-journal-entry blockquote, .voyage-return-note {
+  margin: 12px 0; padding: 16px 20px; border-radius: 4px 14px 12px 5px; border-inline-start: 2px solid var(--voyage-sheet-edge);
+  background: var(--voyage-note-paper); color: var(--voyage-text); line-height: 1.75; white-space: pre-wrap;
+}
+.voyage-journal-entry details > p, .voyage-entry-change { color: var(--voyage-muted); white-space: pre-wrap; }
+.voyage-journal-entry :where(p,figure), .voyage-mail-copy { margin: 12px 0; }
+.voyage-journal-entry figure > .voyage-photo-missing { min-height: 108px; border-radius: 14px; }
+.voyage-journal-entry figcaption { padding: 8px; font-size: 13px; }
+.voyage-journal-entry summary, .voyage-upcoming > summary { color: var(--voyage-blue-ink); }
+.voyage-journal-entry details[open] > summary > svg:last-child, .voyage-upcoming[open] > summary svg { transform: rotate(180deg); }
+.voyage-mail-copy { padding: 12px 16px; border-inline-start: 2px solid var(--voyage-blue); }
+.voyage-mail-copy small, .voyage-upcoming small { color: var(--voyage-muted); font-size: 13px; }
+.voyage-mail-copy p, .voyage-return-note p { margin: 4px 0 0; white-space: pre-wrap; }
+.voyage-receipt {
+  position: relative; display: grid; grid-template-columns: minmax(0,.85fr) minmax(0,1.15fr); gap: 8px 4px;
+  padding: 20px 16px 16px; margin: 16px 0 0; background: var(--voyage-face); border-radius: 3px 3px 12px 12px;
+  box-shadow: var(--voyage-shadow); font-size: 13px; font-variant-numeric: tabular-nums;
+}
+.voyage-receipt::before {
+  content: ''; position: absolute; inset: 0 0 auto; height: 4px;
+  background: radial-gradient(circle at 4px 0, var(--voyage-bg) 3px, transparent 3.5px) 0 0 / 8px 4px repeat-x;
+}
+.voyage-receipt dt { display: flex; align-items: baseline; gap: 4px; color: var(--voyage-muted); }
+.voyage-receipt dt::after { content: ''; flex: 1; border-bottom: 1px dotted var(--voyage-sheet-edge); }
+.voyage-receipt dd { margin: 0; text-align: end; overflow-wrap: anywhere; }
+.voyage-receipt dt:first-of-type, .voyage-receipt dd:first-of-type { font-weight: 600; color: var(--voyage-text); }
+.voyage-receipt dd:last-child, .voyage-receipt dt:last-of-type { padding-top: 8px; border-top: 1px solid var(--voyage-line); }
+.voyage-receipt dd:last-child { font-weight: 600; }
+.voyage-wishes, .voyage-party, .voyage-upcoming { margin-block: 16px; padding-block: 8px; border-block: 1px solid var(--voyage-line); overflow-wrap: anywhere; }
+.voyage-party summary::after { content: ''; width: 8px; height: 8px; margin-inline-start: auto; border: solid var(--voyage-muted); border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); }
+.voyage-party[open] summary::after { transform: rotate(225deg); }
+.voyage-wishes > div + div, .voyage-upcoming li + li { border-top: 1px solid var(--voyage-line); }
+.voyage-wishes p, .voyage-party p { margin-block: 8px; }
+.voyage-body .voyage-wishes h3, .voyage-journal .voyage-return-note h3 { margin: 0; }
+.voyage-upcoming { margin: 0; }
+.voyage-upcoming summary { justify-content: space-between; }
+.voyage-upcoming ul { list-style: none; margin: 0; padding: 0; }
+.voyage-upcoming li { padding: 12px 0; }
+.voyage-upcoming li > div, .voyage-upcoming form, .voyage-upcoming form label { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.voyage-upcoming li > div { justify-content: space-between; }
+.voyage-upcoming form { margin-block: 8px; }
+.voyage-upcoming input { width: 4.5em; font-variant-numeric: tabular-nums; }
+.voyage-stop-journey { justify-self: start; }

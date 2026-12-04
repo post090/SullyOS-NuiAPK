@@ -1,0 +1,26 @@
+.voyage-preview-backdrop {
+  position: fixed; inset: 0; z-index: 140; display: flex; align-items: flex-end; justify-content: center;
+  padding-top: max(12px,var(--safe-top,0px),env(safe-area-inset-top)); background: rgba(43,39,32,.4);
+}
+.voyage-app.voyage-plan-preview {
+  width: min(100%,38rem); max-width: 100%; height: min(88%,54rem); min-height: 0; overflow: hidden;
+  padding: 12px max(20px,env(safe-area-inset-right)) max(12px,calc(var(--safe-bottom,0px) + 8px),env(safe-area-inset-bottom)) max(20px,env(safe-area-inset-left));
+  border: 1px solid var(--voyage-sheet-edge); border-bottom: none; border-radius: 22px 22px 0 0; color: var(--voyage-text);
+}
+.voyage-plan-preview > header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-bottom: 8px; }
+.voyage-plan-preview header h2 { display: flex; align-items: baseline; flex-wrap: wrap; gap: 8px; margin: 0; font: 500 20px/1.4 var(--voyage-serif); }
+.voyage-plan-preview header small { color: var(--voyage-muted); font: 400 13px/1.6 var(--voyage-sans); }
+.voyage-plan-preview header button { flex: none; color: var(--voyage-ink); }
+.voyage-preview-tabs { flex: none; }
+.voyage-preview-page { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 16px 2px 12px; scrollbar-gutter: stable; }
+.voyage-preview-page:focus-visible { outline: 2px solid var(--voyage-blue); outline-offset: -2px; }
+.voyage-preview-page > [role='status'] { padding: 12px; color: var(--voyage-muted); }
+.voyage-reading-copy {
+  margin: 0; padding: 24px clamp(16px,5%,24px); border: 1px solid var(--voyage-line); border-radius: var(--voyage-edge);
+  background-color: var(--voyage-face); background-image: var(--voyage-grain); box-shadow: var(--voyage-shadow);
+  color: var(--voyage-text); font: 400 15px/1.85 var(--voyage-sans); white-space: pre-wrap; overflow-wrap: anywhere;
+}
+@media (min-width: 640px) and (min-height: 580px) {
+  .voyage-preview-backdrop { align-items: center; padding: 20px; }
+  .voyage-app.voyage-plan-preview { border: 1px solid var(--voyage-sheet-edge); border-radius: 22px; }
+}

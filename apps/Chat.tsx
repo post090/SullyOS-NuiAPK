@@ -4261,6 +4261,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
             <ChatRuntimeStyle />
             <div
                 className={`sully-chat-root ${finalRootClass}`}
+                data-voyage-theme={osTheme.darkMode ? 'dark' : undefined}
                 style={finalRootStyle}
             >
              {/* 聊天细节微调（外观 App 可视化设置生成）：排在用户自定义 CSS 之前——

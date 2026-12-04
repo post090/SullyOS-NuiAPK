@@ -67,7 +67,7 @@ export function VoyageRecipientTicket({ characters, actor, onSelect }: {
         <div className="voyage-ticket-name"><span>旅行者</span>
             <strong>{actor.name}{canSwitch && <CaretDown size={15} weight="bold" aria-hidden="true"/>}</strong>
         </div>
-        <span className="voyage-ticket-stub" aria-hidden="true"><span className="voyage-sticker"/></span>
+        <span className="voyage-ticket-stub" aria-hidden="true"><span className="voyage-ticket-perforation"/></span>
         {canSwitch && <select aria-label="选择角色" value={actor.id} onChange={e => onSelect(e.target.value)}>
             {characters.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
         </select>}

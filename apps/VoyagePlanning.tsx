@@ -165,7 +165,7 @@ export default function VoyagePlanning({ letter, actor, reviewAs }: { letter: Tr
         </section>;
     if (approved) return <div className="voyage-planning"><PlanPaper draft={approved} approved/>
         {incomplete && <><p>本机只保存了部分已批准资料。</p>{connection
-            ? <button disabled={busy} onClick={() => void run('refresh')}>同步完整行程</button> : connectForm}</>}
+            ? <button className="voyage-secondary" disabled={busy} onClick={() => void run('refresh')}>同步完整行程</button> : connectForm}</>}
         {busy && <p role="status">正在同步…</p>}{error && <p className="voyage-error" role="alert">{error}</p>}
         {connection && <button className="voyage-link" disabled={busy} onClick={disconnect}>断开本机连接</button>}</div>;
     return <div className="voyage-planning">

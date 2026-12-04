@@ -77,7 +77,7 @@ interface Album {
 }
 
 const Gallery: React.FC = () => {
-    const { closeApp, openApp, characters, apiConfig, addToast } = useOS();
+    const { closeApp, openApp, characters, apiConfig, addToast, theme } = useOS();
     const [album, setAlbum] = useState<Album>({
         charId: null, images: [], status: 'ready',
     });
@@ -526,12 +526,16 @@ CRITICAL: Stay in character. If there's conversation context, your comment shoul
             <ConfirmDialog isOpen={!!confirmDialog} title={confirmDialog?.title || ''} message={confirmDialog?.message || ''} variant={confirmDialog?.variant} confirmText={confirmDialog?.confirmText} onConfirm={confirmDialog?.onConfirm || (() => setConfirmDialog(null))} onCancel={() => setConfirmDialog(null)} />
 
             {/* Header */}
-            {view !== 'detail' && (
+            {view === 'travel' ? (
+                <header className={'voyage-bar voyage-album-bar' + (theme.darkMode ? ' voyage-dark' : '')} data-statusbar-tone={theme.darkMode ? 'light' : undefined}>
+                    <BackButton onClick={handleBack}/><h1>旅行相册</h1>
+                </header>
+            ) : view !== 'detail' && (
                 <div className="bg-white/80 backdrop-blur-xl border-b border-slate-100/60 shrink-0 z-10 sticky top-0" style={{ paddingTop: 'var(--chrome-top)' }}>
                     <div className="h-16 flex items-center px-4">
                         <BackButton onClick={handleBack} className="text-slate-600" />
                         <h1 className="text-lg font-semibold text-slate-800 ml-2 tracking-tight">
-                            {view === 'albums' ? '相册' : view === 'travel' ? '旅行相册' : characters.find(c => c.id === activeCharId)?.name || '相册'}
+                            {view === 'albums' ? '相册' : characters.find(c => c.id === activeCharId)?.name || '相册'}
                         </h1>
                         {view === 'grid' && album.status === 'ready' && <span className="text-xs text-slate-400 ml-2 font-mono">{images.length}</span>}
                     </div>
@@ -540,10 +544,10 @@ CRITICAL: Stay in character. If there's conversation context, your comment shoul
 
             {view === 'albums' && <div className="flex-1 overflow-y-auto min-h-0">{renderAlbums()}</div>}
             {view === 'grid' && <>
-                <button className="flex items-center gap-3 text-left text-sm font-semibold text-stone-700 bg-amber-50 px-4 py-3 mx-2 mt-2 rounded-xl" onClick={() => setTravel({})}><ImagesSquare size={21} weight="duotone"/>旅行相册<CaretRight className="ml-auto" size={16}/></button>
+                <button className={'voyage-album-entry' + (theme.darkMode ? ' voyage-dark' : '')} onClick={() => setTravel({})}><ImagesSquare size={21} weight="light"/>旅行相册<CaretRight size={16}/></button>
                 {renderGrid()}
             </>}
-            {view === 'travel' && activeCharId && <VoyagePhotoAlbum characterId={activeCharId} tripId={travel?.tripId} photoKey={travel?.photoKey}
+            {view === 'travel' && activeCharId && <VoyagePhotoAlbum darkMode={theme.darkMode} characterId={activeCharId} tripId={travel?.tripId} photoKey={travel?.photoKey}
                 onTrip={tripId => setTravel({ tripId })} onPhoto={photoKey => setTravel(current => ({ ...current, photoKey }))}
                 onJournal={(letterId, experienceId) => {
                     appShortcutLaunch.request({ appId: AppID.Voyage, characterId: activeCharId, resourceId: letterId, entryId: experienceId });

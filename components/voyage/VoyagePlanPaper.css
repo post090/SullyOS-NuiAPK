@@ -1,0 +1,53 @@
+/* The same itinerary also opens on its own in the chat reading sheet. */
+.voyage-paper.voyage-plan { gap: 16px; padding: clamp(16px,5%,24px); }
+.voyage-plan > :is(h2,h3,p,ul), .voyage-plan section > :is(h3,h4,p) { margin: 0; }
+.voyage-plan > h2 { font: 500 28px/1.4 var(--voyage-serif); }
+.voyage-plan section > h3 { margin-bottom: 8px; }
+.voyage-plan > section, .voyage-plan > h3 { border-top: 1px solid var(--voyage-line); padding-top: 16px; }
+.voyage-plan :where(ul,dl,dd) { margin: 0; padding: 0; }
+.voyage-plan li { margin-block: 4px; list-style: none; }
+.voyage-plan-sources { border-top: 1px solid var(--voyage-line); }
+.voyage-plan-sources a span { display: block; color: var(--voyage-muted); }
+.voyage-plan a { color: var(--voyage-blue-ink); overflow-wrap: anywhere; }
+.voyage-plan-sources a, .voyage-stop dd > a {
+  display: inline-grid; align-content: center; min-height: 44px; max-width: 100%; padding: 4px 8px;
+  border-radius: 8px; font-size: 13px; text-decoration: none;
+}
+.voyage-stop dd > a { margin: 2px; padding-inline: 12px; border: 1px solid var(--voyage-line); border-radius: var(--voyage-control-edge); }
+.voyage-plan :where(details) > summary { min-height: 44px; align-content: center; list-style: none; cursor: pointer; }
+.voyage-plan > details > summary, .voyage-route-insert > summary { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.voyage-plan > details > summary::after, .voyage-route-insert > summary::after {
+  content: ''; width: 8px; height: 8px; margin-inline-end: 4px; flex: none;
+  border: solid var(--voyage-muted); border-width: 0 1.5px 1.5px 0; transform: rotate(45deg);
+}
+.voyage-plan > details[open] > summary::after, .voyage-route-insert[open] > summary::after { transform: rotate(225deg); }
+.voyage-plan .voyage-day-marker {
+  display: flex; align-items: center; gap: 12px; margin: 20px 0 4px;
+  color: var(--voyage-muted); font: 500 13px/1.6 var(--voyage-sans);
+}
+.voyage-day-marker::after { content: ''; flex: 1; height: 1px; background: var(--voyage-line); }
+.voyage-stop { margin-inline-start: 3px; border-inline-start: 1px solid var(--voyage-sheet-edge); padding-inline-start: 16px; }
+.voyage-stop > summary {
+  position: relative; display: grid; align-items: center; grid-template-columns: minmax(0,1fr) auto 16px; gap: 8px;
+}
+.voyage-stop > summary::before {
+  content: ''; position: absolute; inset-inline-start: -20px; width: 7px; height: 7px; border: 1px solid var(--voyage-muted);
+  border-radius: 50%; background: var(--voyage-face);
+}
+.voyage-stop[open] > summary::before { background: var(--voyage-mint); }
+.voyage-stop[open] > summary > svg { transform: rotate(180deg); }
+.voyage-stop strong { font-size: 15px; font-weight: 500; }
+.voyage-stop summary time { font: 500 19px/1.2 var(--voyage-script); color: var(--voyage-ink); }
+.voyage-stop dl { padding: 0 0 16px; }
+.voyage-stop dt { margin: 12px 0 2px; color: var(--voyage-muted); font-size: 13px; }
+.voyage-stop dd { line-height: 1.65; }
+.voyage-route-insert { padding-inline: 12px; margin: 4px 0 8px 20px; border-inline-start: 2px solid var(--voyage-blue); }
+.voyage-route-insert > summary { color: var(--voyage-blue-ink); font-size: 13px; }
+.voyage-route-insert > section { padding-block: 12px; border-top: 1px solid var(--voyage-line); }
+.voyage-route-insert h4 { font: 500 15px/1.6 var(--voyage-serif); }
+.voyage-route-insert p { margin-block: 4px; }
+.voyage-weather-sticker { --voyage-spot-size: 48px; float: inline-end; margin: 0 0 4px 12px; }
+.voyage-weather h3:not(:first-of-type) { margin-top: 16px; }
+.voyage-plan .voyage-photo { margin: 12px 0 16px; }
+.voyage-plan .voyage-photo > small { display: grid; min-height: 80px; place-items: center; border-radius: 14px; background: var(--voyage-neutral); color: var(--voyage-muted); }
+.voyage-plan .voyage-photo figcaption { padding: 8px; font-size: 13px; }

@@ -39,7 +39,7 @@ export default function VoyageParty({ letter, actor, letters }: { letter:TravelI
             <option value="">选择角色</option>{available.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
             {guest && <><p>两位各自看过大致路线与共同日期，再决定是否同行。</p>
                 {!child?.journey && <JourneyConsent name={guest.name} disabled={busy} checked={depart} onChange={setDepart} vision={vision} onVision={setVision}/>}
-                <button type="button" className="voyage-primary" disabled={busy} onClick={() => void invite()}>{busy ? '正在等回信…' : child?.reply?.decision === 'accept' ? '确认同行安排' : '问问两位的想法'}</button>
+                <button type="button" className="voyage-secondary" disabled={busy} onClick={() => void invite()}>{busy ? '正在等回信…' : child?.reply?.decision === 'accept' ? '确认同行安排' : '问问两位的想法'}</button>
             </>}</>}
         {notice && <p role="status">{notice}</p>}
     </details>;

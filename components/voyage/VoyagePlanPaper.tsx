@@ -4,6 +4,8 @@ import { travelEffortLabels, type VoyageStop } from '../../utils/voyage/itinerar
 import { readStopPhotos, type VoyagePhoto } from '../../utils/voyage/photos';
 import type { TripDraft } from '../../utils/voyage/letter';
 import { PhotoCredit } from './JourneyPhoto';
+import VoyageSpot from './VoyageSpot';
+import './VoyagePlanPaper.css';
 
 function ReferencePhoto({ photo }: { photo: VoyagePhoto }) {
     const [failed, setFailed] = useState(false);
@@ -32,8 +34,8 @@ function StopReferences({ stop }: { stop: VoyageStop }) {
 
 function PlanStop({ stop, sources }: { stop: VoyageStop; sources: string[] }) {
     const [open, setOpen] = useState(false);
-    return <details onToggle={event => setOpen(event.currentTarget.open)}>
-        <summary><span className="voyage-meta"><span>第 {stop.day} 天</span></span><strong>{stop.reviewLabel ?? stop.place}</strong></summary>
+    return <details className="voyage-stop" onToggle={event => setOpen(event.currentTarget.open)}>
+        <summary><strong>{stop.reviewLabel ?? stop.place}</strong><time>{stop.startLocal}</time><CaretDown className="voyage-disclosure" size={16} aria-hidden="true"/></summary>
         <dl>
             <dt>当地安排</dt><dd><time>{stop.startLocal}</time> 起，约 {stop.durationMinutes} 分钟</dd>
             {stop.reviewLabel && stop.place !== stop.reviewLabel && <><dt>地点</dt><dd>{stop.place}</dd></>}
@@ -72,20 +74,27 @@ export default function VoyagePlanPaper({ draft, approved, archive=false }: { dr
             <h3>分站行程</h3><small className="voyage-meta"><span>当地时间</span><span>{itinerary.timeZone}</span></small>
             {itinerary.stops.map((stop, index) => {
                 const branch = itinerary.branches?.find(node => node.atStop === index);
-                return <React.Fragment key={index}><PlanStop stop={stop} sources={sources}/>
+                return <React.Fragment key={index}>
+                    {itinerary.stops[index-1]?.day !== stop.day && <h4 className="voyage-day-marker">第 {stop.day} 天</h4>}
+                    <PlanStop stop={stop} sources={sources}/>
                     {branch && <details className="voyage-route-insert"><summary>从这里可以怎么走</summary>
                         <h4>{branch.defaultLabel}</h4><p>{branch.defaultCondition}</p>
                         {branch.options.map(option => <section key={option.id}>
                             <h4>{option.label}</h4><p>{option.condition}</p><p>{option.impact}</p>
-                            {option.stops.map((next, i) => <PlanStop key={i} stop={next} sources={sources}/>)}
+                            {option.stops.map((next, i) => <React.Fragment key={i}>
+                                {option.stops[i-1]?.day !== next.day && <h5 className="voyage-day-marker">第 {next.day} 天</h5>}
+                                <PlanStop stop={next} sources={sources}/>
+                            </React.Fragment>)}
                             <p>接下来怎么走　{option.rejoinRoute}</p>
                         </section>)}</details>}
                 </React.Fragment>;
             })}
         </section>}
-        <section className="voyage-weather"><span className="voyage-sticker voyage-weather-sticker" aria-hidden="true"/>
+        <section className="voyage-weather"><VoyageSpot subject="map" className="voyage-weather-sticker"/>
             <h3>天气资料</h3><p>{weather}</p><h3>天气备选</h3><p>{alternatives}</p></section>
-        <h3>资料来源</h3><ul>{sources.filter(url => /^https:\/\//i.test(url)).map((url, index) =>
-            <li key={index}><a href={url} target="_blank" rel="noopener noreferrer">{url}</a></li>)}</ul>
+        {sources.length > 0 && <details className="voyage-plan-sources"><summary>资料来源</summary>
+            <ul>{sources.map((url, index) => /^https:\/\//i.test(url) &&
+                <li key={index}><a href={url} target="_blank" rel="noopener noreferrer"><span>来源 {index + 1}</span>{url}</a></li>)}</ul>
+        </details>}
     </article>;
 }

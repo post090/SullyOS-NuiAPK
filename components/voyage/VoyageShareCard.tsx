@@ -1,9 +1,10 @@
 import React from 'react';
-import { ArrowRight, ImageSquare, PaperPlaneTilt, Waves } from '@phosphor-icons/react';
+import { ArrowRight, ImageSquare, Waves } from '@phosphor-icons/react';
 import { isBlobRef } from '../../utils/blobRef';
 import type { VoyageShareCard as Share } from '../../utils/voyage/journalTypes';
 import { readStopPhotos } from '../../utils/voyage/photos';
 import { JourneyPhoto } from './JourneyPhoto';
+import VoyageSpot from './VoyageSpot';
 import './paperPalette.css';
 import './VoyageShareCard.css';
 
@@ -31,7 +32,7 @@ export function VoyageShareCard({ card, text, disabled, onOpen }: { card: Share;
         aria-label={'查看' + title} aria-describedby={bodyId} onClick={onOpen}>
         <span className="voyage-share-paper">
             <span className="voyage-share-head"><span className="voyage-share-from"><small>{title}</small><strong>{card.place}</strong></span>
-                {!picture && <span className="voyage-share-stamp" aria-hidden="true"><Waves size={30}/><PaperPlaneTilt weight="duotone" size={20}/></span>}</span>
+                {!picture && <span className="voyage-share-stamp" aria-hidden="true"><VoyageSpot subject="sailboat"/><Waves size={28} weight="light"/></span>}</span>
             {card.photo && <span className="voyage-share-print"><JourneyPhoto photo={card.photo} photoRef={card.photoRef} className="voyage-share-image"/></span>}
             {picture && !card.photo && <span className="voyage-photo-missing"><ImageSquare aria-hidden="true"/>照片暂不可用</span>}
             <span id={bodyId} className="voyage-share-words">{text}</span>

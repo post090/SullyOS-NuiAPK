@@ -24,7 +24,7 @@ export function readVoyageReviewCard(value:unknown): (Omit<ReviewTarget,'charId'
 
 export function VoyagePreviewButton({target}: {target:ReviewTarget}) {
     const [reading,setReading] = useState(false);
-    return <><button className="voyage-primary" onClick={() => setReading(true)}>查看行程 <ArrowRight size={16}/></button>
+    return <><button className="voyage-secondary" onClick={() => setReading(true)}>查看行程 <ArrowRight size={16}/></button>
         {reading && <Suspense fallback={<span role="status">正在翻开行程…</span>}><Preview {...target} onClose={() => setReading(false)}/></Suspense>}</>;
 }
 

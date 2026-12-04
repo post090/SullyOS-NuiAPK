@@ -91,7 +91,8 @@ it.each([false, true])('keeps each traveller’s settings on the same stationery
         await act(async () => host.querySelector<HTMLButtonElement>('button[aria-label="写旅行邀请"]')!.click());
         expect(fill('.voyage-invite-panel')).toBe(paper);
         expect(fill('.voyage-switch [aria-pressed="true"]')).toBe(selected);
-        expect(fill('main > button')).toBe(selected);
+        expect(fill('main > button')).toContain('--voyage-honey');
+        expect(fill('main > button')).not.toBe(selected);
         expect(host.querySelector('.voyage-invite-letter')?.getAttribute('data-occasion')).toBe('gift');
         const companions = host.querySelector('.voyage-companions')!;
         expect(companions.querySelector('[aria-pressed=true]')?.textContent).toBe('让你决定');
@@ -116,6 +117,62 @@ it.each([false, true])('keeps each traveller’s settings on the same stationery
         vi.restoreAllMocks();
         vi.unstubAllGlobals();
     }
+});
+
+it('turns a page on a tap, respects reduced motion, and opens a linked letter without an entrance animation', async () => {
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+    let reduceMotion = false;
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(prefers-reduced-motion: no-preference)' && !reduceMotion }));
+    const oldAnimate = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'animate');
+    const animate = vi.fn(() => ({ cancel: vi.fn() }));
+    Object.defineProperty(HTMLElement.prototype, 'animate', { configurable: true, value: animate });
+    vi.spyOn(invitations, 'listInvitations').mockResolvedValue([{
+        id: 'letter', charId: 'reader', occasion: 'gift', sentAt: 1, note: '',
+    }]);
+    const host = document.createElement('div');
+    const root = createRoot(host);
+    try {
+        appShortcutLaunch.request({ appId: AppID.Voyage, characterId: 'reader', resourceId: 'letter' });
+        await act(async () => root.render(React.createElement(VoyageApp)));
+        expect(host.querySelector('h1')?.textContent).toBe('邀请详情');
+        expect(animate).not.toHaveBeenCalled();
+        await act(async () => host.querySelector<HTMLButtonElement>('button[aria-label="返回"]')!.click());
+        expect(host.querySelector('h1')?.textContent).toBe('旅迹');
+        expect(animate).toHaveBeenCalledOnce();
+        reduceMotion = true;
+        await act(async () => host.querySelector<HTMLButtonElement>('button[aria-label="写旅行邀请"]')!.click());
+        expect(host.querySelector('h1')?.textContent).toBe('写邀请');
+        expect(animate).toHaveBeenCalledOnce();
+    } finally {
+        await act(async () => root.unmount());
+        if (oldAnimate) Object.defineProperty(HTMLElement.prototype, 'animate', oldAnimate);
+        else Reflect.deleteProperty(HTMLElement.prototype, 'animate');
+        vi.restoreAllMocks();
+        vi.unstubAllGlobals();
+    }
+});
+
+it('uses the same paper in a chat card, a detached reading sheet and the travel album in both themes', () => {
+    const host = document.createElement('div');
+    const sheet = document.createElement('style');
+    sheet.textContent = readFileSync(resolve(__dirname, '../../components/voyage/paperPalette.css'), 'utf8');
+    document.head.append(sheet);
+    document.body.append(host);
+    try {
+        for (const dark of [false, true]) {
+            const mode = dark ? ' voyage-dark' : '';
+            host.innerHTML = `<div class="voyage-app${mode}"></div><div data-voyage-theme="${dark ? 'dark' : ''}">
+                <button class="voyage-invite-message"></button><button class="voyage-share"></button><button class="voyage-receipt-note"></button></div>
+                <section class="voyage-app voyage-plan-preview${mode}"></section><header class="voyage-album-bar${mode}"></header>
+                <section class="voyage-photo-album${mode}"></section>`;
+            const surfaces = host.querySelectorAll('[class]');
+            for (const surface of surfaces) {
+                const palette = getComputedStyle(surface);
+                expect(palette.getPropertyValue('--voyage-face').trim()).toBe(dark ? '#33302c' : '#fffdf8');
+                expect(palette.getPropertyValue('--voyage-text').trim()).toBe(dark ? '#f3ede1' : '#33302b');
+            }
+        }
+    } finally { host.remove(); sheet.remove(); }
 });
 
 it.each([undefined, '慢悠悠'] satisfies (VoyageMood | undefined)[])('shows only the sticker the recipient put on the reply (%s)', async moodSticker => {
