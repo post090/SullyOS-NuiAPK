@@ -3,11 +3,15 @@ import {IDBFactory} from 'fake-indexeddb';
 
 afterEach(()=>vi.unstubAllGlobals());
 
-async function seedLegacy(factory:IDBFactory,version:number){
+async function seedLegacy(factory:IDBFactory,version:number,upstream=false){
  await new Promise<void>((resolve,reject)=>{
   const req=factory.open('AetherOS_Data',version);
   req.onupgradeneeded=()=>{
-   const messages=req.result.createObjectStore('messages',{keyPath:'id',autoIncrement:true});
+   if(version===79){
+                if(upstream) req.result.createObjectStore('custom_app_data',{keyPath:['appId','key']}).put({appId:'app',key:'k',value:'保留扩展数据'});
+                else req.result.createObjectStore('char_wallets',{keyPath:'charId'}).put({charId:'c',balance:75});
+            }
+            const messages=req.result.createObjectStore('messages',{keyPath:'id',autoIncrement:true});
    messages.createIndex('charId','charId');
    messages.createIndex('timestamp','timestamp');
    if(version===72)messages.createIndex('charId_deliveryId',['charId','metadata.deliveryId']);
@@ -24,13 +28,22 @@ async function seedLegacy(factory:IDBFactory,version:number){
  });
 }
 
-it.each([72,73,74,75,77,78,79])('upgrades v%s without losing records and installs both branches of message indexes',async version=>{
+it.each([...([72,73,74,75,77,78,79].map(version=>({version,upstream:false}))),{version:79,upstream:true}])('upgrades v$version upstream=$upstream without losing records and installs both branches of message indexes',async ({version,upstream})=>{
  vi.resetModules();
  const factory=new IDBFactory();vi.stubGlobal('indexedDB',factory);
- await seedLegacy(factory,version);
+ await seedLegacy(factory,version,upstream);
  const {openDB,DB}=await import('./db');const db=await openDB();
  try {
   expect(db.version).toBe(80);
+        if(version===79){
+            const name=upstream?'custom_app_data':'char_wallets';
+            const record=await new Promise((resolve,reject)=>{
+                const request=db.transaction(name).objectStore(name).get(upstream?['app','k']:'c');
+                request.onsuccess=()=>resolve(request.result);
+                request.onerror=()=>reject(request.error);
+            });
+            expect(record).toMatchObject(upstream?{value:'保留扩展数据'}:{balance:75});
+        }
   expect(Array.from(db.objectStoreNames)).toEqual(expect.arrayContaining(['workout_routines','tasks_v2','char_wallets','wallet_transactions','custom_apps','custom_app_data']));
   const names=Array.from(db.transaction('messages').objectStore('messages').indexNames);
   expect(names).toEqual(expect.arrayContaining(['charId_source','charId_homeTurn','charId_deliveryId']));

@@ -122,7 +122,7 @@ it('keeps portrait controls above the keyboard and follows a real rotation while
   vi.spyOn(HTMLElement.prototype,'clientHeight','get').mockReturnValue(height);
   act(resizeShell);
  };
- await setup();await click('奶油拍立得');
+ await setup();await click('镜头');await click('奶油拍立得');
  const input=host.querySelector<HTMLInputElement>('[aria-label="相纸主文案"]')!;
  input.closest('details')!.open=true;input.focus();
  const mode=host.querySelector<HTMLElement>('.home-photo-mode')!;

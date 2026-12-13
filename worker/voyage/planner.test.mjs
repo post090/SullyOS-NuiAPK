@@ -429,6 +429,10 @@ test('a signed amendment can be reviewed after the original return, stays separa
   assert.equal(earlyContext.wishFrom,undefined);
   assert.deepEqual(earlyContext.remainingOriginalSchedule.map(stop=>stop.stopIndex),[0,1]);
   assert.deepEqual(earlyContext.reportedActions,[]);
+  const partial={...roleDraft,revisionBrief:'只改出发时间，后面的行程照旧。'};
+  await assert.rejects(submitDraft(db,owner,early.requestId,0,partial),/遗漏.*码头/);
+  assert.equal((await getRequest(db,owner,early.requestId)).state,'requested');
+  await assert.rejects(submitDraft(db,owner,early.requestId,0,{...partial,revisionStops:[{stopIndex:1,to:null}]}),/取消|原因|去向/);
   const scope={planDigest:first.digest,stopIndex:0};
   const event={...scope,wish:'想等风小一点再去。',progress:[{stopIndex:0,action:'stay',reply:'这句私话不应转交'}]};
   const {requestId}=await deliverWish(env,pass,event);

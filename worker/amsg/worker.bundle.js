@@ -1394,7 +1394,7 @@ var init_buildInfo = __esm({
     "use strict";
     init_define_import_meta_env();
     init_appVersion();
-    BUILD_LABEL = `${"codex/nui-1213"}@${"43ac6108b"}`;
+    BUILD_LABEL = `${"codex/nui-1213-pair-check"}@${"65c6fb2"}`;
   }
 });
 
@@ -10756,6 +10756,27 @@ var init_db = __esm({
           req.onerror = () => reject(req.error);
         });
       },
+      replaceGeneratedWallet: async (profile, resetHistory) => {
+        const db = await openDB2();
+        const tx = db.transaction([STORE_CHAR_WALLETS, STORE_WALLET_TX], "readwrite");
+        const wallets = tx.objectStore(STORE_CHAR_WALLETS);
+        const history = tx.objectStore(STORE_WALLET_TX);
+        const current = await requestResult(wallets.get(profile.charId));
+        if (current?.accounts.some((account) => account.id.startsWith("voyage-reserve/")))
+          throw new Error("\u65C5\u884C\u9884\u7559\u6B3E\u5C1A\u672A\u7ED3\u6E05\uFF0C\u8FD4\u7A0B\u6216\u505C\u6B62\u65C5\u884C\u540E\u53EF\u4EE5\u91CD\u65B0\u751F\u6210\u3002");
+        if (!resetHistory && current) throw new Error("\u8D44\u4EA7\u6863\u6848\u5DF2\u66F4\u65B0\uFF0C\u8BF7\u91CD\u65B0\u67E5\u770B\u3002");
+        wallets.put(current?.currency ? { ...profile, currency: current.currency } : profile);
+        if (resetHistory) {
+          const keys = history.index("charId").openKeyCursor(profile.charId);
+          keys.onsuccess = () => {
+            const cursor = keys.result;
+            if (!cursor) return;
+            history.delete(cursor.primaryKey);
+            cursor.continue();
+          };
+        }
+        return transactionDone2(tx, "\u66F4\u65B0\u8D44\u4EA7\u6863\u6848");
+      },
       saveWalletProfile: async (profile) => {
         const db = await openDB2();
         await new Promise((resolve, reject) => {
@@ -15509,42 +15530,12 @@ function readStopPhotos(value) {
   return { photos };
 }
 
-// utils/voyage/reviewDates.ts
+// utils/voyage/calendarDay.ts
 init_define_import_meta_env();
-function itineraryCalendarDays(itinerary) {
-  return Math.max(...allVoyageStops(itinerary).map((stop) => {
-    const [hours, minutes] = stop.startLocal.split(":").map(Number);
-    const finalMinute = hours * 60 + minutes + stop.durationMinutes - 1;
-    return stop.day + Math.floor(finalMinute / 1440);
-  }));
-}
-function voyageOptionAvailableOn(option, startDate) {
-  const firstDay = calendarDay(startDate);
-  return Number.isFinite(firstDay) && option.stops.every((stop) => !stop.availableOn || stop.availableOn.some((date) => calendarDay(date) === firstDay + stop.day - 1));
-}
 function calendarDay(value) {
   if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return NaN;
   const midnight = Date.parse(value + "T00:00:00Z");
   return Number.isFinite(midnight) && new Date(midnight).toISOString().slice(0, 10) === value ? midnight / 864e5 : NaN;
-}
-function reviewCalendarContext(itinerary) {
-  const restricted = itinerary.stops.filter((stop) => stop.availableOn?.length);
-  const span = "\u8986\u76D6 " + itineraryCalendarDays(itinerary) + " \u4E2A\u5F53\u5730\u65E5\u5386\u65E5\u3002";
-  if (!restricted.length) return span;
-  const starts = restricted.map((stop) => new Set(stop.availableOn.map((date) => calendarDay(date) - stop.day + 1)));
-  const common = [...starts[0]].filter((day) => starts.every((window2) => window2.has(day))).sort((a, b) => a - b);
-  return span + (common.length ? "\u53EF\u9009\u51FA\u53D1\u65E5\uFF1A" + common.map((day) => new Date(day * 864e5).toISOString().slice(0, 10)).join("\u3001") + "\u3002" : "\u76EE\u524D\u6CA1\u6709\u540C\u65F6\u7B26\u5408\u5F00\u653E\u65E5\u7684\u65E5\u671F\uFF0C\u8BF7\u5411\u7B56\u5212\u63D0\u51FA\u8C03\u6574\u3002");
-}
-function readTravelDates(startDate, endDate, itinerary) {
-  const firstDay = calendarDay(startDate);
-  const days = calendarDay(endDate) - firstDay + 1;
-  if (typeof startDate !== "string" || typeof endDate !== "string" || !Number.isFinite(days) || days < itineraryCalendarDays(itinerary))
-    throw new Error("\u8BF7\u89D2\u8272\u786E\u8BA4\u6709\u6548\u7684\u51FA\u53D1\u548C\u7ED3\u675F\u65E5\u671F\uFF0C\u8986\u76D6\u5B8C\u6574\u884C\u7A0B\u3002");
-  for (const stop of itinerary.stops) {
-    if (stop.availableOn && !stop.availableOn.some((date) => calendarDay(date) === firstDay + stop.day - 1))
-      throw new Error("\u7B2C " + stop.day + " \u5929\u7684\u5230\u8BBF\u65E5\u6CA1\u6709\u5DF2\u6838\u5B9E\u7684\u573A\u6B21\uFF0C\u8BF7\u53E6\u9009\u65E5\u671F\u6216\u63D0\u51FA\u4FEE\u6539\u3002");
-  }
-  return { startDate, endDate, timeZone: itinerary.timeZone };
 }
 
 // utils/voyage/itinerary.ts
@@ -15799,6 +15790,39 @@ function voyageRejoinOption(route, index2, selections) {
 }
 function voyageSelections(receipts) {
   return new Map(receipts.flatMap((entry) => entry.branchChoice ? [[entry.stopIndex, entry.branchChoice]] : []));
+}
+
+// utils/voyage/reviewDates.ts
+init_define_import_meta_env();
+function itineraryCalendarDays(itinerary) {
+  return Math.max(...allVoyageStops(itinerary).map((stop) => {
+    const [hours, minutes] = stop.startLocal.split(":").map(Number);
+    const finalMinute = hours * 60 + minutes + stop.durationMinutes - 1;
+    return stop.day + Math.floor(finalMinute / 1440);
+  }));
+}
+function voyageOptionAvailableOn(option, startDate) {
+  const firstDay = calendarDay(startDate);
+  return Number.isFinite(firstDay) && option.stops.every((stop) => !stop.availableOn || stop.availableOn.some((date) => calendarDay(date) === firstDay + stop.day - 1));
+}
+function reviewCalendarContext(itinerary) {
+  const restricted = itinerary.stops.filter((stop) => stop.availableOn?.length);
+  const span = "\u8986\u76D6 " + itineraryCalendarDays(itinerary) + " \u4E2A\u5F53\u5730\u65E5\u5386\u65E5\u3002";
+  if (!restricted.length) return span;
+  const starts = restricted.map((stop) => new Set(stop.availableOn.map((date) => calendarDay(date) - stop.day + 1)));
+  const common = [...starts[0]].filter((day) => starts.every((window2) => window2.has(day))).sort((a, b) => a - b);
+  return span + (common.length ? "\u53EF\u9009\u51FA\u53D1\u65E5\uFF1A" + common.map((day) => new Date(day * 864e5).toISOString().slice(0, 10)).join("\u3001") + "\u3002" : "\u76EE\u524D\u6CA1\u6709\u540C\u65F6\u7B26\u5408\u5F00\u653E\u65E5\u7684\u65E5\u671F\uFF0C\u8BF7\u5411\u7B56\u5212\u63D0\u51FA\u8C03\u6574\u3002");
+}
+function readTravelDates(startDate, endDate, itinerary) {
+  const firstDay = calendarDay(startDate);
+  const days = calendarDay(endDate) - firstDay + 1;
+  if (typeof startDate !== "string" || typeof endDate !== "string" || !Number.isFinite(days) || days < itineraryCalendarDays(itinerary))
+    throw new Error("\u8BF7\u89D2\u8272\u786E\u8BA4\u6709\u6548\u7684\u51FA\u53D1\u548C\u7ED3\u675F\u65E5\u671F\uFF0C\u8986\u76D6\u5B8C\u6574\u884C\u7A0B\u3002");
+  for (const stop of itinerary.stops) {
+    if (stop.availableOn && !stop.availableOn.some((date) => calendarDay(date) === firstDay + stop.day - 1))
+      throw new Error("\u7B2C " + stop.day + " \u5929\u7684\u5230\u8BBF\u65E5\u6CA1\u6709\u5DF2\u6838\u5B9E\u7684\u573A\u6B21\uFF0C\u8BF7\u53E6\u9009\u65E5\u671F\u6216\u63D0\u51FA\u4FEE\u6539\u3002");
+  }
+  return { startDate, endDate, timeZone: itinerary.timeZone };
 }
 
 // utils/voyage/execution.ts
@@ -16222,6 +16246,58 @@ async function resolveSullyCloudOwnership(input) {
 
 // worker/amsg/src/voyageFire.ts
 init_define_import_meta_env();
+
+// worker/amsg/src/voyageBookings.ts
+init_define_import_meta_env();
+var VOYAGE_BOOKING_KIND = "voyage-bookings";
+async function continuationReady(ctx, charId, id, parent) {
+  if (!parent) return true;
+  if (!isVoyageJobId(parent)) return false;
+  const rows = await ctx.readState(voyageRunNamespace(charId, parent));
+  const handoff = rows.find((r) => /^handoff:\d+$/.test(r.key));
+  return !!handoff && JSON.parse(await unpackStateValue(handoff.value)).jobId === id;
+}
+async function bookStations(ctx, job, cursor) {
+  await ctx.scheduleTask({
+    uuid: await voyageAdjustedUuid(job.jobId, cursor, -1e4),
+    firstSendTime: new Date(Date.now() + 65e3).toISOString(),
+    tzId: job.timeZone,
+    recurrenceType: "none",
+    messageType: "auto",
+    messageSubtype: AMSG_BACKGROUND_JOB_SUBTYPE,
+    metadata: { amsgKind: VOYAGE_BOOKING_KIND, amsgJobId: job.jobId, charId: job.charId, cursor }
+  });
+}
+var voyageBookingHandler = {
+  async beforeFire({ ctx, charId, taskMeta }) {
+    const id = taskMeta.amsgJobId, cursor = taskMeta.cursor;
+    if (!isVoyageJobId(id) || typeof cursor !== "number" || !Number.isInteger(cursor) || cursor < 0) return { skip: true, reason: "invalid-booking" };
+    const rows = await ctx.readState(voyageRunNamespace(charId, id));
+    const plan = rows.find((r) => r.key === "plan")?.value;
+    if (!plan || rows.some((r) => r.key === "cancelled" || r.key.startsWith("handoff:"))) return { skip: true, reason: "closed-booking" };
+    const job = parseVoyageExecutionJob(await unpackStateValue(plan));
+    if (!job || job.charId !== charId || job.jobId !== id) throw new Error("\u627E\u4E0D\u5230\u8981\u5B89\u6392\u7684\u540E\u7EED\u884C\u7A0B\u3002");
+    if (!await continuationReady(ctx, charId, id, rows.find((r) => r.key === "prepared-for")?.value))
+      return { skip: true, reason: "booking-not-selected" };
+    const slots = voyageRegistrationStops(job);
+    const slot = slots[cursor];
+    if (!slot) return { skip: true, reason: "booking-complete" };
+    await ctx.scheduleTask({
+      uuid: slot.uuid,
+      firstSendTime: new Date(Math.max(Date.now() + 65e3, slot.firstSendTime)).toISOString(),
+      tzId: job.timeZone,
+      recurrenceType: "none",
+      messageType: "auto",
+      messageSubtype: AMSG_BACKGROUND_JOB_SUBTYPE,
+      metadata: { amsgKind: VOYAGE_STOP_KIND, amsgJobId: id, charId, voyageStopIndex: slot.stopIndex, ...slot.voyageWakeAt && { voyageWakeAt: slot.voyageWakeAt } }
+    });
+    if (cursor + 1 < slots.length) await bookStations(ctx, job, cursor + 1);
+    return { skip: true, reason: "voyage-booked" };
+  },
+  async llmOutput() {
+    return { decision: "skip-push", reason: "voyage-booked" };
+  }
+};
 
 // utils/amsgFireSchedule.ts
 init_define_import_meta_env();
@@ -17752,6 +17828,7 @@ async function station(ctx, charId, meta, now) {
   const rows = await ctx.readState(ns);
   const values = new Map(rows.map((r) => [r.key, r.value]));
   if (!values.get("plan") || values.get("cancelled") || rows.some((row) => row.key.startsWith("handoff:"))) return null;
+  if (!await continuationReady(ctx, charId, id, values.get("prepared-for"))) return null;
   const job = parseVoyageExecutionJob(await unpackStateValue(values.get("plan")));
   if (!job || job.jobId !== id || job.charId !== charId || i > voyageStationCount(job)) return null;
   if (values.has("wish_desk")) {
@@ -18136,48 +18213,62 @@ async function ensureVoyageReceiptFence(db) {
 // worker/amsg/src/voyageRevision.ts
 init_define_import_meta_env();
 
-// worker/amsg/src/voyageBookings.ts
+// utils/voyage/revisionStops.ts
 init_define_import_meta_env();
-var VOYAGE_BOOKING_KIND = "voyage-bookings";
-async function bookStations(ctx, job, cursor) {
-  await ctx.scheduleTask({
-    uuid: await voyageAdjustedUuid(job.jobId, cursor, -1e4),
-    firstSendTime: new Date(Date.now() + 65e3).toISOString(),
-    tzId: job.timeZone,
-    recurrenceType: "none",
-    messageType: "auto",
-    messageSubtype: AMSG_BACKGROUND_JOB_SUBTYPE,
-    metadata: { amsgKind: VOYAGE_BOOKING_KIND, amsgJobId: job.jobId, charId: job.charId, cursor }
+function readRevisionStops(rows) {
+  if (!Array.isArray(rows) || !rows.length || rows.length > 48) throw new Error("\u8BF7\u9010\u7AD9\u6838\u5BF9\u539F\u884C\u7A0B\u7684\u53BB\u5411");
+  return rows.map((row) => {
+    if (!Number.isInteger(row?.stopIndex) || row.stopIndex < 0 || row.stopIndex >= 48 || row.to !== null && (!Number.isInteger(row.to) || row.to < 0 || row.to >= 48) || row.to === null && (typeof row.reason !== "string" || !row.reason.trim() || row.reason.length > 100))
+      throw new Error("\u6BCF\u7AD9\u987B\u6307\u5B9A\u65B0\u7AD9\u5E8F\u53F7\uFF0C\u53D6\u6D88\u65F6\u8BF7\u586B to=null \u5E76\u5199\u660E\u539F\u56E0");
+    return { stopIndex: row.stopIndex, to: row.to, ...row.to === null && { reason: row.reason.trim() } };
   });
 }
-var voyageBookingHandler = {
-  async beforeFire({ ctx, charId, taskMeta }) {
-    const id = taskMeta.amsgJobId, cursor = taskMeta.cursor;
-    if (!isVoyageJobId(id) || typeof cursor !== "number" || !Number.isInteger(cursor) || cursor < 0) return { skip: true, reason: "invalid-booking" };
-    const rows = await ctx.readState(voyageRunNamespace(charId, id));
-    const plan = rows.find((r) => r.key === "plan")?.value;
-    if (!plan || rows.some((r) => r.key === "cancelled" || r.key.startsWith("handoff:"))) return { skip: true, reason: "closed-booking" };
-    const job = parseVoyageExecutionJob(await unpackStateValue(plan));
-    if (!job || job.charId !== charId || job.jobId !== id) throw new Error("\u627E\u4E0D\u5230\u8981\u5B89\u6392\u7684\u540E\u7EED\u884C\u7A0B\u3002");
-    const slots = voyageRegistrationStops(job);
-    const slot = slots[cursor];
-    if (!slot) return { skip: true, reason: "booking-complete" };
-    await ctx.scheduleTask({
-      uuid: slot.uuid,
-      firstSendTime: new Date(Math.max(Date.now() + 65e3, slot.firstSendTime)).toISOString(),
-      tzId: job.timeZone,
-      recurrenceType: "none",
-      messageType: "auto",
-      messageSubtype: AMSG_BACKGROUND_JOB_SUBTYPE,
-      metadata: { amsgKind: VOYAGE_STOP_KIND, amsgJobId: id, charId, voyageStopIndex: slot.stopIndex, ...slot.voyageWakeAt && { voyageWakeAt: slot.voyageWakeAt } }
-    });
-    if (cursor + 1 < slots.length) await bookStations(ctx, job, cursor + 1);
-    return { skip: true, reason: "voyage-booked" };
-  },
-  async llmOutput() {
-    return { decision: "skip-push", reason: "voyage-booked" };
+function remainingStops(route, anchor, receipts) {
+  const choices = voyageSelections(receipts);
+  const completed = new Set(receipts.map((e) => e.stopIndex));
+  let offset = route.stops.length;
+  for (const branch of route.branches ?? []) for (const option of branch.options) {
+    if (anchor >= offset && anchor < offset + option.stops.length) choices.set(branch.atStop, option.id);
+    offset += option.stops.length;
   }
-};
+  const path = voyageRouteIndexes(route, choices);
+  if (anchor !== -1 && !path.includes(anchor)) throw new Error("\u63D0\u51FA\u5FC3\u613F\u7684\u7AD9\u70B9\u4E0E\u5DF2\u9009\u8DEF\u7EBF\u4E0D\u7B26");
+  return path.slice(path.indexOf(anchor) + 1).filter((i) => !completed.has(i)).map((stopIndex) => ({
+    ...voyageRouteStop(route, stopIndex, choices),
+    stopIndex
+  }));
+}
+function checkRevision(remaining, next, changes = []) {
+  const used = /* @__PURE__ */ new Set();
+  const byId = /* @__PURE__ */ new Map();
+  for (const row of changes) {
+    if (!remaining.some((s) => s.stopIndex === row.stopIndex) || byId.has(row.stopIndex) || row.to !== null && (!next[row.to] || used.has(row.to))) throw new Error("\u7AD9\u70B9\u5DF2\u8D70\u8FC7\u3001\u91CD\u590D\u6216\u8D85\u51FA\u8DEF\u7EBF\uFF0C\u8BF7\u91CD\u65B0\u6838\u5BF9\u4F59\u7A0B");
+    if (row.to !== null) used.add(row.to);
+    byId.set(row.stopIndex, row);
+  }
+  const missing = [];
+  for (const stop of remaining) {
+    if (byId.has(stop.stopIndex)) continue;
+    const to = next.findIndex((s, i) => !used.has(i) && s.place === stop.place);
+    if (to < 0) missing.push(stop);
+    else {
+      used.add(to);
+      byId.set(stop.stopIndex, { stopIndex: stop.stopIndex, to });
+    }
+  }
+  if (!changes.length && missing.length === 1 && missing[0] === remaining[0] && !used.has(0) && next.length === used.size + 1) {
+    byId.set(missing[0].stopIndex, { stopIndex: missing[0].stopIndex, to: 0 });
+  } else if (missing.length) {
+    throw new Error("\u8865\u7A3F\u9057\u6F0F\u4E86" + missing.map((s) => "\u7B2C" + s.day + "\u5929\u7684" + (s.reviewLabel || s.place)).join("\u3001") + "\u3002\u8BF7\u4FDD\u7559\u8FD9\u4E9B\u7AD9\uFF0C\u66FF\u6362\u6216\u53D6\u6D88\u8BF7\u5728 revisionStops \u9010\u7AD9\u6CE8\u660E\u3002");
+  }
+  return remaining.map((s) => {
+    const row = byId.get(s.stopIndex);
+    const from = "\u7B2C" + s.day + "\u5929 " + s.startLocal + " " + (s.reviewLabel || s.place);
+    if (row.to === null) return from + " \u53D6\u6D88\uFF0C" + row.reason;
+    const dest = next[row.to];
+    return from + " \u2192 \u7B2C" + dest.day + "\u5929 " + dest.startLocal + " " + (dest.reviewLabel || dest.place);
+  }).join("\n");
+}
 
 // utils/voyage/handoff.ts
 init_define_import_meta_env();
@@ -18223,7 +18314,7 @@ function parseDraft(value) {
     if (!itinerary || !isRecord(value.travelDates) || value.travelDates.timeZone !== itinerary.timeZone) throw error();
     travelDates = readTravelDates(value.travelDates.startDate, value.travelDates.endDate, itinerary);
   }
-  return { version: value.version, digest: value.digest, ...travelDates && { travelDates }, content: { destination, outline: letter, weather, alternatives: alternatives2, ...revisionBrief && { revisionBrief }, ...arrivalOnly && { arrivalOnly }, sources: links, ...itinerary && { itinerary } } };
+  return { version: value.version, digest: value.digest, ...travelDates && { travelDates }, content: { destination, outline: letter, weather, alternatives: alternatives2, ...revisionBrief && { revisionBrief }, ...value.content.revisionStops !== void 0 && { revisionStops: readRevisionStops(value.content.revisionStops) }, ...arrivalOnly && { arrivalOnly }, sources: links, ...itinerary && { itinerary } } };
 }
 var isDecision = (v) => v === "approve" || v === "return" || v === "later" || v === "decline";
 function readCharacterDecision(value, draft) {
@@ -18371,7 +18462,13 @@ async function startContinuation(ctx, box, handoff, pass) {
   });
   if (!next) throw new Error("\u540E\u7EED\u884C\u7A0B\u65E0\u6CD5\u767B\u8BB0\u3002");
   const ns = voyageRunNamespace(next.charId, next.jobId);
-  await ctx.writeState(ns, [{ key: "plan", value: await packStateValue(JSON.stringify(next)) }]);
+  await ctx.writeState(ns, [
+    { key: "plan", value: await packStateValue(JSON.stringify(next)) },
+    { key: "prepared-for", value: box.job.jobId }
+  ]);
+  const stored2 = (await ctx.readState(ns)).find((row) => row.key === "plan");
+  if (!stored2 || parseVoyageExecutionJob(await unpackStateValue(stored2.value))?.planDigest !== draft.digest)
+    throw new Error("\u540E\u7EED\u884C\u7A0B\u5C1A\u672A\u4FDD\u5B58\uFF0C\u539F\u884C\u7A0B\u7EE7\u7EED\u3002");
   await bookStations(ctx, next, 0);
 }
 async function receive(ctx, box, row, draft, roleText) {
@@ -18384,6 +18481,7 @@ async function receive(ctx, box, row, draft, roleText) {
     handoff = JSON.parse(await unpackStateValue(box.values.get(prior)));
     if (handoff.requestId !== row.requestId || handoff.draft.digest !== draft.digest) return;
   } else {
+    checkRevision(remainingStops(box.job, box.index, box.history), draft.content.itinerary.stops, draft.content.revisionStops);
     const revision = { version: draft.version, digest: draft.digest };
     if (voyageStopAt({ ...draft.travelDates, stops: draft.content.itinerary.stops }, 0) <= Date.now() + 13e4) {
       await request(box, "/travel-wish/review", { unavailable: { ...revision, kind: "missed_connection" } });
@@ -18408,13 +18506,16 @@ async function receive(ctx, box, row, draft, roleText) {
       roleText,
       ...self && { funding: { budget: self.required, currency: self.funding.currency } }
     };
+    await startContinuation(ctx, box, handoff, row.nextPass);
     const key = "handoff:" + box.history.length;
     await ctx.writeState(box.ns, [{ key, value: await packStateValue(JSON.stringify(handoff)) }]);
     const winner = (await ctx.readState(box.ns, { key })).find((r) => r.key === key);
     if (!winner || JSON.parse(await unpackStateValue(winner.value)).jobId !== handoff.jobId) return;
   }
-  if (typeof row.nextPass !== "string") throw new Error("\u5C1A\u672A\u53D6\u5F97\u540E\u7EED\u65C5\u884C\u7684\u5BC4\u4FE1\u51ED\u636E\u3002");
-  await startContinuation(ctx, box, handoff, row.nextPass);
+  if (prior) {
+    if (typeof row.nextPass !== "string") throw new Error("\u5C1A\u672A\u53D6\u5F97\u540E\u7EED\u65C5\u884C\u7684\u5BC4\u4FE1\u51ED\u636E\u3002");
+    await startContinuation(ctx, box, handoff, row.nextPass);
+  }
   const acknowledged = await request(box, "/travel-wish/review", { applied: { version: draft.version, digest: draft.digest } });
   if (acknowledged?.state === "approved") await ctx.writeState(box.ns, [{ key: "handoff-sent", value: handoff.jobId }]);
 }
@@ -18443,6 +18544,23 @@ var voyageRevisionHandler = {
     const suffix = box.index + ":" + draft.version + ":" + draft.digest;
     const deferred = row.state === "character_later";
     const deferredReply = deferred ? readCharacterDecision(row.characterReview, draft) : void 0;
+    let routeChanges = "";
+    if (![...box.values.keys()].some((key2) => key2.startsWith("handoff:"))) {
+      try {
+        routeChanges = checkRevision(remainingStops(box.job, box.index, box.history), draft.content.itinerary.stops, draft.content.revisionStops);
+      } catch (error) {
+        if (row.state === "approved") throw error;
+        const feedback = error.message.slice(0, 1e3);
+        await request(box, "/travel-wish/review", { decision: {
+          version: draft.version,
+          digest: draft.digest,
+          decision: "return",
+          feedback,
+          ...deferredReply && { previousFeedback: deferredReply.feedback }
+        } });
+        return quiet("voyage-revision-incomplete");
+      }
+    }
     const rawManual = box.values.get("reread-wish:" + suffix);
     const manual = rawManual ? JSON.parse(rawManual) : void 0;
     const manualNonce = manual && typeof manual.nonce === "string" && /^[a-f\d-]{36}$/i.test(manual.nonce) && manual.feedback === deferredReply?.feedback && box.values.get("reread-used:" + suffix) !== manual.nonce ? manual.nonce : void 0;
@@ -18476,6 +18594,9 @@ var voyageRevisionHandler = {
     }
     const constraints = [
       reviewCalendarContext(draft.content.itinerary),
+      draft.content.revisionBrief,
+      routeChanges,
+      draft.content.itinerary.estimatedBudget && "\u9884\u8BA1\u65C5\u8D39 " + draft.content.itinerary.estimatedBudget.amount + " " + draft.content.itinerary.estimatedBudget.currency,
       "\u76EE\u7684\u5730\u5F53\u5730\u65E5\u671F\u65F6\u95F4\uFF1A" + new Intl.DateTimeFormat("zh-CN", { timeZone: draft.content.itinerary.timeZone, dateStyle: "full", timeStyle: "short" }).format(ctx.now),
       "\u4F60\u63D0\u51FA\u7684\u613F\u671B\uFF1A" + box.wish,
       deferredReply?.feedback ?? row.previousCharacterFeedback,
@@ -18620,13 +18741,13 @@ function pickStaleStoppedReplyKeys(rows, nowMs = Date.now(), protectKey) {
   return [...stale];
 }
 
-// node_modules/.pnpm/@rei-standard+amsg-server@4_86c92d6a6f99aa911858ddd3d6a1562c/node_modules/@rei-standard/amsg-server/dist/cloudflare.mjs
+// node_modules/.pnpm/@rei-standard+amsg-server@4.0.0_@neondatabase+serverless@1.1.0_pg@8.22.0/node_modules/@rei-standard/amsg-server/dist/cloudflare.mjs
 init_define_import_meta_env();
 
-// node_modules/.pnpm/@rei-standard+amsg-server@4_86c92d6a6f99aa911858ddd3d6a1562c/node_modules/@rei-standard/amsg-server/dist/chunk-QET334UA.mjs
+// node_modules/.pnpm/@rei-standard+amsg-server@4.0.0_@neondatabase+serverless@1.1.0_pg@8.22.0/node_modules/@rei-standard/amsg-server/dist/chunk-QET334UA.mjs
 init_define_import_meta_env();
 
-// node_modules/.pnpm/@rei-standard+amsg-server@4_86c92d6a6f99aa911858ddd3d6a1562c/node_modules/@rei-standard/amsg-server/dist/chunk-R2CRPRKR.mjs
+// node_modules/.pnpm/@rei-standard+amsg-server@4.0.0_@neondatabase+serverless@1.1.0_pg@8.22.0/node_modules/@rei-standard/amsg-server/dist/chunk-R2CRPRKR.mjs
 init_define_import_meta_env();
 var CLEANUP_BATCH_LIMIT = 100;
 var UPDATABLE_COLUMNS = /* @__PURE__ */ new Set([
@@ -19932,7 +20053,7 @@ function stringifyDecisionForError(value) {
   }
 }
 
-// node_modules/.pnpm/@rei-standard+amsg-server@4_86c92d6a6f99aa911858ddd3d6a1562c/node_modules/@rei-standard/amsg-server/dist/chunk-QET334UA.mjs
+// node_modules/.pnpm/@rei-standard+amsg-server@4.0.0_@neondatabase+serverless@1.1.0_pg@8.22.0/node_modules/@rei-standard/amsg-server/dist/chunk-QET334UA.mjs
 var DAY_MS2 = 24 * 60 * 60 * 1e3;
 var MAX_LISTED_SKIPPED_OCCURRENCES = 32;
 var MAX_ADJUST_STEPS = 32;
