@@ -99,7 +99,7 @@ jobs:
       - name: Check Voyage launch, background amendments and diagnostics
         run: |
           for source in "$GITHUB_WORKSPACE" "$APK_CANARY_DIR"; do
-            pnpm --dir "$source" exec vitest run utils/voyage/launcher.test.ts worker/amsg/src/voyageRevision.test.mjs utils/networkFailureDiagnosis.test.ts --minWorkers=1 --maxWorkers=1
+            pnpm --dir "$source" exec vitest run utils/voyage worker/voyage worker/amsg/src/voyageRevision.test.mjs utils/networkFailureDiagnosis.test.ts utils/db.masterMergeMigration.test.ts utils/backupSecrets.test.ts utils/userLocationBackup.test.ts utils/apiStationSelection.test.ts hooks/useCharacterRecord.test.tsx --minWorkers=1 --maxWorkers=1 --testTimeout=25000
           done
       - name: Build stable web assets
         run: pnpm run build
