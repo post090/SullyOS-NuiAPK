@@ -124,9 +124,11 @@ it('keeps portrait controls above the keyboard and follows a real rotation while
  };
  await setup();await click('镜头');await click('奶油拍立得');
  const input=host.querySelector<HTMLInputElement>('[aria-label="相纸主文案"]')!;
+ input.scrollIntoView=vi.fn();
  input.closest('details')!.open=true;input.focus();
  const mode=host.querySelector<HTMLElement>('.home-photo-mode')!;
  resize(390,360);
+ expect(input.scrollIntoView).toHaveBeenCalledWith({block:'nearest',inline:'nearest'});
  expect(mode.dataset.wide).toBe('false');expect(mode.dataset.short).toBe('true');
  expect(document.activeElement).toBe(input);expect(host.textContent).toContain('横屏取景');
  resize(700,950);resize(700,440);
