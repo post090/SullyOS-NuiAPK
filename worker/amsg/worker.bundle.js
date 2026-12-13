@@ -3759,7 +3759,33 @@ var init_databaseOpenDiagnostics = __esm({
     CHECKPOINT_PREFIX = "sully_db_open_checkpoint_v2_";
     LIMIT = 16;
     SESSION_LIMIT = 8;
-    phases = ["page-start", "page-hidden", "page-visible", "page-hide", "page-show", "sw-requested", "sw-ready", "sw-error", "background-ready", "read-ready", "read-error", "open-requested", "versionless-fallback", "upgrade-started", "upgrade-committed", "upgrade-aborted", "open-ready", "open-error", "open-blocked", "open-timeout", "connection-closed", "version-change"];
+    phases = [
+      "page-start",
+      "page-hidden",
+      "page-visible",
+      "page-hide",
+      "page-show",
+      "sw-requested",
+      "sw-ready",
+      "sw-error",
+      "background-ready",
+      "read-ready",
+      "read-error",
+      "open-requested",
+      "versionless-fallback",
+      "upgrade-started",
+      "upgrade-committed",
+      "upgrade-aborted",
+      "open-ready",
+      "open-error",
+      "open-blocked",
+      "open-timeout",
+      "connection-closed",
+      "version-change",
+      // 登记过的主库又从版本 0 建了一次；-reported 是浏览器自己报告了损坏清库（utils/databaseHealth.ts）。
+      "data-loss",
+      "data-loss-reported"
+    ];
     categories = ["duplicate-index-id", "blocked", "timeout", "version", "abort", "invalid-state", "other"];
     checkpointPhases = ["open-ready", "read-ready", "upgrade-committed"];
     buildId = typeof __APP_BUILD_ID__ === "undefined" ? "development" : __APP_BUILD_ID__;
@@ -3804,13 +3830,44 @@ function reportDatabaseFailure(error) {
   const failure = databaseFailure(error);
   for (const listener of listeners) listener(failure);
 }
-var listeners;
+function knownDatabases() {
+  const saved = JSON.parse(localStorage.getItem(KNOWN_KEY) || "[]");
+  return Array.isArray(saved) ? saved.filter((name) => typeof name === "string") : [];
+}
+function noteDatabaseOpened(name) {
+  try {
+    const names = knownDatabases();
+    if (!names.includes(name)) localStorage.setItem(KNOWN_KEY, JSON.stringify([...names, name]));
+  } catch {
+  }
+}
+function noteDatabaseCreated(name, browserReportedLoss) {
+  let source = null;
+  try {
+    source = browserReportedLoss ? "reported" : knownDatabases().includes(name) ? "inferred" : null;
+    if (source) localStorage.setItem(LOSS_KEY, source);
+  } catch {
+  }
+  if (source) for (const listener of lossListeners) listener();
+  return source;
+}
+function forgetDatabase(name) {
+  try {
+    localStorage.setItem(KNOWN_KEY, JSON.stringify(knownDatabases().filter((known) => known !== name)));
+  } catch {
+  }
+}
+var listeners, DATABASE_NOTICE_PREFIX, KNOWN_KEY, LOSS_KEY, lossListeners;
 var init_databaseHealth = __esm({
   "utils/databaseHealth.ts"() {
     "use strict";
     init_define_import_meta_env();
     init_databaseOpenDiagnostics();
     listeners = /* @__PURE__ */ new Set();
+    DATABASE_NOTICE_PREFIX = "sullyos_notice_db_";
+    KNOWN_KEY = `${DATABASE_NOTICE_PREFIX}known_v1`;
+    LOSS_KEY = `${DATABASE_NOTICE_PREFIX}loss_v1`;
+    lossListeners = /* @__PURE__ */ new Set();
   }
 });
 
@@ -6878,10 +6935,11 @@ __export(contentFavorites_exports, {
   resolveContentFavorite: () => resolveContentFavorite,
   saveConversationContentFavorite: () => saveConversationContentFavorite,
   saveGalleryImageContentFavorite: () => saveGalleryImageContentFavorite,
+  saveGroupConversationContentFavorite: () => saveGroupConversationContentFavorite,
   saveMessageContentFavorite: () => saveMessageContentFavorite,
   sortContentFavorites: () => sortContentFavorites
 });
-var CONTENT_FAVORITES_INDEX_ASSET_ID, CONTENT_FAVORITES_CHANGED_EVENT, writeQueue2, withWriteLock, normalizeTimestamp, compactHash, referenceKey, sanitizeReference, sanitizeSnapshot, sanitizeFavorite, loadIndex, saveIndex, notifyChanged, makeChatContentFavoriteId, imageFingerprint, makeImageContentFavoriteId, favoriteImageAssetId, contentFavoriteIdForMessage, sortContentFavorites, listContentFavorites, getContentFavoriteById, saveConversationContentFavorite, saveMessageContentFavorite, saveGalleryImageContentFavorite, removeContentFavoriteById, resolveImageReference, referenceMatchesDeletion, preserveImageFavoritesBeforeDeletion, preserveContentFavoritesBeforeMessageDeletion, preserveContentFavoritesBeforeGalleryDeletion, resolveContentFavorite;
+var CONTENT_FAVORITES_INDEX_ASSET_ID, CONTENT_FAVORITES_CHANGED_EVENT, writeQueue2, withWriteLock, normalizeTimestamp, compactHash, referenceKey, sanitizeReference, sanitizeSnapshot, sanitizeFavorite, loadIndex, saveIndex, notifyChanged, makeChatContentFavoriteId, imageFingerprint, makeImageContentFavoriteId, favoriteImageAssetId, contentFavoriteIdForMessage, sortContentFavorites, listContentFavorites, getContentFavoriteById, saveConversation, saveConversationContentFavorite, saveGroupConversationContentFavorite, saveMessageContentFavorite, saveGalleryImageContentFavorite, removeContentFavoriteById, resolveImageReference, referenceMatchesDeletion, preserveImageFavoritesBeforeDeletion, preserveContentFavoritesBeforeMessageDeletion, preserveContentFavoritesBeforeGalleryDeletion, resolveContentFavorite;
 var init_contentFavorites = __esm({
   "utils/contentFavorites.ts"() {
     "use strict";
@@ -6912,7 +6970,12 @@ var init_contentFavorites = __esm({
       if (!value || typeof value !== "object") return null;
       const reference = value;
       if (reference.source === "chat" && typeof reference.charId === "string" && typeof reference.messageId === "number" && Number.isSafeInteger(reference.messageId)) {
-        return { source: "chat", charId: reference.charId, messageId: reference.messageId };
+        return {
+          source: "chat",
+          charId: reference.charId,
+          messageId: reference.messageId,
+          ...typeof reference.groupId === "string" && reference.groupId ? { groupId: reference.groupId } : {}
+        };
       }
       if (reference.source === "gallery" && typeof reference.charId === "string" && typeof reference.galleryImageId === "string" && reference.galleryImageId) {
         return { source: "gallery", charId: reference.charId, galleryImageId: reference.galleryImageId };
@@ -6946,7 +7009,8 @@ var init_contentFavorites = __esm({
         charId: item.charId,
         charName: item.charName || "\u672A\u77E5\u89D2\u8272",
         sourceTimestamp: normalizeTimestamp(item.sourceTimestamp, now),
-        favoritedAt: normalizeTimestamp(item.favoritedAt, now)
+        favoritedAt: normalizeTimestamp(item.favoritedAt, now),
+        ...typeof item.senderName === "string" && item.senderName ? { senderName: item.senderName } : {}
       };
       if (item.kind === "chat" && typeof item.messageId === "number" && Number.isSafeInteger(item.messageId)) {
         const conversation = Array.isArray(item.conversation) ? item.conversation.flatMap((entry) => {
@@ -6958,6 +7022,7 @@ var init_contentFavorites = __esm({
           kind: "chat",
           messageId: item.messageId,
           snapshot: sanitizeSnapshot(item.snapshot),
+          ...typeof item.groupId === "string" && item.groupId ? { groupId: item.groupId } : {},
           ...conversation?.length ? { conversation } : {}
         };
       }
@@ -6995,12 +7060,12 @@ var init_contentFavorites = __esm({
     sortContentFavorites = (items) => [...items].sort((a, b) => b.sourceTimestamp - a.sourceTimestamp || b.favoritedAt - a.favoritedAt || b.id.localeCompare(a.id));
     listContentFavorites = async () => sortContentFavorites(await loadIndex());
     getContentFavoriteById = async (id) => (await loadIndex()).find((item) => item.id === id) || null;
-    saveConversationContentFavorite = async (messages2, charId, charName, userName) => withWriteLock(async () => {
-      const selected = [...new Map(messages2.filter((message) => message.charId === charId && Number.isSafeInteger(message.id)).map((message) => [message.id, message])).values()].sort((a, b) => a.id - b.id);
+    saveConversation = async (selectedMessages, owner, senderNameOf) => withWriteLock(async () => {
+      const selected = [...new Map(selectedMessages.filter((message) => Number.isSafeInteger(message.id)).map((message) => [message.id, message])).values()].sort((a, b) => a.id - b.id);
       if (!selected.length) throw new Error("\u8BF7\u5148\u9009\u62E9\u8981\u6536\u85CF\u7684\u804A\u5929\u6D88\u606F");
       const conversation = await Promise.all(selected.map(async (message) => ({
         messageId: message.id,
-        senderName: message.role === "user" ? userName || "\u6211" : message.role === "assistant" ? charName : "\u7CFB\u7EDF",
+        senderName: senderNameOf(message),
         role: message.role,
         type: message.type,
         content: message.type === "image" && message.content.startsWith("data:") ? await migrateDataUrlToRef(message.content) : message.content,
@@ -7008,13 +7073,14 @@ var init_contentFavorites = __esm({
         replyTo: message.replyTo
       })));
       const current = await loadIndex();
-      const id = `conversation_${compactHash(JSON.stringify([charId, selected.map((message) => message.id)]))}`;
+      const id = `conversation_${compactHash(JSON.stringify([owner.groupId ?? owner.charId, selected.map((message) => message.id)]))}`;
       const favorite = {
         id,
         kind: "chat",
-        charId,
-        charName,
+        charId: owner.groupId ? selected[0].charId : owner.charId,
+        charName: owner.charName,
         messageId: selected[0].id,
+        ...owner.groupId ? { groupId: owner.groupId } : {},
         sourceTimestamp: selected[0].timestamp,
         favoritedAt: current.find((item) => item.id === id)?.favoritedAt || Date.now(),
         conversation,
@@ -7029,7 +7095,18 @@ var init_contentFavorites = __esm({
       notifyChanged();
       return favorite;
     });
-    saveMessageContentFavorite = async (message, charName) => withWriteLock(async () => {
+    saveConversationContentFavorite = async (messages2, charId, charName, userName) => saveConversation(
+      messages2.filter((message) => message.charId === charId),
+      { charId, charName },
+      (message) => message.role === "user" ? userName || "\u6211" : message.role === "assistant" ? charName : "\u7CFB\u7EDF"
+    );
+    saveGroupConversationContentFavorite = async (messages2, group, senderNameOf) => saveConversation(
+      messages2.filter((message) => message.groupId === group.id),
+      { charId: "", charName: group.name, groupId: group.id },
+      senderNameOf
+    );
+    saveMessageContentFavorite = async (message, charName, group) => withWriteLock(async () => {
+      const groupFields = group && message.groupId ? { senderName: group.senderName } : {};
       const now = Date.now();
       const current = await loadIndex();
       const id = contentFavoriteIdForMessage(message);
@@ -7037,7 +7114,12 @@ var init_contentFavorites = __esm({
       let favorite;
       let obsoleteImageAssetIds = [];
       if (message.type === "image") {
-        const reference = { source: "chat", charId: message.charId, messageId: message.id };
+        const reference = {
+          source: "chat",
+          charId: message.charId,
+          messageId: message.id,
+          ...message.groupId ? { groupId: message.groupId } : {}
+        };
         const linkedGalleryImage = await DB.findGalleryImageBySourceMessageId(message.charId, message.id).catch(() => null) || await DB.findGalleryImageByUrl(message.charId, message.content).catch(() => null);
         const existingReferences = existing?.kind === "image" ? existing.references : [];
         obsoleteImageAssetIds = existingReferences.filter((candidate) => candidate.source === "favorite_asset").map((candidate) => candidate.assetId);
@@ -7055,7 +7137,8 @@ var init_contentFavorites = __esm({
           charId: message.charId,
           charName: charName || "\u672A\u77E5\u89D2\u8272",
           sourceTimestamp: normalizeTimestamp(message.timestamp, now),
-          favoritedAt: existing?.favoritedAt || now
+          favoritedAt: existing?.favoritedAt || now,
+          ...groupFields
         };
       } else {
         favorite = {
@@ -7066,6 +7149,8 @@ var init_contentFavorites = __esm({
           charName: charName || "\u672A\u77E5\u89D2\u8272",
           sourceTimestamp: normalizeTimestamp(message.timestamp, now),
           favoritedAt: existing?.favoritedAt || now,
+          ...message.groupId ? { groupId: message.groupId } : {},
+          ...groupFields,
           snapshot: {
             role: message.role,
             type: message.type,
@@ -7187,7 +7272,7 @@ var init_contentFavorites = __esm({
     resolveContentFavorite = async (favorite) => {
       if (favorite.kind === "chat") {
         const message = await DB.getMessageById(favorite.messageId).catch(() => null);
-        const sourceMessage = message?.charId === favorite.charId ? message : null;
+        const sourceMessage = favorite.groupId ? message?.groupId === favorite.groupId && (favorite.conversation || message.charId === favorite.charId) ? message : null : message?.charId === favorite.charId ? message : null;
         const snapshotMessage = favorite.snapshot ? {
           id: favorite.messageId,
           charId: favorite.charId,
@@ -8093,7 +8178,7 @@ function clearStaleMemoryMirror(transaction, charId, newId) {
     if (Number.isFinite(hwm) && hwm >= newId) assets.delete(key);
   };
 }
-function makeSpaceOpener(DB_NAME3) {
+function makeSpaceOpener(DB_NAME3, watchLoss) {
   let dbPromise2 = null;
   const open2 = () => {
     if (dbPromise2) return dbPromise2;
@@ -8189,6 +8274,10 @@ function makeSpaceOpener(DB_NAME3) {
         const db = event.target.result;
         const upgradeVersions = { ...openVersions, fromVersion: event.oldVersion, actualVersion: db.version };
         recordDatabaseOpen("upgrade-started", upgradeVersions);
+        if (watchLoss && event.oldVersion === 0) {
+          const source = noteDatabaseCreated(DB_NAME3, event.dataLoss === "total");
+          if (source) recordDatabaseOpen(source === "reported" ? "data-loss-reported" : "data-loss", upgradeVersions);
+        }
         const upgradeTransaction = request2.transaction;
         upgradeTransaction.addEventListener("complete", () => recordDatabaseOpen("upgrade-committed", upgradeVersions));
         upgradeTransaction.addEventListener("abort", () => recordDatabaseOpen("upgrade-aborted", upgradeVersions, upgradeTransaction.error));
@@ -8464,7 +8553,9 @@ function makeSpaceOpener(DB_NAME3) {
       };
     });
     dbPromise2 = promise;
-    void promise.catch(reportDatabaseFailure);
+    void promise.then(() => {
+      if (watchLoss) noteDatabaseOpened(DB_NAME3);
+    }, reportDatabaseFailure);
     return promise;
   };
   return { open: open2, close: async () => {
@@ -8480,7 +8571,7 @@ function makeSpaceOpener(DB_NAME3) {
 function openSpaceDB(id) {
   let opener = spaceOpeners.get(id);
   if (!opener) {
-    opener = makeSpaceOpener(spaceDatabaseName("AetherOS_Data", id));
+    opener = makeSpaceOpener(spaceDatabaseName("AetherOS_Data", id), id === SESSION_SPACE_ID);
     spaceOpeners.set(id, opener);
   }
   return opener.open();
@@ -8748,8 +8839,12 @@ var init_db = __esm({
         await clearEmojiOriginals(spaceId);
         await deleteSpaceSafetySnapshots(spaceId);
         return new Promise((resolve, reject) => {
-          const req = indexedDB.deleteDatabase(spaceDatabaseName("AetherOS_Data", spaceId));
-          req.onsuccess = () => resolve();
+          const name = spaceDatabaseName("AetherOS_Data", spaceId);
+          const req = indexedDB.deleteDatabase(name);
+          req.onsuccess = () => {
+            forgetDatabase(name);
+            resolve();
+          };
           req.onerror = () => reject(req.error);
           req.onblocked = () => reject(new Error("\u8BF7\u5173\u95ED\u5176\u4ED6 SullyOS \u6807\u7B7E\u9875\u540E\u91CD\u8BD5\u91CD\u7F6E"));
         });
