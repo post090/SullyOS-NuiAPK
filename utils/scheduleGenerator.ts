@@ -406,7 +406,7 @@ export async function landDailyScheduleResponse(
             description: s.description,
             emoji: s.emoji,
             location: place?.location ?? (typeof s.location === "string" ? s.location : undefined),
-            homePosition: place?.homePosition,
+            ...(place && {homePosition:place.homePosition}),
             innerThought: s.innerThought,
         });
     }
@@ -449,7 +449,7 @@ export async function landDailyScheduleResponse(
     };
 
     // Missing or stale room IDs must not overwrite a usable old schedule.
-    if (opts.homePrompt && slots.some(slot => !slot.homePosition)) return null;
+    if (opts.homePrompt && !hasHomeSchedulePositions(schedule,char)) return null;
     if (await getVoyageDailySchedule(char.id)) return null;
     const {submitScheduleHomeVisits}=await import('./homeVisits');
     await submitScheduleHomeVisits(char,schedule.date,parsed.homeVisits,schedule);

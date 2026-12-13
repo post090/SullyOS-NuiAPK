@@ -89,10 +89,20 @@ export async function arrangeAmendment(child:TravelInvitation,actor:CharacterPro
                 throw error;
             }
         }
+        if (!parent.continuedBy && !confirmed) throw new Error('等待确认新的出发安排。');
+        const {prepareJourney,cancelJourney,registerJourney}=await import('./cloudJourney');
+        const prepared=!fresh.journey && !parent.continuedBy ? await prepareJourney(fresh,actor,user,config,letters) : undefined;
         if (!parent.continuedBy) {
-            if (!confirmed) throw new Error('等待确认新的出发安排。');
+            const latest=await listInvitations();
+            const currentChild=latest.find(row=>row.id===fresh.id && row.charId===fresh.charId);
+            if (currentChild?.approvedPlan?.digest!==fresh.approvedPlan.digest || currentChild.journey ||
+                currentChild.journeyUseVision!==fresh.journeyUseVision || currentChild.sendTravelWishes!==fresh.sendTravelWishes ||
+                voyageStopAt(clock(fresh),0)<=Date.now()) throw new Error('出发安排已变更，请重新核对接驳。');
+            ({parent,overlaps}=inspect(fresh,latest));
+            if (fresh.proposal) checkAmendmentFunding(fresh,parent,await DB.getWalletProfile(actor.id),overlaps);
             await writeLetter(parent.id,actor.id,current => {
                 if (!current?.journey || current.journey.jobId !== parent.journey!.jobId || current.journey.detached
+                    || current.journey.experiences.length!==parent.journey!.experiences.length || current.journey.cancellationRequested
                     || current.approvedPlan?.digest !== fresh.amendmentOrigin?.digest) throw new Error('原行程已变更，请重新查看。');
                 if (current.continuedBy && (current.continuedBy.letterId !== fresh.id || current.continuedBy.digest !== fresh.approvedPlan!.digest))
                     throw new Error('已经确认了另一份后续行程。');
@@ -100,9 +110,8 @@ export async function arrangeAmendment(child:TravelInvitation,actor:CharacterPro
                 return {letter:{...current,continuedBy:{letterId:fresh.id,digest:fresh.approvedPlan!.digest,approvedAt:Date.now()}}};
             });
         }
-        const {cancelJourney,registerJourney} = await import('./cloudJourney');
         if (overlaps) await cancelJourney(parent);
-        return registerJourney(fresh,actor,user,config);
+        return registerJourney(fresh,actor,user,config,prepared);
     };
     return navigator.locks ? navigator.locks.request(SESSION_SPACE_ID + '/voyage-change/' + actor.id,run) : run();
 }

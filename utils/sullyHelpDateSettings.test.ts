@@ -21,10 +21,10 @@ it('Sully-11 读取当前角色的见面设置，保留范围说明而不带私�
         dateAvatarOnly: true, dateVoiceEnabled: true, dateTimeAwarenessEnabled: false, dateAppearance: { preset: 'paper', name: 'PRIVATE_NAME', customCss: 'PRIVATE_CSS' },
     } as CharacterProfile;
     const result = await readHelpDeskSettings(os, char);
-    expect(result.指定角色设置).toMatchObject({
+    expect(result).toMatchObject({指定角色设置:{
         陪伴默认体验: { 行动选择: true, 文风: 'slice_of_life', 基调: 'daily_warm', 场景已设: true, 完整体验预设数: 1, 作用范围: expect.stringContaining('不包含本场临时内容') },
         见面设置: { 观测协议: { 开启: true, 样式: 'ink', 启用的基础维度数: 3, 启用的自定义维度数: 1 }, 离开提醒: { 开启: true, 等待分钟: 12 }, 只显示头像: true, 当前套装: '自定义套装', 套装数: 2, 背景已设: true, 入口背景已设: true, 阅读样式: 'paper', 语音播放: true, 见面时间感知: false },
-    });
+    }});
     expect(JSON.stringify(result)).not.toContain('PRIVATE');
     const changed = await readHelpDeskSettings(os, { ...char, dateActionChoicesEnabled: false, dateLeaveReminder: { enabled: false } });
     expect(changed).toMatchObject({ 指定角色设置: { 陪伴默认体验: { 行动选择: false }, 见面设置: { 离开提醒: { 开启: false, 等待分钟: 5 } } } });

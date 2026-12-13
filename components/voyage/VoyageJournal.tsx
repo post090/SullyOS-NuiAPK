@@ -11,7 +11,6 @@ import { JourneyPhoto, PhotoCredit } from './JourneyPhoto';
 import VoyageSpot from './VoyageSpot';
 import './VoyageJournal.css';
 import VoyageUpcoming from './VoyageUpcoming';
-import { JourneyVision } from './JourneyConsent';
 
 export const journeyLabels = {
     scheduled: '等候启程', traveling: '正在路上', completed: '已归来', cancelled: '行程已收起',
@@ -63,13 +62,27 @@ export function VoyageJournal({ letter, actor, experienceId, onAlbum }: {
     const [error, setError] = useState('');
     const pending = useRef(false);
     const journey = letter.journey;
+    const [syncNotice,setSyncNotice]=useState('');
+    const luggage=journey?.experiences.filter(e=>e.purchase?.souvenir && e.purchase.storage!=='home').map(e=>e.id).join(',');
+    useEffect(()=>{
+        if (!luggage || journey?.detached) return;
+        let live=true;
+        void (async()=>{
+            const {receiveVoyageSouvenirs}=await import('../../utils/voyage/souvenirs');
+            for (const experienceId of luggage.split(',')) {
+                if (!live) return;
+                await receiveVoyageSouvenirs(letter.charId,{letterId:letter.id,experienceId});
+            }
+        })().catch(e=>{ if (live) setError(e.message); });
+        return ()=>{live=false;};
+    },[luggage,letter.charId,letter.id,journey?.detached]);
     const plan = letter.approvedPlan;
     const entries = journey?.experiences ?? [];
     if (!plan) return null;
     const awaitingReceipt = !journey?.detached && !!journey?.registrationPending;
     const active = !journey?.detached && !awaitingReceipt && (journey?.status === 'scheduled' || journey?.status === 'traveling');
     const stopCount = plan.content.itinerary?.stops.length ?? 0;
-    const primary = journey?.detached ? '珍藏的手帐' : awaitingReceipt ? '等待启程回执' : journey ? journeyLabels[journey.status] : '出发前';
+    const primary = letter.continuedBy ? '已接续，原手帐已保留' : journey?.detached ? '珍藏的手帐' : awaitingReceipt ? '等待启程回执' : journey ? journeyLabels[journey.status] : '出发前';
     const hasPhotos = entries.some(e => keptPhotos(e).length > 0);
     async function change(start: boolean) {
         if (pending.current) return;
@@ -77,7 +90,7 @@ export function VoyageJournal({ letter, actor, experienceId, onAlbum }: {
         try {
             const reroute = !!letter.amendmentOrigin;
             const disclosure = '把行程、角色资料和对话 API 配置交给你的主动消息服务。锁屏后，到站时仍会使用你的 API 额度。';
-            if (!start || !reroute) {
+            if (!start || (!reroute && !letter.journeyConsent)) {
                 const ok = await requestConfirm(start
                     ? { title: '安排这次出发？', confirmText: '安排出发', variant: 'info', message: disclosure }
                     : { title: '收起这趟行程？', confirmText: '收起行程', variant: 'warning',
@@ -101,14 +114,24 @@ export function VoyageJournal({ letter, actor, experienceId, onAlbum }: {
             <div><small>{primary}</small><h2>{plan.content.destination}</h2>
                 {plan.travelDates && <p><time>{plan.travelDates.startDate}</time> 至 <time>{plan.travelDates.endDate}</time></p>}</div>
         </header>
-        {!journey && plan.travelDates && !!stopCount && <JourneyVision name={actor.name} checked={!!letter.journeyUseVision} disabled={busy} onChange={async value => {
-            setBusy(true); setError('');
-            try { const { setJourneyVision } = await import('../../utils/voyage/cloudJourney'); await setJourneyVision(letter,value); }
-            catch (cause) { setError(cause instanceof Error ? cause.message : '照片选择未保存，请重试。'); }
-            finally { setBusy(false); }
-        }}/>}
-        {!letter.journeyReviewsAmendment && (!journey || awaitingReceipt) && (plan.travelDates && stopCount ? <button className="voyage-primary" disabled={busy} onClick={() => void change(true)}>{letter.amendmentOrigin ? '同步已确认的新行程' : awaitingReceipt ? '再确认一次出发安排' : '安排出发'} <ArrowRight size={16}/></button>
+        {!letter.journeyReviewsAmendment && !journey && (plan.travelDates && stopCount ? <button className="voyage-primary" disabled={busy} onClick={() => void change(true)}>{letter.amendmentOrigin ? '同步已确认的新行程' : awaitingReceipt ? '再确认一次出发安排' : '安排出发'} <ArrowRight size={16}/></button>
             : <p className="voyage-muted">这份历史行程缺少已确认的旅行日期或分站资料，仅供翻阅。</p>)}
+        {(active || awaitingReceipt) && <div className="voyage-tools">
+            <button type="button" disabled={busy} onClick={async()=>{
+                setBusy(true); setError(''); setSyncNotice('');
+                try {
+                    const {recoverJourney}=await import('../../utils/voyage/catchUp');
+                    await recoverJourney(letter);
+                    if (awaitingReceipt) {
+                        const {registerJourney}=await import('../../utils/voyage/cloudJourney');
+                        await registerJourney(letter,actor,userProfile,apiConfig);
+                    }
+                    setSyncNotice('手帐已同步');
+                } catch (e) {setError((e as Error).message);}
+                finally {setBusy(false);}
+            }}>继续同步</button>
+            {syncNotice && <small role="status">{syncNotice}</small>}
+        </div>}
         {journey && !awaitingReceipt && <>
             <div className="voyage-journal-progress"><MapPin size={17}/><span>{entries.length ? '已记录 ' + entries.length + ' 个站点' : '尚未收到到站回信'}</span>
                 {hasPhotos && <button className="voyage-link" onClick={onAlbum}><ImageSquare size={17}/>旅行相册</button>}</div>

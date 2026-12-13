@@ -45,7 +45,8 @@ export async function recoverJourney(letter: TravelInvitation) {
     });
     await syncRevisionLetters(letter,entries);
     const handoff=entries.find(row=>/^handoff:\d+$/.test(row.key));
-    if (handoff && entries.some(row=>row.key==='handoff-sent')) {
+    if (handoff && !entries.some(row=>row.key==='handoff-sent')) throw new Error('新路线已排期，等待策划确认接续。');
+    if (handoff) {
         const child=await receiveHandoff(letter,await unpackStateValue(handoff.value));
         if (child.journey && !child.journey.detached && child.journey.status!=='cancelled') await recoverJourney(child);
         return;
@@ -85,6 +86,7 @@ export async function receiveJourneyMailNotice(raw: unknown) {
 
 /** Called only on launch/return/network recovery. Stations execute independently of this reader. */
 export async function catchUpJourneys(actors: CharacterProfile[], user: UserProfile, config: APIConfig) {
+    const issues=new Map<string,string>();
     await refreshVoyageLives();
     const letters = await listInvitations();
     for (const letter of letters) {
@@ -109,8 +111,9 @@ export async function catchUpJourneys(actors: CharacterProfile[], user: UserProf
             if (letter.journey.status !== 'cancelled' && (letter.journey.status !== 'completed' || letter.journey.experiences.length !== count || letter.sendTravelWishes && !letter.continuedBy && (stationWish(letter.journey,BEFORE_DEPARTURE) || letter.journey.experiences.some(e=>stationWish(letter.journey!,e.stopIndex))))) {
                 await recoverJourney(letter);
             }
-        } catch { /* An unreachable service leaves the invitation and confirmed journal intact for the next visit. */ }
+        } catch (e) { issues.set(letter.id,(e as Error).message); }
     }
+    if (typeof window!=='undefined') window.dispatchEvent(new CustomEvent('voyage-sync-result',{detail:issues}));
     // A slow remote image must never delay receipt processing for the next traveler.
     if (!photosPending) photosPending=refreshPhotos(letters,actors).finally(()=>{photosPending=undefined;});
 }

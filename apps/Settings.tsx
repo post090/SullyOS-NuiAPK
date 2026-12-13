@@ -114,7 +114,6 @@ import { deriveStations, findActiveStation, stationKey, presetNameFor, renameSta
 // 自动云备份间隔档位（小时）：滑条按下标选档
  const AUTO_BACKUP_STEPS = [6, 12, 24, 48, 72, 168];
  const autoBackupLabel = (h: number) => h < 24 ? `${h} 小时` : `${Math.round(h / 24)} 天`;
-import { getBackupReminderState, markBackupDone, setBackupReminderIntervalDays, daysSinceLastBackup, BACKUP_REMINDER_MIN_DAYS, BACKUP_REMINDER_MAX_DAYS } from '../utils/backupReminder';
 import { getNativeChatRuntimeUserEnabled, setNativeChatRuntimeUserEnabled, getNativeRuntimeUserEnabled, setNativeRuntimeUserEnabled, getPersistentNativeRuntimeUserEnabled, setPersistentNativeRuntimeUserEnabled, startPersistentNativeRuntime, stopPersistentNativeRuntime, requestNativeNotificationPermission, getNativeSystemStatus, requestBatteryOptimizationExemption, openNativeNotificationSettings, openBatterySettings, isNativeRuntimeAvailable, type NativeSystemStatus } from '../utils/runtime/nativeRuntime';
 import {
     createAvatarModelBackup,

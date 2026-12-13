@@ -1,3 +1,4 @@
+import {recordLetterEvents} from './events';
 import {unpackStateValue} from '../amsgFirePack';
 import {readJournalLetter} from './journal';
 import {writeLetter} from './invitations';
@@ -30,7 +31,7 @@ export async function receiveHandoff(parent:TravelInvitation,raw:string) {
     if (handoff.requestId!==await plannerRequestId({id,charId:parent.charId,amendmentOrigin:origin})) throw new Error('后续回信与申请不符。');
     const child=await enqueueWalletOp(async()=>{
         const db=await openDB();
-        const tx=db.transaction(['assets','char_wallets'],'readwrite');
+        const tx=db.transaction(['assets','char_wallets','messages'],'readwrite');
         const finished=new Promise<void>((resolve,reject)=>{tx.oncomplete=()=>resolve();tx.onerror=tx.onabort=()=>reject(tx.error);});
         try {
             const store=tx.objectStore('assets'), wallets=tx.objectStore('char_wallets');
@@ -67,6 +68,7 @@ export async function receiveHandoff(parent:TravelInvitation,raw:string) {
             }
             store.put({id:VOYAGE_INVITE_PREFIX+parent.id,data:JSON.stringify(saved)});
             store.put({id:VOYAGE_INVITE_PREFIX+id,data:JSON.stringify(child)});
+            recordLetterEvents(tx,existing,child);
             await finished;
             return child;
         } catch(e) {try {tx.abort();} catch {/* already finished */} await finished.catch(()=>undefined); throw e;}

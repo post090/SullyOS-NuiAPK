@@ -119,14 +119,14 @@ it('keeps notes with their recipient and sends exactly the preview only on submi
         await render(setting(one));
         const mode = (value: string) => host.querySelector<HTMLInputElement>(`input[type=radio][value="${value}"]`)!;
         expect(mode('main').checked).toBe(true);
-        const books = host.querySelector('details')!;
+        const books = host.querySelector<HTMLDetailsElement>('.voyage-attachments details')!;
         expect(books.querySelector('summary')?.textContent).toContain('1 项可选');
         await act(async () => books.querySelector('summary')!.click());
         expect(books.open).toBe(true);
-        expect(host.querySelectorAll('input[type=checkbox]')).toHaveLength(1);
-        expect(host.querySelector<HTMLInputElement>('input[type=checkbox]')?.checked).toBe(false);
+        expect(host.querySelectorAll('[role=checkbox]')).toHaveLength(1);
+        expect(host.querySelector('[role=checkbox]')?.getAttribute('aria-checked')).toBe('false');
+        await act(async()=>host.querySelector<HTMLButtonElement>('[role=checkbox]')!.click());
         await editText(host.querySelector('textarea')!, note);
-        await act(async () => host.querySelector<HTMLInputElement>('input[type=checkbox]')!.click());
         expect(host.querySelector('pre')?.textContent).toBe(preview);
         expect(books.querySelector('summary')?.textContent).toContain('已选 1 项');
         await act(async () => mode('custom').click());
@@ -143,8 +143,7 @@ it('keeps notes with their recipient and sends exactly the preview only on submi
         expect(JSON.parse(settings.get(VOYAGE_CONTEXT_PREFIX + one.id)!).worldbookIds).toEqual([attached.id]);
         await render(setting(two));
         expect(host.querySelector('textarea')!.value).toBe('');
-        expect(host.querySelector('pre')?.textContent).toBe('【角色主提示词】\n' + two.systemPrompt);
-        await act(async () => host.querySelector<HTMLInputElement>('input[type=checkbox]')!.click());
+        expect(host.querySelector('[role=checkbox]')?.getAttribute('aria-checked')).toBe('true');
         expect(host.querySelector('pre')?.textContent).toBe('【角色主提示词】\n' + two.systemPrompt + '\n\n【世界书《旅行背景》】\n' + other.content);
         expect(fetcher).not.toHaveBeenCalled();
         rememberConnection(null);
@@ -153,7 +152,7 @@ it('keeps notes with their recipient and sends exactly the preview only on submi
         await act(async () => help.querySelector('summary')!.click());
         expect(help.open).toBe(true);
         expect(help.textContent).toContain('device-pairing.txt');
-        expect(button('连接')?.disabled).toBe(true);
+        expect(button('连接并发给 Dot')?.disabled).toBe(true);
         const inputValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
         for (const [selector, value] of [['url', connection.origin + '/mcp'], ['password', connection.token]]) {
             const field = host.querySelector<HTMLInputElement>(`input[type=${selector}]`)!;
@@ -163,15 +162,10 @@ it('keeps notes with their recipient and sends exactly the preview only on submi
             });
         }
         expect(fetcher).not.toHaveBeenCalled();
-        await act(async () => button('连接')!.click());
-        await vi.waitFor(() => expect(button('发给 Dot')?.disabled).toBe(false));
+        await act(async () => button('连接并发给 Dot')!.click());
+        await vi.waitFor(() => expect(submissions).toHaveLength(1));
         expect(fetcher.mock.calls[0][0]).toBe(connection.origin + '/device/status');
         const brief = letter.reply!.text + '\n\n' + companionBrief();
-        expect(host.querySelector('pre')?.textContent).toBe(brief + '\n\n' + preview);
-        expect(host.querySelectorAll('textarea')).toHaveLength(1);
-        expect(submissions).toHaveLength(0);
-        await act(async () => button('发给 Dot')!.click());
-        await vi.waitFor(() => expect(submissions).toHaveLength(1));
         expect(JSON.parse(submissions[0])).toEqual({ brief: letter.reply!.text + '\n\n' + companionBrief(), referenceText: preview, reviewMode:'chat', requireCharacterReview:true });
         await vi.waitFor(() => expect(host.textContent).toContain('已发送的角色资料'));
 
@@ -181,7 +175,7 @@ it('keeps notes with their recipient and sends exactly the preview only on submi
         await act(async () => button('发给 Dot')!.click());
         await vi.waitFor(() => expect(host.querySelector('[role=alert]')?.textContent).toContain('核对预览'));
         expect(submissions).toHaveLength(1);
-        expect(host.querySelectorAll('input[type=checkbox]')).toHaveLength(0);
+        expect(host.querySelectorAll('[role=checkbox]')).toHaveLength(0);
         expect(host.querySelector('.voyage-attachments summary')?.textContent).toContain('暂无可选');
         expect(host.querySelector('pre')?.textContent).toBe(brief + '\n\n' + withoutBook);
         await act(async () => button('发给 Dot')!.click());

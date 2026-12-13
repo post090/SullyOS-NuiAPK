@@ -1562,7 +1562,7 @@ const JobHuntApp: React.FC = () => {
                             <span className="block text-sm font-semibold text-slate-700">基础敏感信息</span>
                             <span className="block text-[11px] text-slate-400">手机号 / 邮箱 / 身份证 / 银行卡 / 详细住址（建议保持勾选）</span>
                         </span>}/>
-                    <Checkbox className="w-full py-2" checked={impName} onChange={setImpName} label={<span className="block" className="flex-1">
+                    <Checkbox className="w-full py-2" checked={impName} onChange={setImpName} label={<span className="block flex-1">
                             <span className="block text-sm font-semibold text-slate-700">姓名</span>
                             <span className="block text-[11px] text-slate-400">你的真实姓名</span>
                         </span>}/>
@@ -1575,7 +1575,7 @@ const JobHuntApp: React.FC = () => {
                         </div>
                     )}
                     <div className="mt-3 pt-3 border-t border-slate-100">
-                        <Checkbox className="w-full py-1" checked={impCustom} onChange={setImpCustom} label={<span className="block" className="flex-1">
+                        <Checkbox className="w-full py-1" checked={impCustom} onChange={setImpCustom} label={<span className="block flex-1">
                                 <span className="block text-sm font-semibold text-slate-700">公司名 / 学校名 / 项目名等</span>
                                 <span className="block text-[11px] text-slate-400">这些没法自动认出来，填上要隐去的词（逗号、顿号或换行分隔），预览里还能手动补改。</span>
                             </span>}/>

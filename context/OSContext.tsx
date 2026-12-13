@@ -4633,7 +4633,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
               });
               if (!result.ok) throw new Error(result.message);
               markBackupDone();
-              updateCloudBackupConfig({ lastBackupTime: formatBackupTimestamp(), lastBackupSize: blob.size });
+              updateCloudBackupConfig({ lastBackupTime: Date.now(), lastBackupSize: blob.size });
           } finally {
               await releaseBackupBlob(blob).catch(error => console.warn('[backup] 临时文件清理失败', error));
           }

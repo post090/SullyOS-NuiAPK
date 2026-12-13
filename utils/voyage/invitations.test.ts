@@ -159,6 +159,9 @@ describe('旅行邀请', () => {
             {id:jobId+':0',reply:privatePage.reply},{id:jobId+':1',reply:mail.reply,photos:[{photo,photoRef:'blobref:'+photoKey}]}]});
         const chats = await DB.getMessagesByCharId(firstChar);
         expect(chats.filter(m => m.metadata?.voyageShare)).toHaveLength(1);
+        expect(chats.filter(m=>m.metadata?.voyageEvent?.kind==='arrival')).toHaveLength(2);
+        expect(new Set(chats.filter(m=>m.metadata?.voyageEvent).map(m=>m.metadata?.deliveryId)).size)
+            .toBe(chats.filter(m=>m.metadata?.voyageEvent).length);
         expect(chats.map(m => m.content)).toContain(mail.share.caption);
         expect(chats.map(m => m.content)).not.toContain(privatePage.reply);
         expect(chats.map(m => m.content)).not.toContain(mail.reply);

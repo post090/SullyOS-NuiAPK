@@ -1,3 +1,4 @@
+import {voyageEvents} from '../../utils/voyage/events';
 import ContractCardMessage from './ContractCardMessage';
 import { MessageReplyQuote } from './MessageReplyQuote';
 import { renderContent } from './renderChatText';
@@ -2423,6 +2424,18 @@ const MessageItem = React.memo(({
         return commonLayout(<SullyHelpCard onOpen={onOpenSullyHelp} />);
     }
 
+    const travelEvent=m.type==='text' && m.role==='assistant' && m.metadata?.voyageEvent;
+    if (travelEvent && Object.prototype.hasOwnProperty.call(voyageEvents,travelEvent.kind) &&
+        typeof travelEvent.letterId==='string' && onOpenVoyageInvitation) {
+        const label=voyageEvents[travelEvent.kind as keyof typeof voyageEvents];
+        return commonLayout(<button type="button" className="sully-chat-card-face voyage-share" disabled={selectionMode}
+            onClick={()=>onOpenVoyageInvitation(travelEvent.letterId,m.charId,travelEvent.experienceId,m.id)}>
+            <span className="voyage-share-paper">
+                <span className="voyage-share-head"><strong>{label}</strong><span className="voyage-share-stamp">旅迹</span></span>
+                <span className="voyage-share-words">{m.content}</span>
+                <span className="voyage-share-foot">翻开手帐</span>
+            </span></button>,'voyage-share-slot');
+    }
     const reviewCard = m.type === 'text' ? readVoyageReviewCard(m.metadata?.voyageReviewCard) : undefined;
     if (reviewCard) {
         return commonLayout(<VoyageReceipt kind={reviewCard.kind} name={charName} text={m.content} disabled={selectionMode}
@@ -4304,6 +4317,7 @@ const MessageItem = React.memo(({
     return prev.msg.id === next.msg.id &&
            prev.msg.role === next.msg.role &&
            prev.msg.content === next.msg.content &&
+           prev.msg.metadata?.voyageEvent === next.msg.metadata?.voyageEvent &&
            prev.msg.metadata?.voyageShare === next.msg.metadata?.voyageShare &&
            prev.msg.metadata?.voyageReviewCard === next.msg.metadata?.voyageReviewCard &&
            prev.msg.metadata?.voyageInvitationDecision === next.msg.metadata?.voyageInvitationDecision &&

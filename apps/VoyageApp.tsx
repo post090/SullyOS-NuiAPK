@@ -1,3 +1,6 @@
+import {scheduledVoyageStops} from '../utils/voyage/life';
+import {voyageStationByIndex} from '../utils/voyage/route';
+import {checkRevision,remainingStops} from '../utils/voyage/revisionStops';
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import VoyageWishes from '../components/voyage/VoyageWishes';
 import { CaretLeft, CaretRight, PaperPlaneTilt, PencilSimpleLine, SlidersHorizontal } from '@phosphor-icons/react';
@@ -35,9 +38,48 @@ function ReplySticker({ value }: { value: unknown }) {
     </span>;
 }
 
+function nextVisit(item:TravelInvitation) {
+    const route=item.approvedPlan?.content.itinerary;
+    const journal=item.journey;
+    if (!route || !journal || journal.detached || !['scheduled','traveling'].includes(journal.status)) return;
+    const done=new Set(journal.experiences.map(e=>e.stopIndex));
+    const rows=scheduledVoyageStops(item).filter(row=>!row.skip && !done.has(row.stopIndex));
+    if (!rows.length) return '等待返程手记';
+    const first=rows[0];
+    const station=voyageStationByIndex(route,first.stopIndex)!;
+    const date=new Intl.DateTimeFormat('zh-CN',{timeZone:route.timeZone,month:'numeric',day:'numeric'});
+    const time=new Intl.DateTimeFormat('zh-CN',{timeZone:route.timeZone,hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+    const days=new Set(rows.map(row=>date.format(row.scheduledAt))).size;
+    return date.format(first.scheduledAt)+' '+time.format(first.scheduledAt)+'　'+(station.reviewLabel || station.place)+'　余 '+days+' 天';
+}
+
+function RevisionHistory({item,original,open}:{item:TravelInvitation;original:TravelInvitation;open:()=>void}) {
+    const route=original.approvedPlan!.content.itinerary;
+    const plan=item.approvedPlan;
+    let changes='', issue='';
+    if (route && plan?.content.itinerary) {
+        try {
+            changes=checkRevision(remainingStops(route,item.amendmentOrigin!.stopIndex,original.journey?.experiences ?? []),
+                plan.content.itinerary.stops,plan.content.revisionStops);
+        } catch (e) { issue=(e as Error).message; }
+    }
+    return <details className="voyage-upcoming"><summary>变更记录 <CaretRight size={15}/></summary>
+        {plan?.content.revisionBrief && <p>{plan.content.revisionBrief}</p>}
+        {changes && <p className="voyage-letter-text">{changes}</p>}
+        {issue && <p className="voyage-error">{issue}</p>}
+        <button className="voyage-link" onClick={open}>查看原手帐</button>
+    </details>;
+}
+
 export default function VoyageApp() {
     const { characters, theme, userProfile, apiConfig, activeCharacterId, setActiveCharacterId, openApp, closeApp } = useOS();
     const [page, setPage] = useState<Page>('list');
+    const [syncIssues,setSyncIssues]=useState(new Map<string,string>());
+    useEffect(()=>{
+        const report=(event:Event)=>setSyncIssues((event as CustomEvent<Map<string,string>>).detail);
+        window.addEventListener('voyage-sync-result',report);
+        return ()=>window.removeEventListener('voyage-sync-result',report);
+    },[]);
     const [letters, setLetters] = useState<TravelInvitation[]>([]);
     const [selected, select] = useState('');
     const [chatOrigin,setChatOrigin] = useState<ChatMessageAnchor>();
@@ -47,6 +89,7 @@ export default function VoyageApp() {
     const [companion, setCompanion] = useState<InvitationCompanion>('recipient');
     const [note, setNote] = useState('');
     const [consent, setConsent] = useState(false);
+    const [wishes,setWishes]=useState(true);
     const [vision, setVision] = useState(false);
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState('');
@@ -59,6 +102,9 @@ export default function VoyageApp() {
     const alive = useRef(false);
     const controller = useRef<AbortController>();
     const letter = letters.find(item => item.id === selected);
+    const original=letter?.amendmentOrigin && letters.find(row=>row.id===letter.amendmentOrigin!.id && row.charId===letter.charId && row.approvedPlan?.digest===letter.amendmentOrigin!.digest);
+    const continued=new Set(letters.filter(item=>item.amendmentOrigin && item.approvedPlan && letters.some(parent=>parent.id===item.amendmentOrigin!.id &&
+        parent.charId===item.charId && parent.continuedBy?.letterId===item.id && parent.continuedBy.digest===item.approvedPlan!.digest)).map(item=>item.amendmentOrigin!.id));
     const reviewed = letter?.approvedPlan && letter.reviewHistory?.filter(r => r.digest === letter.approvedPlan?.digest && r.version === letter.approvedPlan?.version).at(-1);
     const LetterPages = letter?.journey ? 'details' : 'section';
     const actor = characters.find(c => c.id === (letter?.charId || recipient)) ?? (page === 'context' ? characters[0] : undefined);
@@ -86,7 +132,7 @@ export default function VoyageApp() {
         let current = true;
         const changed = () => refresh(n => n + 1);
         window.addEventListener(INVITATIONS_CHANGED, changed);
-        listInvitations().then(items => { if (current) { setLetters(items); setLoaded(true); } })
+        listInvitations().catch(()=>listInvitations()).then(items => { if (current) { setLetters(items); setLoaded(true); } })
             .catch(() => { if (current) { setError('邀请暂时读不到，请重试。'); setLoaded(false); } });
         return () => { current = false; window.removeEventListener(INVITATIONS_CHANGED, changed); };
     }, [reload]);
@@ -121,7 +167,7 @@ export default function VoyageApp() {
     function compose() {
         draftId.current = createLocalId(); select('');
         setRecipient(characters.find(c => c.id === activeCharacterId)?.id || characters[0]?.id || '');
-        setNote(''); setConsent(false); setVision(false); setOccasion('gift'); setCompanion('recipient'); setError(''); turnPage('compose');
+        setNote(''); setConsent(false); setVision(false); setWishes(true); setOccasion('gift'); setCompanion('recipient'); setError(''); turnPage('compose');
     }
     function show(item: TravelInvitation, entryId?: string, direction = 1) {
         setLetters(items => [item, ...items.filter(r => r.id !== item.id)].sort((a, b) => b.sentAt - a.sentAt));
@@ -131,13 +177,18 @@ export default function VoyageApp() {
         if (working.current || !actor) return;
         working.current = true; setBusy(true); setError('');
         try {
+            let target=letter;
             if (action === 'send') {
-                const sent = await sendInvitation(draftId.current, actor.id, occasion, note, companion, consent, vision);
+                const sent = await sendInvitation(draftId.current, actor.id, occasion, note, companion, consent, vision,wishes);
                 trackVoyageResult(action, true);
-                if (alive.current) show(sent);
-            } else if (letter) {
+                if (!alive.current) return;
+                show(sent);
+                if (sent.reply) return;
+                target=sent; action='reply';
+            }
+            if (target) {
                 controller.current = new AbortController();
-                const answered = await requestInvitationReply(letter, actor, userProfile, apiConfig, controller.current.signal);
+                const answered = await requestInvitationReply(target, actor, userProfile, apiConfig, controller.current.signal);
                 trackVoyageResult(action, true);
                 if (alive.current && !controller.current.signal.aborted) show(answered);
             }
@@ -166,14 +217,15 @@ export default function VoyageApp() {
                 }}><SlidersHorizontal size={22}/><span>策划资料</span><CaretRight size={16}/></button>}
                 {!characters.length && <button className="voyage-link" onClick={() => openApp(AppID.Character)}>去神经链接添加角色</button>}
                 <h3>旅行往来</h3>
-                {letters.filter(item => characters.some(c => c.id === item.charId)).map(item => {
+                {letters.filter(item => !continued.has(item.id) && characters.some(c => c.id === item.charId)).map(item => {
                     const c = characters.find(c => c.id === item.charId)!;
                     const destination = item.approvedPlan?.content.destination;
+                    const upcoming=nextVisit(item);
                     const cover = item.journey?.status === 'traveling' ? item.journey.experiences.at(-1) : undefined;
                     const photo = cover && keptPhotos(cover)[0];
                     return <button className="voyage-row" key={item.id} onClick={() => show(item)}>
                         {photo && <span className="voyage-row-photo"><JourneyPhoto photo={photo.photo} photoRef={photo.photoRef}/></span>}
-                        {!photo && <TokenImg value={c.avatar} alt="" className="voyage-avatar"/>}<span className="voyage-row-label"><strong>{c.name}</strong>{destination && <span>{destination}</span>}<small className="voyage-meta"><span>{item.amendmentOrigin ? '旅途心愿' : item.partyOrigin ? '同行邀请' : item.proposal ? '旅行申请' : invitationTitle(item.occasion)}</span><span>{sentDate(item.sentAt)}</span></small></span>
+                        {!photo && <TokenImg value={c.avatar} alt="" className="voyage-avatar"/>}<span className="voyage-row-label"><strong>{c.name}</strong>{destination && <span>{destination}</span>}{upcoming && <small className="voyage-meta">{upcoming}</small>}<small className="voyage-meta"><span>{item.amendmentOrigin ? '旅途心愿' : item.partyOrigin ? '同行邀请' : item.proposal ? '旅行申请' : invitationTitle(item.occasion)}</span><span>{sentDate(item.sentAt)}</span></small></span>
                         <em>{item.journey?.detached ? '珍藏的手帐' : item.journey?.registrationPending ? '等待启程回执' : item.journey ? journeyLabels[item.journey.status] : invitationStatus(item)}</em><CaretRight size={15}/></button>;
                 })}
                 {loaded && !letters.some(item => characters.some(c => c.id === item.charId)) && <p className="voyage-muted">还没有送出的邀请</p>}
@@ -195,9 +247,19 @@ export default function VoyageApp() {
                     <p>{invitationBodyFor(companion)}</p>
                 </VoyageInvitationPaper>
                 <JourneyConsent name={actor?.name} checked={consent} onChange={setConsent} vision={vision} onVision={setVision} disabled={busy}/>
+                <label className="voyage-journey-consent"><input type="checkbox" checked={wishes} onChange={event=>setWishes(event.target.checked)} disabled={busy}/>
+                    <span><strong>途中请 Dot 协助改稿</strong><small>连接后寄出心愿和已走路线</small></span></label>
                 <button className="voyage-primary" disabled={busy || !actor} onClick={() => void run('send')}>{busy ? '正在送出…' : '送出邀请'} <PaperPlaneTilt size={17}/></button>
             </>}
             {page === 'letter' && letter && <>
+                {syncIssues.has(letter.id) && <div className="voyage-error" role="alert">{syncIssues.get(letter.id)}
+                    <button className="voyage-link" disabled={busy} onClick={async()=>{
+                        setBusy(true);
+                        try {const {catchUpJourneys}=await import('../utils/voyage/catchUp'); await catchUpJourneys(characters,userProfile,apiConfig);}
+                        catch (e) {setError((e as Error).message);}
+                        finally {setBusy(false);}
+                    }}>重试同步</button></div>}
+                {original && <RevisionHistory item={letter} original={original} open={()=>show(original)}/>}
                 {letter.approvedPlan && actor && <VoyageJournal key={letter.id} letter={letter} actor={actor} experienceId={experienceId} onAlbum={() => {
                     appShortcutLaunch.request({ appId: AppID.Gallery, characterId: actor.id, entryId: 'voyage', resourceId: letter.id });
                     openApp(AppID.Gallery);
@@ -207,7 +269,7 @@ export default function VoyageApp() {
                     {letter.reviewHistory.map((receipt,i) => <VoyageReceipt key={receipt.digest + '/' + i} kind={receipt.kind}
                         name={actor?.name} text={receipt.text} target={{letterId:letter.id,charId:letter.charId,version:receipt.version,digest:receipt.digest,reading:receipt.reading}}/>)}
                 </section>}
-                <VoyageWishes key={'wishes/'+letter.id} letter={letter} onOpen={show}/>
+                <VoyageWishes letters={letters} key={'wishes/'+letter.id} letter={letter} onOpen={show}/>
                 {letter.continuedBy && <button className="voyage-link" onClick={() => {
                     const target = letters.find(item => item.charId === letter.charId && item.id === letter.continuedBy?.letterId && item.amendmentOrigin?.id === letter.id);
                     if (target) show(target); else setError('后续手帐暂时读不到。');

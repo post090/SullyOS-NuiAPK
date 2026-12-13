@@ -12,10 +12,10 @@ export const defaultContextChoice = (): VoyageContextChoice => ({ mode: 'main', 
 
 const pendingSaves = new Map<string, Promise<void>>();
 
-export async function readContextChoice(charId: string): Promise<VoyageContextChoice> {
+export async function readContextChoice(charId: string, mounted:string[] = []): Promise<VoyageContextChoice> {
     await pendingSaves.get(charId);
     const raw = await DB.getAsset(VOYAGE_CONTEXT_PREFIX + charId);
-    if (!raw) return defaultContextChoice();
+    if (!raw) return {...defaultContextChoice(),worldbookIds:mounted};
     const data: unknown = JSON.parse(raw);
     const extraNote = data && typeof data === 'object' && 'extraNote' in data ? data.extraNote : '';
     if (!data || typeof data !== 'object' || !('mode' in data) || (data.mode !== 'main' && data.mode !== 'custom' && data.mode !== 'none')

@@ -29,7 +29,40 @@ export function setJourneyVision(letter: TravelInvitation, enabled: boolean) {
     });
 }
 
-export function registerJourney(letter: TravelInvitation, actor: CharacterProfile, user: UserProfile, config: APIConfig) {
+export async function prepareJourney(saved:TravelInvitation, actor:CharacterProfile, user:UserProfile, config:APIConfig, letters:TravelInvitation[]) {
+    const draft=saved.approvedPlan!;
+    const itinerary=draft.content.itinerary!;
+    const dates=draft.travelDates!;
+    const jobId=await plannerHash(JSON.stringify([SESSION_SPACE_ID, actor.id,saved.id,draft.digest]));
+    const self = saved.proposal ? planSelfFunding(saved) : undefined;
+    if (dates.timeZone !== itinerary.timeZone) throw new Error('行程时区与已确认日期不符。');
+    if (letters.some(other => other.id !== saved.id && other.id !== saved.amendmentOrigin?.id && other.charId === actor.id && other.journey && !other.journey.detached
+        && ['scheduled','traveling'].includes(other.journey.status) && other.approvedPlan?.travelDates
+        && other.approvedPlan.travelDates.startDate <= dates.endDate && dates.startDate <= other.approvedPlan.travelDates.endDate))
+        throw new Error('这段时间已经有一趟旅行了。');
+    const credRow = buildCharChatCredRow(actor, actor.activeMsg2Config, config);
+    if (!credRow) throw new Error('请先配置角色的对话 API。');
+    if (!await ActiveMsgClient.supportsVoyageExecution({ branches: !!itinerary.branches?.length, characterRevisions: !!saved.sendTravelWishes }))
+        throw new Error('请到设置的「主动消息 2.0」更新自己的 Worker 后重试。');
+    const char = { ...actor };
+    await injectMemoryPalace(char, undefined, draft.content.destination, resolveCharacterUser(user,char).name);
+    const instructions = saved.proposal ? '这趟旅行由你自己提出、自费出发。你的旅行想法：' + saved.note : companionBrief(saved.companion);
+    const messages = await ContextBuilder.buildCharacterRequest({ scene:'apps.voyage', char, user, instructions }, []);
+    const identityContext = messages.map(message => message.content).filter((part): part is string => typeof part === 'string').join('\n');
+    const deskConnection = saved.sendTravelWishes && readConnection();
+    if (saved.sendTravelWishes && !deskConnection) throw new Error('请先连接旅行策划，或收起途中寄心愿的选项。');
+    const changeDesk = deskConnection ? await requestWishPass(deskConnection,saved) : undefined;
+    const job = parseVoyageExecutionJob({ v:1, jobId, charId:actor.id, letterId:saved.id, planDigest:draft.digest,
+        ...dates, destination:draft.content.destination, identityContext, stops:self?.stops ?? itinerary.stops, branches:self?.branches ?? itinerary.branches, ...(self && { funding:self.funding }),
+        ...(saved.journeyUseVision && {useVision:true}), ...(changeDesk && {changeDesk}),
+        companions:publicVoyageCompanions(saved, letters).join('、') || undefined });
+    if (!job) throw new Error('行程或角色资料超出云端支持范围。');
+    if (!saved.journey && voyageReturnAt(job) <= Date.now()) throw new Error('这趟行程已过返程时间，请重新确认日期。');
+    return {job,credRow,self};
+}
+
+export function registerJourney(letter: TravelInvitation, actor: CharacterProfile, user: UserProfile, config: APIConfig,
+    prepared?:Awaited<ReturnType<typeof prepareJourney>>) {
     const run = async () => {
         const letters = await listInvitations();
         const saved = letters.find(row => row.id === letter.id && row.charId === actor.id);
@@ -44,31 +77,9 @@ export function registerJourney(letter: TravelInvitation, actor: CharacterProfil
             if (saved.journey.detached || saved.journey.jobId !== jobId || saved.journey.status === 'cancelled') throw new Error('这趟旅行已停止或属于另一个空间。');
             if (!saved.journey.registrationPending) return saved;
         }
-        const dates = draft.travelDates;
-        const self = saved.proposal ? planSelfFunding(saved) : undefined;
-        if (dates.timeZone !== itinerary.timeZone) throw new Error('行程时区与已确认日期不符。');
-        if (letters.some(other => other.id !== saved.id && other.charId === actor.id && other.journey && !other.journey.detached
-            && ['scheduled','traveling'].includes(other.journey.status) && other.approvedPlan?.travelDates
-            && other.approvedPlan.travelDates.startDate <= dates.endDate && dates.startDate <= other.approvedPlan.travelDates.endDate))
-            throw new Error('这段时间已经有一趟旅行了。');
-        const credRow = buildCharChatCredRow(actor, actor.activeMsg2Config, config);
-        if (!credRow) throw new Error('请先配置角色的对话 API。');
-        if (!await ActiveMsgClient.supportsVoyageExecution({ branches: !!itinerary.branches?.length, characterRevisions: !!saved.sendTravelWishes }))
-            throw new Error('请到设置的「主动消息 2.0」更新自己的 Worker 后重试。');
-        const char = { ...actor };
-        await injectMemoryPalace(char, undefined, draft.content.destination, resolveCharacterUser(user,char).name);
-        const instructions = saved.proposal ? '这趟旅行由你自己提出、自费出发。你的旅行想法：' + saved.note : companionBrief(saved.companion);
-        const messages = await ContextBuilder.buildCharacterRequest({ scene:'apps.voyage', char, user, instructions }, []);
-        const identityContext = messages.map(message => message.content).filter((part): part is string => typeof part === 'string').join('\n');
-        const deskConnection = saved.sendTravelWishes && readConnection();
-        if (saved.sendTravelWishes && !deskConnection) throw new Error('请先连接旅行策划，或收起途中寄心愿的选项。');
-        const changeDesk = deskConnection ? await requestWishPass(deskConnection,saved) : undefined;
-        const job = parseVoyageExecutionJob({ v:1, jobId, charId:actor.id, letterId:saved.id, planDigest:draft.digest,
-            ...dates, destination:draft.content.destination, identityContext, stops:self?.stops ?? itinerary.stops, branches:self?.branches ?? itinerary.branches, ...(self && { funding:self.funding }),
-            ...(saved.journeyUseVision && {useVision:true}), ...(changeDesk && {changeDesk}),
-            companions:publicVoyageCompanions(saved, letters).join('、') || undefined });
-        if (!job) throw new Error('行程或角色资料超出云端支持范围。');
-        if (!saved.journey && voyageReturnAt(job) <= Date.now()) throw new Error('这趟行程已过返程时间，请重新确认日期。');
+        const {job,credRow,self} = prepared ?? await prepareJourney(saved,actor,user,config,letters);
+        if (job.jobId!==jobId || !!job.useVision!==!!saved.journeyUseVision || !!job.changeDesk!==!!saved.sendTravelWishes)
+            throw new Error('出发安排已更新，请重新同步。');
         if (self) await beginSelfFundedJourney(saved,jobId);
         else await writeLetter(saved.id, actor.id, current => {
             if (!current || current.approvedPlan?.digest !== draft.digest || current.journey?.status === 'cancelled'

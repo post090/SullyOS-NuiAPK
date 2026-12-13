@@ -980,6 +980,7 @@ async function importUserSpacesUnderLease(zip: any, allowBackendConnection: bool
         if (key === BACKUP_REMINDER_KEY) restoreBackupReminder(value);
         else rawSpaceStorage?.setItem(key, value);
     }
+    for (const [index, target] of secretTargets.entries()) await restoreLocalSecrets(target, keptSecrets[index]);
     stats.finishMs = performance.now() - finishStarted;
     return prepared.map(({ space }) => ({ id: space.id, name: space.name }));
 }

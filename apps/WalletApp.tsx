@@ -46,6 +46,9 @@ const WalletApp: React.FC = () => {
     const { closeApp, characters, apiConfig, addToast } = useOS();
     // 两级导航：selId=null → 角色列表页；有值 → 该角色（或"我"）的钱包详情页
     const [selId, setSelId] = useState<string | null>(null);
+    const {data,loading,error,reload}=useCharacterRecord(selId,readWallet);
+    const profile=data?.profile ?? null;
+    const txs=data?.txs ?? [];
     const currencyFormat = useMemo(() => new Intl.NumberFormat('zh-CN',{style:'currency',currency:walletCurrency(profile),minimumFractionDigits:0}),[profile?.currency]);
     const fmt = (n:number) => currencyFormat.format(n);
     const [tab, setTab] = useState<'overview' | 'txs'>('overview');
@@ -77,9 +80,6 @@ const WalletApp: React.FC = () => {
         return () => { cancelled = true; };
     }, [selId, characters]);
 
-    const {data,loading,error,reload}=useCharacterRecord(selId,readWallet);
-    const profile=data?.profile ?? null;
-    const txs=data?.txs ?? [];
     useEffect(() => { setTab('overview'); setConfirmReroll(false); }, [reload]);
 
     // 净资产：流动(现金+储蓄+投资) + 固定(自有/还贷中估值) − 负债(信用已用+贷款本金)

@@ -1,3 +1,4 @@
+import {recordLetterEvents} from './events';
 import { clearStaleMemoryMirror, openDB } from '../db';
 import { invitationText, INVITATIONS_CHANGED, PLANNER_INBOX_CHANGED, matchesTripDigest, VOYAGE_INVITE_PREFIX, type InvitationOccasion, type InvitationCompanion, type InvitationReply, type TravelInvitation, type TripDraft, type PendingCharacterReview } from './letter';
 import type { Message } from '../../types';
@@ -54,6 +55,7 @@ export async function writeLetter(id: string, charId: string, change: (current?:
                 const reply = result.reply;
                 assets.put({ id: key, data: JSON.stringify(result) });
                 if (next.snapshot) assets.put(next.snapshot);
+                recordLetterEvents(tx,current,result);
                 if (!next.message) return;
                 const save = tx.objectStore('messages').add({
                     charId, type: 'text', ...next.message, timestamp: next.message.timestamp ?? reply?.at ?? result.sentAt,
@@ -81,7 +83,7 @@ export async function writeLetter(id: string, charId: string, change: (current?:
     });
 }
 
-export function sendInvitation(id: string, charId: string, occasion: InvitationOccasion, rawNote: string, companion: InvitationCompanion = 'recipient', journeyConsent = false, journeyUseVision = false) {
+export function sendInvitation(id: string, charId: string, occasion: InvitationOccasion, rawNote: string, companion: InvitationCompanion = 'recipient', journeyConsent = false, journeyUseVision = false, sendTravelWishes = false) {
     const note = rawNote.trim();
     if (!id || !charId || note.length > 600) throw new Error('请选择收件角色，留言限 600 字。');
     return writeLetter(id, charId, current => {
@@ -89,7 +91,7 @@ export function sendInvitation(id: string, charId: string, occasion: InvitationO
             if (current.note !== note || current.occasion !== occasion || (current.companion ?? 'recipient') !== companion) throw new Error('这封邀请已送出，请重新写一封。');
             return undefined;
         }
-        return { letter: { id, charId, occasion, note, companion, sentAt: Date.now(), ...(journeyConsent && { journeyConsent: true }), ...(journeyUseVision && { journeyUseVision:true }) }, message: { role: 'user', content: invitationText(occasion, note, companion) } };
+        return { letter: { id, charId, occasion, note, companion, ...(sendTravelWishes && {sendTravelWishes}), sentAt: Date.now(), ...(journeyConsent && { journeyConsent: true }), ...(journeyUseVision && { journeyUseVision:true }) }, message: { role: 'user', content: invitationText(occasion, note, companion) } };
     });
 }
 

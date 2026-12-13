@@ -1,3 +1,4 @@
+import type {CharacterProfile} from '../types';
 
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useOS } from '../context/OSContext';

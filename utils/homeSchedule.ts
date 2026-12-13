@@ -31,9 +31,9 @@ export function parseHomePosition(value: unknown, rooms: readonly HomeScheduleRo
     return undefined;
 }
 
-export function hasHomeSchedulePositions(schedule: DailySchedule | null, char: Pick<CharacterProfile, 'home3D'>): boolean {
+export function hasHomeSchedulePositions(schedule: DailySchedule | null, char: HomeScheduleCharacter): boolean {
     return !!schedule?.slots.length && schedule.slots.every(slot =>
-        !!parseHomePosition(slot.homePosition, char.home3D?.rooms ?? [])
+        !!parseHomePosition(slot.homePosition, char.home3D?.rooms.length ? char.home3D.rooms : getHomeScheduleRooms(char))
         || (slot.unplanned === true && slot.activity === UNPLANNED_MIDNIGHT_SLOT.activity && !slot.homePosition));
 }
 

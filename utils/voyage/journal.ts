@@ -1,3 +1,4 @@
+import {addVoyageEvent} from './events';
 import {voyageRouteIndexes,voyageStationByIndex,voyageStationCount,voyageSelections} from './route';
 import type { CharacterProfile, CharHomeProfile, CharWalletProfile, WalletTransaction } from '../../types';
 import { enqueueWalletOp } from '../walletOps';
@@ -158,6 +159,13 @@ export async function applyVoyageResult(raw: unknown): Promise<boolean> {
                 if (result.changed) tx.objectStore('char_homes').put(result.profile);
             }
         }
+        if (event.action==='return') {
+            addVoyageEvent(tx,letter,'home',event.experienceId,plan.content.destination+' 的返程手记已收好。',event.timestamp);
+        } else if (!event.origin && event.action!=='skip') {
+            addVoyageEvent(tx,letter,'arrival',event.experienceId,'已到达'+place+'。',event.timestamp,event.experienceId);
+        }
+        if (paid) addVoyageEvent(tx,letter,'purchase',event.experienceId,paid.name+'　'+paid.amount+' '+paid.currency,
+            event.timestamp,event.experienceId);
         if (event.share) {
             const card: VoyageShareCard = {letterId:letter.id, experienceId:event.experienceId, kind:event.share.kind, place, localDate, ...shared};
             const messages = tx.objectStore('messages'), deliveryId = 'voyage/mail/' + event.experienceId;

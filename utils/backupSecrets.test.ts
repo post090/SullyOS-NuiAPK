@@ -114,8 +114,7 @@ describe('多用户格式', () => {
         expect(api).toMatchObject({ baseUrl: 'https://main.example/v1', model: 'main-model', apiKey: '', minimaxApiKey: '' });
         expect(manifest.settings).not.toHaveProperty('browser_brave_key');
         expect(manifest.settings).not.toHaveProperty('amsg2_pending_llm_creds');
-        expect(manifest.userLocation.settings).toMatchObject({ provider: 'amap', enabled: false });
-        expect(manifest.userLocation.settings.amapKey).toBeFalsy();
+        expect(manifest.userLocation).toBeUndefined();
         const own = manifest.spaces.find((s: any) => s.id === 'default');
         expect(own.local).not.toHaveProperty('sully_video_parse_key_v1');
         expect(own.local.os_theme).toBeDefined();

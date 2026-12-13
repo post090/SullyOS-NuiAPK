@@ -2,13 +2,13 @@ import {createHash,webcrypto} from 'node:crypto';
 import {afterEach,beforeEach,expect,it,vi} from 'vitest';
 import type {CharacterProfile} from '../../types';
 import {arrangeAmendment,assertAmendmentReady} from './changeover';
-import {cancelJourney,registerJourney} from './cloudJourney';
+import {prepareJourney,cancelJourney,registerJourney} from './cloudJourney';
 import * as invitations from './invitations';
 import type {TravelInvitation,TripDraft} from './letter';
 import * as recovery from './catchUp';
 import {DB} from '../db';
 
-vi.mock('./cloudJourney',()=>({cancelJourney:vi.fn(),registerJourney:vi.fn()}));
+vi.mock('./cloudJourney',()=>({prepareJourney:vi.fn(),cancelJourney:vi.fn(),registerJourney:vi.fn()}));
 const actor:CharacterProfile = {id:'traveler',name:'旅人',description:'',systemPrompt:'',avatar:'',memories:[]};
 const user = {name:'寄信人',avatar:'',bio:''}, config={model:'test',baseUrl:'https://example.org',apiKey:'example'};
 function plan(startLocal:string):TripDraft {
@@ -92,5 +92,12 @@ it('records the missed connection once beside the signed receipt while keeping t
     expect(child.reviewHistory).toEqual([event]);
     expect(parent.continuedBy).toBeUndefined();
     expect(parent.journey?.status).toBe('traveling');
+    expect(cancelJourney).not.toHaveBeenCalled();
+});
+
+it('新登记资料准备失败保留原路线', async()=>{
+    vi.mocked(prepareJourney).mockRejectedValueOnce(new Error('旅行服务不支持'));
+    await expect(arrangeAmendment(child,actor,user,config,true)).rejects.toThrow('不支持');
+    expect(parent.continuedBy).toBeUndefined();
     expect(cancelJourney).not.toHaveBeenCalled();
 });

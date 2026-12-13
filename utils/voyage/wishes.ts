@@ -87,10 +87,9 @@ export async function requestVoyageScheduleWish(parent:TravelInvitation, text:st
         if (existing) throw new Error('这一站已有一封心愿，先等策划回信，或在下一站再提。');
         return {letter:{...saved,journey:{...journal,scheduleWishes:{...journal.scheduleWishes,[index]:{text:wish,at}}}}};
     });
-    if (!updated.sendTravelWishes) return '心愿已放进旅途手帐，点「寄给 Dot 或查看回信」即可寄出。原行程照常。';
+    if (!updated.sendTravelWishes) return '心愿已放进旅途手帐，点「寄给 Dot」即可寄出。原行程照常。';
     const entry=updated.journey?.experiences.filter(e=>e.reply && e.timestamp<=at).sort((a,b)=>b.timestamp-a.timestamp)[0];
-    if (!entry) throw new Error('心愿所在的手帐页已变更，请重新打开。');
-    const letter=await openTravelWish(updated,entry);
+    const letter=await openTravelWish(updated,entry ?? BEFORE_DEPARTURE);
     return letter.journeyReviewsAmendment ? '心愿已寄给 Dot，旅行者确认新稿前仍按原计划。'
         : '心愿已寄给 Dot。下次打开旅迹时，可让旅行者读回信。原行程照常。';
 }

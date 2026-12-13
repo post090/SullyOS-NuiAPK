@@ -18,7 +18,7 @@ export function useVoyageContext(actor: Actor) {
     const reference = useMemo(() => choice ? buildVoyageReference(profile.systemPrompt, books, choice) : '', [profile.systemPrompt, books, choice]);
     useEffect(() => {
         let active = true;
-        readContextChoice(actor.id).then(value => { if (active) setChoice(value); })
+        readContextChoice(actor.id,[...books.keys()]).then(value => { if (active) setChoice(value); })
             .catch(() => { if (active) setError('未能读取此角色的资料选择。'); });
         return () => { active = false; };
     }, [actor.id]);
@@ -86,6 +86,7 @@ export default function VoyageContextFields({ context, busy, brief }: { context:
     const sourceGroup = useId();
     if (!choice) return <p role={error ? 'alert' : 'status'} className={error ? 'voyage-error' : 'voyage-muted'}>{error || '正在读取角色资料…'}</p>;
     return <fieldset className="voyage-reference" disabled={busy} aria-label="寄给策划的角色资料">
+        <details><summary>高级设置<CaretDown className="voyage-disclosure" size={16}/></summary>
         <fieldset className="voyage-source"><legend>提示词来源</legend>
             <div className="voyage-switch voyage-source-tabs">{promptSources.map(({ mode, title }) =>
                 <label key={mode}><input type="radio" name={sourceGroup} value={mode} checked={choice.mode === mode}
@@ -113,7 +114,9 @@ export default function VoyageContextFields({ context, busy, brief }: { context:
                     }} label={<>{book.title}{book.category && <small>{book.category}</small>}</>}/>
                 )}</div> : <p className="voyage-book-empty">这位角色没有已启用的挂载世界书。</p>}
             </details>
-            <details><summary><Eye className="voyage-index-icon" size={32} aria-hidden="true"/><span>发送前预览</span>
+        </div></details>
+        <div className="voyage-attachments">
+        <details><summary><Eye className="voyage-index-icon" size={32} aria-hidden="true"/><span>发送前预览</span>
                 <CaretDown className="voyage-disclosure" size={16} aria-hidden="true"/></summary>
                 <pre>{[brief, reference].filter(Boolean).join('\n\n') || '不附带角色资料'}</pre>
             </details>
