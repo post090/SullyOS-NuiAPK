@@ -3,6 +3,22 @@ on: workflow_dispatch
 permissions:
   contents: read
 jobs:
+  types:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 3ddcc5f5da0466cde4984e0932896cf553baf67f
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec tsc --noEmit --incremental false --pretty false
   verify:
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -13,7 +29,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: acb4c6fc167334acdef92007dbf03bb342d55576
+          ref: 3ddcc5f5da0466cde4984e0932896cf553baf67f
           fetch-depth: 0
           persist-credentials: false
       - if: matrix.source == 'preview'
