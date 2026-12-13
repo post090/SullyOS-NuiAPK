@@ -3,38 +3,18 @@ on: workflow_dispatch
 permissions:
   contents: read
 jobs:
-  verify:
+  tests:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
-        source: [stable, preview]
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: 02a6707dace327dbd3c5caf9dbd69ae1a0989f8e
-          fetch-depth: 0
-          persist-credentials: false
-      - if: matrix.source == 'preview'
-        run: |
-          git -c user.name=build -c user.email=build@localhost cherry-pick --no-commit -m 1 "$(cat native/android/channel-assets/preview-commit)"
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-      - uses: pnpm/action-setup@v4
-        with:
-          version: 11
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm exec vitest run --maxWorkers=2 --minWorkers=1 --silent --testTimeout=25000 utils/voyage worker/voyage worker/amsg/src/voyageRevision.test.mjs hooks/useCharacterRecord.test.tsx utils/db.masterMergeMigration.test.ts utils/apiStationSelection.test.ts utils/spriteFieldBlobRef.test.ts utils/emotionApiSync.test.ts utils/visionSettings.test.ts utils/userLocationBackup.test.ts utils/backupSecrets.test.ts utils/userSpaceBackup.test.ts utils/speechToText.test.ts utils/memoryPalace/eventBoxSummaryDate.test.ts utils/memoryPalace/pinnedRestraint.test.ts utils/amsgInstantChat.test.ts utils/companion/avatarSettings.test.ts utils/homePhotoMode.test.ts utils/communityFixesUI.test.ts utils/storageStats.test.ts utils/safeAreaApps.test.ts worker/amsg/src/bundleFreshness.test.ts utils/networkFailureDiagnosis.test.ts utils/androidChannelStorage.test.ts utils/databaseStartup.test.ts utils/activityBackup.test.ts utils/fontLibrary.test.ts utils/useChatViewportAnchor.test.ts utils/androidKeyboardViewport.test.ts
-  tests:
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
+        revision: [candidate, baseline]
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-          ref: 02a6707dace327dbd3c5caf9dbd69ae1a0989f8e
+          ref: ${{ matrix.revision == 'baseline' && '43ac6108b58e12a70a968171c2b226b68411bdb0' || '3ddcc5f5da0466cde4984e0932896cf553baf67f' }}
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
@@ -44,7 +24,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - name: Compare test results
         run: |
-          pnpm exec vitest run --maxWorkers=2 --minWorkers=1 --silent --testTimeout=25000 --reporter=json --outputFile="$RUNNER_TEMP/results.json" || status=$?
+          pnpm exec vitest run --maxWorkers=2 --minWorkers=1 --silent --testTimeout=25000 --reporter=json --outputFile="$RUNNER_TEMP/results.json" utils/amsgLlmCredentials.test.ts utils/chatPerfHelpers.test.ts utils/chatWhitebox.test.ts utils/contextPipeline.test.ts utils/externalAssetAlerts.test.ts utils/galleryNavigation.test.ts utils/homeMemoryWaterline.test.ts utils/homePhotoMode.test.ts utils/iosPackageShell.test.ts utils/messageVoiceStorage.test.ts utils/musicIosPackage.test.ts utils/room3dRenderIdle.test.ts utils/sparkRetention.test.ts utils/storyTheaterBillingSafety.wiring.test.ts utils/userSpaceExportStreaming.test.ts utils/userSpaceRestorePaging.test.ts utils/__tests__/voiceDesignerCharacterSwitch.test.ts utils/companion/setup.test.ts scripts/github-workflows.test.ts utils/memos.test.ts utils/amsgInstantChat.test.ts || status=$?
           python - "$RUNNER_TEMP/results.json" <<'PY'
           import sys,json,os
           results=json.load(open(sys.argv[1]))
