@@ -82,6 +82,9 @@ interface ChatModalsProps {
     // Handlers
     onTransfer: () => void;
     onSaveSettings: () => void;
+    openSetting?: (key: string) => void;
+    settingsDirty?: boolean;
+    initialSearch?: string;
     onOpenHistoryCleanup?: () => void;
     onArchive: () => void;
     onCreatePrompt: () => void;
@@ -276,6 +279,14 @@ const TranslationLanguagePicker: React.FC<TranslationLanguagePickerProps> = ({
     );
 };
 
+const destinations = [
+    ['角色与模型', [['api-hub','API 配置','对话模型 主动消息 热点 上岸计划'], ['thinking-settings','展示思考','心象 思考摘要']]],
+    ['日程与主动消息', [['schedule','日程与情绪','情感 作息'], ['active-msg-2','主动消息 2.0','即时对话 定时'], ['away-message','离开后消息','离线']]],
+    ['聊天外观', [['fine-tune','聊天装扮','头像 气泡 字号 字体 布局 壁纸'], ['chrome-css','白框','美化 CSS'], ['chrome-sound','提示音','声音']]],
+    ['记忆工具', [['memory-link','对话校准','记忆水位线'], ['archive','记忆归档','总结']]],
+    ['资料与委托', [['jobhunt-panel','上岸计划','委托 岗位 求职 简历 面试'], ['favorites','收藏','收藏夹'], ['export-chat','聊天记录管理','导出 记录']]],
+] as const;
+
 const ChatModals: React.FC<ChatModalsProps> = ({
     modalType, setModalType, compactHome=false,
     transferAmt, setTransferAmt,
@@ -293,7 +304,7 @@ const ChatModals: React.FC<ChatModalsProps> = ({
     selectedMessage, selectedEmoji, selectedCategory, activeCharacter, messages,
     allHistoryMessages = [], historyLoaded, onWaterlineSaved,
     contextRangeSnapshot,
-    onTransfer, onSaveSettings,
+    onTransfer, onSaveSettings, openSetting, settingsDirty, initialSearch,
     onOpenHistoryCleanup,
     onArchive, onCreatePrompt, onEditPrompt, onSavePrompt, onDeletePrompt,
     onSetHistoryStart, onRestoreAdaptiveContext, onJumpToMessageInChat, onEnterSelectionMode, onReplyMessage, onEditMessageStart, onConfirmEditMessage, onDeleteMessage, onMessageCopied, onCalibrateTurn, onToggleMessageFavorite, messageFavorited, onDeleteEmoji, onDeleteCategory, onRenameCategory, onDownloadCategory,
@@ -315,6 +326,11 @@ const ChatModals: React.FC<ChatModalsProps> = ({
     const [visibilitySelection, setVisibilitySelection] = useState<Set<string>>(new Set());
     const [subtitleSettingsOpen, setSubtitleSettingsOpen] = useState(false);
     const [historyPage, setHistoryPage] = useState(0);
+    const [settingsTerm, setSettingsTerm] = useState('');
+    const search = settingsTerm.trim();
+    React.useEffect(() => {
+        if (modalType === 'chat-settings') setSettingsTerm(initialSearch ?? '');
+    }, [modalType, initialSearch, activeCharacter?.id]);
     const [historySearch, setHistorySearch] = useState('');
     const longPressTimerRef = useRef<number | null>(null);
     const longPressTriggeredRef = useRef(false);
@@ -422,10 +438,13 @@ const ChatModals: React.FC<ChatModalsProps> = ({
             >
                 {subtitleSettingsOpen && <SubtitleSettingsDialog key={activeCharacter.id} value={subtitleSettings} appearanceFonts={appearanceFonts} appearanceFontId={appearanceFontId} onChange={settings => onSetSubtitleSettings?.(settings)} onClose={() => setSubtitleSettingsOpen(false)} />}
                 <div className="space-y-3">
-                    <ChatSettingsSection title="输入与发送" summary="表情联想、回车与自动回复">
+                    <input type="text" aria-label="搜索聊天设置" value={settingsTerm} onChange={e => setSettingsTerm(e.target.value)}
+                        placeholder="搜索聊天设置" className="w-full rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-700 outline-none placeholder:text-slate-400 focus:border-primary"/>
+                    <div className="space-y-3 [&:has(>section:not([hidden]))>p]:hidden">
+                    <ChatSettingsSection query={search} keywords="群聊共用 语音 麦克风 生成按钮 闪电 重新生成 确认 私聊 链接 卡片 发送" title="输入与发送" summary="表情联想、回车与自动回复">
                         <ChatInputSettings value={settingsInputPreferences} onChange={setSettingsInputPreferences} />
                     </ChatSettingsSection>
-                    <ChatSettingsSection title="消息显示" summary="系统日志显示设置">
+                    <ChatSettingsSection query={search} keywords="隐藏" title="消息显示" summary="系统日志显示设置">
                         <div className="pt-2 border-t border-slate-100">
                             <SettingSwitchRow label="隐藏系统日志" checked={settingsHideSysLogs} onToggle={() => setSettingsHideSysLogs(!settingsHideSysLogs)} />
                             <p className="text-[10px] text-slate-400 mt-2 leading-relaxed">
@@ -433,7 +452,7 @@ const ChatModals: React.FC<ChatModalsProps> = ({
                             </p>
                         </div>
                     </ChatSettingsSection>
-                    <ChatSettingsSection title="上下文与记忆" summary="智能语境、原文范围与记忆整理">
+                    <ChatSettingsSection query={search} keywords="最大条数 水位线 宫殿 向量 自适应 自动归档" title="上下文与记忆" summary="智能语境、原文范围与记忆整理">
                         <div className="rounded-2xl border border-slate-200 bg-slate-50 p-3.5">
                             <div className="flex items-center gap-3">
                                 <div className="min-w-0 flex-1">
@@ -556,7 +575,7 @@ const ChatModals: React.FC<ChatModalsProps> = ({
                                     className="w-full py-2.5 bg-slate-50 text-xs text-slate-600 font-bold rounded-xl border border-slate-200 active:scale-95 transition-transform flex items-center justify-center gap-2 disabled:opacity-70"
                                 >
                                     {(vectorizePendingCount != null && vectorizePendingCount > 0)
-                                        ? `🏰 一键存进记忆宫殿 · 待处理 ${vectorizePendingCount} 条`
+                                        ? `🏰 一键存进记忆宫殿 待处理 ${vectorizePendingCount} 条`
                                         : (vectorizePendingCount === 0)
                                             ? '🏰 同步原文范围 · 当前无待处理'
                                             : '🏰 一键把所有聊天存进记忆宫殿'}
@@ -567,7 +586,7 @@ const ChatModals: React.FC<ChatModalsProps> = ({
                             </div>
                         )}
                     </ChatSettingsSection>
-                    <ChatSettingsSection title="翻译与语音" summary="消息语言、语音与自动播放">
+                    <ChatSettingsSection query={search} keywords="字幕 字体 预览 字号 颜色 语种 TTS" title="翻译与语音" summary="消息语言、语音与自动播放">
                         {/* Translation Settings */}
                         <div className="pt-2 border-t border-slate-100">
                             <SettingSwitchRow label="消息翻译" checked={translationEnabled} onToggle={onToggleTranslation} />
@@ -603,19 +622,6 @@ const ChatModals: React.FC<ChatModalsProps> = ({
                             )}
                         </div>
 
-                        {/* 备忘录 */}
-                        <div className="pt-2 border-t border-slate-100">
-                            <div className="flex justify-between items-center cursor-pointer" onClick={onToggleMemo}>
-                                <label className="text-xs font-bold text-slate-400 uppercase pointer-events-none">备忘录</label>
-                                <div className={`w-10 h-6 rounded-full p-1 transition-colors flex items-center ${memoEnabled ? 'bg-emerald-400' : 'bg-slate-200'}`}>
-                                    <div className={`w-4 h-4 bg-white rounded-full shadow-sm transition-transform ${memoEnabled ? 'translate-x-4' : ''}`}></div>
-                                </div>
-                            </div>
-                            <p className="text-[10px] text-slate-400 mt-1 leading-relaxed">
-                                开启后，TA 能在单聊里自己记录、翻阅、增删改备忘录（玩法提示会注入提示词）；关闭则不注入任何备忘录内容。
-                            </p>
-                        </div>
-
                         {/* Voice TTS */}
                         <div className="pt-2 border-t border-slate-100">
                             <p className="text-[10px] text-slate-400">角色主动发语音可在「神经链接 → 角色语音音色」中开关。</p>
@@ -644,7 +650,8 @@ const ChatModals: React.FC<ChatModalsProps> = ({
                             )}
                         </div>
                     </ChatSettingsSection>
-                    <ChatSettingsSection title="扩展功能" summary={packageHas('xiaohongshu') ? '小红书、HTML 卡片与角色主动听歌' : 'HTML 卡片'}>
+                    <ChatSettingsSection query={search} keywords="备忘录 模块 提示词" title="扩展功能" summary={packageHas('xiaohongshu') ? '小红书、HTML 卡片与角色主动听歌' : 'HTML 卡片'}>
+                        <SettingSwitchRow label="备忘录" checked={!!memoEnabled} onToggle={onToggleMemo} />
                         {/* XHS Toggle；iOS 包不带小红书（docs/ios-package.md） */}
                         {packageHas('xiaohongshu') && <div className="pt-2 border-t border-slate-100">
                             <SettingSwitchRow label="小红书" checked={xhsEnabled} onToggle={onToggleXhs} />
@@ -682,12 +689,26 @@ const ChatModals: React.FC<ChatModalsProps> = ({
                             </div>
                         ))}
                     </ChatSettingsSection>
-                    <ChatSettingsSection title="聊天记录" summary="按范围清理或保留最近消息">
+                    <ChatSettingsSection query={search} keywords="删除 消息 清空" title="聊天记录" summary="按范围清理或保留最近消息">
                         {onOpenHistoryCleanup && <div>
                             <button type="button" onClick={onOpenHistoryCleanup} className="w-full rounded-2xl border border-red-100 bg-red-50 py-3 text-sm font-bold text-red-600">清理指定范围 / 保留最近 N 条</button>
                             <p className="mt-2 text-center text-[10px] text-slate-400">按页选择记录，永久删除前需要两次确认。</p>
                         </div>}
                     </ChatSettingsSection>
+                    {!compactHome && openSetting && destinations.map(([group, links]) => (
+                        <ChatSettingsSection key={group} query={search} title={group} summary={links.map(row => row[1]).join('、')} keywords={links.map(row => row[2]).join(' ')}>
+                            <div className="divide-y divide-slate-100">
+                                {links.map(([id,label,aliases]) => (
+                                    <button key={id} type="button" hidden={!!search && !(group+label+aliases).toLowerCase().includes(search.toLowerCase())}
+                                        onClick={() => openSetting(id)} className="flex w-full items-center justify-between rounded-xl py-3 px-2 text-left text-xs font-bold text-slate-700 hover:bg-slate-50 [&[hidden]]:hidden active:scale-[.99] focus-visible:outline-primary">
+                                        {label}<span className="text-[11px] font-medium text-slate-500">{settingsDirty ? '保存并打开' : '打开'} ›</span>
+                                    </button>
+                                ))}
+                            </div>
+                        </ChatSettingsSection>
+                    ))}
+                    <p className="py-4 text-center text-xs text-slate-500">没有匹配的设置</p>
+                    </div>
                 </div>
             </Modal>
 

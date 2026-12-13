@@ -1,3 +1,5 @@
+import { normalizeLayout, type ActionLayout } from './chatActionLayout';
+
 /** 当前用户空间的输入习惯。语音入口和链接转卡片仅用于私聊。 */
 export interface ChatInputPreferences {
     sendButtonGenerates: boolean;
@@ -6,6 +8,7 @@ export interface ChatInputPreferences {
     emojiSuggestions: boolean;
     voiceInMenuOnly: boolean;
     skipRerollConfirm?: boolean;
+    actionLayout?: ActionLayout;
     linkCards?: boolean;
     xhsCards?: boolean;
     linkCardNoticeSeen?: boolean;
@@ -26,10 +29,12 @@ export const DEFAULT_CHAT_INPUT_PREFERENCES: ChatInputPreferences = {
     xhsCardNoticeSeen: false,
 };
 
-/** 导入与读取共用：只接收已知布尔字段；链接解析沿用旧行为，其余新功能对旧存档默认关闭。 */
+/** 导入与读取共用：只接收已知字段与菜单项；链接解析沿用旧行为，其余新功能对旧存档默认关闭。 */
 export const normalizeChatInputPreferences = (value: unknown): ChatInputPreferences => {
     const saved = value && typeof value === 'object' ? value as Partial<ChatInputPreferences> : {};
+    const actionLayout = normalizeLayout(saved.actionLayout);
     return {
+        ...(actionLayout ? {actionLayout} : {}),
         ...(saved.skipRerollConfirm === true ? { skipRerollConfirm: true } : {}),
         sendButtonGenerates: saved.sendButtonGenerates === true,
         enterToSend: saved.enterToSend !== false,
@@ -53,11 +58,12 @@ export const loadChatInputPreferences = (): ChatInputPreferences => {
     }
 };
 
-export const saveChatInputPreferences = (preferences: ChatInputPreferences): void => {
+export const saveChatInputPreferences = (preferences: ChatInputPreferences): boolean => {
     try {
         localStorage.setItem(CHAT_INPUT_PREFERENCES_KEY, JSON.stringify(normalizeChatInputPreferences(preferences)));
+        return true;
     } catch {
-        // 存储不可用的 WebView 中仍允许在当前会话使用。
+        return false;
     }
 };
 

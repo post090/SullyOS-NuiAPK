@@ -7,7 +7,7 @@
  *     选「跟随全局默认」= 清掉覆盖。
  *  2. 热点阅读：READ_NEWS 全文阅读时是否把网页配图喂给 AI（hotNewsImagesToAI），
  *     模型不识图就关着，防止 image 段直接报错。
- *  3. 主动消息副 API。
+ *  3. 主动消息 2.0 跟随聊天主 API。
  *  4. 上岸计划对话：该角色在上岸计划 App 内对话用的模型（jobHuntApiOverride），
  *     不设 = 跟随聊天主 API（再往上才是全局默认）。
  *
@@ -45,18 +45,14 @@ const CharApiHubModal: React.FC<CharApiHubModalProps> = ({ isOpen, onClose, char
     const [mainApi, setMainApi] = useState<ApiTriple | null>(char.dialogueApi?.baseUrl ? char.dialogueApi : legacyMainApi);
     // 热点图片喂 AI
     const [newsImgToAI, setNewsImgToAI] = useState(!!char.hotNewsImagesToAI);
-    // 主动消息副 API
-    const [proUseSec, setProUseSec] = useState(!!char.proactiveConfig?.useSecondaryApi);
-    const [proSecApi, setProSecApi] = useState<ApiTriple | null>(char.proactiveConfig?.secondaryApi ?? null);
-    // 上岸计划对话 API（null = 跟随聊天主 API）
     const [jobApi, setJobApi] = useState<ApiTriple | null>(char.jobHuntApiOverride?.baseUrl ? char.jobHuntApiOverride : null);
 
     useEffect(() => {
         if (!isOpen) return;
         setMainApi(char.dialogueApi?.baseUrl ? char.dialogueApi : (char.chatApiOverride?.baseUrl ? char.chatApiOverride : null));
         setNewsImgToAI(!!char.hotNewsImagesToAI);
-        setProUseSec(!!char.proactiveConfig?.useSecondaryApi);
-        setProSecApi(char.proactiveConfig?.secondaryApi ?? null);
+
+
         setJobApi(char.jobHuntApiOverride?.baseUrl ? char.jobHuntApiOverride : null);
     }, [isOpen, char.id]);
 
@@ -70,13 +66,6 @@ const CharApiHubModal: React.FC<CharApiHubModalProps> = ({ isOpen, onClose, char
             chatApiOverride: mainSnapshot,
             hotNewsImagesToAI: newsImgToAI,
             jobHuntApiOverride: jobApi?.baseUrl ? { ...jobApi } : undefined,
-        };
-        // 主动消息副 API：不动 proactiveConfig 的其余字段；从未配置过主动消息时给最小骨架
-        const pc = char.proactiveConfig;
-        patch.proactiveConfig = {
-            ...(pc || { enabled: false, intervalMinutes: 60 }),
-            useSecondaryApi: proUseSec && !!proSecApi?.baseUrl,
-            secondaryApi: proSecApi?.baseUrl ? { ...proSecApi } : undefined,
         };
         onSave(patch);
         onClose();
@@ -121,20 +110,12 @@ const CharApiHubModal: React.FC<CharApiHubModalProps> = ({ isOpen, onClose, char
                     </div>
                 </div>
 
-                {/* 3. 副 API 聚合（便捷入口） */}
-                <div className="space-y-3 pt-1 border-t border-slate-100">
-                    <SectionTitle label="主动消息" />
-
-                    <div className="space-y-2">
-                    <div className="flex items-center justify-between gap-3 bg-slate-50 rounded-2xl px-4 py-2.5">
-                        <span className="text-xs font-bold text-slate-700">使用副 API</span>
-                        <Switch checked={proUseSec} onChange={setProUseSec} aria-label="主动消息使用副 API"/>
+                <div className="space-y-2 pt-1 border-t border-slate-100">
+                    <SectionTitle label="主动消息 2.0" />
+                    <div className="rounded-2xl bg-slate-50 px-4 py-3 text-xs text-slate-600">
+                        <div className="font-semibold">跟随聊天主 API</div>
+                        <div className="mt-1 truncate text-slate-500">{mainSub}</div>
                     </div>
-                        {proUseSec && (
-                            <ApiConnectionPicker value={proSecApi} onChange={setProSecApi} compact hint={null} />
-                        )}
-                    </div>
-
                 </div>
 
                 {/* 4. 上岸计划对话 */}

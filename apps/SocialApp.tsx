@@ -3,6 +3,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { useOS } from '../context/OSContext';
 import { useBackGuard } from '../hooks/useBackGuard';
 import { DB } from '../utils/db';
+import { sharePlainText } from '../utils/shareExport';
 import { CharacterProfile, SocialPost, SocialComment, SubAccount, SocialAppProfile } from '../types';
 import { buildSparkCommentHistory, resolveSparkAuthor, selectSparkParticipants } from '../utils/socialGeneration';
 import { processImageToBlob } from '../utils/file';
@@ -138,6 +139,7 @@ const SocialApp: React.FC = () => {
     const [userSparkId, setUserSparkId] = useState('95279527');
     const [userBgImage, setUserBgImage] = useState('');
     const [isEditingId, setIsEditingId] = useState(false);
+    const [savingProfile, setSavingProfile] = useState(false);
     
     const userBgInputRef = useRef<HTMLInputElement>(null);
     const socialAvatarInputRef = useRef<HTMLInputElement>(null);
@@ -213,7 +215,9 @@ const SocialApp: React.FC = () => {
             }
 
             if (loadedProfile) {
-                setSocialProfile(loadedProfile);
+                const {sparkUserId, ...profile} = loadedProfile;
+                if (sparkUserId != null) setUserSparkId(sparkUserId);
+                setSocialProfile(profile);
             } else {
                 // Initial fallback to global user profile only once
                 setSocialProfile({
@@ -421,11 +425,14 @@ const SocialApp: React.FC = () => {
     };
 
     const saveUserProfileChanges = async () => {
-        localStorage.setItem('spark_user_id', userSparkId);
-        // Save Profile to DB Assets（avatar 是 blobref 令牌，二进制在 IndexedDB）
-        await DB.saveAsset('spark_social_profile', JSON.stringify(socialProfile));
-        setIsEditingId(false);
-        addToast('主页资料已保存 (仅在 Spark 生效)', 'success');
+        setSavingProfile(true);
+        try {
+            await DB.saveAsset('spark_social_profile', JSON.stringify({...socialProfile,sparkUserId:userSparkId}));
+            setIsEditingId(false);
+            addToast('主页资料已保存', 'success');
+        } catch {
+            addToast('资料未保存，请重试', 'error');
+        } finally { setSavingProfile(false); }
     };
 
     const prependPostsToFeed = (newPosts: SocialPost[]) => {
@@ -1142,10 +1149,10 @@ ${buildSparkCommentHistory(post)}
                                     </div>
 
                                     <div className="flex gap-2 mb-2">
-                                        <button onClick={() => { setIsEditingId(!isEditingId); if(isEditingId) saveUserProfileChanges(); }} className="px-4 py-1.5 rounded-full border border-slate-200/60 bg-white/50 backdrop-blur-sm text-xs font-bold text-slate-600 hover:bg-white transition-colors">
-                                            {isEditingId ? '保存资料' : '编辑资料'}
+                                        <button disabled={savingProfile} onClick={() => isEditingId ? void saveUserProfileChanges() : setIsEditingId(true)} className="disabled:opacity-60 px-4 py-1.5 rounded-full border border-slate-200/60 bg-white/50 backdrop-blur-sm text-xs font-bold text-slate-600 hover:bg-white transition-colors">
+                                            {savingProfile ? '保存中…' : isEditingId ? '保存资料' : '编辑资料'}
                                         </button>
-                                        <button className="p-1.5 rounded-full border border-slate-200/60 bg-white/50 backdrop-blur-sm text-slate-600 hover:bg-white transition-colors"><Icons.Share className="w-4 h-4" /></button>
+                                        <button aria-label="分享主页名片" disabled={isEditingId} onClick={() => void sharePlainText([socialProfile.name,'Spark ' + userSparkId, socialProfile.bio].filter(Boolean).join('\n'),addToast)} className="disabled:opacity-40 p-1.5 rounded-full border border-slate-200/60 bg-white/50 backdrop-blur-sm text-slate-600 hover:bg-white transition-colors"><Icons.Share className="w-4 h-4" /></button>
                                     </div>
                                 </div>
                             </div>
@@ -1153,7 +1160,7 @@ ${buildSparkCommentHistory(post)}
                             <div className="px-6 pt-4 pb-6">
                                 {isEditingId ? (
                                     <input 
-                                        value={socialProfile.name} 
+                                        disabled={savingProfile} value={socialProfile.name}
                                         onChange={e => setSocialProfile({...socialProfile, name: e.target.value})}
                                         className="text-2xl font-black text-slate-800 bg-slate-100/50 px-2 rounded outline-none border-b border-dashed border-slate-300 w-full mb-1"
                                     />
@@ -1165,7 +1172,7 @@ ${buildSparkCommentHistory(post)}
                                     <span className="text-xs text-slate-400">Spark 号：</span>
                                     {isEditingId ? (
                                         <input 
-                                            value={userSparkId} 
+                                            disabled={savingProfile} value={userSparkId}
                                             onChange={e => setUserSparkId(e.target.value)} 
                                             className="text-xs font-mono text-slate-600 bg-slate-100 px-1 rounded outline-none border-b border-primary w-24"
                                         />
@@ -1176,7 +1183,7 @@ ${buildSparkCommentHistory(post)}
                                 
                                 {isEditingId ? (
                                     <textarea 
-                                        value={socialProfile.bio} 
+                                        disabled={savingProfile} value={socialProfile.bio}
                                         onChange={e => setSocialProfile({...socialProfile, bio: e.target.value})}
                                         className="w-full mt-3 text-sm text-slate-600 bg-slate-50 p-2 rounded-lg outline-none resize-none border border-slate-200 focus:border-primary/50"
                                         rows={3}

@@ -47,6 +47,16 @@ import { generateAvatar } from '../utils/defaultAvatar';
 import { DEFAULT_CHARACTER_NAME, DEFAULT_USER_NAME, avatarAfterRename, upgradeLegacyDefaultUser } from '../utils/defaultProfiles';
 import { buildRescueImportAnalytics, isAmsgRescueExport, rescueExportToBackup } from '../utils/amsgRescueImport';
 import type { VRSARActivity } from '../types';
+// Interview scenes carry API credentials. Only resume them within this process.
+type SuspendedCall = import('../utils/runtime/runtimeState').SuspendedCallSnapshot & {
+  pendingAvatarTouches?: AvatarTouchRecord[];
+  scene?: CallAutoStartConfig;
+  mode?: 'voice' | 'video';
+  speaker?: boolean;
+  draft?: string;
+  analysis?: import('../utils/interviewAudioAnalysis').AnswerAudioAnalysis[];
+};
+
 import { APIConfig, AppID, OSTheme, VirtualTime, CharacterProfile, CharacterGroup, ChatTheme, Toast, FullBackupData, UserProfile, ApiPreset, GroupProfile, SystemLog, Worldbook, NovelBook, SongSheet, Message, RealtimeConfig, AppearancePreset, CloudBackupConfig, CloudBackupFile, CallAutoStartConfig, MemoryPalaceFeatureFlags, SuspendedDate } from '../types';
 import { VR_BOOKMARKS_UPDATED, type VRBookmarkSyncItem } from '../utils/vrWorld/libraryAnnotations';
 import { DB, openDB } from '../utils/db';
@@ -591,8 +601,8 @@ interface OSContextType {
   handleBack: () => void;
 
   // Call Suspend
-  suspendedCall: { charId: string; charName: string; charAvatar?: string; startedAt: number; bubbles?: any[]; sessionId?: string; elapsedSeconds?: number; voiceLang?: string; pendingAvatarTouches?: AvatarTouchRecord[] } | null;
-  suspendCall: (info: { charId: string; charName: string; charAvatar?: string; startedAt: number; bubbles?: any[]; sessionId?: string; elapsedSeconds?: number; voiceLang?: string; pendingAvatarTouches?: AvatarTouchRecord[] }) => void;
+  suspendedCall: SuspendedCall | null;
+  suspendCall: (info: SuspendedCall) => void;
   resumeCall: () => void;
   clearSuspendedCall: () => void;
 
@@ -1178,13 +1188,13 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
   const backHandlerStackRef = useRef<Array<() => boolean>>([]);
 
   // Call Suspend
-  const [suspendedCall, setSuspendedCall] = useState<{ charId: string; charName: string; charAvatar?: string; startedAt: number; bubbles?: any[]; sessionId?: string; elapsedSeconds?: number; voiceLang?: string; pendingAvatarTouches?: AvatarTouchRecord[] } | null>(() => getRestorableSuspendedCall());
+  const [suspendedCall, setSuspendedCall] = useState<SuspendedCall | null>(() => getRestorableSuspendedCall());
 
 
   // APK 运行时现场快照：记录上次所在 App / 角色 / 挂起通话。
   // 目标是 WebView 被系统回收后重开也能回到接近离开前的位置。
   useEffect(() => {
-    patchRuntimeSnapshot({ activeApp, activeCharacterId: activeCharacterId || undefined, suspendedCall });
+    patchRuntimeSnapshot({ activeApp, activeCharacterId: activeCharacterId || undefined, suspendedCall: suspendedCall?.scene ? null : suspendedCall });
   }, [activeApp, activeCharacterId, suspendedCall]);
 
   const nativeRecoveryInFlightRef = useRef(false);
@@ -1324,7 +1334,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
       runNativeRecovery();
       tryConsumeRoute();
     };
-    const markHidden = () => patchRuntimeSnapshot({ lastHiddenAt: Date.now(), activeApp, activeCharacterId: activeCharacterId || undefined, suspendedCall });
+    const markHidden = () => patchRuntimeSnapshot({ lastHiddenAt: Date.now(), activeApp, activeCharacterId: activeCharacterId || undefined, suspendedCall: suspendedCall?.scene ? null : suspendedCall });
     const onVisibility = () => {
       if (document.visibilityState === 'hidden') markHidden();
       else markVisible();
@@ -5781,7 +5791,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
               // v69 资产系统（钱包/智能家居）——建表时漏登记，导致备份不含钱包数据，这里补齐
               'char_wallets', 'wallet_transactions', 'char_homes',
               // v70 上岸计划（求职工作台）：会话/岗位卡/笔记/简历（已脱敏）；
-              // v71 竞争力档案（job_profile，单份 id='main'）。导入端 importFullData
+              // 求职档案、计划目录与资料来源（job_profile）。导入端 importFullData
               // 均支持恢复，漏导则换机后求职进度全丢。
               'job_sessions', 'job_positions', 'job_notes', 'job_resumes', 'job_profile',
               // 角色小红书主页存档（xhs_owned_posts）——角色发过的帖子原文，
@@ -5805,6 +5815,14 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           // Fetch Social App & Room Assets (Optional, depends on mode)
           const sparkUserBg = await DB.getAsset('spark_user_bg');
           const sparkSocialProfile = await DB.getAsset('spark_social_profile');
+          const sparkIdentity = (() => {
+              try {
+                  if (sparkSocialProfile) {
+                      const {sparkUserId, ...userProfile} = JSON.parse(sparkSocialProfile);
+                      return {sparkUserId, userProfile};
+                  }
+              } catch { /* 跳过损坏的资料，其他备份项照常导出 */ }
+          })();
           const roomCustomAssets = await DB.getAsset('room_custom_assets_list');
 
           // theme / customIcons / appearancePresets 直接引用运行态 React state。只有
@@ -5840,8 +5858,8 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
               socialAppData: (mode === 'text_only' || mode === 'media_only' || mode === 'full') ? {
                   // 独立 try：坏 key 不能让整个备份导出失败（备份是数据的逃生通道）
                   charHandles: (() => { try { return JSON.parse(localStorage.getItem('spark_char_handles') || '{}'); } catch { return {}; } })(),
-                  userProfile: (() => { try { return sparkSocialProfile ? JSON.parse(sparkSocialProfile) : undefined; } catch { return undefined; } })(),
-                  userId: localStorage.getItem('spark_user_id') || undefined,
+                  userProfile: sparkIdentity?.userProfile,
+                  userId: sparkIdentity?.sparkUserId ?? localStorage.getItem('spark_user_id') ?? undefined,
                   userBg: sparkUserBg || undefined,
                   retention: readSparkRetention() || undefined,
               } : undefined,
@@ -7269,7 +7287,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
   const consumeAppManagerFocus = () => { setAppManagerFocusId(null); setAppManagerInstallPackage(null); };
   const unlock = () => setIsLocked(false);
 
-  const suspendCall = (info: { charId: string; charName: string; charAvatar?: string; startedAt: number; bubbles?: any[]; sessionId?: string; elapsedSeconds?: number; voiceLang?: string; pendingAvatarTouches?: AvatarTouchRecord[] }) => {
+  const suspendCall = (info: SuspendedCall) => {
     setSuspendedCall(info);
     setActiveApp(AppID.Launcher);
   };

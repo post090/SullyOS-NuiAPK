@@ -64,7 +64,7 @@ const HandbookApp: React.FC = () => {
     useBackGuard([
         [showTrackerCreate, () => setShowTrackerCreate(false)],
         [showCharPicker, () => setShowCharPicker(false)],
-        [view === 'day', () => setView('list')],
+        [activeSection.kind === 'tracker' || view === 'day', () => handleBack()],
     ]);
     const [chatCharIds, setChatCharIds] = useState<string[]>([]);
     const [excludedChatChars, setExcludedChatChars] = useState<Set<string>>(new Set());

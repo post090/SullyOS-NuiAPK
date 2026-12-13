@@ -1,3 +1,4 @@
+import { jobTag, isJobTag } from '../../../utils/jobTags';
 /**
  * amsg worker 服务端工具循环用的 SullyOS 业务标签分类器（调用方见 ./agentic.ts 的 processLLMRound）。
  *
@@ -64,6 +65,8 @@ export type Directive =
   // 角色改自己今天的日程 [[ACTION:CHANGE_SCHEDULE | 22:00 | 陪你聊天]]。不在 SIDE_EFFECT_TAGS
   // 里而走旁路，理由同转账：解析要认中文别名 / 全角标点 / 漏括号那一堆写法，那份容错
   // 跟客户端共用一份源码（utils/scheduleChangeParse）。
+  | { type: 'job_action'; tag: string }
+  | { type: 'home_event'; action: string; fields: string }
   | { type: 'change_schedule'; time: string; activity: string; place?: string }
   // 应用内锁 [[ACTION:LOCK | app | 彼方 | 45 | 留言]] / [[ACTION:UNLOCK]]。同上走旁路：解析跟客户端
   // 共用 utils/appLockParse。字段形状与客户端 PostProcessDirective 的同名两种一致，客户端拼回标签执行。
@@ -192,6 +195,11 @@ interface SideEffectSpec {
 }
 
 const SIDE_EFFECT_TAGS: SideEffectSpec[] = [
+  { re: jobTag, toDirective: m => isJobTag(m[0]) ? { type:'job_action', tag:m[0] } : null },
+  {
+    re: /\[\[\s*ACTION\s*[：:]\s*HOME\s*[：:]\s*(BUY|RESTOCK|CONSUME|DISCARD)\s*\|([^\]\n]{1,500})\]\]/gi,
+    toDirective: m => ({type: 'home_event', action: m[1].toUpperCase(), fields: m[2]}),
+  },
   {
     re: /\[\[ACTION:VOYAGE_PROPOSE\s*\|\s*(\d{1,10}(?:\.\d{1,2})?)\s*\|\s*([^\]\n|]{1,600})\]\]/gi,
     toDirective: (m) => Number(m[1]) > 0 ? {type:'voyage_propose',budget:Number(m[1]),idea:m[2].trim()} : null,

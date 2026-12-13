@@ -152,7 +152,7 @@ it('keeps notes with their recipient and sends exactly the preview only on submi
         await act(async () => help.querySelector('summary')!.click());
         expect(help.open).toBe(true);
         expect(help.textContent).toContain('device-pairing.txt');
-        expect(button('连接并发给 Dot')?.disabled).toBe(true);
+        expect(button('连接')?.disabled).toBe(true);
         const inputValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
         for (const [selector, value] of [['url', connection.origin + '/mcp'], ['password', connection.token]]) {
             const field = host.querySelector<HTMLInputElement>(`input[type=${selector}]`)!;
@@ -162,7 +162,11 @@ it('keeps notes with their recipient and sends exactly the preview only on submi
             });
         }
         expect(fetcher).not.toHaveBeenCalled();
-        await act(async () => button('连接并发给 Dot')!.click());
+        await act(async () => button('连接')!.click());
+        await vi.waitFor(() => expect(button('发给 Dot')?.disabled).toBe(false));
+        expect(submissions).toHaveLength(0);
+        expect(host.querySelector('pre')?.textContent).toContain(preview);
+        await act(async () => button('发给 Dot')!.click());
         await vi.waitFor(() => expect(submissions).toHaveLength(1));
         expect(fetcher.mock.calls[0][0]).toBe(connection.origin + '/device/status');
         const brief = letter.reply!.text + '\n\n' + companionBrief();

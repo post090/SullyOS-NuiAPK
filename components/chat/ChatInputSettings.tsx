@@ -37,8 +37,12 @@ const ChatInputSettings: React.FC<ChatInputSettingsProps> = ({ value, onChange, 
                     help: '输入框里只有“抱”时，会联想名称里有“抱”的表情包，点击候选即可发送，并清空输入框。输入框里还有其他文字时不联想。私聊匹配当前角色可见的所有分类，群聊匹配群聊表情库的所有分类。两者共用开关，默认关闭。',
                 },
                 {
+                    key: 'skipRerollConfirm', label: '重新生成时跳过确认',
+                    help: '关闭后，每次重新生成前都会先确认。',
+                },
+                {
                     key: 'voiceInMenuOnly', label: '语音键只放在＋里',
-                    help: '开启后，输入框会腾出麦克风的位置。要发语音，点「＋」翻到最后一页。关闭后也可以直接点输入框里的麦克风。',
+                    help: '开启后，输入框会腾出麦克风的位置。要发语音，在「＋」的全部功能中选发语音。关闭后也可以直接点输入框里的麦克风。',
                 },
                 {
                     key: 'linkCards', label: '分享链接自动转卡片（私聊）',
@@ -48,7 +52,7 @@ const ChatInputSettings: React.FC<ChatInputSettingsProps> = ({ value, onChange, 
                     key: 'xhsCards', label: '小红书链接自动转卡片（私聊）',
                     help: packageHas('xiaohongshu') ? '独立识别小红书官网和 xhslink.com / xhslink.cn 分享链接。关闭后直接发送原文；不影响角色主动浏览小红书的配置。' : '独立识别小红书官网和 xhslink.com / xhslink.cn 分享链接。关闭后直接发送原文。',
                 },
-            ] as const).filter(item => scope === 'private' || !['voiceInMenuOnly', 'linkCards', 'xhsCards'].includes(item.key)).map(({ key, label, help }) => (
+            ] as const).filter(item => scope === 'private' || !['skipRerollConfirm', 'voiceInMenuOnly', 'linkCards', 'xhsCards'].includes(item.key)).map(({ key, label, help }) => (
                 <div key={key}>
                     <div className="flex items-center gap-1">
                         <div className="flex min-h-11 min-w-0 flex-1 items-center justify-between gap-3 text-xs font-bold text-slate-600">

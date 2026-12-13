@@ -5,6 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 const osContext: any = {
     closeApp: vi.fn(),
+    registerBackHandler: vi.fn(() => () => {}),
     apiConfig: {},
     addToast: vi.fn(),
     updateCharacter: vi.fn(),

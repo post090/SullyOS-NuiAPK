@@ -16,7 +16,7 @@ export interface JobHuntSettings {
     autoSpeak: 'off' | 'interview' | 'all';    // 回复自动朗读范围
     autoMemorySync: boolean;                   // 离开会话自动沉淀记忆
     syncThreshold: number;                     // 自动沉淀的新消息条数阈值
-    /** 单聊上下文注入（编辑入口在单聊设置，全局生效）：简历三态 / 竞争力档案 / 岗位摘要 */
+    /** 旧计划的默认权限，新委托按计划和角色保存。 */
     inject: { resume: 'none' | 'raw' | 'digest'; profile: boolean; positions: boolean; notes: boolean };
     /**
      * AI 在单聊里能改动求职工作台的哪些内容（纯人类授权，逐项勾选；关掉即注入时告知禁止 +

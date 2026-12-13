@@ -111,6 +111,12 @@ const VoiceDesignerEditor: React.FC = () => {
   const [isGenerating, setIsGenerating] = useState(false);
   const [audioUrl, setAudioUrl] = useState('');
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  const playSample = () => {
+    const audio = audioRef.current;
+    audio?.play().catch(error => {
+      if (audioRef.current === audio && error.name !== 'AbortError') addToast('试听播放失败，请点播放重试', 'error');
+    });
+  };
   const blobUrlRef = useRef<string | null>(null);
 
   // ── Voice baking (固定声音) ──
@@ -299,7 +305,7 @@ const VoiceDesignerEditor: React.FC = () => {
       }
       blobUrlRef.current = url;
       setAudioUrl(url);
-      setTimeout(() => { audioRef.current?.play().catch(() => {}); }, 50);
+      setTimeout(playSample, 50);
     } catch (err: any) {
       addToast(err?.message || '预览失败', 'error');
     } finally {
@@ -321,7 +327,7 @@ const VoiceDesignerEditor: React.FC = () => {
       const timestamp = Date.now().toString(36);
       const customVoiceId = `vc${charName.replace(/[^a-zA-Z0-9]/g, '').slice(0, 8).toLowerCase()}${timestamp}`;
 
-      addToast('正在合成长音频并克隆声音，请稍候...', 'success');
+      addToast('正在合成长音频并克隆声音…', 'info');
 
       const groupId = (apiConfig.minimaxGroupId || '').trim();
       const region = apiConfig.minimaxRegion === 'overseas' ? 'overseas' : 'domestic';
@@ -363,7 +369,7 @@ const VoiceDesignerEditor: React.FC = () => {
         const url = URL.createObjectURL(blob);
         blobUrlRef.current = url;
         setAudioUrl(url);
-        setTimeout(() => { audioRef.current?.play().catch(() => {}); }, 50);
+        setTimeout(playSample, 50);
       }
     } catch (err: any) {
       addToast(err?.message || '固定声音失败', 'error');
@@ -635,9 +641,9 @@ const VoiceDesignerEditor: React.FC = () => {
             </button>
             {audioUrl && (
               <>
-                <button onClick={() => { audioRef.current?.play().catch(() => {}); }}
+                <button aria-label="播放试听" onClick={playSample}
                   className="px-3 py-2 rounded-xl bg-violet-100 text-violet-600"><PlayCircle size={16} /></button>
-                <button onClick={() => { if (audioRef.current) { audioRef.current.pause(); audioRef.current.currentTime = 0; } }}
+                <button aria-label="停止试听" onClick={() => { if (audioRef.current) { audioRef.current.pause(); audioRef.current.currentTime = 0; } }}
                   className="px-3 py-2 rounded-xl bg-violet-100 text-violet-600"><StopCircle size={16} /></button>
               </>
             )}

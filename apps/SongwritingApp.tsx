@@ -43,6 +43,7 @@ import {
 import { C as MusicC, Sparkle, CrossStar, GlassProgress, MetaChip } from './music/MusicUI';
 import Modal from '../components/os/Modal';
 import TokenImg from '../components/os/TokenImg';
+import { useBackGuard } from '../hooks/useBackGuard';
 import BackButton from '../components/os/BackButton';
 import {
     Check, PencilSimple,
@@ -1083,6 +1084,18 @@ const SongwritingApp: React.FC = () => {
         setActiveSong(null);
         setPendingLines([]);
     };
+
+    useBackGuard([
+        [showCoverConfirm, () => setShowCoverConfirm(false)],
+        [showShareModal, () => setShowShareModal(false)],
+        [showPreviewModal, () => setShowPreviewModal(false)],
+        [showCustomPrompt, () => setShowCustomPrompt(false)],
+        [showLyricStylePicker, () => setShowLyricStylePicker(false)],
+        [showStructureGuide, () => setShowStructureGuide(false)],
+        [view === 'partner', () => setView('create')],
+        [view === 'create', () => setView('shelf')],
+        [view === 'preview' || view === 'write', handlePause],
+    ]);
 
     // --- ACE-Step audio synth (preview view) ---
 

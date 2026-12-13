@@ -237,7 +237,14 @@ export default function VoyageApp() {
             </> : <button className="voyage-link" onClick={() => openApp(AppID.Character)}>去神经链接添加角色</button>)}
             {page === 'compose' && <>
                 <label className="voyage-field voyage-recipient">收件人<span>{actor && <TokenImg value={actor.avatar} alt="" className="voyage-avatar"/>}
-                    <select value={recipient} onChange={e => setRecipient(e.target.value)}>{characters.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></span></label>
+                    <select disabled={busy} value={recipient} onChange={e => {
+                        setRecipient(e.target.value);
+                        draftId.current = createLocalId();
+                        setConsent(false);
+                        setVision(false);
+                        setWishes(false);
+                        setError('');
+                    }}>{characters.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></span></label>
                 <div className="voyage-switch" aria-label="邀请类型">{(['gift', 'birthday'] as const).map(kind => <button key={kind} aria-pressed={occasion === kind} onClick={() => setOccasion(kind)}>{kind === 'gift' ? '旅行赠礼' : '生日赠礼'}</button>)}</div>
                 <fieldset className="voyage-companions"><legend>我是否同行</legend>
                     <div className="voyage-switch">{companionOptions.map(({ value, label }) => <button key={value} type="button" aria-pressed={companion === value} onClick={() => setCompanion(value)}>{label}</button>)}</div>

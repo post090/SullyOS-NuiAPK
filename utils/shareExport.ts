@@ -74,6 +74,19 @@ const isShareCancelled = (error: unknown): boolean => {
     return typeof error === 'string' && /^share cancel(?:ed|led)$/i.test(error.trim());
 };
 
+export async function sharePlainText(text: string, notify: (text: string, level: 'success' | 'error') => void) {
+    try {
+        if (Capacitor.isNativePlatform()) await shareNativeFile({text});
+        else if (navigator.share) await navigator.share({text});
+        else {
+            await navigator.clipboard.writeText(text);
+            notify('已复制', 'success');
+        }
+    } catch (error) {
+        if (!isShareCancelled(error)) notify('分享失败，请重试', 'error');
+    }
+}
+
 const blobToBase64 = (blob: Blob): Promise<string> => new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onloadend = () => {

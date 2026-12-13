@@ -26,6 +26,7 @@ import { getFishVoiceActingGuide } from '../utils/fishAudioTts';
 import { resolveTtsProvider, getElevenLabsModel, getTtsProvider, getVoicePromptOverride } from '../utils/ttsProvider';
 import { canSynthesizeSpeech, stripTtsMarkupForDisplay, synthesizeSpeechDetailed as synthesizeSpeechRoutedDetailed } from '../utils/ttsRouter';
 import { CANTONESE_VOICE_SUPPORT_NOTE, VOICE_LANGUAGE_OPTIONS, voiceLanguageAnalyticsValue, voiceLanguagePromptLabel } from '../utils/voiceLanguage';
+import { CallCapture } from '../utils/callCapture';
 import { startStt,
   startCloudStt,
   isAudioRecordingSupported,
@@ -33,7 +34,6 @@ import { startStt,
   isSttProviderConfigured,
   getSttProviderLabel,
   STT_PROVIDER_OPTIONS,
-  type SttSession,
   type SttProviderConfig,
 } from '../utils/speechToText';
 import { resolveDialogueApi } from '../utils/characterApi';
@@ -593,7 +593,17 @@ const CallApp: React.FC = () => {
   const [isTranscribing, setIsTranscribing] = useState(false);
   // 录音波形：最近的音量采样（云端=真实音量，系统=伪随机律动，因为麦被 RecognitionService 占用拿不到音频流）
   const [sttLevels, setSttLevels] = useState<number[]>([]);
-  const sttSessionRef = useRef<SttSession | null>(null);
+  const [capture] = useState(() => new CallCapture());
+  const callEpoch = useRef(0);
+  const epoch = callEpoch.current;
+  const staleCall = () => callEpoch.current !== epoch;
+  const discardLateAudio = (url: string) => {
+    if (!staleCall()) return false;
+    if (url.startsWith('blob:')) URL.revokeObjectURL(url);
+    return true;
+  };
+  const editVersion = useRef(0);
+  const savingCall = useRef(false);
   // 通话独立设置（齿轮 bottom sheet；存 localStorage os_call_settings）
   const [callSettings, setCallSettings] = useState<CallSettings>(loadCallSettings);
   const [showCallSettings, setShowCallSettings] = useState(false);
@@ -619,7 +629,10 @@ const CallApp: React.FC = () => {
       model: apiConfig?.sttModel,
     };
   }, [activeScene?.sttOverride, callSettings.stt, apiConfig?.sttCloudMode, (apiConfig as { sttProvider?: string })?.sttProvider, apiConfig?.sttBaseUrl, apiConfig?.sttApiKey, apiConfig?.sttModel]);
-  const sttSupported = isAudioRecordingSupported() && (sttCfg.provider === 'cloud' || !!activeSttProvider);
+  const audioAnalysis = activeScene?.audioAnalysis;
+  const audioOnly = !!(audioAnalysis?.enabled && audioAnalysis.mode !== 'follow' && audioAnalysis.transcribeMode === 'audioModel'
+    && audioAnalysis.api?.baseUrl && audioAnalysis.api.apiKey && audioAnalysis.api.model);
+  const sttSupported = isAudioRecordingSupported() && (audioOnly || sttCfg.provider === 'cloud' || !!activeSttProvider);
   const [audioUrl, setAudioUrl] = useState<string>('');
   const [traceId, setTraceId] = useState<string>('');
   const [errorMessage, setErrorMessage] = useState('');
@@ -906,6 +919,7 @@ const CallApp: React.FC = () => {
     setShowUserCameraModePicker(false);
   }, [viewMode, callMode]);
   useEffect(() => () => {
+    userCameraRequestRef.current++;
     userCameraStreamRef.current?.getTracks().forEach(track => track.stop());
     releaseUserCameraEmotionDetector();
     if (detectedUserEmotionTimerRef.current !== null) window.clearTimeout(detectedUserEmotionTimerRef.current);
@@ -1124,7 +1138,7 @@ const CallApp: React.FC = () => {
     if (activeTtsProvider === 'elevenlabs') {
       return !!resolveElevenLabsApiKey(apiConfig) && !!(selectedChar.voiceProfile?.elevenLabsVoiceId || selectedChar.voiceProfile?.elevenVoiceId);
     }
-    return canSynthesizeSpeech(selectedChar, apiConfig);
+    return canSynthesizeSpeech(selectedChar, { ...apiConfig, ttsProvider: activeTtsProvider });
   };
   const canSpeakVoice = (): boolean => isSpeakerOn && hasConfiguredVoice();
   // ── 通话语音合成统一入口：开场白 / 正常回合 / 重roll / 主动开口共用 ──
@@ -1145,7 +1159,7 @@ const CallApp: React.FC = () => {
     }
     if (activeTtsProvider !== 'minimax') {
       if (!selectedChar) throw new Error('未选择角色');
-      const { url } = await synthesizeSpeechRoutedDetailed(rawText, selectedChar, apiConfig, {
+      const { url } = await synthesizeSpeechRoutedDetailed(rawText, selectedChar, { ...apiConfig, ttsProvider: activeTtsProvider }, {
         languageBoost: voiceLang || undefined,
         emotion,
       });
@@ -1289,6 +1303,7 @@ const CallApp: React.FC = () => {
       if (oldestKey) prefetchedCallAudioRef.current.delete(oldestKey);
     }
     const promise = synthesizeCallAudioUrl(rawText, emotion).then(result => {
+      if (discardLateAudio(result.url)) return { url: "", traceIds: [] };
       trackBlobUrl(result.url);
       return result;
     });
@@ -1313,6 +1328,11 @@ const CallApp: React.FC = () => {
   useEffect(() => {
     if (suspendedCall && viewMode === 'role-select') {
       setSelectedCharId(suspendedCall.charId);
+      setActiveScene(suspendedCall.scene ?? null);
+      if (suspendedCall.mode) setCallMode(suspendedCall.mode);
+      if (suspendedCall.speaker != null) setIsSpeakerOn(suspendedCall.speaker);
+      if (suspendedCall.draft) setDraftInput(suspendedCall.draft);
+      analysisResultsRef.current = suspendedCall.analysis ?? [];
       setCallStartedAt(suspendedCall.startedAt);
       if (suspendedCall.bubbles?.length) {
         setBubbles(suspendedCall.bubbles);
@@ -1349,31 +1369,31 @@ const CallApp: React.FC = () => {
     }
     consumeCallAutoStart();
   }, [callAutoStart]);
+  const isListeningRef = useRef(false);
+  const discardTake = () => {
+    capture.discard();
+    utterRef.current = null;
+    isListeningRef.current = false;
+    setIsListening(false);
+    setSttRecognizing(false);
+    setIsTranscribing(false);
+    setSttPhase(null);
+    setSttLevels([]);
+  };
   useEffect(() => () => {
+    callEpoch.current++;
+    capture.discard();
     revokeSessionBlobs();
-    sttSessionRef.current?.stop();
-  }, []);
+  }, [capture]);
   useEffect(() => {
-    if (activeSttProvider !== 'doubao') return;
-    const stopWhenHidden = () => { if (document.hidden) sttSessionRef.current?.stop(); };
+    const stopWhenHidden = () => {
+      if (!document.hidden) return;
+      if (isListeningRef.current) discardTake();
+      stopUserCamera();
+    };
     document.addEventListener('visibilitychange', stopWhenHidden);
     return () => document.removeEventListener('visibilitychange', stopWhenHidden);
-  }, [activeSttProvider]);
-  // Voice input: toggle speech-to-text into the draft input box.
-  // Fix: use a synchronous ref to avoid React state race when clicking twice quickly.
-  // Previous bug: isListening state update is async, so double-click could start two sessions
-  // or fail to stop. Also stop() on native is async and needs await to free RecognitionService.
-  const isListeningRef = useRef(false);
-  useEffect(() => { isListeningRef.current = isListening; }, [isListening]);
-
-  // 系统识别模式下没有真实音量回调 → 用伪随机律动补上波形反馈
-  useEffect(() => {
-    if (!isListening || sttCfg.provider === 'cloud') return;
-    const t = window.setInterval(() => {
-      setSttLevels(prev => [...prev.slice(-27), 0.2 + Math.random() * 0.55]);
-    }, 110);
-    return () => window.clearInterval(t);
-  }, [isListening, sttCfg.provider]);
+  }, [capture]);
 
   const toggleStt = async () => {
     // 识别中（云端上传 / provider 转写阶段）忽略点击，避免重入
@@ -1386,11 +1406,11 @@ const CallApp: React.FC = () => {
       isListeningRef.current = false;
       trackEvent('切换语音输入', { action: 'stop' });
       setIsListening(false);
-      try {
-        const sess = sttSessionRef.current;
-        sttSessionRef.current = null;
-        await sess?.stop();
-      } catch { /* ignore */ }
+      if (!capture.finish()) discardTake();
+      return;
+    }
+    if (utterRef.current?.active) {
+      addToast('上一段回答还在处理中', 'info');
       return;
     }
     if (!sttSupported) {
@@ -1398,10 +1418,9 @@ const CallApp: React.FC = () => {
       return;
     }
     // Prevent concurrent starts
-    if (sttSessionRef.current) {
-      try { await sttSessionRef.current.stop(); } catch { /* ignore */ }
-      sttSessionRef.current = null;
-    }
+    const signal = capture.begin();
+    const version = editVersion.current;
+    const canFillDraft = () => !signal.aborted && editVersion.current === version;
     try {
       isListeningRef.current = true;
       setIsListening(true);
@@ -1443,24 +1462,34 @@ const CallApp: React.FC = () => {
       };
       // 统一回调：托管流程（面试）走自动发送；普通通话把转写落输入框手动发。
       const providerAtStart = resolveSttProvider(apiConfig);
+      let ended = false;
+      let gotAudio = false;
+      let gotFinal = false;
       const draftPrefix = providerAtStart === 'doubao' && draftInput.trim() ? draftInput.trimEnd() + ' ' : '';
       const sttCallbacks = {
+        signal,
+        captureOnly: audioOnly,
         onPartial: (t: string) => {
           const p = utterRef.current;
-          if (!p || !p.active) setDraftInput(draftPrefix + t); // 语音走自动发送的场景不往输入框灌字
+          if (!activeScene && canFillDraft()) setDraftInput(draftPrefix + t); // 语音走自动发送的场景不往输入框灌字
         },
         onFinal: (t: string) => {
           const p = utterRef.current;
-          if (!p || !p.active) { setDraftInput(draftPrefix + t); return; } // 兜底：非托管流程（普通通话）仍回落输入框
+          if (signal.aborted || gotFinal) return;
+          gotFinal = true;
+          if (!activeScene && canFillDraft()) setDraftInput(draftPrefix + t);
+          if (!p?.active || p.sent) return; // 兜底：非托管流程（普通通话）仍回落输入框
           p.sttText = t || '';
           if (p.mode === 'twoTrack' && !p.audioSettled) setSttPhase('analyzing');
           maybeAutoSend();
         },
-        onError: (m: string) => { if (m) addToast(m, 'info'); },
-        onLevel: (lv: number) => setSttLevels(prev => [...prev.slice(-27), lv]),
-        onRecognizing: () => { setSttRecognizing(true); setSttPhase(prev => (prev === 'listening' ? 'transcribing' : prev)); },
-        onTranscribing: (busy: boolean) => { setIsTranscribing(busy); if (busy) setSttPhase(prev => (prev === 'listening' ? 'transcribing' : prev)); },
+        onError: (m: string) => { if (!signal.aborted && m) addToast(m, 'info'); },
+        onLevel: (lv: number) => !signal.aborted && setSttLevels(prev => [...prev.slice(-27), lv]),
+        onRecognizing: () => { if (signal.aborted) return; setSttRecognizing(true); setSttPhase(prev => (prev === 'listening' ? 'transcribing' : prev)); },
+        onTranscribing: (busy: boolean) => { if (signal.aborted) return; setIsTranscribing(busy); if (busy) setSttPhase(prev => (prev === 'listening' ? 'transcribing' : prev)); },
         onAudioBlob: (blob: Blob) => {
+          if (signal.aborted || gotAudio) return;
+          gotAudio = true;
           const p = utterRef.current;
           // 跟随全局·一次调用：不另调分析模型，存下音频，等转写就绪一起塞进主模型回复请求
           if (p && p.active && p.mode === 'followAudio') {
@@ -1477,6 +1506,7 @@ const CallApp: React.FC = () => {
             setSttPhase('analyzing');
             analyzeAnswerAudio(blob, { baseUrl: aa.api.baseUrl, apiKey: aa.api.apiKey, model: aa.api.model }, lastQ, want)
               .then(res => {
+                if (signal.aborted || !p.active) return;
                 analysisResultsRef.current = [...analysisResultsRef.current, res];
                 setAnalysisBar(res);
                 p.analysis = res;
@@ -1484,7 +1514,12 @@ const CallApp: React.FC = () => {
                 p.audioSettled = true;
                 maybeAutoSend();
               })
-              .catch(() => { p.audioSettled = true; maybeAutoSend(); }); // 分析失败也放行，不卡发送
+              .catch(() => {
+                if (signal.aborted || !p.active) return;
+                if (!want) addToast('表达分析失败，已保留转写', 'info');
+                p.audioSettled = true;
+                maybeAutoSend();
+              }); // 分析失败也放行，不卡发送
             return;
           }
           // 普通通话（无 activeScene）：按音频转写模式决定要不要拿录音转写进输入框（不做状态分析）
@@ -1495,37 +1530,43 @@ const CallApp: React.FC = () => {
               : (apiConfig?.apiKey ? { baseUrl: apiConfig.baseUrl, apiKey: apiConfig.apiKey, model: apiConfig.model } : null);
             if (src?.apiKey && src.baseUrl && src.model) {
               analyzeAnswerAudio(blob, { baseUrl: src.baseUrl, apiKey: src.apiKey, model: src.model }, '', true)
-                .then(res => { if (res.transcript) setDraftInput(res.transcript); })
+                .then(res => { if (canFillDraft() && !gotFinal && res.transcript) setDraftInput(res.transcript); })
                 .catch(() => { /* STT 转写还在跑，静默 */ });
             }
           }
         },
         onEnd: () => {
+          if (signal.aborted) return;
+          ended = true;
+          capture.ended();
           isListeningRef.current = false;
           setIsListening(false);
           setSttRecognizing(false);
           setIsTranscribing(false);
           setSttLevels([]);
-          sttSessionRef.current = null;
-          // mic 关了：若还没发出，进入转写/分析等待态
           const p = utterRef.current;
-          if (p && p.active && !p.sent) setSttPhase(p.mode === 'oneShot' ? 'analyzing' : 'transcribing');
+          if (p?.active) {
+            if (!gotAudio) p.audioSettled = true;
+            if (!gotFinal && (p.mode !== 'oneShot' || !gotAudio)) {
+              p.active = false;
+              setSttPhase(null);
+            } else {
+              setSttPhase('analyzing');
+              maybeAutoSend();
+            }
+          }
         },
       };
-      // 路由：命中 fork 通用云端链（面试覆盖/通话设置/全局云端，有 Key）→ startCloudStt
-      //（要 onAudioBlob/onLevel，上游 provider 模型给不出音频流）；否则走上游 provider 模型。
-      if (sttCfg.provider === 'cloud' && sttCfg.apiKey) {
-        sttSessionRef.current = await startCloudStt('zh-CN', sttCallbacks, sttCfg);
-      } else {
-        sttSessionRef.current = await startStt(voiceLang === 'yue' ? 'yue' : 'zh-CN', sttCallbacks, apiConfig);
-      }
+      const session = audioOnly || (sttCfg.provider === 'cloud' && sttCfg.apiKey)
+        ? await startCloudStt('zh-CN', sttCallbacks, sttCfg)
+        : await startStt(voiceLang === 'yue' ? 'yue' : 'zh-CN', {
+          ...sttCallbacks,
+          onRecording: activeScene && utterRef.current?.mode !== 'off' ? sttCallbacks.onAudioBlob : undefined,
+        }, apiConfig);
+      if (!ended) capture.attach(signal, session);
     } catch (e: any) {
-      isListeningRef.current = false;
-      setIsListening(false);
-      setSttRecognizing(false);
-      setIsTranscribing(false);
-      sttSessionRef.current = null;
-      // native 端的异常 e.message 可能是对象（Capacitor 原生 Error），String 兜底防渲染成 [object Object]。
+      if (signal.aborted) return;
+      discardTake();
       const raw = (e && (e.message || String(e))) || '无法启动语音输入';
       // 麦克风起不来（权限/设备/占用）归入原有的全局 SYSTEM ERROR 横幅（点开系统日志终端看全文，
       // 包括诊断探针 [名字/平台/安全上下文]），不另造弹窗。
@@ -1697,11 +1738,19 @@ const CallApp: React.FC = () => {
     )));
     markCallTurnDirty({ syncAway: false });
   };
-  const resetCurrentCall = () => {
+  const endCallMedia = () => {
+    callEpoch.current++;
+    discardTake();
+    stopUserCamera();
+    stopPlayback();
+    prefetchedCallAudioRef.current.clear();
     callTextAbortRef.current?.abort();
     callTextAbortRef.current = null;
+  };
+
+  const resetCurrentCall = () => {
+    endCallMedia();
     revokeSessionBlobs();
-    stopPlayback();
     pendingAvatarTouchesRef.current = [];
     setPendingAvatarTouchCount(0);
     setAvatarTouchEffects([]);
@@ -1796,104 +1845,124 @@ const CallApp: React.FC = () => {
     beginSelectedCall(setupCameraMode);
   };
   const finishCall = async () => {
-    if (selectedChar?.id) {
-      const userTurns = bubbles.filter(b => b.role === 'user').length;
-      const keepsakeLine = summarizeKeepsakeLine(bubbles, selectedChar.name);
-      const payload = {
-        characterId: selectedChar.id,
-        characterName: selectedChar.name,
-        characterAvatar: selectedChar.avatar,
-        durationSec: elapsedSeconds,
-        turnCount: userTurns,
-        keepsakeLine,
-        callMode,
-        endedAt: Date.now(),
-      };
-      await DB.saveMessage({
-        charId: selectedChar.id,
-        role: 'system',
-        type: 'system',
-        content: `通话结束 · ${selectedChar.name}｜${formatDuration(elapsedSeconds)}｜${Math.max(1, userTurns)}轮对话`,
-        metadata: { source: 'call-end-popup', callSessionId: currentSessionId, ...payload },
-      });
-      await loadCallRecords(selectedChar.id);
-      // ⑥ 事件驱动日程修订：一通电话可能改变今天之后的安排（fire-and-forget，不阻塞挂断流程）
-      const callChar = selectedChar;
-      void import('../utils/scheduleRevision').then(m => m.reviseScheduleForEvent({
-        char: callChar,
-        api: m.revisionApiOf(apiConfig),
-        source: 'call',
-        sourceLabel: formatDuration(elapsedSeconds),
-        eventSummary: `刚和用户通了 ${formatDuration(elapsedSeconds)} 电话（${Math.max(1, userTurns)} 轮对话）${keepsakeLine ? `，印象最深的一句：${keepsakeLine}` : ''}`,
-      })).catch(() => { /* ignore */ });
-      trackEvent('结束一通通话', { 模式: callMode === 'video' ? '视频' : '语音' });
-      // 挂断这一下最要紧：用户多半接着就把 App 关了，得把这最后一条也打脏——
-      // 打脏即传，微任务内就会冲刷上传。
-      markCallTurnDirty();
-      runCallMemoryPalaceHook(selectedChar);
-    }
-    // 面试音频分析：≥2 轮 → 汇总「面试表达复盘」落笔记本（此时场景尚未清）
-    if (activeScene && analysisResultsRef.current.length >= 2 && selectedChar?.id) {
-      try {
-        const rs = analysisResultsRef.current;
-        const avg = (arr: number[]) => Math.round((arr.reduce((a, b) => a + b, 0) / arr.length) * 10) / 10;
-        const fast = rs.filter(r => r.pace === 'fast').length;
-        const slow = rs.filter(r => r.pace === 'slow').length;
-        const paceSummary = fast > slow && fast >= rs.length / 2 ? '整体偏快' : slow > fast && slow >= rs.length / 2 ? '整体偏慢' : '语速基本适中';
-        const lines = [
-          `> ${activeScene.sceneLabel || '模拟面试'} · ${rs.length} 段回答`,
-          '',
-          `- 平均清晰度：${avg(rs.map(r => r.clarity))}/5`,
-          `- 平均自信度：${avg(rs.map(r => r.confidence))}/5`,
-          `- 语速：${paceSummary}`,
-          '',
-          '**逐段点评**',
-          ...rs.map((r, i) => `${i + 1}. 清晰${r.clarity}/自信${r.confidence}·${paceLabel(r.pace)}——${r.note}`),
-        ];
-        const note: JobNote = {
-          id: `jnote-calleval-${Date.now()}`,
-          kind: 'analysis',
-          title: `面试表达复盘 · ${new Date().toLocaleDateString('zh-CN')}`,
-          content: lines.join('\u000a'),
-          charId: selectedChar.id,
-          createdAt: Date.now(),
-          updatedAt: Date.now(),
+    if (savingCall.current) return;
+    savingCall.current = true;
+    endCallMedia();
+    let practiceSaved = false;
+    let analysisFailed = false;
+    try {
+      if (activeScene?.practice && selectedChar?.id) {
+        try {
+          const msgs: JobChatMessage[] = bubbles
+            .filter(b => b.role === 'user' || b.role === 'assistant')
+            .map(b => ({ role: b.role === 'user' ? 'user' : 'char', content: b.text, ts: b.timestamp }));
+          const spoke = msgs.some(m => m.role === 'user');
+          if (spoke) {
+            const startedAt = callStartedAt || msgs[0]?.ts || Date.now();
+            const session: JobSession = {
+              id: `jses-voice-${currentSessionId}`,
+              charId: selectedChar.id,
+              topic: 'interview',
+              planId: activeScene.practice.planId,
+              positionId: activeScene.practice.target.positionId,
+              practiceTarget: activeScene.practice.target,
+              title: activeScene.practice.title,
+              messages: msgs,
+              interview: { questions: [], currentIndex: msgs.length, finished: true },
+              memorySyncedCount: 0,
+              createdAt: startedAt,
+              updatedAt: Date.now(),
+            };
+            await DB.saveJobSession(session);
+          practiceSaved = true;
+          }
+        } catch {
+          addToast('练习未保存，请留在通话中重试', 'error');
+          return;
+        }
+      }
+      if (selectedChar?.id) {
+        const userTurns = bubbles.filter(b => b.role === 'user').length;
+        const keepsakeLine = summarizeKeepsakeLine(bubbles, selectedChar.name);
+        const payload = {
+          characterId: selectedChar.id,
+          characterName: selectedChar.name,
+          characterAvatar: selectedChar.avatar,
+          durationSec: elapsedSeconds,
+          turnCount: userTurns,
+          keepsakeLine,
+          callMode,
+          endedAt: Date.now(),
         };
-        await DB.saveJobNote(note);
-        addToast('面试表达复盘已存到上岸计划笔记本', 'success');
-      } catch { /* 复盘失败不影响挂断 */ }
-    }
-    // 上岸计划语音模拟练习：挂断时把这场练习补一条 interview 记录进「练习记录」（有说过话才记）。
-    if (activeScene?.practice && selectedChar?.id) {
-      try {
-        const msgs: JobChatMessage[] = bubbles
-          .filter(b => b.role === 'user' || b.role === 'assistant')
-          .map(b => ({ role: b.role === 'user' ? 'user' : 'char', content: b.text, ts: b.timestamp }));
-        const spoke = msgs.some(m => m.role === 'user');
-        if (spoke) {
-          const startedAt = callStartedAt || msgs[0]?.ts || Date.now();
-          const session: JobSession = {
-            id: `jses-voice-${currentSessionId}`,
+        await DB.saveMessage({
+          charId: selectedChar.id,
+          role: 'system',
+          type: 'system',
+          content: `通话结束 · ${selectedChar.name}｜${formatDuration(elapsedSeconds)}｜${Math.max(1, userTurns)}轮对话`,
+          metadata: { source: 'call-end-popup', callSessionId: currentSessionId, ...payload },
+        });
+        await loadCallRecords(selectedChar.id);
+        // ⑥ 事件驱动日程修订：一通电话可能改变今天之后的安排（fire-and-forget，不阻塞挂断流程）
+        const callChar = selectedChar;
+        void import('../utils/scheduleRevision').then(m => m.reviseScheduleForEvent({
+          char: callChar,
+          api: m.revisionApiOf(apiConfig),
+          source: 'call',
+          sourceLabel: formatDuration(elapsedSeconds),
+          eventSummary: `刚和用户通了 ${formatDuration(elapsedSeconds)} 电话（${Math.max(1, userTurns)} 轮对话）${keepsakeLine ? `，印象最深的一句：${keepsakeLine}` : ''}`,
+        })).catch(() => { /* ignore */ });
+        trackEvent('结束一通通话', { 模式: callMode === 'video' ? '视频' : '语音' });
+        // 挂断这一下最要紧：用户多半接着就把 App 关了，得把这最后一条也打脏——
+        // 打脏即传，微任务内就会冲刷上传。
+        markCallTurnDirty();
+        runCallMemoryPalaceHook(selectedChar);
+      }
+      // 面试音频分析：≥2 轮 → 汇总「面试表达复盘」落笔记本（此时场景尚未清）
+      if (activeScene && analysisResultsRef.current.length >= 2 && selectedChar?.id) {
+        try {
+          const rs = analysisResultsRef.current;
+          const avg = (arr: number[]) => Math.round((arr.reduce((a, b) => a + b, 0) / arr.length) * 10) / 10;
+          const fast = rs.filter(r => r.pace === 'fast').length;
+          const slow = rs.filter(r => r.pace === 'slow').length;
+          const paceSummary = fast > slow && fast >= rs.length / 2 ? '整体偏快' : slow > fast && slow >= rs.length / 2 ? '整体偏慢' : '语速基本适中';
+          const lines = [
+            `> ${activeScene.sceneLabel || '模拟面试'}  ${rs.length} 段回答`,
+            '',
+            `- 平均清晰度：${avg(rs.map(r => r.clarity))}/5`,
+            `- 平均自信度：${avg(rs.map(r => r.confidence))}/5`,
+            `- 语速：${paceSummary}`,
+            '',
+            '**逐段点评**',
+            ...rs.map((r, i) => `${i + 1}. 清晰${r.clarity}/自信${r.confidence}  ${paceLabel(r.pace)}——${r.note}`),
+          ];
+          const note: JobNote = {
+            id: `jnote-calleval-${currentSessionId}`,
+            planId: activeScene.practice?.planId,
+            positionId: activeScene.practice?.target.positionId,
+            sessionId: practiceSaved ? `jses-voice-${currentSessionId}` : undefined,
+            kind: 'analysis',
+            title: `面试表达复盘 ${new Date().toLocaleDateString('zh-CN')}`,
+            content: lines.join('\u000a'),
             charId: selectedChar.id,
-            topic: 'interview',
-            positionId: activeScene.practice.target.positionId,
-            practiceTarget: activeScene.practice.target,
-            title: activeScene.practice.title,
-            messages: msgs,
-            interview: { questions: [], currentIndex: msgs.length, finished: true },
-            memorySyncedCount: 0,
-            createdAt: startedAt,
+            createdAt: Date.now(),
             updatedAt: Date.now(),
           };
-          await DB.saveJobSession(session);
-        }
-      } catch { /* 练习记录补写失败不影响挂断 */ }
+          await DB.saveJobNote(note);
+          addToast('面试表达复盘已存到上岸计划笔记本', 'success');
+        } catch { analysisFailed = true; }
+      }
+      // 上岸计划语音模拟练习：挂断时把这场练习补一条 interview 记录进「练习记录」（有说过话才记）。
+      clearSuspendedCall();
+      resetCurrentCall();
+      setViewMode('history');
+      setShowHangupConfirm(false);
+      if (analysisFailed) addToast('通话已保存，表达复盘未保存', 'error');
+      else addToast(practiceSaved ? '通话和面试练习已保存' : '通话记录已保存', 'success');
+    } catch {
+      addToast('通话未保存，请重试', 'error');
+    } finally {
+      savingCall.current = false;
     }
-    clearSuspendedCall();
-    resetCurrentCall();
-    setViewMode('history');
-    setShowHangupConfirm(false);
-    addToast('通话记录已保存', 'success');
   };
   const handleHangup = () => {
     setShowHangupConfirm(true);
@@ -2474,11 +2543,13 @@ ${sentencePlan}`;
     setErrorMessage('');
     try {
       const voiceTag = extractVoiceTag(bubble.text);
+      if (staleCall()) return null;
       const { url, traceIds } = await takeOrSynthesizeCallAudio(
         bubble.text,
         voiceTag.emotion || bubble.performance?.emotion,
         playStream,
       );
+      if (discardLateAudio(url)) return null;
       if (!url) throw new Error('未获得可播放音频');
       trackBlobUrl(url);
       setAudioUrl(url);
@@ -2618,6 +2689,7 @@ ${sentencePlan}`;
           await requestAssistantReply('（电话刚接通。你先开口——像平时接到这个人电话一样自然地说第一句话。不要解释规则，就是最自然的那个“喂”“诶”或者符合你性格的开场。）'),
           callMode === 'video' && roleCamera.view === 'model' && selectedChar?.videoCallPerformanceQuality !== 'high',
         );
+        if (staleCall()) return;
         const greetingText = greetingReply.text;
         setAvatarEmotion(greetingReply.performance.emotion);
         setAvatarPerformance(greetingReply.performance);
@@ -2653,12 +2725,14 @@ ${sentencePlan}`;
         let playbackStarted = false;
         if (callPreferences.voiceAutoPlay && canSpeakVoice()) {
           try {
+            if (staleCall()) return;
             const { url } = await takeOrSynthesizeCallAudio(greetingText, greetingReply.speechEmotion);
+            if (discardLateAudio(url)) return;
             if (url) {
               trackBlobUrl(url);
               setAudioUrl(url);
               setBubbles(previous => previous.map(bubble => bubble.id === greetingBubble.id ? { ...bubble, audioUrl: url } : bubble));
-              window.setTimeout(() => playAudio(url, greetingReply.performanceCues, estimateSpeechMs(greetingText)), 0);
+              window.setTimeout(() => !staleCall() && playAudio(url, greetingReply.performanceCues, estimateSpeechMs(greetingText)), 0);
               playbackStarted = true;
             }
           } catch {
@@ -2786,11 +2860,8 @@ ${sentencePlan}`;
   const handleTurn = async (overrideText?: string, statusNote?: string, audioBlob?: Blob) => {
     const minimaxApiKey = resolveMiniMaxApiKey(apiConfig);
     const voiceId = resolveVoiceId();
-    if (isListeningRef.current) {
-      isListeningRef.current = false;
-      setIsListening(false);
-      try { const s = sttSessionRef.current; sttSessionRef.current = null; await s?.stop(); } catch {}
-    }
+    if (isListeningRef.current || utterRef.current?.active) discardTake();
+    editVersion.current++;
     const typedInput = (typeof overrideText === 'string' ? overrideText : draftInput).trim();
     const retryInput = getPendingReplyText(bubbles);
     const input = typedInput || retryInput;
@@ -2908,6 +2979,7 @@ ${sentencePlan}`;
         await requestAssistantReply(modelInput, userDbId, pendingTouchesForTurn, true, userCameraSnapshotForTurn, audioBlob),
         callMode === 'video' && roleCamera.view === 'model' && selectedChar?.videoCallPerformanceQuality !== 'high',
       );
+      if (staleCall()) return;
       if (pendingTouchesForTurn.length) {
         const remainingTouches = consumePendingAvatarTouches(
           pendingAvatarTouchesRef.current,
@@ -2978,11 +3050,13 @@ ${sentencePlan}`;
       return;
     }
     try {
+      if (staleCall()) return;
       const { url: finalUrl, traceIds } = await takeOrSynthesizeCallAudio(assistantText, turnSpeechEmotion);
+      if (discardLateAudio(finalUrl)) return;
       if (!finalUrl) throw new Error('未获得可播放音频');
       trackBlobUrl(finalUrl);
       setAudioUrl(finalUrl);
-      setTimeout(() => playAudio(finalUrl, turnPerformanceCues, estimateSpeechMs(assistantText)), 0);
+      setTimeout(() => !staleCall() && playAudio(finalUrl, turnPerformanceCues, estimateSpeechMs(assistantText)), 0);
       setTraceId(traceIds.filter(Boolean).join(' | '));
       setBubbles(prev => prev.map(b => (b.id === assistantBubbleId ? { ...b, audioUrl: finalUrl } : b)));
       if (assistantDbId) {
@@ -3071,6 +3145,7 @@ ${sentencePlan}`;
         await requestAssistantReply(prevUser.text, bubble.dbId),
         callMode === 'video' && roleCamera.view === 'model' && selectedChar?.videoCallPerformanceQuality !== 'high',
       );
+      if (staleCall()) return;
       const rerolled = rerollReply.text;
       setAvatarEmotion(rerollReply.performance.emotion);
       setAvatarPerformance(rerollReply.performance);
@@ -3103,12 +3178,14 @@ ${sentencePlan}`;
       if (callPreferences.voiceAutoPlay && canSpeakVoice()) {
         try {
           setCallState('speaking');
+          if (staleCall()) return;
           const { url: rerollAudioUrl } = await takeOrSynthesizeCallAudio(rerolled, rerollReply.speechEmotion);
+          if (discardLateAudio(rerollAudioUrl)) return;
           if (rerollAudioUrl) {
             trackBlobUrl(rerollAudioUrl);
             setAudioUrl(rerollAudioUrl);
             setBubbles(prev => prev.map(b => b.id === bubble.id ? { ...b, audioUrl: rerollAudioUrl } : b));
-            setTimeout(() => playAudio(rerollAudioUrl, rerollReply.performanceCues, estimateSpeechMs(rerolled)), 0);
+            setTimeout(() => !staleCall() && playAudio(rerollAudioUrl, rerollReply.performanceCues, estimateSpeechMs(rerolled)), 0);
             rerollAudioPlayed = true;
           }
         } catch (ttsErr: any) {
@@ -3145,7 +3222,8 @@ ${sentencePlan}`;
         ),
         callMode === 'video' && roleCamera.view === 'model' && selectedChar?.videoCallPerformanceQuality !== 'high',
       );
-      const nudgeTs = Date.now();
+      if (staleCall()) return;
+        const nudgeTs = Date.now();
       const nudgeBubble: CallBubble = {
         id: `${nudgeTs}-nudge`,
         role: 'assistant',
@@ -3180,12 +3258,14 @@ ${sentencePlan}`;
       let playbackStarted = false;
       if (callPreferences.voiceAutoPlay && canSpeakVoice()) {
         try {
+          if (staleCall()) return;
           const { url } = await takeOrSynthesizeCallAudio(reply.text, reply.speechEmotion);
+          if (discardLateAudio(url)) return;
           if (url) {
             trackBlobUrl(url);
             setAudioUrl(url);
             setBubbles(previous => previous.map(bubble => bubble.id === nudgeBubble.id ? { ...bubble, audioUrl: url } : bubble));
-            window.setTimeout(() => playAudio(url, reply.performanceCues, estimateSpeechMs(reply.text)), 0);
+            window.setTimeout(() => !staleCall() && playAudio(url, reply.performanceCues, estimateSpeechMs(reply.text)), 0);
             playbackStarted = true;
           }
         } catch {
@@ -4328,7 +4408,7 @@ ${sentencePlan}`;
             <input
               ref={draftInputRef}
               value={draftInput}
-              onChange={(e) => setDraftInput(e.target.value)}
+              onChange={(e) => { editVersion.current++; setDraftInput(e.target.value); }}
               className="flex-1 min-w-0 bg-transparent px-2 text-sm outline-none placeholder:text-white/35"
               placeholder={isTranscribing ? `正在转写语音（${getSttProviderLabel(activeSttProvider)}）……` : isListening ? '在听你说，说完再点一下麦克风……' : sendingBusy ? `${selectedChar?.name || '对方'}正在想……` : pendingCallRetryText ? '上次回复中断，可直接重试' : `想对${selectedChar?.name || '对方'}说什么？`}
             />
@@ -4510,12 +4590,18 @@ ${sentencePlan}`;
               <button onClick={() => {
                 setShowHangupConfirm(false);
                 if (selectedChar) {
+                  endCallMedia();
                   suspendCall({
+                    scene: activeScene ?? undefined,
+                    mode: callMode,
+                    draft: draftInput,
+                    speaker: isSpeakerOn,
+                    analysis: analysisResultsRef.current,
                     charId: selectedChar.id,
                     charName: selectedChar.name,
                     charAvatar: selectedChar.avatar,
                     startedAt: callStartedAt || Date.now(),
-                    bubbles,
+                    bubbles: bubbles.map(b => b.audioUrl?.startsWith('blob:') ? { ...b, audioUrl: undefined } : b),
                     sessionId: currentSessionId,
                     elapsedSeconds,
                     voiceLang,

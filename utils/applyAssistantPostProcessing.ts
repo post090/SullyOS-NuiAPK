@@ -1,3 +1,4 @@
+import {isJobTag} from './jobTags';
 import { withReplyCancellation, type ReplyRun } from './chatReplyCancellation';
 import { appendInstantTraceEntry } from './instantTraceLog';
 import { stripDisabledMonthlyRecall } from './monthlyRecall';
@@ -353,6 +354,8 @@ export type PostProcessDirective =
     | { type: 'contract'; fields: string }
     | { type: 'add_event'; title: string; date: string }
     | { type: 'voyage_propose'; budget: number; idea: string }
+    | { type: 'job_action'; tag: string }
+    | { type: 'home_event'; action: string; fields: string }
     | { type: 'change_schedule'; time: string; activity: string; place?: string }
     // 应用内锁：字段同 appLockParse 的 AppLockDirective，拼回标签时交给 formatAppLockTag。
     | { type: 'app_lock'; kind: AppLockKind; target: string; minutes: number; note?: string }
@@ -417,6 +420,13 @@ function reconstructDirectiveTags(directives: PostProcessDirective[] | undefined
                 break;
             case 'voyage_propose':
                 parts.push('[[ACTION:VOYAGE_PROPOSE|' + d.budget + '|' + d.idea + ']]');
+                break;
+            case 'job_action':
+                if (isJobTag(d.tag)) parts.push(d.tag);
+                break;
+            case 'home_event':
+                if (/^(BUY|RESTOCK|CONSUME|DISCARD)$/.test(d.action) && /^[^\]\n]{1,500}$/.test(d.fields))
+                    parts.push('[[ACTION:HOME:' + d.action + '|' + d.fields + ']]');
                 break;
             case 'change_schedule':
                 parts.push(d.time === '旅迹'
@@ -1919,25 +1929,29 @@ export async function applyAssistantPostProcessing(
         aiContent = stripMemoTags(aiContent);
 
         // 5.9d Handle Job Hunt directives (上岸计划：岗位卡/求职笔记增删改 + 查看/搜索)
-        // 仅 jobHuntEnabled 角色才会被教这套标签；但与备忘录同款保险：检测到就执行。
         // 编辑类：同一轮所有指令合并落一张聚合 job_card（metadata.jobCards 数组），不刷屏。
         // 查看类：结果全文单独落一条 system 消息（AI 下轮历史可见 = 回灌 tool result）。
-        if (/\[\[JOB_(?:VIEW|SEARCH|NOTE_READ|SET|UPDATE|ROUND|INTERVIEW|WAITING|DEL|NOTE|NOTE_EDIT|NOTE_DEL|EDGE_ADD|EDGE_DEL|GAP_ADD|GAP_DEL|DIRECTION)(?:\]|\:)/.test(aiContent)) {
+        if (/\[\[JOB_(?:SCOPE|VIEW|SEARCH|NOTE_READ|SET|EDIT|UPDATE|ROUND|INTERVIEW|WAITING|DEL|NOTE|NOTE_EDIT|NOTE_DEL|EDGE_ADD|EDGE_DEL|GAP_ADD|GAP_DEL|DIRECTION)(?:\]|\:)/.test(aiContent)) {
             try {
                 const { parseJobHuntCommands } = await import('./jobHuntParser');
                 const { applyJobDirectives, describeJobBatch } = await import('./jobDirectives');
-                const parsedJob = parseJobHuntCommands(aiContent);
+                const scope = aiContent.match(/\[\[JOB_SCOPE:([^\]\n]+)\]\]/)?.[1]?.trim();
+                const parsedJob = parseJobHuntCommands(aiContent.replace(/\[\[JOB_SCOPE:[^\]\n]*\]\]/g, ''));
                 aiContent = parsedJob.cleanText;
-                const { cards, rejected, toolResults } = await applyJobDirectives(parsedJob, char.id);
-                // 查看类结果：全文回灌给 AI（下轮历史可见 = tool result）
+                const { cards, rejected, toolResults } = await applyJobDirectives(parsedJob, char.id, undefined, scope);
                 if (toolResults.length > 0) {
                     try {
                         await DB.saveMessage({
                             charId: char.id,
                             role: 'system',
                             type: 'job_card',
-                            content: toolResults.join('\n\n---\n\n'),
-                            metadata: { source: 'job-view-result', charName: char.name, charAvatar: char.avatar, isViewResult: true },
+                            content: '已查阅本轮求职资料',
+                            metadata: { source: 'job-view-result', isViewResult: true, jobRequest: {
+                                scope: scope || 'main/0',
+                                view: parsedJob.view,
+                                searches: parsedJob.searches,
+                                noteIds: cards.filter(c => c.jobKind === 'note_read').map(c => c.noteId),
+                            }},
                         });
                     } catch (msgErr) {
                         console.warn('💼 [JobHunt] saveMessage for view result failed:', msgErr);
@@ -1971,7 +1985,7 @@ export async function applyAssistantPostProcessing(
                 }
                 // 失败指令：回灌给 AI（下轮历史可见，让其自我纠正）+ 落一条 system 消息让用户可见
                 if (rejected.length > 0) {
-                    const rejectedText = rejected.map(r => `· ${r}`).join('\n');
+                    const rejectedText = rejected.join('\n');
                     try {
                         await DB.saveMessage({
                             charId: char.id,

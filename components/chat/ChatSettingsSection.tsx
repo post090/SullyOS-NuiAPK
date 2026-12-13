@@ -2,16 +2,20 @@ import React, { useId, useState } from 'react';
 import { CaretDown } from '@phosphor-icons/react';
 
 /** Compact counterpart of the Settings app's sections; each group starts collapsed. */
-export default function ChatSettingsSection({ title, summary, children }: {
+export default function ChatSettingsSection({ title, summary, children, query = '', keywords = '' }: {
     title: string;
+    keywords?: string;
+    query?: string;
     summary: string;
     children: React.ReactNode;
 }) {
-    const [open, setOpen] = useState(false);
+    const [expanded, setOpen] = useState(false);
     const contentId = useId();
+    const match = !query || (title + summary + keywords).toLowerCase().includes(query.toLowerCase());
+    const open = expanded || !!query;
     return (
-        <section className="rounded-2xl border border-slate-200/80 bg-white" data-chat-settings-section={title}>
-            <button type="button" aria-expanded={open} aria-controls={contentId}
+        <section hidden={!match} className="rounded-2xl border border-slate-200/80 bg-white" data-chat-settings-section={title}>
+            <button type="button" disabled={!!query} aria-expanded={open} aria-controls={contentId}
                 onClick={() => setOpen(value => !value)}
                 className="flex min-h-16 w-full items-center justify-between gap-3 rounded-2xl px-4 py-3 text-left hover:bg-slate-50 focus-visible:outline-primary">
                 <span className="min-w-0">

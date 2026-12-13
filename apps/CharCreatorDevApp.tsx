@@ -1,3 +1,4 @@
+import Checkbox from '../components/os/Checkbox';
 import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { useOS } from '../context/OSContext';
 import { ArrowLeft, UploadSimple, Trash, Wrench, Warning, FileArrowUp, MoonStars } from '@phosphor-icons/react';
@@ -247,10 +248,7 @@ const CharCreatorDevApp: React.FC = () => {
                                                 className="flex-1 min-w-0 text-[10.5px] rounded px-1.5 py-1 bg-white/10 text-white outline-none" />
                                         </div>
                                         <div className="flex items-center gap-2.5 text-[10px] text-white/70">
-                                            <label className="flex items-center gap-1">
-                                                <input type="checkbox" checked={p.tintable} onChange={e => updatePsdPart(idx, { tintable: e.target.checked })} className="accent-amber-400 w-3 h-3" />
-                                                可换色
-                                            </label>
+                                            <Checkbox checked={p.tintable} onChange={value => updatePsdPart(idx, { tintable: value })} label="可换色" />
                                             {p.shadowSrc && <span className="flex items-center gap-0.5 text-indigo-300"><MoonStars size={11} weight="fill" />投影</span>}
                                             <button onClick={() => setPsdParts(prev => prev.filter((_, i) => i !== idx))} className="ml-auto text-red-300/80 active:text-red-300">移除</button>
                                         </div>
@@ -299,10 +297,7 @@ const CharCreatorDevApp: React.FC = () => {
                     {/* 名称 + tintable */}
                     <input value={name} onChange={e => setName(e.target.value)} placeholder={`名称（默认「自定义${labelOf(categoryKey)}」）`}
                         className="w-full rounded-lg bg-white/8 px-3 py-2 text-[13px] text-white placeholder-white/40 outline-none" />
-                    <label className="flex items-center gap-2 text-[12px] text-white/80">
-                        <input type="checkbox" checked={tintable} onChange={e => setTintable(e.target.checked)} className="accent-amber-400 w-4 h-4" />
-                        可换色（tintable）—— 仅当这张图是单色线稿/可着色层时勾选
-                    </label>
+                    <Checkbox checked={tintable} onChange={setTintable} label="可换色" className="text-[12px] text-white/80" />
                     <button onClick={save} disabled={!src}
                         className="w-full rounded-xl py-2.5 text-[13px] font-bold text-black disabled:opacity-40" style={{ background: 'linear-gradient(135deg,#fbbf24,#f59e0b)' }}>
                         加入捏人器

@@ -1,3 +1,5 @@
+import { trackEvent } from '../utils/analytics';
+import JobInbox from '../components/chat/JobInbox';
 import Checkbox from '../components/os/Checkbox';
 import {useConfirmDialog} from '../hooks/useConfirmDialog';
 // 上岸计划 — 角色辅助求职工作台
@@ -14,15 +16,18 @@ import {
 } from '../types';
 import { ContextBuilder } from '../utils/context';
 import { resilientFetch } from '../utils/resilientFetch';
-import { parseJobHuntCommands, JOB_COMMAND_GUIDE, normalizeJobStage } from '../utils/jobHuntParser';
-import { buildPositionPromptLine, fmtJobTime, nextInterviewTs, waitingDays, ROUND_KIND_LABEL, ROUND_STATUS_LABEL, relTimeLabel } from '../utils/jobDirectives';
+import { parseJobHuntCommands } from '../utils/jobHuntParser';
+import Modal from '../components/os/Modal';
+import { activePlan, type JobPlans } from '../utils/jobPlans';
+import { applyJobDirectives, buildPositionPromptLine, fmtJobTime, nextInterviewTs, waitingDays, ROUND_KIND_LABEL, ROUND_STATUS_LABEL, relTimeLabel } from '../utils/jobDirectives';
 import { parseResumeIntoProfile } from '../utils/jobProfileGen';
 import { JobHuntSettings, JH_SETTINGS_KEY, loadJhSettings, JobApiRef } from '../utils/jobHuntSettings';
 import { exportSingleNote, exportAllNotes, exportTextEntries } from '../utils/jobNoteExport';
 import { redactPrivacy, codifyCompanies, genCompanyCode, RedactResult, NameRedactMode } from '../utils/privacyRedact';
 import { synthesizeSpeech, characterHasVoice } from '../utils/ttsRouter';
 import { hashTtsParams, getCachedTts, saveCachedTts } from '../utils/ttsCache';
-import { startStt, startCloudStt, isAudioRecordingSupported, resolveSttProvider, SttSession, SttProviderConfig } from '../utils/speechToText';
+import { CallCapture } from '../utils/callCapture';
+import { startStt, startCloudStt, isAudioRecordingSupported, resolveSttProvider, SttProviderConfig } from '../utils/speechToText';
 import {
     ReadCvLogo, PaperPlaneTilt, Microphone, Plus, CaretLeft, Notebook, Briefcase,
     ChatsCircle, FileText, Trash, SpeakerHigh, StopCircle, X, CircleNotch, UploadSimple,
@@ -34,113 +39,7 @@ import { isScheduleFeatureOn } from '../utils/scheduleGenerator';
 import { resolveCharTimeZone, nowInTimeZone } from '../utils/timezone';
 import CharApiHubModal from '../components/chat/CharApiHubModal';
 import ApiConnectionPicker from '../components/os/ApiConnectionPicker';
-
-// ─── CDN 动态加载（照 StudyApp 先例，不进 bundle）─────────────────
-
-type PdfJsLike = {
-    getDocument: (src: { data: ArrayBuffer }) => { promise: Promise<any> };
-    GlobalWorkerOptions?: { workerSrc?: string };
-};
-type MammothLike = {
-    extractRawText: (input: { arrayBuffer: ArrayBuffer }) => Promise<{ value: string }>;
-    convertToHtml: (input: { arrayBuffer: ArrayBuffer }) => Promise<{ value: string }>;
-};
-
-let pdfjsPromise: Promise<PdfJsLike> | null = null;
-let mammothPromise: Promise<MammothLike> | null = null;
-
-const loadScript = (src: string): Promise<void> => new Promise((resolve, reject) => {
-    const existing = document.querySelector(`script[data-src="${src}"]`) as HTMLScriptElement | null;
-    if (existing) {
-        if ((existing as any).dataset.loaded === 'true') { resolve(); return; }
-        existing.addEventListener('load', () => resolve(), { once: true });
-        existing.addEventListener('error', () => reject(new Error(`load failed: ${src}`)), { once: true });
-        return;
-    }
-    const script = document.createElement('script');
-    script.src = src;
-    script.async = true;
-    script.dataset.src = src;
-    script.onload = () => { script.dataset.loaded = 'true'; resolve(); };
-    script.onerror = () => reject(new Error(`load failed: ${src}`));
-    document.head.appendChild(script);
-});
-
-const loadPdfJs = async (): Promise<PdfJsLike> => {
-    if (!pdfjsPromise) {
-        pdfjsPromise = loadScript('https://unpkg.com/pdfjs-dist@3.11.174/build/pdf.min.js').then(() => {
-            const pdfjs = (window as any).pdfjsLib as PdfJsLike | undefined;
-            if (!pdfjs) throw new Error('pdfjs 加载失败');
-            if (pdfjs?.GlobalWorkerOptions) {
-                pdfjs.GlobalWorkerOptions.workerSrc = 'https://unpkg.com/pdfjs-dist@3.11.174/build/pdf.worker.min.js';
-            }
-            return pdfjs;
-        });
-    }
-    return pdfjsPromise;
-};
-
-const loadMammoth = async (): Promise<MammothLike> => {
-    if (!mammothPromise) {
-        mammothPromise = loadScript('https://unpkg.com/mammoth@1.8.0/mammoth.browser.min.js').then(() => {
-            const mammoth = (window as any).mammoth as MammothLike | undefined;
-            if (!mammoth) throw new Error('mammoth 加载失败');
-            return mammoth;
-        });
-    }
-    return mammothPromise;
-};
-
-// ─── 简历提取结构化（离线确定性，不联网不花 token）───
-// 旧版直接 items.map(str).join(' ') 把整页拼成一大块，换行/分段/条目全丢。
-// 用 pdfjs 每个 text item 的 hasEOL（行尾标记）重建换行；同行内只在两侧都是
-// ASCII 字母/数字时补空格（避免给中文插入多余空格）。
-const buildPdfPageText = (items: any[]): string => {
-    const lines: string[] = [];
-    let cur = '';
-    for (const it of items) {
-        const s = typeof it?.str === 'string' ? it.str : '';
-        if (s) {
-            if (cur && /[A-Za-z0-9]$/.test(cur) && /^[A-Za-z0-9]/.test(s)) cur += ' ';
-            cur += s;
-        }
-        if (it?.hasEOL) { lines.push(cur); cur = ''; }
-    }
-    if (cur) lines.push(cur);
-    return lines.join('\n');
-};
-
-// 整理提取文本：行内多空白折叠、行首项目符号归一成 markdown 列表、连续空行压一行。
-const tidyExtractedText = (raw: string): string => {
-    const lines = raw.split(/\r?\n/).map(l => l.replace(/[ \t]+/g, ' ').trim());
-    const out: string[] = [];
-    for (const l of lines) {
-        if (!l) { if (out.length && out[out.length - 1] !== '') out.push(''); continue; }
-        const m = l.match(/^[•·▪‣◦\-*]\s*(.+)/);
-        out.push(m ? `- ${m[1]}` : l);
-    }
-    while (out.length && out[0] === '') out.shift();
-    while (out.length && out[out.length - 1] === '') out.pop();
-    return out.join('\n');
-};
-
-// DOCX 结构（标题/列表/加粗）→ 轻量 markdown；先行内后块级，最后去残余标签+解码实体。
-const htmlToMarkdown = (html: string): string => {
-    let s = html;
-    s = s.replace(/<(strong|b)\b[^>]*>([\s\S]*?)<\/\1>/gi, (_m, _t, c) => `**${c}**`);
-    s = s.replace(/<(em|i)\b[^>]*>([\s\S]*?)<\/\1>/gi, (_m, _t, c) => `*${c}*`);
-    s = s.replace(/<h1\b[^>]*>([\s\S]*?)<\/h1>/gi, (_m, c) => `\n# ${c}\n`);
-    s = s.replace(/<h2\b[^>]*>([\s\S]*?)<\/h2>/gi, (_m, c) => `\n## ${c}\n`);
-    s = s.replace(/<h3\b[^>]*>([\s\S]*?)<\/h3>/gi, (_m, c) => `\n### ${c}\n`);
-    s = s.replace(/<li\b[^>]*>([\s\S]*?)<\/li>/gi, (_m, c) => `\n- ${c}`);
-    s = s.replace(/<\/(p|div|tr|ul|ol|table|h4|h5|h6)>/gi, '\n');
-    s = s.replace(/<br\s*\/?>/gi, '\n');
-    s = s.replace(/<[^>]+>/g, '');
-    s = s.replace(/&nbsp;/gi, ' ').replace(/&amp;/gi, '&').replace(/&lt;/gi, '<').replace(/&gt;/gi, '>').replace(/&quot;/gi, '"').replace(/&#39;/gi, "'");
-    return tidyExtractedText(s);
-};
-
-// ─── 轻量 Markdown 渲染（文档流用；无公式需求，不拉 KaTeX）───────
+import { readJobDocument } from '../utils/jobDocument';
 
 const parseInline = (line: string): React.ReactNode[] => {
     const tokenRegex = /(\*\*[^*]+?\*\*|\*[^*]+?\*|`[^`]+?`)/g;
@@ -347,6 +246,28 @@ const renderProfileTide = (p: JobProfile | null, compact: boolean) => {
 };
 
 const JobHuntApp: React.FC = () => {
+    const [plans, setPlans] = useState<JobPlans>();
+    const [error, setError] = useState('');
+    useEffect(() => { DB.getJobPlans().then(setPlans, e => setError(e.message)); }, []);
+    if (!plans) return <div className="p-6 text-sm text-slate-600">{error || '读取中…'}</div>;
+    return <JobWorkspace key={plans.active} plans={plans} onChange={setPlans} />;
+};
+
+const JobWorkspace: React.FC<{plans: JobPlans; onChange: (plans: JobPlans) => void}> = ({plans, onChange}) => {
+    const plan = activePlan(plans);
+    const [manage, setManage] = useState(false);
+    const [name, setName] = useState('');
+    const [changing, setChanging] = useState(false);
+    const changePlan = async (edit: Parameters<typeof DB.changeJobPlan>[1]) => {
+        setChanging(true);
+        try {
+            onChange(await DB.changeJobPlan(plan.id, edit));
+            if ('create' in edit) trackEvent('归档并新建求职计划');
+            if ('activate' in edit) trackEvent('切换求职计划');
+            setManage(false);
+        } catch (e: any) { trackEvent('保存求职计划失败'); addToast(e.message, 'error'); }
+        finally { setChanging(false); }
+    };
     const {requestConfirm,confirmDialog}=useConfirmDialog({portal:true});
     const { closeApp, characters, activeCharacterId, setActiveCharacterId, openApp, apiConfig, addToast, userProfile, memoryPalaceConfig, realtimeConfig, updateCharacter, openCallWithChar } = useOS();
 
@@ -441,6 +362,11 @@ const JobHuntApp: React.FC = () => {
     const [practiceMode, setPracticeMode] = useState<'strict' | 'coach'>('strict');
     const [practiceExtra, setPracticeExtra] = useState('');
     const [practiceTplName, setPracticeTplName] = useState('');
+    const removeTemplate = async (id: string, name: string) => {
+        if (await requestConfirm({title:'删除练习模板',message:'删除「'+name+'」？',confirmText:'删除',variant:'danger'})) {
+            patchJhSettings({ practiceTemplates: jhSettings.practiceTemplates.filter(x => x.id !== id) });
+        }
+    };
     // C5 笔记人工编辑态
     const [noteEditing, setNoteEditing] = useState(false);
     const [noteEditTitle, setNoteEditTitle] = useState('');
@@ -457,8 +383,14 @@ const JobHuntApp: React.FC = () => {
     const [sttPhase, setSttPhase] = useState<SttPhase>('idle');
     const [sttHint, setSttHint] = useState('');
     const [sttLevel, setSttLevel] = useState(0);
-    const sttSessionRef = useRef<SttSession | null>(null);
-    const sttBaseTextRef = useRef('');
+    const [capture] = useState(() => new CallCapture());
+    const inputVersion = useRef(0);
+    const cancelCapture = () => {
+        capture.discard();
+        setSttPhase('idle');
+        setSttHint('');
+        setSttLevel(0);
+    };
 
     // TTS 播放
     const [playingIdx, setPlayingIdx] = useState<number | null>(null);
@@ -470,6 +402,7 @@ const JobHuntApp: React.FC = () => {
 
     // 工作台设置 / 角色级 API 配置
     const [jhSettings, setJhSettings] = useState<JobHuntSettings>(loadJhSettings);
+    const [settingsPage, setSettingsPage] = useState<'practice'|'api'|'privacy'>('practice');
     const [showJhSettings, setShowJhSettings] = useState(false);
     const [showPrivacyInfo, setShowPrivacyInfo] = useState(false); // 隐私说明弹层（顶栏问号）
     const [showApiHub, setShowApiHub] = useState(false);
@@ -512,6 +445,7 @@ const JobHuntApp: React.FC = () => {
 
     // 返回键：弹窗 → 聊天视图 → 关 App
     useBackGuard([
+        [manage, () => setManage(false)],
         [showJhSettings, () => setShowJhSettings(false)],
         [showApiHub, () => setShowApiHub(false)],
         [!!resumePreview, () => setResumePreview(null)],
@@ -520,21 +454,23 @@ const JobHuntApp: React.FC = () => {
         [showNewPosition || !!editingPosition, () => { setShowNewPosition(false); setEditingPosition(null); }],
         [showNewSession, () => setShowNewSession(false)],
         [showResumePicker, () => setShowResumePicker(false)],
+        [showPlusMenu, () => setShowPlusMenu(false)],
         [view === 'chat', () => handleLeaveChat()],
     ]);
 
     const reloadAll = useCallback(async () => {
         try {
-            const [s, p, n, r] = await Promise.all([
-                DB.getJobSessions(), DB.getJobPositions(), DB.getJobNotes(), DB.getJobResumes(),
+            const [s, p, n, r, profile] = await Promise.all([
+                DB.getJobSessions(plan.id), DB.getJobPositions(plan.id), DB.getJobNotes(plan.id), DB.getJobResumes(plan.id), DB.getJobProfile(plan.id),
             ]);
-            setSessions(s); setPositions(p); setNotes(n); setResumes(r);
-            try { setJobProfile(await DB.getJobProfile()); } catch { /* 档案缺失不阻塞 */ }
-        } catch (e) {
-            console.warn('[JobHunt] 数据加载失败', e);
-        }
+            setSessions(s); setPositions(p); setNotes(n); setResumes(r); setJobProfile(profile);
+        } catch (e: any) { addToast(e.message, 'error'); }
     }, []);
-    useEffect(() => { reloadAll(); }, [reloadAll]);
+    useEffect(() => {
+        reloadAll();
+        window.addEventListener('sully-job-updated', reloadAll);
+        return () => window.removeEventListener('sully-job-updated', reloadAll);
+    }, [reloadAll]);
 
     // ── 2.0 一次性迁移：日常求职会话（自由聊/聊岗位）合入对应角色的单聊消息流。
     // 求职能力已并入单聊（jobHuntEnabled + JOB 指令），工作台只留模拟面试。
@@ -549,7 +485,7 @@ const JobHuntApp: React.FC = () => {
                 if (localStorage.getItem('os_jobhunt_migrated_v2')) return;
                 if (jobMigrationRunning) return; // StrictMode 双跑 / 重复挂载护栏
                 jobMigrationRunning = true;
-                const all = await DB.getJobSessions();
+                const all = await DB.getJobSessions('main');
                 const daily = all.filter(s => s.topic !== 'interview');
                 if (daily.length === 0) {
                     localStorage.setItem('os_jobhunt_migrated_v2', '1');
@@ -594,7 +530,7 @@ const JobHuntApp: React.FC = () => {
     useEffect(() => () => {
         // 卸载兜底：停音频/识别器/打字机
         if (audioRef.current) { audioRef.current.pause(); audioRef.current = null; }
-        sttSessionRef.current?.stop();
+        capture.discard();
         if (typingTimerRef.current) clearInterval(typingTimerRef.current);
     }, []);
 
@@ -607,66 +543,33 @@ const JobHuntApp: React.FC = () => {
 
     // ─── 会话持久化 ───
     const persistSession = useCallback(async (session: JobSession) => {
+        await DB.saveJobSession(session);
         setActiveSession(session);
         setSessions(prev => {
             const rest = prev.filter(s => s.id !== session.id);
             return [session, ...rest];
         });
-        try { await DB.saveJobSession(session); } catch (e) { console.warn('[JobHunt] 会话落库失败', e); }
     }, []);
 
     // ─── 指令落库：JOB_UPDATE / JOB_NOTE ───
-    const applyCommands = useCallback(async (
-        parsed: ReturnType<typeof parseJobHuntCommands>,
-        session: JobSession,
-    ) => {
-        let touched = false;
-        const now = Date.now();
-        for (const u of parsed.updates) {
-            const existing = (await DB.getJobPositions()).find(p => p.code === u.code);
-            if (existing) {
-                // 仅在 AI 显式传入 stage 时才更新阶段并添加 timeline 记录（project_memory 约定）
-                const newStage = u.stage ?? existing.stage;
-                const updated: JobPosition = {
-                    ...existing,
-                    stage: newStage,
-                    nextStep: u.nextStep || existing.nextStep,
-                    timeline: u.stage != null
-                        ? [...existing.timeline, { ts: now, stage: newStage, note: u.nextStep || undefined }]
-                        : existing.timeline,
-                    updatedAt: now,
-                };
-                await DB.saveJobPosition(updated);
-            } else {
-                // prompt 教「已建档才记」，但 LLM 偶尔会自作主张——照单收下比丢数据强
-                // 新建岗位卡片：stage 未传入时用 'applied' 兜底（project_memory 约定）
-                const createdStage: JobStage = u.stage ?? 'applied';
-                const created: JobPosition = {
-                    id: genId('jpos'), code: u.code, title: u.code, stage: createdStage,
-                    nextStep: u.nextStep || undefined, timeline: [{ ts: now, stage: createdStage }],
-                    charId: session.charId, createdAt: now, updatedAt: now,
-                };
-                await DB.saveJobPosition(created);
-            }
-            touched = true;
-        }
-        for (const n of parsed.notes) {
-            const note: JobNote = {
-                id: genId('jnote'), kind: n.kind, title: n.title, content: n.content,
-                positionId: session.positionId, sessionId: session.id,
-                charId: session.charId, createdAt: now,
-            };
-            await DB.saveJobNote(note);
-            touched = true;
-        }
-        if (touched) {
-            await reloadAll();
-            if (parsed.updates.length) addToast(`岗位进展已更新（${parsed.updates.length} 条）`, 'success');
-            if (parsed.notes.length) addToast(`已记入笔记本（${parsed.notes.length} 条）`, 'success');
-        }
-    }, [reloadAll, addToast]);
+    const applyCommands = useCallback(async (parsed: ReturnType<typeof parseJobHuntCommands>, session: JobSession) => {
+        const { cards, rejected } = await applyJobDirectives(parsed, session.charId, session);
+        if (rejected.length) addToast(rejected.join('，'), 'error');
+        else if (cards.length) addToast(`已处理 ${cards.length} 项`, 'success');
+    }, [addToast]);
 
-    // ─── system prompt 组装（认知层对齐单聊：宫殿召回/世界书激活/日程/实时世界/钢印）───
+    const interviewContext = (char: CharacterProfile, pos?: JobPosition) => {
+        const access = plan.roles[char.id];
+        const inject = access?.inject ?? jhSettings.inject;
+        const sources = jhSettings.interviewInject;
+        const rows = [];
+        if (pos && !inject.positions) throw new Error('当前角色未获准读取岗位');
+        if (pos) rows.push(buildPositionPromptLine(pos, positions, (access?.aiPerms ?? jhSettings.aiPerms).posSalary));
+        if (jobProfile && sources.profile && inject.profile) rows.push(jobProfile.direction, ...jobProfile.strengths.map(s => s.text), ...jobProfile.gaps.map(g => g.text));
+        if (sources.resumeDigest && inject.resume !== 'none' && jobProfile?.resumeDigest) rows.push(jobProfile.resumeDigest);
+        return codifyCompanies(redactPrivacy(rows.join('\n')).text, positions);
+    };
+
     const buildSystemPrompt = useCallback(async (char: CharacterProfile, session: JobSession): Promise<string> => {
         // 伪 Message：给宫殿召回和世界书关键词扫描用（结构上满足 id/role/content/timestamp）
         const pseudoMsgs: any[] = session.messages.slice(-60).map((m, i) => ({
@@ -701,21 +604,19 @@ const JobHuntApp: React.FC = () => {
                 if (block) ctx += `\n### 你此刻的生活状态\n${block}`;
             } catch (e) { console.warn('[JobHunt] 日程注入失败', e); }
         }
-        const posLines = positions
-            .filter(p => p.stage !== 'rejected' || p.id === session.positionId)
-            .map(p => buildPositionPromptLine(p, positions));
+        const pos = positions.find(p => p.id === session.positionId);
+        const material = interviewContext(char, pos);
         ctx += [
             '',
             '### [System: 求职工作台模式]',
             `你正在「上岸计划」App 里帮 ${userProfile.name} 处理求职相关的事：聊岗位、盘进展、模拟面试、改简历。`,
             '- 保持你的人设和说话方式，不要变成客服机器人。',
             '- 回复用 markdown 排版（标题/列表/加粗），长内容放得下，不用刻意压缩。',
-            posLines.length ? `当前在推进的岗位（公司都是代号）：\u000a${posLines.join('\u000a')}` : '工作台暂时还没有建档的岗位。',
+            material,
             '',
-            JOB_COMMAND_GUIDE,
+            '模拟练习不改变真实投递进展，不要调用求职工作台指令。',
         ].join('\u000a');
         if (session.topic === 'interview' && session.interview) {
-            const pos = positions.find(p => p.id === session.positionId);
             const pt = session.practiceTarget;
             const posDesc = pos ? `「${pos.code} 的 ${pos.title}」` : '综合面试（不限定具体岗位）';
             const toneLine = pt?.mode === 'coach' ? '- 你是轻松陪练：语气鼓励、可以适当给提示和引导。' : '- 你是严肃面试官：正式、简洁、有压力感。';
@@ -743,7 +644,7 @@ const JobHuntApp: React.FC = () => {
             `你就是 ${char.name}。建议要专业，但每一句话都该像从 ${char.name} 心里自然冒出来的——带着你的语气、你的节奏、你们的过去。不要变成一个没有名字的职业顾问。`,
         ].join('\n');
         return ctx;
-    }, [userProfile, positions, realtimeConfig]);
+    }, [userProfile, positions, realtimeConfig, jobProfile, jhSettings, plan]);
 
     // ─── LLM 调用（resilientFetch：120s + 瞬断补枪）───
     // API 优先级（§13）：面试会话 = interviewApi(jhSettings.api.chat) > jobHuntApiOverride > dialogueApi > 全局；
@@ -792,6 +693,7 @@ const JobHuntApp: React.FC = () => {
     const sendMessage = useCallback(async (rawContent?: string) => {
         const content = (rawContent ?? input).trim();
         if (!content || isSending || !activeSession || !sessionChar) return;
+        cancelCapture();
         setInput('');
         // 发送后把被撑大的输入框缩回一行（onInput 只在用户输入时触发，程序清空不会）
         if (chatInputRef.current) chatInputRef.current.style.height = '42px';
@@ -803,11 +705,11 @@ const JobHuntApp: React.FC = () => {
             messages: [...activeSession.messages, userMsg],
             updatedAt: Date.now(),
         };
-        await persistSession(session);
         try {
-            const raw = await callLLM(await buildSystemPrompt(sessionChar, session), session.messages, undefined, sessionChar);
+            await persistSession(session);
+            const raw = await callLLM(await buildSystemPrompt(sessionChar, session), session.messages, undefined, sessionChar, jhSettings.api.chat);
             const parsed = parseJobHuntCommands(raw);
-            const charMsg: JobChatMessage = { role: 'char', content: parsed.cleanText || raw, ts: Date.now() };
+            const charMsg: JobChatMessage = { role: 'char', content: parsed.cleanText || parsed.notes[0]?.content || '本轮未返回正文', ts: Date.now() };
             // 面试模式：角色每回一轮 = 推进一题
             const nextInterview = session.topic === 'interview' && session.interview && !session.interview.finished
                 ? {
@@ -828,7 +730,7 @@ const JobHuntApp: React.FC = () => {
             if (jhSettings.autoSpeak === 'all' || (jhSettings.autoSpeak === 'interview' && session.topic === 'interview')) {
                 playVoiceRef.current?.(charMsg, session.messages.length - 1, { session, char: sessionChar });
             }
-            await applyCommands(parsed, session);
+
         } catch (e: any) {
             addToast(`回复失败：${e?.message || '网络异常'}`, 'error');
         } finally {
@@ -841,11 +743,15 @@ const JobHuntApp: React.FC = () => {
         if (!selectedChar) { addToast('先去神经链接里建一个角色吧', 'info'); return; }
         const kind: 'comprehensive' | 'position' = practiceTargetId ? 'position' : 'comprehensive';
         const pos = practiceTargetId ? positions.find(p => p.id === practiceTargetId) : undefined;
+        if (pos && !(plan.roles[selectedChar.id]?.inject ?? jhSettings.inject).positions) {
+            addToast('当前角色未获准读取岗位，请选择综合面试', 'info');
+            return;
+        }
         const now = Date.now();
         const extra = practiceExtra.trim();
         // 语音形态：走 CallApp 语音面试（openCallWithChar 携带面试官场景），不建文字会话
         if (practiceForm === 'voice') {
-            const posLine = pos ? buildPositionPromptLine(pos, positions) : '';
+            const posLine = interviewContext(selectedChar, pos);
             const targetDesc = pos ? `「${pos.code} 的 ${pos.title}」` : '综合面试（不限定具体岗位，围绕候选人方向和通用能力）';
             const toneLine = practiceMode === 'coach' ? '风格：轻松陪练，语气鼓励、可适当给提示。' : '风格：严肃面试官，正式、有压力感。';
             const sceneContext = [
@@ -860,7 +766,7 @@ const JobHuntApp: React.FC = () => {
                 charId: selectedChar.id,
                 sceneContext,
                 sceneLabel: `模拟面试 ${pos ? `${pos.code} ${pos.title}` : '综合'} ${practiceMode === 'coach' ? '轻松陪练' : '严肃面试官'}`,
-                // 面试独立 API 三路（§13）：对话 LLM = jhSettings.api.chat > jobHuntApiOverride > dialogueApi > 全局
+                // 面试独立 API 三路（§13）：面试对话模型 = jhSettings.api.chat > jobHuntApiOverride > dialogueApi > 全局
                 apiOverride: jhSettings.api.chat?.baseUrl ? jhSettings.api.chat
                     : selectedChar.jobHuntApiOverride?.baseUrl ? selectedChar.jobHuntApiOverride
                     : selectedChar.dialogueApi?.baseUrl ? selectedChar.dialogueApi
@@ -890,6 +796,7 @@ const JobHuntApp: React.FC = () => {
                 skin: jhSettings.api.interviewSkin === 'proLight' ? 'proLight' : undefined,
                 // 挂断时按这个上下文补一条 interview 练习记录进「练习记录」（有说过话才记）
                 practice: {
+                    planId: plan.id,
                     target: { kind, positionId: pos?.id, mode: practiceMode, extraPrompt: extra || undefined },
                     title: `模拟面试 ${pos ? `${pos.code} ${pos.title}` : '综合模式'}`,
                 },
@@ -897,17 +804,17 @@ const JobHuntApp: React.FC = () => {
             return;
         }
         const session: JobSession = {
-            id: genId('jses'), charId: selectedChar.id, topic: 'interview', positionId: pos?.id,
+            planId: plan.id, id: genId('jses'), charId: selectedChar.id, topic: 'interview', positionId: pos?.id,
             practiceTarget: { kind, positionId: pos?.id, mode: practiceMode, extraPrompt: extra || undefined },
             title: `模拟面试 ${pos ? `${pos.code} ${pos.title}` : '综合模式'}`,
             messages: [], memorySyncedCount: 0, createdAt: now, updatedAt: now,
         };
         setShowPracticeSetup(false);
-        await persistSession(session);
-        setActiveSession(session);
+        try { await persistSession(session); }
+        catch (e: any) { addToast(e.message, 'error'); return; }
         setView('chat');
         await bootstrapInterview(session, selectedChar, pos);
-    }, [selectedChar, practiceTargetId, practiceForm, practiceMode, practiceExtra, positions, userProfile, jhSettings, openCallWithChar, persistSession, addToast]);
+    }, [selectedChar, practiceTargetId, practiceForm, practiceMode, practiceExtra, positions, userProfile, plan, jobProfile, jhSettings, openCallWithChar, persistSession, addToast]);
 
     // ─── 模拟面试：先生成题目清单，再由面试官抛第一题 ───
     const bootstrapInterview = useCallback(async (session: JobSession, char: CharacterProfile, pos?: JobPosition) => {
@@ -917,6 +824,7 @@ const JobHuntApp: React.FC = () => {
             const targetDesc = pos ? `「${pos.code} 的 ${pos.title}」` : '综合面试（不限定具体岗位，围绕候选人方向和通用能力）';
             const toneLine = pt?.mode === 'coach' ? '风格：轻松陪练，语气鼓励、可适当给提示。' : '风格：严肃面试官，正式、有压力感。';
             const genPrompt = [
+                interviewContext(char, pos),
                 `你是${targetDesc}的面试官，为候选人 ${userProfile.name} 准备 ${INTERVIEW_QUESTION_COUNT} 道面试题。`,
                 toneLine,
                 pt?.extraPrompt ? `额外要求：${pt.extraPrompt}` : '',
@@ -941,7 +849,7 @@ const JobHuntApp: React.FC = () => {
             const raw2 = await callLLM(await buildSystemPrompt(char, s), [],
                 '（系统：面试开始。请你以面试官身份简短开场，然后提出第 1 题。）', char, jhSettings.api.chat);
             const parsed = parseJobHuntCommands(raw2);
-            const charMsg: JobChatMessage = { role: 'char', content: parsed.cleanText || raw2, ts: Date.now() };
+            const charMsg: JobChatMessage = { role: 'char', content: parsed.cleanText || questions[0], ts: Date.now() };
             s = { ...s, messages: [charMsg], updatedAt: Date.now() };
             typeOut(charMsg.content, () => {});
             await persistSession(s);
@@ -971,7 +879,7 @@ const JobHuntApp: React.FC = () => {
             if (!parsed.notes.length && parsed.cleanText) {
                 parsed.notes.push({ kind: 'eval', title: activeSession.title, content: parsed.cleanText });
             }
-            const charMsg: JobChatMessage = { role: 'char', content: parsed.cleanText || raw, ts: Date.now() };
+            const charMsg: JobChatMessage = { role: 'char', content: parsed.cleanText || parsed.notes[0]?.content || '本轮未返回正文', ts: Date.now() };
             const s: JobSession = {
                 ...activeSession,
                 messages: [...activeSession.messages, charMsg],
@@ -980,7 +888,9 @@ const JobHuntApp: React.FC = () => {
             };
             typeOut(charMsg.content, () => {});
             await persistSession(s);
-            await applyCommands(parsed, s);
+            const report = parseJobHuntCommands('');
+            report.notes = parsed.notes;
+            await applyCommands(report, s);
         } catch (e: any) {
             addToast(`评价生成失败：${e?.message || '网络异常'}`, 'error');
         } finally {
@@ -1043,60 +953,57 @@ const JobHuntApp: React.FC = () => {
     // ─── 语音输入（云端优先 + 状态全外显，吸取通话 STT 教训）───
     const toggleStt = useCallback(async () => {
         if (sttPhase !== 'idle') {
-            await sttSessionRef.current?.stop();
+            if (sttPhase === 'starting') cancelCapture();
+            else if (sttPhase === 'listening') capture.finish();
             return;
         }
-        if (!sttSupported) {
-            addToast('当前环境不支持语音输入，可在设置里配置云端 STT', 'info');
-            return;
-        }
-        if (sttCfg.provider !== 'cloud') {
-            addToast('系统识别在部分机型不稳，建议到设置里配云端 STT（如硅基流动，免费）', 'info');
-        }
+        if (!sttSupported) return addToast('请先配置语音识别', 'info');
+        const signal = capture.begin();
+        const version = inputVersion.current;
         setSttPhase('starting');
-        setSttHint('正在请求麦克风权限…');
-        sttBaseTextRef.current = input;
+        setSttHint('正在准备麦克风…');
+        const fill = (text: string) => {
+            if (text && !signal.aborted && inputVersion.current === version) setInput((input ? input + ' ' : '') + text);
+        };
+        const recognizing = () => {
+            if (signal.aborted) return;
+            setSttPhase('recognizing');
+            setSttHint('识别中…');
+        };
+        let ended = false;
+        const callbacks = {
+            signal,
+            onPartial: fill,
+            onFinal: fill,
+            onLevel: (level: number) => { if (!signal.aborted) setSttLevel(level); },
+            onRecognizing: recognizing,
+            onTranscribing: (busy: boolean) => { if (busy) recognizing(); },
+            onError: (m: string) => { if (!signal.aborted) addToast(m, 'error'); },
+            onEnd: () => {
+                if (signal.aborted) return;
+                ended = true;
+                capture.ended();
+                setSttPhase('idle');
+                setSttHint('');
+                setSttLevel(0);
+            },
+        };
         try {
             const session = sttCfg.provider === 'cloud' && sttCfg.apiKey
-                ? await startCloudStt('zh-CN', {
-                    onPartial: (text) => {
-                        setSttPhase('listening');
-                        setSttHint('在听，说完点停止');
-                        setInput((sttBaseTextRef.current ? sttBaseTextRef.current + ' ' : '') + text);
-                    },
-                    onFinal: (text) => {
-                        if (text) setInput((sttBaseTextRef.current ? sttBaseTextRef.current + ' ' : '') + text);
-                    },
-                    onLevel: (level) => { setSttPhase('listening'); setSttLevel(level); setSttHint('在听，说完点停止'); },
-                    onRecognizing: () => { setSttPhase('recognizing'); setSttHint('识别中…'); },
-                    onError: (message) => { if (message) { addToast(`语音输入失败：${message}`, 'error'); setSttHint(message); } },
-                    onEnd: () => { setSttPhase('idle'); setSttLevel(0); setSttHint(''); sttSessionRef.current = null; },
-                }, sttCfg)
-                : await startStt('zh-CN', {
-                    onPartial: (text) => {
-                        setSttPhase('listening');
-                        setSttHint('在听，说完点停止');
-                        setInput((sttBaseTextRef.current ? sttBaseTextRef.current + ' ' : '') + text);
-                    },
-                    onFinal: (text) => {
-                        if (text) setInput((sttBaseTextRef.current ? sttBaseTextRef.current + ' ' : '') + text);
-                    },
-                    onLevel: (level) => { setSttPhase('listening'); setSttLevel(level); setSttHint('在听，说完点停止'); },
-                    onRecognizing: () => { setSttPhase('recognizing'); setSttHint('识别中…'); },
-                    onError: (message) => { if (message) { addToast(`语音输入失败：${message}`, 'error'); setSttHint(message); } },
-                    onEnd: () => { setSttPhase('idle'); setSttLevel(0); setSttHint(''); sttSessionRef.current = null; },
-                }, apiConfig);
-            sttSessionRef.current = session;
-            setSttPhase(prev => prev === 'starting' ? 'listening' : prev);
+                ? await startCloudStt('zh-CN', callbacks, sttCfg)
+                : await startStt('zh-CN', callbacks, apiConfig);
+            if (ended) return;
+            capture.attach(signal, session);
+            if (signal.aborted) return;
+            setSttPhase('listening');
             setSttHint('在听，说完点停止');
-        } catch (e: any) {
-            setSttPhase('idle');
-            setSttHint('');
-            addToast(`识别器启动失败：${e?.message || '未知错误'}`, 'error');
+        } catch (e) {
+            if (signal.aborted) return;
+            cancelCapture();
+            addToast(e instanceof Error ? e.message : '语音识别启动失败', 'error');
         }
-    }, [sttPhase, sttSupported, sttCfg, input, addToast]);
+    }, [sttPhase, sttSupported, sttCfg, input, addToast, apiConfig, capture]);
 
-    // ─── 全量互通：会话（脱敏+代号化后）喂记忆宫殿 ───
     const syncSessionToMemory = useCallback(async (session: JobSession, silent: boolean) => {
         const char = characters.find(c => c.id === session.charId);
         if (!char) return;
@@ -1143,7 +1050,7 @@ const JobHuntApp: React.FC = () => {
     // 离开聊天：按设置自动沉淀（开关+阈值都在工作台设置里；前置校验不满足会自动跳过）
     const handleLeaveChat = useCallback(() => {
         if (audioRef.current) { audioRef.current.pause(); setPlayingIdx(null); }
-        sttSessionRef.current?.stop();
+        cancelCapture();
         if (jhSettings.autoMemorySync && activeSession
             && activeSession.messages.length - (activeSession.memorySyncedCount || 0) >= jhSettings.syncThreshold) {
             syncSessionToMemory(activeSession, true);
@@ -1167,42 +1074,7 @@ const JobHuntApp: React.FC = () => {
     const handleResumeFile = useCallback(async (file: File) => {
         setImportBusy(true);
         try {
-            const name = file.name.replace(/\.[^.]+$/, '');
-            const ext = (file.name.split('.').pop() || '').toLowerCase();
-            let text = '';
-            let format: JobResume['sourceFormat'] = 'txt';
-            if (ext === 'pdf') {
-                format = 'pdf';
-                const pdfjs = await loadPdfJs();
-                const buf = await file.arrayBuffer();
-                const pdf = await pdfjs.getDocument({ data: buf }).promise;
-                const pageCount = Math.min(pdf.numPages, 50);
-                const parts: string[] = [];
-                for (let i = 1; i <= pageCount; i++) {
-                    const page = await pdf.getPage(i);
-                    const content = await page.getTextContent();
-                    parts.push(buildPdfPageText(content.items));
-                }
-                text = tidyExtractedText(parts.join('\n\n'));
-                if (text.replace(/\s/g, '').length < 50) throw new Error('这份 PDF 像是扫描件，提取不到文字，换个文本版试试');
-            } else if (ext === 'docx') {
-                format = 'docx';
-                const mammoth = await loadMammoth();
-                const buf = await file.arrayBuffer();
-                // 优先 convertToHtml 保留标题/列表/加粗结构→ markdown；失败则回退纯文本
-                try {
-                    const html = (await mammoth.convertToHtml({ arrayBuffer: buf })).value || '';
-                    const md = htmlToMarkdown(html);
-                    text = md.trim() || tidyExtractedText((await mammoth.extractRawText({ arrayBuffer: buf })).value || '');
-                } catch {
-                    text = tidyExtractedText((await mammoth.extractRawText({ arrayBuffer: buf })).value || '');
-                }
-            } else {
-                format = 'txt';
-                text = tidyExtractedText(await file.text());
-            }
-            if (!text.trim()) throw new Error('没提取到内容');
-            openImportOptions({ name, format, rawText: text });
+            openImportOptions(await readJobDocument(file));
         } catch (e: any) {
             addToast(`简历导入失败：${e?.message || '未知错误'}`, 'error');
         } finally {
@@ -1214,7 +1086,7 @@ const JobHuntApp: React.FC = () => {
     const confirmResumeImport = useCallback(async () => {
         if (!resumePreview) return;
         const resume: JobResume = {
-            id: genId('jres'), name: resumePreview.name,
+            planId: plan.id, id: genId('jres'), name: resumePreview.name,
             rawText: (previewEditText.trim() || resumePreview.result.text), sourceFormat: resumePreview.format,
             createdAt: Date.now(),
         };
@@ -1288,7 +1160,7 @@ const JobHuntApp: React.FC = () => {
                 });
             } else {
                 await DB.saveJobPosition({
-                    id: genId('jpos'), code, title, stage: posStage,
+                    planId: plan.id, id: genId('jpos'), code, title, stage: posStage,
                     nextStep: posNextStep.trim() || undefined,
                     timeline: [{ ts: now, stage: posStage }],
                     companyNameLocal: posCompanyLocal.trim() || undefined,
@@ -1645,22 +1517,33 @@ const JobHuntApp: React.FC = () => {
 
     const renderSettingsModal = () => (
         <div className="absolute inset-0 z-50 bg-black/30 flex items-end" onClick={() => setShowJhSettings(false)}>
-            <div className="w-full bg-white rounded-t-3xl p-5 max-h-[80%] overflow-y-auto" onClick={e => e.stopPropagation()} style={{ paddingBottom: 'max(1.25rem, var(--safe-bottom))' }}>
-                <div className="font-bold text-slate-800 mb-4">工作台设置</div>
-                <div className="space-y-5">
+            <div className="w-full bg-white rounded-t-3xl p-5 max-h-[80%] overflow-y-auto no-scrollbar" onClick={e => e.stopPropagation()} style={{ paddingBottom: 'max(1.25rem, var(--safe-bottom))' }}>
+                <div className="mb-3 flex items-center justify-between">
+                    <span className="font-bold text-slate-800">工作台设置</span>
+                    <button onClick={() => setShowJhSettings(false)} className="px-3 py-2 text-xs font-bold rounded-xl text-sky-600 hover:bg-sky-50">完成</button>
+                </div>
+                <div className="mb-4 flex gap-1 rounded-2xl bg-slate-100 p-1">
+                    {([['practice','模拟面试'],['api','模型与语音'],['privacy','隐私处理']] as const).map(([key,label]) => <button key={key} aria-pressed={settingsPage===key} onClick={() => setSettingsPage(key)} className={'flex-1 rounded-xl py-2 text-xs font-semibold hover:opacity-80 ' + (settingsPage===key?'bg-white shadow-sm text-sky-700':'text-slate-500')}>{label}</button>)}
+                </div>
+                <div hidden={settingsPage !== 'practice'} className="space-y-5">
                     <button onClick={() => patchJhSettings({ typewriter: !jhSettings.typewriter })}
                         className="w-full flex items-center justify-between bg-slate-50 rounded-2xl px-4 py-3 active:scale-[0.98] transition-transform">
                         <div className="text-left">
                             <div className="text-xs font-bold text-slate-700">打字机效果</div>
-                            <div className="text-[10px] text-slate-400 mt-0.5">关掉后长回复直接整段呈现</div>
                         </div>
                         <div className={`w-11 h-6 rounded-full p-0.5 transition-colors shrink-0 ${jhSettings.typewriter ? 'bg-sky-500' : 'bg-slate-300'}`}>
                             <div className={`w-5 h-5 bg-white rounded-full shadow transition-transform ${jhSettings.typewriter ? 'translate-x-5' : ''}`} />
                         </div>
                     </button>
                     <div>
-                        <div className="text-xs font-bold text-slate-500 mb-1">模拟面试出题素材</div>
-                        <div className="text-[10px] text-slate-400 mb-2">出题时给面试官看什么额外材料（都会先脱敏/代号化）</div>
+                        <div className="text-xs font-bold text-slate-500 mb-1">出题素材</div>
+                        {selectedChar && <div className="mb-2 rounded-xl bg-sky-50 px-3 py-2 text-xs text-sky-800">
+                            {selectedChar.name}　{[
+                                (plan.roles[selectedChar.id]?.inject ?? jhSettings.inject).positions && '目标岗位',
+                                (plan.roles[selectedChar.id]?.inject ?? jhSettings.inject).profile && jhSettings.interviewInject.profile && jobProfile && '竞争力档案',
+                                (plan.roles[selectedChar.id]?.inject ?? jhSettings.inject).resume !== 'none' && jhSettings.interviewInject.resumeDigest && jobProfile?.resumeDigest && '简历摘要'
+                            ].filter(Boolean).join('、') || '仅练习要求'}
+                        </div>}
                         <div className="space-y-1.5">
                             {([
                                 ['profile', '竞争力档案', jhSettings.interviewInject.profile] as const,
@@ -1678,7 +1561,6 @@ const JobHuntApp: React.FC = () => {
                     </div>
                     <div>
                         <div className="text-xs font-bold text-slate-500 mb-1">练习提示词模板</div>
-                        <div className="text-[10px] text-slate-400 mb-2">练习设置里「存为模板」存下的附加提示词，这里统一删</div>
                         {jhSettings.practiceTemplates.length === 0 ? (
                             <div className="text-[11px] text-slate-300 px-1">还没有模板</div>
                         ) : (
@@ -1689,30 +1571,34 @@ const JobHuntApp: React.FC = () => {
                                             <div className="text-xs font-bold text-slate-600 truncate">{t.name}</div>
                                             <div className="text-[10px] text-slate-400 truncate">{t.text}</div>
                                         </div>
-                                        <button onClick={() => patchJhSettings({ practiceTemplates: jhSettings.practiceTemplates.filter(x => x.id !== t.id) })}
+                                        <button aria-label={'删除模板' + t.name} onClick={() => void removeTemplate(t.id, t.name)}
                                             className="text-slate-300 hover:text-rose-400 shrink-0 active:scale-90 transition-transform"><Trash size={16} /></button>
                                     </div>
                                 ))}
                             </div>
                         )}
                     </div>
+                </div>
+                <div hidden={settingsPage !== 'api'} className="space-y-5">
                     <div>
                         <div className="text-xs font-bold text-slate-500 mb-1">面试独立 API</div>
-                        <div className="text-[10px] text-slate-400 mb-2">只影响面试会话（文字+语音）；不设就跟随角色/全局配置</div>
+                        <div className="mb-2 rounded-xl bg-sky-50 px-3 py-2 text-xs text-sky-800">
+                            {jhSettings.api.chat?.baseUrl ? '面试专用' : selectedChar?.jobHuntApiOverride?.baseUrl ? '上岸计划' : selectedChar?.dialogueApi?.baseUrl ? '角色默认' : '全局默认'}
+                            <span className="ml-2 break-all">{jhSettings.api.chat?.model || selectedChar?.jobHuntApiOverride?.model || selectedChar?.dialogueApi?.model || apiConfig.model || '未配置'}</span>
+                        </div>
                         <div className="space-y-3">
                             <div>
-                                <div className="text-[11px] font-bold text-slate-600 mb-1">对话 LLM</div>
+                                <div className="text-[11px] font-bold text-slate-600 mb-1">面试对话模型</div>
                                 <ApiConnectionPicker value={jhSettings.api.chat} onChange={v => patchJhSettings({ api: { ...jhSettings.api, chat: v ? { ...v } : null } })}
                                     followLabel="跟随角色 / 全局配置" compact hint={null} />
                             </div>
                             <div>
-                                <div className="text-[11px] font-bold text-slate-600 mb-1">云端语音识别（STT）</div>
+                                <div className="text-[11px] font-bold text-slate-600 mb-1">云端语音识别</div>
                                 <ApiConnectionPicker value={jhSettings.api.stt} onChange={v => patchJhSettings({ api: { ...jhSettings.api, stt: v ? { ...v } : null } })}
                                     followLabel="跟随全局 STT" compact hint={null} />
-                                <div className="text-[10px] text-slate-400 mt-1 px-1">语音面试里把你说的话转文字；选的站要支持 /audio/transcriptions</div>
                             </div>
                             <div>
-                                <div className="text-[11px] font-bold text-slate-600 mb-1">语音合成（TTS）服务商</div>
+                                <div className="text-[11px] font-bold text-slate-600 mb-1">语音合成服务</div>
                                 <div className="flex flex-wrap gap-1.5">
                                     {([['follow', '跟随全局'], ['minimax', 'MiniMax'], ['fishaudio', '鱼声'], ['elevenlabs', 'ElevenLabs']] as const).map(([v, label]) => (
                                         <button key={v} onClick={() => patchJhSettings({ api: { ...jhSettings.api, ttsProvider: v } })}
@@ -1727,7 +1613,7 @@ const JobHuntApp: React.FC = () => {
                                 <button onClick={() => patchJhSettings({ api: { ...jhSettings.api, mutePlayback: !jhSettings.api.mutePlayback } })}
                                     className="w-full flex items-center justify-between bg-slate-50 rounded-2xl px-4 py-3 active:scale-[0.98] transition-transform">
                                     <div className="text-left">
-                                        <div className="text-xs font-bold text-slate-700">关闭角色语音播放（语音面试）</div>
+                                        <div className="text-xs font-bold text-slate-700">语音面试静音</div>
                                         <div className="text-[10px] text-slate-400 mt-0.5">面试官只出文字，<b>不生成语音</b>（不发合成请求，省 token/流量）；通话里还能用「外放」临时切回来</div>
                                     </div>
                                     <div className={`w-11 h-6 rounded-full p-0.5 transition-colors shrink-0 ${jhSettings.api.mutePlayback ? 'bg-sky-500' : 'bg-slate-300'}`}>
@@ -1746,7 +1632,6 @@ const JobHuntApp: React.FC = () => {
                                         </button>
                                     ))}
                                 </div>
-                                <div className="text-[10px] text-slate-400 mt-1 px-1">只改语音面试（openCallWithChar）的配色，不影响普通通话</div>
                             </div>
                             <div>
                                 <div className="text-xs font-bold text-slate-700">说话状态分析（语音面试）</div>
@@ -1794,9 +1679,10 @@ const JobHuntApp: React.FC = () => {
                             </div>
                         </div>
                     </div>
+                </div>
+                <div hidden={settingsPage !== 'privacy'} className="space-y-5">
                     <div>
-                        <div className="text-xs font-bold text-slate-500 mb-1">公司名模糊化（全程离线拼音库，不联网）</div>
-                        <div className="text-[10px] text-slate-400 mb-2">决定填真实公司名时自动生成什么样的代号；只有代号会发给 AI</div>
+                        <div className="text-xs font-bold text-slate-500 mb-1">公司代号</div>
                         <div className="space-y-1.5">
                             {([
                                 ['initial', '拼音首字母 + 去重', '字节→Z、招商→Z2；辨识度优先，隐私中等（推荐）'],
@@ -1813,7 +1699,7 @@ const JobHuntApp: React.FC = () => {
                         </div>
                     </div>
                     <div>
-                        <div className="text-xs font-bold text-slate-500 mb-1">姓名模糊化（简历导入时生效）</div>
+                        <div className="text-xs font-bold text-slate-500 mb-1">简历姓名</div>
                         <div className="flex gap-2">
                             {([['fixed', '固定「候选人」'], ['pinyin', '拼音缩写'], ['off', '真名不替换']] as const).map(([v, label]) => (
                                 <button key={v} onClick={() => patchJhSettings({ redactMode: { ...jhSettings.redactMode, name: v } })}
@@ -1871,14 +1757,16 @@ const JobHuntApp: React.FC = () => {
         const offers = positions.filter(p => p.stage === 'offer').length;
         const funnel = (['watching', 'applied', 'written', 'interview', 'offer_talk', 'offer'] as JobStage[])
             .map(st => ({ st, label: STAGE_LABEL[st], count: positions.filter(p => p.stage === st).length }));
-        const nextSteps = positions.filter(p => p.stage !== 'rejected' && (p.nextStep || '').trim())
-            .map(p => ({ id: p.id, code: p.code, nextStep: (p.nextStep || '').trim() }));
+        const nextSteps = positions.filter(p => p.stage !== 'rejected')
+            .map(p => ({ ...p, time: nextInterviewTs(p), days: waitingDays(p) }))
+            .filter(p => p.time || p.nextStep?.trim() || p.days != null)
+            .sort((a, b) => (a.time ?? Infinity) - (b.time ?? Infinity) || (b.days ?? 0) - (a.days ?? 0));
         return { activeCount, interviewing, offers, funnel, nextSteps };
     }, [positions]);
 
     // C3：竞争力档案落库 + 刷新（用户手改条目 source:'user'）
     const saveProfile = useCallback(async (next: JobProfile) => {
-        await DB.saveJobProfile(next);
+        await DB.saveJobProfile({...next, planId: plan.id});
         setJobProfile(next);
     }, []);
 
@@ -2020,13 +1908,13 @@ const JobHuntApp: React.FC = () => {
                         </div>
                     )}
                     <div className="flex items-end gap-2">
-                        <button onClick={() => setShowPlusMenu(v => !v)} className="p-2.5 rounded-full bg-slate-100 text-slate-500 active:scale-90 transition-transform shrink-0">
+                        <button aria-expanded={showPlusMenu} aria-label="更多操作" onClick={() => setShowPlusMenu(v => !v)} className="p-2.5 rounded-full bg-slate-100 text-slate-500 active:scale-90 transition-transform shrink-0">
                             <Plus className={`w-5 h-5 transition-transform ${showPlusMenu ? 'rotate-45' : ''}`} />
                         </button>
                         <textarea
                             ref={chatInputRef}
                             value={input}
-                            onChange={e => setInput(e.target.value)}
+                            onChange={e => { inputVersion.current++; setInput(e.target.value); }}
                             placeholder={activeSession.topic === 'interview' ? '回答面试官的问题…' : '说说你的求职情况…'}
                             rows={1}
                             className="flex-1 resize-none bg-slate-100 rounded-2xl px-4 py-2.5 text-sm text-slate-800 outline-none focus:ring-2 focus:ring-sky-200 max-h-28"
@@ -2096,7 +1984,21 @@ const JobHuntApp: React.FC = () => {
                     </button>
                     <div className="flex items-center gap-1.5 ml-1">
                         <ReadCvLogo className="w-5 h-5 text-sky-500" weight="fill" />
-                        <span className="font-bold text-slate-800">上岸计划</span>
+                        <button className="max-w-[38vw] truncate rounded-lg px-1 text-left text-sm font-bold text-slate-800 hover:bg-sky-50 disabled:opacity-50" disabled={isSending || !!parsingResumeId} onClick={() => { setName(''); setManage(true); }} aria-label="管理求职计划">{plan.title} ⌄</button>
+                        {manage && <Modal isOpen onClose={() => setManage(false)} title="求职计划">
+                            <div className="space-y-3 text-sm text-slate-700">
+                                <div className="font-semibold">当前　{plan.title}</div>
+                                <input className="w-full rounded-xl bg-slate-50 border border-slate-200 px-3 py-2 outline-none focus:border-sky-400" maxLength={40} placeholder="计划名称" aria-label="计划名称" value={name} onChange={e => setName(e.target.value)} />
+                                <div className="flex gap-2">
+                                    <button disabled={changing || !name.trim()} className="rounded-xl bg-slate-100 px-3 py-2 hover:bg-slate-200 disabled:opacity-40" onClick={() => changePlan({rename: name})}>重命名</button>
+                                    <button disabled={changing || !name.trim()} className="flex-1 rounded-xl bg-sky-500 py-2 font-semibold text-white hover:bg-sky-600 disabled:opacity-40" onClick={() => changePlan({create: name})}>归档当前并新建</button>
+                                </div>
+                                {plans.entries.length > 1 && <div className="text-xs font-bold text-slate-500">已归档</div>}
+                                {plans.entries.filter(p => p.id !== plan.id).map(p => <button key={p.id} disabled={changing} className="flex w-full items-center justify-between gap-2 rounded-xl bg-slate-50 p-3 hover:bg-sky-50 disabled:opacity-50" onClick={() => changePlan({activate: p.id})}>
+                                    <span className="truncate">{p.title}</span><span className="shrink-0 text-xs text-sky-600">切换到这轮</span>
+                                </button>)}
+                            </div>
+                        </Modal>}
                     </div>
                     <div className="relative ml-auto shrink-0">
                         <button onClick={() => setShowCharPicker(v => !v)}
@@ -2145,6 +2047,7 @@ const JobHuntApp: React.FC = () => {
                 {/* Tab 1：工作台 = 模拟面试记录（日常求职对话已并入单聊） */}
                 {homeTab === 'sessions' && (
                     <div className="space-y-3">
+                            <JobInbox plan={plan.id} positions={positions} />
                         {/* Hero 海岸区：总览 + 阶段漏斗 */}
                         <div className="rounded-3xl p-4 bg-gradient-to-br from-sky-600 via-sky-400 to-amber-50 shadow-sm">
                             <div className="text-white/90 text-xs font-semibold tracking-wide">上岸进度</div>
@@ -2196,9 +2099,10 @@ const JobHuntApp: React.FC = () => {
                                 <div className="text-sm font-bold text-slate-800 mb-2">下一步</div>
                                 <div className="space-y-2">
                                     {cockpit.nextSteps.map(ns => (
-                                        <button key={ns.id} onClick={() => setHomeTab('positions')} className="w-full flex items-start gap-2 text-left active:scale-[0.99] transition-transform">
+                                        <button key={ns.id} onClick={() => openEditPosition(ns)} className="w-full flex items-start gap-2 text-left active:scale-[0.99] transition-transform">
                                             <span className="text-[10px] font-bold text-slate-500 bg-slate-100 rounded px-1.5 py-0.5 shrink-0 mt-0.5">{ns.code}</span>
-                                            <span className="text-xs text-slate-600 flex-1">{ns.nextStep}</span>
+                                            <span className="text-xs text-slate-600 flex-1">{ns.title}
+                                                <span className="block font-semibold text-sky-600">{ns.time && fmtJobTime(ns.time)} {ns.nextStep || (ns.time ? '准备面试' : `跟进反馈，已等 ${ns.days} 天`)}</span></span>
                                         </button>
                                     ))}
                                 </div>
@@ -2238,10 +2142,6 @@ const JobHuntApp: React.FC = () => {
                             </div>
                         </div>
 
-                        {/* 页底单聊模式备注卡 */}
-                        <div className="rounded-2xl bg-slate-100/70 border border-slate-200/60 px-4 py-3">
-                            <div className="text-[11px] text-slate-500 leading-relaxed">日常想和角色聊求职？在单聊里开启「上岸计划模式」，TA 就能看到你的岗位/档案/笔记，边聊边帮你记录。</div>
-                        </div>
                     </div>
                 )}
 
@@ -2759,7 +2659,7 @@ const JobHuntApp: React.FC = () => {
                                         {jhSettings.practiceTemplates.map(t => (
                                             <span key={t.id} className="text-[11px] px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 border border-slate-200 flex items-center gap-1">
                                                 <button onClick={() => setPracticeExtra(t.text)}>{t.name}</button>
-                                                <button onClick={() => patchJhSettings({ practiceTemplates: jhSettings.practiceTemplates.filter(x => x.id !== t.id) })} className="text-slate-400 hover:text-rose-400 font-bold">×</button>
+                                                <button aria-label={'删除模板' + t.name} onClick={() => void removeTemplate(t.id, t.name)} className="text-slate-400 hover:text-rose-400 font-bold">×</button>
                                             </span>
                                         ))}
                                     </div>

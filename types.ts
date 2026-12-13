@@ -416,6 +416,7 @@ export interface CallAutoStartConfig {
   skin?: 'proLight';
   /** 上岸计划语音模拟练习上下文：带上它，挂断时把这场语音练习补一条 interview 记录进「练习记录」 */
   practice?: {
+    planId?: string;
     target: { kind: 'comprehensive' | 'position'; positionId?: string; mode?: 'strict' | 'coach'; extraPrompt?: string };
     title: string;
   };
@@ -3158,6 +3159,8 @@ export type HomeItemKind = 'durable' | 'consumable';
 export type HomeLifeEventType = 'buy' | 'restock' | 'consume' | 'discard';
 
 export interface HomeSupply {
+    cycleDays?: number;
+    baselineAt?: number;
     id: string;
     name: string;              // "冰箱食材" / "洗衣液" / "纸巾"
     icon?: string;             // emoji
@@ -3203,6 +3206,7 @@ export interface CharHomeProfile {
     rooms: HomeRoom[];
     supplies: HomeSupply[];
     recentEvents?: HomeLifeEventRecord[];
+    recordedIds?: string[];
     intuition?: string;        // 直觉摘要（注入角色 prompt）
 }
 // ---------------------------------
@@ -3220,6 +3224,7 @@ export interface JobChatMessage {
 
 /** 求职会话 — 自由咨询 / 围绕某岗位 / 模拟面试 */
 export interface JobSession {
+    planId?: string;
     id: string;                 // keyPath
     charId: string;
     topic: 'free' | 'position' | 'interview';
@@ -3271,6 +3276,7 @@ export interface JobRound {
 
 /** 岗位卡 — 公司一律用代号（A厂/B司）；真实公司名只存 companyNameLocal，永不进任何 prompt / 记忆宫殿 */
 export interface JobPosition {
+    planId?: string;
     id: string;                 // keyPath
     code: string;               // 代号，如 "A厂"
     title: string;              // 岗位名，如 "前端开发"
@@ -3308,6 +3314,7 @@ export type JobNoteKind = 'eval' | 'resume_advice' | 'analysis' | 'note';
 
 /** 笔记本条目 — 角色帮你记的东西（面试评价/简历建议/岗位分析/随手记）集中一处 */
 export interface JobNote {
+    planId?: string;
     id: string;                 // keyPath
     kind: JobNoteKind;
     title: string;
@@ -3326,6 +3333,7 @@ export interface JobNote {
 
 /** 简历 — 只存脱敏后的文本（导入时本地打码，预览确认后才允许发 LLM） */
 export interface JobResume {
+    planId?: string;
     id: string;                 // keyPath
     name: string;               // 文件名/自定义名
     rawText: string;            // 脱敏后的纯文本
@@ -3335,6 +3343,7 @@ export interface JobResume {
 
 /** 竞争力档案 — 用户级单份（id 固定 'main'）：方向/竞争点/可改进点/简历结构化摘要 */
 export interface JobProfile {
+    planId?: string;
     id: 'main';
     /** 求职方向一句话 */
     direction: string;
@@ -5325,7 +5334,7 @@ export interface FullBackupData {
     jobPositions?: JobPosition[];
     jobNotes?: JobNote[];
     jobResumes?: JobResume[];
-    jobProfiles?: JobProfile[];
+    jobProfiles?: Array<(Omit<JobProfile, 'id'> & {id:string}) | import('./utils/jobPlans').JobPlans | import('./utils/jobInbox').JobSource>;
 
     socialAppData?: {
         charHandles?: Record<string, SubAccount[]>;

@@ -106,11 +106,17 @@ const WorldbookApp: React.FC = () => {
     const [showCategoryPicker, setShowCategoryPicker] = useState(false);
     const [showImportConfirm, setShowImportConfirm] = useState(false);
 
+    const cancelEdit = () => {
+        if (savingEntry) return;
+        abandonDocument();
+        setIsEditing(false);
+    };
+
     // 系统返回手势：先关确认弹窗/选择器，再退出编辑页/预览/多选模式，最后才关 App
     useBackGuard([
         [showImportConfirm, () => setShowImportConfirm(false)],
         [showCategoryPicker, () => setShowCategoryPicker(false)],
-        [isEditing, () => setIsEditing(false)],
+        [isEditing, cancelEdit],
         [!!previewBookId, () => setPreviewBookId(null)],
         [isSelecting, () => { setIsSelecting(false); setSelectedBookIds(new Set()); }],
     ]);
@@ -775,7 +781,7 @@ const WorldbookApp: React.FC = () => {
             <div className="h-full w-full bg-[#f5f6fa] flex flex-col font-sans animate-fade-in">
                 <div className="bg-white/90 backdrop-blur-xl border-b border-slate-200/70 shrink-0 z-20" style={{ paddingTop: 'var(--chrome-top)' }}>
                     <div className="h-16 max-w-2xl mx-auto w-full flex items-center justify-between px-5">
-                        <button disabled={savingEntry} onClick={() => { abandonDocument(); setIsEditing(false); }} className="px-3 py-2 -ml-3 rounded-xl text-slate-500 font-semibold text-sm hover:bg-slate-100 active:scale-95 transition-all">取消</button>
+                        <button disabled={savingEntry} onClick={cancelEdit} className="px-3 py-2 -ml-3 rounded-xl text-slate-500 font-semibold text-sm hover:bg-slate-100 active:scale-95 transition-all">取消</button>
                         <div className="text-center">
                             <div className="text-[10px] font-bold tracking-[0.16em] text-primary/70 uppercase">Worldbook</div>
                             <div className="text-sm font-bold text-slate-800 mt-0.5">{editingBook ? '编辑词条' : '新建词条'}</div>

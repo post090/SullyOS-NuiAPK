@@ -11,6 +11,7 @@ export function useVoyageContext(actor: Actor) {
     const [selection, setChoice] = useState<VoyageContextChoice | null>(null);
     const [refreshed, setRefreshed] = useState<{ from: Actor; current: Actor } | null>(null);
     const lastEdit = useRef(0);
+    const [attempt, retry] = useState(0);
     const [error, setError] = useState('');
     const profile = refreshed?.from === actor ? refreshed.current : actor;
     const books = useMemo(() => availableVoyageBooks(profile.mountedWorldbooks), [profile.mountedWorldbooks]);
@@ -18,10 +19,13 @@ export function useVoyageContext(actor: Actor) {
     const reference = useMemo(() => choice ? buildVoyageReference(profile.systemPrompt, books, choice) : '', [profile.systemPrompt, books, choice]);
     useEffect(() => {
         let active = true;
+        setChoice(null);
+        setError('');
+        lastEdit.current++;
         readContextChoice(actor.id,[...books.keys()]).then(value => { if (active) setChoice(value); })
             .catch(() => { if (active) setError('未能读取此角色的资料选择。'); });
         return () => { active = false; };
-    }, [actor.id]);
+    }, [actor.id, attempt]);
     function onChange(value: VoyageContextChoice) {
         setChoice(value);
         setError('');
@@ -45,7 +49,7 @@ export function useVoyageContext(actor: Actor) {
         await saveContextChoice(actor.id, verified);
         return text;
     }
-    return { choice, books, reference, error, onChange, referenceForSubmission };
+    return { choice, books, reference, error, onChange, referenceForSubmission, reload: () => retry(n => n + 1) };
 }
 export function VoyageCharacterSettings({ actor }: { actor: Actor }) {
     const context = useVoyageContext(actor);
@@ -84,7 +88,7 @@ const promptSources = [
 export default function VoyageContextFields({ context, busy, brief }: { context: ReturnType<typeof useVoyageContext>; busy?: boolean; brief?: string }) {
     const { choice, books, reference, error, onChange } = context;
     const sourceGroup = useId();
-    if (!choice) return <p role={error ? 'alert' : 'status'} className={error ? 'voyage-error' : 'voyage-muted'}>{error || '正在读取角色资料…'}</p>;
+    if (!choice) return <p role={error ? 'alert' : 'status'} className={error ? 'voyage-error' : 'voyage-muted'}>{error ? <>{error} <button type="button" className="voyage-link" onClick={context.reload}>重新读取</button></> : '正在读取角色资料…'}</p>;
     return <fieldset className="voyage-reference" disabled={busy} aria-label="寄给策划的角色资料">
         <details><summary>高级设置<CaretDown className="voyage-disclosure" size={16}/></summary>
         <fieldset className="voyage-source"><legend>提示词来源</legend>

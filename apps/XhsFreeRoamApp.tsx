@@ -48,14 +48,16 @@ const RESULT_COLORS: Record<string, string> = {
 };
 
 const XhsFreeRoamApp: React.FC = () => {
-    const { closeApp, addToast, characters, activeCharacterId, apiConfig, realtimeConfig, userProfile, characterGroups } = useOS();
-
-    // Character selector — default to activeCharacterId, but user can switch
-    const [selectedCharId, setSelectedCharId] = useState<string>(activeCharacterId || characters[0]?.id || '');
+    const { characters, activeCharacterId } = useOS();
+    const [selectedCharId, setSelectedCharId] = useState(activeCharacterId || characters[0]?.id || '');
     useAppShortcut(ShortcutAppID.XhsFreeRoam, intent => {
         if (intent.characterId) setSelectedCharId(intent.characterId);
-        setShowCharPicker(false); setViewMode('profile');
     });
+    return <RoamHistory key={selectedCharId} selectedCharId={selectedCharId} setSelectedCharId={setSelectedCharId} />;
+};
+
+function RoamHistory({selectedCharId, setSelectedCharId}: {selectedCharId:string; setSelectedCharId:(id:string)=>void}) {
+    const { closeApp, addToast, characters, apiConfig, realtimeConfig, userProfile, characterGroups } = useOS();
     const [showCharPicker, setShowCharPicker] = useState(false);
     const [pickerGroupId, setPickerGroupId] = useState<string>(GROUP_FILTER_ALL); // 角色下拉选择器的分组筛选（须在组件顶层，勿移入 renderCharPicker）
 
@@ -93,23 +95,30 @@ const XhsFreeRoamApp: React.FC = () => {
     const mcpEnabled = realtimeConfig?.xhsMcpConfig?.enabled || false;
 
     // Load history for selected character
+    const readSequence = useRef(0);
     const loadActivities = useCallback(async () => {
-        if (!char) { setActivities([]); setOwnedPosts([]); return; }
-        const [allActivities, storedPosts] = await Promise.all([
-            DB.getXhsActivities(char.id),
-            DB.getXhsOwnedPosts(char.id),
-        ]);
-        const knownIds = new Set(storedPosts.map(post => post.noteId));
-        const migrated = collectOwnedPostsFromActivities(allActivities)
-            .filter(post => !knownIds.has(post.noteId));
-        if (migrated.length > 0) {
-            await Promise.all(migrated.map(post => DB.saveXhsOwnedPost(post)));
+        const seq = ++readSequence.current;
+        try {
+            if (!char) { setActivities([]); setOwnedPosts([]); return; }
+            const [allActivities, storedPosts] = await Promise.all([
+                DB.getXhsActivities(char.id),
+                DB.getXhsOwnedPosts(char.id),
+            ]);
+            const knownIds = new Set(storedPosts.map(post => post.noteId));
+            const migrated = collectOwnedPostsFromActivities(allActivities)
+                .filter(post => !knownIds.has(post.noteId));
+            if (migrated.length > 0) {
+                await Promise.all(migrated.map(post => DB.saveXhsOwnedPost(post)));
+            }
+            if (seq !== readSequence.current) return;
+            setActivities(allActivities.slice(0, 50));
+            setOwnedPosts([...storedPosts, ...migrated].sort((a, b) => b.publishedAt - a.publishedAt));
+        } catch {
+            if (seq === readSequence.current) addToast('活动与主页读取失败', 'error');
         }
-        setActivities(allActivities.slice(0, 50));
-        setOwnedPosts([...storedPosts, ...migrated].sort((a, b) => b.publishedAt - a.publishedAt));
     }, [char]);
 
-    useEffect(() => { loadActivities(); }, [loadActivities]);
+    useEffect(() => { void loadActivities(); }, [loadActivities]);
 
     // Auto-scroll during activity
     useEffect(() => {
@@ -184,6 +193,7 @@ const XhsFreeRoamApp: React.FC = () => {
             variant: 'danger',
             onConfirm: async () => {
                 await DB.clearXhsActivities(char.id);
+                readSequence.current++;
                 setActivities([]);
                 setConfirmDialog(null);
                 addToast('记录已清除', 'success');

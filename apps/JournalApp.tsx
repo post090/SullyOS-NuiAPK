@@ -133,11 +133,23 @@ const JournalApp: React.FC = () => {
     const [importText, setImportText] = useState('');
     const longPressTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-    // 系统返回手势：先关弹层，再沿 write→calendar→select 回退，最后才关 App
+    const owner = useRef('');
+    const readSequence = useRef(0);
+    const [ready, setReady] = useState(false);
+    const [saving, setSaving] = useState(false);
+    const savedPage = useRef('');
+    const leaveEditor = async () => {
+        if (saving || isThinking) return;
+        if (JSON.stringify(currentEntry?.userPage) !== savedPage.current && !(await requestConfirm({
+            title: '放弃未保存的日记？', message: '本次修改的文字和贴纸将丢失。', variant: 'danger', confirmText: '放弃修改',
+        }))) return;
+        setMode('calendar');
+    };
+
     useBackGuard([
         [showImportModal, () => setShowImportModal(false)],
         [showStickerPanel, () => setShowStickerPanel(false)],
-        [mode === 'write', () => setMode('calendar')],
+        [mode === 'write', () => void leaveEditor()],
         [mode === 'calendar', () => setMode('select')],
     ]);
 
@@ -146,37 +158,44 @@ const JournalApp: React.FC = () => {
     useEffect(() => {
         if (characters.length > 0 && activeCharacterId) {
             const initial = characters.find(c => c.id === activeCharacterId);
-            if (initial) {
-                setSelectedChar(initial);
-                setMode('calendar');
-                loadDiaries(initial.id);
-            }
+            if (initial) handleCharSelect(initial);
         }
         // Load custom stickers from new journal store
         DB.getJournalStickers().then(setCustomStickers);
     }, [activeCharacterId]);
 
     const loadDiaries = async (charId: string) => {
-        const list = await DB.getDiariesByCharId(charId);
-        setDiaries(list.sort((a, b) => b.date.localeCompare(a.date)));
+        if (charId !== owner.current) return;
+        const seq = ++readSequence.current;
+        try {
+            const list = await DB.getDiariesByCharId(charId);
+            if (readSequence.current !== seq) return;
+            setDiaries(list.sort((a,b) => b.date.localeCompare(a.date)));
+            setReady(true);
+        } catch {
+            if (readSequence.current === seq) {
+                setReady(false);
+                addToast('日记读取失败，请重试', 'error');
+            }
+        }
     };
 
-    const handleCharSelect = (char: CharacterProfile) => {
-        setSelectedChar(char);
-        setMode('calendar');
-        loadDiaries(char.id);
+    const handleCharSelect = (char?: CharacterProfile) => {
+        owner.current = char?.id ?? '';
+        readSequence.current++;
+        setSelectedChar(char || null);
+        setCurrentEntry(null);
+        setDiaries([]);
+        setReady(false);
+        setMode(char ? 'calendar' : 'select');
+        if (char) void loadDiaries(char.id);
     };
-    useAppShortcut(ShortcutAppID.Journal, (intent, isCurrent) => {
-        const target = characters.find(c => c.id === intent.characterId);
-        setSelectedChar(target || null); setCurrentEntry(null); setDiaries([]);
-        setMode(target ? 'calendar' : 'select');
-        if (target) void DB.getDiariesByCharId(target.id).then(items => {
-            if (isCurrent()) setDiaries(items.sort((a, b) => b.date.localeCompare(a.date)));
-        }).catch(() => { if (isCurrent()) addToast('日记读取失败，请重试', 'error'); });
-    });
+    useAppShortcut(ShortcutAppID.Journal, intent => handleCharSelect(characters.find(c => c.id === intent.characterId)));
 
     const openEntry = (date: string) => {
+        if (!ready) return;
         const existing = diaries.find(d => d.date === date);
+        savedPage.current = JSON.stringify(existing?.userPage ?? { text: '', paperStyle: 'grid', stickers: [] });
         if (existing) {
             setCurrentEntry(existing);
             // Default to char tab if they replied
@@ -302,47 +321,25 @@ const JournalApp: React.FC = () => {
         };
     };
 
-    // 把一条已有 charPage 的日记同步到聊天里（新建或更新 score_card）。
-    // 没有 charPage → 不做任何事（单方面写的日记不进上下文，这是产品规则）。
-    // 返回最终带 chatCardMessageId 的 entry，供调用方接着 setCurrentEntry/saveDiary。
-    const syncDiaryCardToChat = async (entry: DiaryEntry, char: CharacterProfile): Promise<DiaryEntry> => {
-        if (!entry.charPage) return entry;
-        const cardData = buildDiaryCardPayload(entry, char);
-
-        if (entry.chatCardMessageId) {
-            try {
-                await DB.updateMessage(entry.chatCardMessageId, JSON.stringify(cardData));
-                await DB.updateMessageMetadata(entry.chatCardMessageId, prev => ({
-                    ...(prev || {}),
-                    scoreCard: cardData,
-                    source: 'journal-exchange',
-                }));
-                return entry;
-            } catch (e) {
-                console.warn('🗒 [Journal] 已存在的卡片更新失败, 重新创建:', e);
-            }
-        }
-        const newId = await DB.saveMessage({
-            charId: char.id,
-            role: 'system',
-            type: 'score_card',
-            content: JSON.stringify(cardData),
-            metadata: { scoreCard: cardData, source: 'journal-exchange' },
-        });
-        return { ...entry, chatCardMessageId: newId };
-    };
-
     const saveEntry = async (options: { silent?: boolean } = {}) => {
         if (!currentEntry || !selectedChar) return;
-        // 若该日记已经在聊天里有卡片（char 回复过 + 自动发送过），保存时同步更新卡片
-        let toSave = currentEntry;
-        if (currentEntry.chatCardMessageId && currentEntry.charPage) {
-            toSave = await syncDiaryCardToChat(currentEntry, selectedChar);
-        }
-        await DB.saveDiary(toSave);
-        if (toSave !== currentEntry) setCurrentEntry(toSave);
-        await loadDiaries(toSave.charId);
-        if (!options.silent) addToast('日记已保存', 'success');
+        setSaving(true);
+        try {
+            const card = currentEntry.chatCardMessageId && currentEntry.charPage
+                ? buildDiaryCardPayload(currentEntry, selectedChar) : undefined;
+            const saved = await DB.saveDiary(currentEntry, card);
+            if (owner.current !== selectedChar.id) return;
+            savedPage.current = JSON.stringify(saved.userPage);
+            if (saved.chatCardMessageId !== currentEntry.chatCardMessageId) {
+                setCurrentEntry(prev => prev && {...prev, chatCardMessageId: saved.chatCardMessageId});
+            }
+            await loadDiaries(saved.charId);
+            if (!options.silent) addToast('日记已保存', 'success');
+            if (!options.silent) trackEvent('保存日记');
+        } catch (error) {
+            if (options.silent) throw error;
+            addToast('日记未保存，请重试', 'error');
+        } finally { setSaving(false); }
     };
 
     const handleDeleteDiary = async (deletingDiary: DiaryEntry) => {
@@ -354,12 +351,13 @@ const JournalApp: React.FC = () => {
             variant: 'danger',
         });
         if (!ok) return;
-        // 同步删除聊天里的卡片（如果之前发过）
-        if (deletingDiary.chatCardMessageId) {
-            try { await DB.deleteMessage(deletingDiary.chatCardMessageId); }
-            catch (e) { console.warn('🗒 [Journal] 卡片删除失败 (可能已不存在):', e); }
+        try {
+            await DB.deleteDiary(deletingDiary);
+        } catch {
+            addToast('日记或聊天卡片已变化，未删除，请重新读取', 'error');
+            await loadDiaries(selectedChar.id);
+            return;
         }
-        await DB.deleteDiary(deletingDiary.id);
         await loadDiaries(selectedChar.id);
         addToast('日记已删除', 'success');
         trackEvent('删除一篇日记');
@@ -466,6 +464,7 @@ const JournalApp: React.FC = () => {
     // --- AI Interaction ---
 
     const handleExchange = async () => {
+        if (saving || isThinking) return;
 
         if (!currentEntry || !selectedChar || !apiConfig.apiKey) {
             addToast('配置错误或内容为空', 'error');
@@ -607,11 +606,10 @@ Structure:
             };
 
             const updatedEntry = { ...currentEntry, charPage };
-            // 自动发送 / 同步到聊天：char 有回复 → 卡片落地到对应角色的聊天历史。
-            // 重交换（同一日记重新让 char 写回复）会复用已有 chatCardMessageId 走更新而不是再创建一条。
-            const synced = await syncDiaryCardToChat(updatedEntry, selectedChar);
+            const synced = await DB.saveDiary(updatedEntry, buildDiaryCardPayload(updatedEntry, selectedChar));
+            if (owner.current !== selectedChar.id) return;
             setCurrentEntry(synced);
-            await DB.saveDiary(synced);
+            savedPage.current = JSON.stringify(synced.userPage);
             await loadDiaries(selectedChar.id);
             setActiveTab('char');
             addToast(isRewrite ? '角色日记已重新写好 · 已同步到聊天' : '对方已回复 · 已同步到聊天', 'success');
@@ -754,7 +752,7 @@ ${charPart}
             // 4. 标记 isArchived 防止重复
             const updatedDiary: DiaryEntry = { ...diary, isArchived: true };
             await DB.saveDiary(updatedDiary);
-            if (currentEntry?.id === diary.id) setCurrentEntry(updatedDiary);
+            setCurrentEntry(prev => prev?.id === diary.id ? {...prev, isArchived:true} : prev);
             await loadDiaries(selectedChar.id);
 
             // 5. 弹窗展示归档全貌
@@ -1051,8 +1049,8 @@ ${charPart}
                 </div>
 
                 <div className="sully-journal-calendar-list flex-1 overflow-y-auto p-5 pb-20 no-scrollbar">
-                    <button onClick={() => openEntry(getLocalDateStr())} className="sully-journal-new-entry w-full py-5 mb-8 border-2 border-dashed border-amber-200 rounded-2xl text-amber-500 font-bold flex items-center justify-center gap-2 hover:bg-amber-50 active:scale-95 transition-all">
-                        <span className="text-xl">+</span> 写今天的日记
+                    <button onClick={() => ready ? openEntry(getLocalDateStr()) : void loadDiaries(selectedChar.id)} className="sully-journal-new-entry w-full py-5 mb-8 border-2 border-dashed border-amber-200 rounded-2xl text-amber-500 font-bold flex items-center justify-center gap-2 hover:bg-amber-50 active:scale-95 transition-all">
+                        {ready ? <><span className="text-xl">+</span> 写今天的日记</> : '重新读取日记'}
                     </button>
                     
                     <div className="space-y-4">
@@ -1108,7 +1106,7 @@ ${charPart}
             {/* Editor Header */}
             <div className="sully-journal-editor-header bg-[#1a1a1a]/90 backdrop-blur-md text-white shrink-0 z-30" data-statusbar-tone="light" style={{ paddingTop: 'var(--chrome-top)' }}>
                 <div className="h-12 px-4 flex items-center justify-between">
-                    <BackButton onClick={() => setMode('calendar')} aria-label="返回日记列表" className="sully-journal-back text-white/60 hover:text-white" />
+                    <BackButton onClick={() => void leaveEditor()} aria-label="返回日记列表" className="sully-journal-back text-white/60 hover:text-white" />
                     <div className="flex gap-3">
                         <JournalAppearanceButton tone="dark" compact {...journalAppearanceButtonProps} />
                         {/* Toggle Char Sticker Visibility Button */}
@@ -1160,7 +1158,7 @@ ${charPart}
                                 )}
                             </button>
                         )}
-                        <button onClick={() => { saveEntry(); trackEvent('保存日记'); }} className="px-4 py-1.5 bg-white/10 rounded-full text-xs font-bold hover:bg-white/20 active:scale-95 transition-transform">
+                        <button disabled={saving || isThinking} onClick={() => void saveEntry()} className="px-4 py-1.5 bg-white/10 rounded-full text-xs font-bold hover:bg-white/20 active:scale-95 transition-transform">
                             保存
                         </button>
                     </div>

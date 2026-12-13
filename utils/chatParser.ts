@@ -445,12 +445,13 @@ export const ChatParser = {
                 input = { type: action === 'CONSUME' ? 'consume' : 'discard', name: fields[0] || '' };
             }
             try {
-                await recordHomeLifeEvent(charId, input, {
+                const result = await recordHomeLifeEvent(charId, input, {
                     source: 'chat', now: messageTimestamp,
                     eventId: homeSourceId ? `${homeSourceId}:HOME:${homeMatch[0].replace(/\s+/g, '')}` : undefined,
                 });
-            } catch (error) {
-                console.warn('[Home] 生活事件写入失败（不影响聊天）:', error);
+                if (result && !result.changed && result.summary.includes('同名')) addToast('栖居有同名条目，请核对' + input.name, 'info');
+            } catch {
+                addToast('栖居记录未保存，请在栖居中核对', 'error');
             }
         }
         content = content.replace(HOME_EVENT_RE, '').trim();

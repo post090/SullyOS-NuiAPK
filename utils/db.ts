@@ -1,3 +1,6 @@
+import { includeSources, receiveSource, readInbox, assignSource, type JobSource } from './jobInbox';
+import { readPlans, changePlan, listPlanItems, writePlanItem } from './jobPlanStore';
+type JobWriteCheck = Parameters<typeof writePlanItem>[4];
 import { saveCompanionCustomAction, type CompanionCustomAction } from './companionWardrobe';
 import { syncContractNote, appointmentIndex, readContractRecords, writeCalendarRecord } from './contractCalendarStore';
 import { stripContractSlots } from './contractAppointments';
@@ -129,7 +132,7 @@ const STORE_JOB_SESSIONS = 'job_sessions';   // v70: 上岸计划·求职会话�
 const STORE_JOB_POSITIONS = 'job_positions'; // v70: 上岸计划·岗位卡（keyPath=id；真实公司名只存 companyNameLocal，永不进 prompt）
 const STORE_JOB_NOTES = 'job_notes';         // v70: 上岸计划·笔记本（keyPath=id）
 const STORE_JOB_RESUMES = 'job_resumes';     // v70: 上岸计划·简历（keyPath=id，只存脱敏后文本）
-const STORE_JOB_PROFILE = 'job_profile';     // v71: 上岸计划·竞争力档案（keyPath=id，用户级单份 id='main'）
+const STORE_JOB_PROFILE = 'job_profile';     // v71: 上岸计划，主档 main、每轮档案、计划目录和来源索引
 const STORE_ANNIVERSARIES = 'anniversaries';
 const STORE_ROOM_TODOS = 'room_todos'; 
 const STORE_ROOM_NOTES = 'room_notes'; 
@@ -301,6 +304,11 @@ const transactionDone = (tx: IDBTransaction, label: string) => new Promise<void>
     tx.onerror = () => reject(tx.error);
     tx.onabort = () => reject(tx.error || new Error(`${label} aborted`));
 });
+
+function matchesDiaryCard(msg: Message, entry: DiaryEntry) {
+    return msg.charId === entry.charId && msg.type === 'score_card' && msg.metadata?.source === 'journal-exchange'
+        && msg.metadata.scoreCard?.type === 'diary_card' && msg.metadata.scoreCard.date === entry.date;
+}
 
 function makeSpaceOpener(DB_NAME: string) {
  let dbPromise: Promise<IDBDatabase> | null = null;
@@ -1486,17 +1494,18 @@ export const DB = {
     });
   },
 
-  saveMessage: async (msg: Omit<Message, 'id' | 'timestamp'> & { timestamp?: number }, voice?: StoredMessageVoice): Promise<number> => {
+  saveMessage: async (msg: Omit<Message, 'id' | 'timestamp'> & { timestamp?: number }, voice?: StoredMessageVoice, jobMaterial = false): Promise<number> => {
     const db = await openDB();
     return new Promise((resolve, reject) => {
-        const transaction = db.transaction([STORE_MESSAGES, STORE_ASSETS], 'readwrite');
+        const transaction = db.transaction(jobMaterial ? [STORE_MESSAGES, STORE_ASSETS, STORE_JOB_PROFILE] : [STORE_MESSAGES, STORE_ASSETS], 'readwrite');
         const store = transaction.objectStore(STORE_MESSAGES);
         const timestamp = typeof msg.timestamp === 'number' ? msg.timestamp : Date.now();
         const { timestamp: _ignored, ...payload } = msg;
         const request = store.add({ ...payload, timestamp });
         request.onsuccess = () => {
             const id = request.result as number;
-            clearStaleMemoryMirror(transaction, msg.charId, id);
+            if (jobMaterial) receiveSource(transaction, msg, id, timestamp);
+          clearStaleMemoryMirror(transaction, msg.charId, id);
             if (voice) putMessageVoice(transaction.objectStore(STORE_ASSETS), id, voice);
         };
         // request 成功后事务仍可能回滚。主动消息通知和定时任务销账都必须等提交。
@@ -1725,12 +1734,13 @@ export const DB = {
     await DB.deleteMessages([id]);
   },
 
-  deleteMessages: async (ids: number[]): Promise<void> => {
-      if (!ids.length) return;
+  deleteMessages: async (ids: number[], diary?: DiaryEntry): Promise<void> => {
+      if (!ids.length && !diary) return;
       const { preserveContentFavoritesBeforeMessageDeletion } = await import('./contentFavorites');
-      await preserveContentFavoritesBeforeMessageDeletion({ ids });
+      if (ids.length) await preserveContentFavoritesBeforeMessageDeletion({ ids });
       const db = await openDB();
       const storeNames = [STORE_MESSAGES, STORE_ASSETS];
+      if (diary) storeNames.push(STORE_DIARIES);
       const hasAnnStore = db.objectStoreNames.contains(STORE_VR_ANNOTATIONS);
       const hasCharStore = db.objectStoreNames.contains(STORE_CHARACTERS);
       if (hasAnnStore) storeNames.push(STORE_VR_ANNOTATIONS);
@@ -1745,12 +1755,22 @@ export const DB = {
           const deletedMessages: Message[] = [];
           let effects: ReturnType<typeof applyLibraryCardDeletionsInTx> | null = null;
           let remaining = uniqueIds.length;
+          if (diary) {
+              const entries = transaction.objectStore(STORE_DIARIES);
+              const current = entries.get(diary.id);
+              current.onsuccess = () => {
+                  const entry: DiaryEntry | undefined = current.result;
+                  if (entry?.charId !== diary.charId || entry.chatCardMessageId !== diary.chatCardMessageId) return transaction.abort();
+                  entries.delete(diary.id);
+              };
+          }
 
           for (const id of uniqueIds) {
               const req = store.get(id);
               req.onsuccess = () => {
                   const msg = req.result as Message | undefined;
                   if (msg) {
+                      if (diary && !matchesDiaryCard(msg, diary)) return transaction.abort();
                       deletedMessages.push(msg);
                       deleteLinkedSecretNotes(store, msg);
                   }
@@ -1836,12 +1856,14 @@ export const DB = {
       const db = await openDB();
       const transaction = db.transaction(STORE_GROUPS, 'readwrite');
       transaction.objectStore(STORE_GROUPS).put(group);
+      return transactionDone(transaction, 'saveGroup');
   },
 
   deleteGroup: async (id: string): Promise<void> => {
       const db = await openDB();
       const transaction = db.transaction(STORE_GROUPS, 'readwrite');
       transaction.objectStore(STORE_GROUPS).delete(id);
+      return transactionDone(transaction, 'deleteGroup');
   },
 
   getGroupMessages: async (groupId: string): Promise<Message[]> => {
@@ -1898,12 +1920,14 @@ export const DB = {
       const db = await openDB();
       const transaction = db.transaction(STORE_SOCIAL_POSTS, 'readwrite');
       transaction.objectStore(STORE_SOCIAL_POSTS).put(post);
+      return transactionDone(transaction, 'saveSocialPost');
   },
 
   deleteSocialPost: async (id: string): Promise<void> => {
       const db = await openDB();
       const transaction = db.transaction(STORE_SOCIAL_POSTS, 'readwrite');
       transaction.objectStore(STORE_SOCIAL_POSTS).delete(id);
+      return transactionDone(transaction, 'deleteSocialPost');
   },
 
   /** 一个事务删一批帖子（Spark 帖子保留清理用），评论在帖子行里，跟着一起删。 */
@@ -1924,6 +1948,7 @@ export const DB = {
       const db = await openDB();
       const transaction = db.transaction(STORE_SOCIAL_POSTS, 'readwrite');
       transaction.objectStore(STORE_SOCIAL_POSTS).clear();
+      return transactionDone(transaction, 'clearSocialPosts');
   },
 
   getEmojis: async (): Promise<Emoji[]> => {
@@ -1954,6 +1979,7 @@ export const DB = {
     const db = await openDB();
     const transaction = db.transaction(STORE_EMOJIS, 'readwrite');
     transaction.objectStore(STORE_EMOJIS).delete(name);
+      return transactionDone(transaction, 'deleteEmoji');
   },
 
   // A scan may be older than a re-import or a move in another tab.
@@ -2162,6 +2188,7 @@ export const DB = {
     const db = await openDB();
     const transaction = db.transaction(STORE_THEMES, 'readwrite');
     transaction.objectStore(STORE_THEMES).delete(id);
+      return transactionDone(transaction, 'deleteTheme');
   },
 
   getAllAssets: async (): Promise<{id: string, data: string}[]> => {
@@ -2505,12 +2532,14 @@ export const DB = {
     const db = await openDB();
     const transaction = db.transaction(STORE_JOURNAL_STICKERS, 'readwrite');
     transaction.objectStore(STORE_JOURNAL_STICKERS).put({ name, url });
+      return transactionDone(transaction, 'saveJournalSticker');
   },
 
   deleteJournalSticker: async (name: string): Promise<void> => {
     const db = await openDB();
     const transaction = db.transaction(STORE_JOURNAL_STICKERS, 'readwrite');
     transaction.objectStore(STORE_JOURNAL_STICKERS).delete(name);
+      return transactionDone(transaction, 'deleteJournalSticker');
   },
 
   saveGalleryImage: async (img: GalleryImage): Promise<void> => {
@@ -2660,12 +2689,14 @@ export const DB = {
       const db = await openDB();
       const transaction = db.transaction(STORE_XHS_STOCK, 'readwrite');
       transaction.objectStore(STORE_XHS_STOCK).put(img);
+      return transactionDone(transaction, 'saveXhsStockImage');
   },
 
   deleteXhsStockImage: async (id: string): Promise<void> => {
       const db = await openDB();
       const transaction = db.transaction(STORE_XHS_STOCK, 'readwrite');
       transaction.objectStore(STORE_XHS_STOCK).delete(id);
+      return transactionDone(transaction, 'deleteXhsStockImage');
   },
 
   updateXhsStockImageUsage: async (id: string): Promise<void> => {
@@ -2692,6 +2723,7 @@ export const DB = {
       const db = await openDB();
       const transaction = db.transaction(STORE_XHS_ACTIVITIES, 'readwrite');
       transaction.objectStore(STORE_XHS_ACTIVITIES).put(activity);
+      return transactionDone(transaction, 'saveXhsActivity');
   },
 
   getXhsActivities: async (characterId: string, limit?: number): Promise<XhsActivityRecord[]> => {
@@ -2725,6 +2757,7 @@ export const DB = {
       const db = await openDB();
       const transaction = db.transaction(STORE_XHS_ACTIVITIES, 'readwrite');
       transaction.objectStore(STORE_XHS_ACTIVITIES).delete(id);
+      return transactionDone(transaction, 'deleteXhsActivity');
   },
 
   clearXhsActivities: async (characterId: string): Promise<void> => {
@@ -2899,16 +2932,46 @@ export const DB = {
       });
   },
 
-  saveDiary: async (diary: DiaryEntry): Promise<void> => {
+  saveDiary: async (diary: DiaryEntry, card?: Record<string, unknown>): Promise<DiaryEntry> => {
       const db = await openDB();
-      const transaction = db.transaction(STORE_DIARIES, 'readwrite');
-      transaction.objectStore(STORE_DIARIES).put(diary);
+      const tx = db.transaction(card ? [STORE_DIARIES, STORE_MESSAGES, STORE_ASSETS] : STORE_DIARIES, 'readwrite');
+      const entries = tx.objectStore(STORE_DIARIES);
+      let saved = diary;
+      if (!card) entries.put(diary);
+      else {
+          const messages = tx.objectStore(STORE_MESSAGES);
+          const current = entries.get(diary.id);
+          current.onsuccess = () => {
+              const entry: DiaryEntry | undefined = current.result;
+              if (!entry || entry.charId !== diary.charId || entry.date !== diary.date) return tx.abort();
+              const payload = {content: JSON.stringify(card), metadata: {scoreCard: card, source: 'journal-exchange'}};
+              const create = () => {
+                  const add = messages.add({...payload, charId: diary.charId, role: 'system', type: 'score_card', timestamp: Date.now()});
+                  add.onsuccess = () => {
+                      const id = add.result as number;
+                      clearStaleMemoryMirror(tx, diary.charId, id);
+                      saved = {...diary, chatCardMessageId: id};
+                      entries.put(saved);
+                  };
+              };
+              if (!entry.chatCardMessageId) return create();
+              const old = messages.get(entry.chatCardMessageId);
+              old.onsuccess = () => {
+                  const msg: Message | undefined = old.result;
+                  if (!msg) return create();
+                  if (!matchesDiaryCard(msg, entry)) return tx.abort();
+                  messages.put({...msg, content: payload.content, metadata: {...msg.metadata, ...payload.metadata}});
+                  saved = {...diary, chatCardMessageId: msg.id};
+                  entries.put(saved);
+              };
+          };
+      }
+      await transactionDone(tx, '保存交换日记');
+      return saved;
   },
 
-  deleteDiary: async (id: string): Promise<void> => {
-      const db = await openDB();
-      const transaction = db.transaction(STORE_DIARIES, 'readwrite');
-      transaction.objectStore(STORE_DIARIES).delete(id);
+  deleteDiary: async (entry: DiaryEntry): Promise<void> => {
+      return DB.deleteMessages(entry.chatCardMessageId ? [entry.chatCardMessageId] : [], entry);
   },
 
   getContractRecords: async (charId: string) => readContractRecords(await openDB(), charId),
@@ -2962,12 +3025,14 @@ export const DB = {
       const db = await openDB();
       const transaction = db.transaction(STORE_TASKS_V2, 'readwrite');
       transaction.objectStore(STORE_TASKS_V2).put(task);
+      return transactionDone(transaction, 'saveTaskV2');
   },
 
   deleteTaskV2: async (id: string): Promise<void> => {
       const db = await openDB();
       const transaction = db.transaction(STORE_TASKS_V2, 'readwrite');
       transaction.objectStore(STORE_TASKS_V2).delete(id);
+      return transactionDone(transaction, 'deleteTaskV2');
   },
 
   // --- 资产系统（钱包 / 智能家居）---
@@ -3074,119 +3139,46 @@ export const DB = {
       db.transaction(STORE_CHAR_HOMES, 'readwrite').objectStore(STORE_CHAR_HOMES).delete(charId);
   },
 
-  // --- 上岸计划（求职工作台）---
+  // --- 上岸计划 ---
+  includeJobSources: async (plan: string, role: string, messages: number[]) => includeSources(await openDB(), plan, role, messages),
+  getJobInbox: async (plan: string, role?: string) => readInbox(await openDB(), plan, role),
+  assignJobSource: async (source: JobSource, dest?: string, skip?: boolean) => assignSource(await openDB(), source, dest, skip),
+  getJobPlans: async () => readPlans(await openDB()),
+  changeJobPlan: async (expected: string, edit: Parameters<typeof changePlan>[2]) =>
+      changePlan(await openDB(), expected, edit),
 
-  /** 全部会话，最近更新在前 */
-  getJobSessions: async (): Promise<JobSession[]> => {
-      const db = await openDB();
-      if (!db.objectStoreNames.contains(STORE_JOB_SESSIONS)) return [];
-      return new Promise((resolve, reject) => {
-          const req = db.transaction(STORE_JOB_SESSIONS, 'readonly').objectStore(STORE_JOB_SESSIONS).getAll();
-          req.onsuccess = () => resolve((req.result || []).sort((a: JobSession, b: JobSession) => b.updatedAt - a.updatedAt));
-          req.onerror = () => reject(req.error);
-      });
-  },
+  getJobSessions: async (planId?: string) =>
+      (await listPlanItems<JobSession>(await openDB(), STORE_JOB_SESSIONS, planId)).sort((a, b) => b.updatedAt - a.updatedAt),
+  saveJobSession: async (row: JobSession, check?: JobWriteCheck) =>
+      writePlanItem(await openDB(), STORE_JOB_SESSIONS, row, false, check),
+  deleteJobSession: async (id: string, check?: JobWriteCheck) =>
+      writePlanItem(await openDB(), STORE_JOB_SESSIONS, {id}, true, check),
 
-  saveJobSession: async (session: JobSession): Promise<void> => {
-      const db = await openDB();
-      db.transaction(STORE_JOB_SESSIONS, 'readwrite').objectStore(STORE_JOB_SESSIONS).put(session);
-  },
+  getJobPositions: async (planId?: string) =>
+      (await listPlanItems<JobPosition>(await openDB(), STORE_JOB_POSITIONS, planId)).sort((a, b) => b.updatedAt - a.updatedAt),
+  saveJobPosition: async (row: JobPosition, check?: JobWriteCheck) =>
+      writePlanItem(await openDB(), STORE_JOB_POSITIONS, row, false, check),
+  deleteJobPosition: async (id: string, check?: JobWriteCheck) =>
+      writePlanItem(await openDB(), STORE_JOB_POSITIONS, {id}, true, check),
 
-  deleteJobSession: async (id: string): Promise<void> => {
-      const db = await openDB();
-      db.transaction(STORE_JOB_SESSIONS, 'readwrite').objectStore(STORE_JOB_SESSIONS).delete(id);
-  },
+  getJobNotes: async (planId?: string) =>
+      (await listPlanItems<JobNote>(await openDB(), STORE_JOB_NOTES, planId)).sort((a, b) => (b.updatedAt ?? b.createdAt) - (a.updatedAt ?? a.createdAt)),
+  saveJobNote: async (row: JobNote, check?: JobWriteCheck) =>
+      writePlanItem(await openDB(), STORE_JOB_NOTES, row, false, check),
+  deleteJobNote: async (id: string, check?: JobWriteCheck) =>
+      writePlanItem(await openDB(), STORE_JOB_NOTES, {id}, true, check),
 
-  /** 全部岗位卡，最近更新在前 */
-  getJobPositions: async (): Promise<JobPosition[]> => {
-      const db = await openDB();
-      if (!db.objectStoreNames.contains(STORE_JOB_POSITIONS)) return [];
-      return new Promise((resolve, reject) => {
-          const req = db.transaction(STORE_JOB_POSITIONS, 'readonly').objectStore(STORE_JOB_POSITIONS).getAll();
-          req.onsuccess = () => resolve((req.result || []).sort((a: JobPosition, b: JobPosition) => b.updatedAt - a.updatedAt));
-          req.onerror = () => reject(req.error);
-      });
-  },
+  getJobResumes: async (planId?: string) =>
+      (await listPlanItems<JobResume>(await openDB(), STORE_JOB_RESUMES, planId)).sort((a, b) => b.createdAt - a.createdAt),
+  saveJobResume: async (row: JobResume, check?: JobWriteCheck) =>
+      writePlanItem(await openDB(), STORE_JOB_RESUMES, row, false, check),
+  deleteJobResume: async (id: string, check?: JobWriteCheck) =>
+      writePlanItem(await openDB(), STORE_JOB_RESUMES, {id}, true, check),
 
-  saveJobPosition: async (position: JobPosition): Promise<void> => {
-      const db = await openDB();
-      return new Promise((resolve, reject) => {
-          const tx = db.transaction(STORE_JOB_POSITIONS, 'readwrite');
-          tx.objectStore(STORE_JOB_POSITIONS).put(position);
-          tx.oncomplete = () => resolve();
-          tx.onerror = () => reject(tx.error);
-          tx.onabort = () => reject(tx.error);
-      });
-  },
-
-  deleteJobPosition: async (id: string): Promise<void> => {
-      const db = await openDB();
-      return new Promise((resolve, reject) => {
-          const tx = db.transaction(STORE_JOB_POSITIONS, 'readwrite');
-          tx.objectStore(STORE_JOB_POSITIONS).delete(id);
-          tx.oncomplete = () => resolve();
-          tx.onerror = () => reject(tx.error);
-          tx.onabort = () => reject(tx.error);
-      });
-  },
-
-  /** 全部笔记，新的在前 */
-  getJobNotes: async (): Promise<JobNote[]> => {
-      const db = await openDB();
-      if (!db.objectStoreNames.contains(STORE_JOB_NOTES)) return [];
-      return new Promise((resolve, reject) => {
-          const req = db.transaction(STORE_JOB_NOTES, 'readonly').objectStore(STORE_JOB_NOTES).getAll();
-          req.onsuccess = () => resolve((req.result || []).sort((a: JobNote, b: JobNote) => (b.updatedAt ?? b.createdAt) - (a.updatedAt ?? a.createdAt)));
-          req.onerror = () => reject(req.error);
-      });
-  },
-
-  saveJobNote: async (note: JobNote): Promise<void> => {
-      const db = await openDB();
-      db.transaction(STORE_JOB_NOTES, 'readwrite').objectStore(STORE_JOB_NOTES).put(note);
-  },
-
-  deleteJobNote: async (id: string): Promise<void> => {
-      const db = await openDB();
-      db.transaction(STORE_JOB_NOTES, 'readwrite').objectStore(STORE_JOB_NOTES).delete(id);
-  },
-
-  /** 全部简历（已脱敏），新的在前 */
-  getJobResumes: async (): Promise<JobResume[]> => {
-      const db = await openDB();
-      if (!db.objectStoreNames.contains(STORE_JOB_RESUMES)) return [];
-      return new Promise((resolve, reject) => {
-          const req = db.transaction(STORE_JOB_RESUMES, 'readonly').objectStore(STORE_JOB_RESUMES).getAll();
-          req.onsuccess = () => resolve((req.result || []).sort((a: JobResume, b: JobResume) => b.createdAt - a.createdAt));
-          req.onerror = () => reject(req.error);
-      });
-  },
-
-  saveJobResume: async (resume: JobResume): Promise<void> => {
-      const db = await openDB();
-      db.transaction(STORE_JOB_RESUMES, 'readwrite').objectStore(STORE_JOB_RESUMES).put(resume);
-  },
-
-  deleteJobResume: async (id: string): Promise<void> => {
-      const db = await openDB();
-      db.transaction(STORE_JOB_RESUMES, 'readwrite').objectStore(STORE_JOB_RESUMES).delete(id);
-  },
-
-  /** 竞争力档案（用户级单份 id='main'）；表未建/未写过返回 null */
-  getJobProfile: async (): Promise<JobProfile | null> => {
-      const db = await openDB();
-      if (!db.objectStoreNames.contains(STORE_JOB_PROFILE)) return null;
-      return new Promise((resolve, reject) => {
-          const req = db.transaction(STORE_JOB_PROFILE, 'readonly').objectStore(STORE_JOB_PROFILE).get('main');
-          req.onsuccess = () => resolve(req.result || null);
-          req.onerror = () => reject(req.error);
-      });
-  },
-
-  saveJobProfile: async (profile: JobProfile): Promise<void> => {
-      const db = await openDB();
-      db.transaction(STORE_JOB_PROFILE, 'readwrite').objectStore(STORE_JOB_PROFILE).put({ ...profile, id: 'main' });
-  },
+  getJobProfile: async (planId?: string): Promise<JobProfile | null> =>
+      (await listPlanItems<JobProfile>(await openDB(), STORE_JOB_PROFILE, planId))[0] ?? null,
+  saveJobProfile: async (row: JobProfile, check?: JobWriteCheck) =>
+      writePlanItem(await openDB(), STORE_JOB_PROFILE, row, false, check),
 
   /**
    * 老任务（STORE_TASKS）→ 新任务（STORE_TASKS_V2）一次性迁移。
@@ -3309,6 +3301,7 @@ export const DB = {
       const db = await openDB();
       const transaction = db.transaction(STORE_ROOM_TODOS, 'readwrite');
       transaction.objectStore(STORE_ROOM_TODOS).put(todo);
+      return transactionDone(transaction, 'saveRoomTodo');
   },
 
   getRoomNotes: async (charId: string): Promise<RoomNote[]> => {
@@ -3328,12 +3321,14 @@ export const DB = {
       const db = await openDB();
       const transaction = db.transaction(STORE_ROOM_NOTES, 'readwrite');
       transaction.objectStore(STORE_ROOM_NOTES).put(note);
+      return transactionDone(transaction, 'saveRoomNote');
   },
 
   deleteRoomNote: async (id: string): Promise<void> => {
       const db = await openDB();
       const transaction = db.transaction(STORE_ROOM_NOTES, 'readwrite');
       transaction.objectStore(STORE_ROOM_NOTES).delete(id);
+      return transactionDone(transaction, 'deleteRoomNote');
   },
 
   // ─── Daily Schedule (角色日程表) ───
@@ -3401,6 +3396,7 @@ export const DB = {
       const db = await openDB();
       const transaction = db.transaction(STORE_HOTNEWS, 'readwrite');
       transaction.objectStore(STORE_HOTNEWS).put(snapshot);
+      return transactionDone(transaction, 'saveHotNewsSnapshot');
   },
 
   // 拿最近一次快照（按 fetchedAt 倒序），失败兜底与 App 展示用
@@ -3491,12 +3487,14 @@ export const DB = {
       const db = await openDB();
       const transaction = db.transaction(STORE_HANDBOOK, 'readwrite');
       transaction.objectStore(STORE_HANDBOOK).put(entry);
+      return transactionDone(transaction, 'saveHandbook');
   },
 
   deleteHandbook: async (date: string): Promise<void> => {
       const db = await openDB();
       const transaction = db.transaction(STORE_HANDBOOK, 'readwrite');
       transaction.objectStore(STORE_HANDBOOK).delete(date);
+      return transactionDone(transaction, 'deleteHandbook');
   },
 
   // ─── Trackers (手账打卡引擎) ───
@@ -3740,6 +3738,7 @@ export const DB = {
       const db = await openDB();
       const transaction = db.transaction(STORE_COURSES, 'readwrite');
       transaction.objectStore(STORE_COURSES).delete(id);
+      return transactionDone(transaction, 'deleteCourse');
   },
 
   // --- Quiz / Practice Book ---
@@ -3759,12 +3758,14 @@ export const DB = {
       const db = await openDB();
       const transaction = db.transaction(STORE_QUIZZES, 'readwrite');
       transaction.objectStore(STORE_QUIZZES).put(quiz);
+      return transactionDone(transaction, 'saveQuiz');
   },
 
   deleteQuiz: async (id: string): Promise<void> => {
       const db = await openDB();
       const transaction = db.transaction(STORE_QUIZZES, 'readwrite');
       transaction.objectStore(STORE_QUIZZES).delete(id);
+      return transactionDone(transaction, 'deleteQuiz');
   },
 
   getAllGames: async (): Promise<GameSession[]> => {
@@ -3783,12 +3784,14 @@ export const DB = {
       const db = await openDB();
       const transaction = db.transaction(STORE_GAMES, 'readwrite');
       transaction.objectStore(STORE_GAMES).put({ ...game, widgetDigest: gameWidgetDigest(game) });
+      return transactionDone(transaction, 'saveGame');
   },
 
   deleteGame: async (id: string): Promise<void> => {
       const db = await openDB();
       const transaction = db.transaction(STORE_GAMES, 'readwrite');
       transaction.objectStore(STORE_GAMES).delete(id);
+      return transactionDone(transaction, 'deleteGame');
   },
 
   getAllWorldbooks: async (): Promise<Worldbook[]> => {
@@ -3807,12 +3810,14 @@ export const DB = {
       const db = await openDB();
       const transaction = db.transaction(STORE_WORLDBOOKS, 'readwrite');
       transaction.objectStore(STORE_WORLDBOOKS).put(book);
+      return transactionDone(transaction, 'saveWorldbook');
   },
 
   deleteWorldbook: async (id: string): Promise<void> => {
       const db = await openDB();
       const transaction = db.transaction(STORE_WORLDBOOKS, 'readwrite');
       transaction.objectStore(STORE_WORLDBOOKS).delete(id);
+      return transactionDone(transaction, 'deleteWorldbook');
   },
 
   // Read current records and update the library + mounted caches atomically.
@@ -3945,6 +3950,7 @@ export const DB = {
       const db = await openDB();
       const transaction = db.transaction(STORE_STORY_THEATER_PRESETS, 'readwrite');
       transaction.objectStore(STORE_STORY_THEATER_PRESETS).delete(id);
+      return transactionDone(transaction, 'deleteStoryTheaterPreset');
   },
 
   getStoryTheaterMasks: async (): Promise<StoryTheaterMask[]> => {
@@ -3972,6 +3978,7 @@ export const DB = {
       const db = await openDB();
       const transaction = db.transaction(STORE_STORY_THEATER_MASKS, 'readwrite');
       transaction.objectStore(STORE_STORY_THEATER_MASKS).delete(id);
+      return transactionDone(transaction, 'deleteStoryTheaterMask');
   },
 
   // ─── 自定义 App（docs/custom-apps.md「数据」）──────────────────
@@ -4067,12 +4074,14 @@ export const DB = {
       const db = await openDB();
       const transaction = db.transaction(STORE_NOVELS, 'readwrite');
       transaction.objectStore(STORE_NOVELS).put(novel);
+      return transactionDone(transaction, 'saveNovel');
   },
 
   deleteNovel: async (id: string): Promise<void> => {
       const db = await openDB();
       const transaction = db.transaction(STORE_NOVELS, 'readwrite');
       transaction.objectStore(STORE_NOVELS).delete(id);
+      return transactionDone(transaction, 'deleteNovel');
   },
 
   // --- VR World 「彼方」 全局小说库 ---
@@ -4276,6 +4285,7 @@ export const DB = {
       const db = await openDB();
       const transaction = db.transaction(STORE_CC_PARTS, 'readwrite');
       transaction.objectStore(STORE_CC_PARTS).delete(id);
+      return transactionDone(transaction, 'deleteCustomCreatorPart');
   },
 
   // --- 听歌房共享状态（单例 id='state'） ---
@@ -4294,6 +4304,7 @@ export const DB = {
       const db = await openDB();
       const transaction = db.transaction(STORE_VR_MUSIC, 'readwrite');
       transaction.objectStore(STORE_VR_MUSIC).put({ ...state, id: 'state' });
+      return transactionDone(transaction, 'saveVRMusicRoom');
   },
 
   // --- 留言簿共享状态（单例 id='board'） ---
@@ -4435,6 +4446,7 @@ export const DB = {
       const db = await openDB();
       const transaction = db.transaction(STORE_VR_LETTERS, 'readwrite');
       transaction.objectStore(STORE_VR_LETTERS).put(letter);
+      return transactionDone(transaction, 'saveVRLetter');
   },
 
   saveVRLetters: async (letters: VRLetter[]): Promise<void> => {
@@ -4453,6 +4465,7 @@ export const DB = {
       const db = await openDB();
       const transaction = db.transaction(STORE_VR_LETTERS, 'readwrite');
       transaction.objectStore(STORE_VR_LETTERS).delete(id);
+      return transactionDone(transaction, 'deleteVRLetter');
   },
 
   // --- 家园（世界定义 + 演绎历史）---
@@ -4872,12 +4885,14 @@ export const DB = {
       const db = await openDB();
       const transaction = db.transaction(STORE_BANK_TX, 'readwrite');
       transaction.objectStore(STORE_BANK_TX).put(txData);
+      return transactionDone(transaction, 'saveTransaction');
   },
 
   deleteTransaction: async (id: string): Promise<void> => {
       const db = await openDB();
       const transaction = db.transaction(STORE_BANK_TX, 'readwrite');
       transaction.objectStore(STORE_BANK_TX).delete(id);
+      return transactionDone(transaction, 'deleteTransaction');
   },
 
   // --- Songs (Songwriting App) ---
@@ -4909,6 +4924,7 @@ export const DB = {
       const db = await openDB();
       const transaction = db.transaction(STORE_SONGS, 'readwrite');
       transaction.objectStore(STORE_SONGS).delete(id);
+      return transactionDone(transaction, 'deleteSong');
   },
 
   // --- Guidebook (攻略本) ---
@@ -4928,12 +4944,14 @@ export const DB = {
       const db = await openDB();
       const transaction = db.transaction(STORE_GUIDEBOOK, 'readwrite');
       transaction.objectStore(STORE_GUIDEBOOK).put(session);
+      return transactionDone(transaction, 'saveGuidebookSession');
   },
 
   deleteGuidebookSession: async (id: string): Promise<void> => {
       const db = await openDB();
       const transaction = db.transaction(STORE_GUIDEBOOK, 'readwrite');
       transaction.objectStore(STORE_GUIDEBOOK).delete(id);
+      return transactionDone(transaction, 'deleteGuidebookSession');
   },
 
   // ── LifeSim (模拟人生) ────────────────────────────────────
@@ -4962,6 +4980,7 @@ export const DB = {
       const db = await openDB();
       const transaction = db.transaction(STORE_LIFE_SIM, 'readwrite');
       transaction.objectStore(STORE_LIFE_SIM).clear();
+      return transactionDone(transaction, 'clearLifeSimState');
   },
 
   getRawStoreData: async (storeName: string): Promise<any[]> => {
@@ -5229,7 +5248,7 @@ export const DB = {
           STORE_ASSETS, STORE_GALLERY, STORE_USER, STORE_DIARIES,
           STORE_TASKS, STORE_TASKS_V2, STORE_ANNIVERSARIES, STORE_ROOM_TODOS, STORE_ROOM_NOTES,
           STORE_CHAR_WALLETS, STORE_WALLET_TX, STORE_CHAR_HOMES,
-          STORE_JOB_SESSIONS, STORE_JOB_POSITIONS, STORE_JOB_NOTES, STORE_JOB_RESUMES,
+          STORE_JOB_SESSIONS, STORE_JOB_POSITIONS, STORE_JOB_NOTES, STORE_JOB_RESUMES, STORE_JOB_PROFILE,
           STORE_GROUPS, STORE_JOURNAL_STICKERS, STORE_SOCIAL_POSTS, STORE_COURSES, STORE_GAMES, STORE_WORLDBOOKS, STORE_STORY_THEATERS, STORE_STORY_THEATER_PRESETS, STORE_STORY_THEATER_MASKS, STORE_NOVELS, STORE_SONGS,
           STORE_BANK_TX, STORE_BANK_DATA,
           STORE_XHS_ACTIVITIES, STORE_XHS_OWNED_POSTS, STORE_XHS_STOCK,

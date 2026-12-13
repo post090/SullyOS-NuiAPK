@@ -1,5 +1,6 @@
 
 import React, { useState, useEffect, useCallback } from 'react';
+import { useBackGuard } from '../hooks/useBackGuard';
 import { useOS } from '../context/OSContext';
 import { DB } from '../utils/db';
 import { XhsStockImage } from '../types';
@@ -18,6 +19,14 @@ const XhsStockApp: React.FC = () => {
         isOpen: boolean; title: string; message: string;
         variant: 'danger' | 'warning' | 'info'; onConfirm: () => void;
     } | null>(null);
+    const lock = React.useRef(false);
+    const [saving, setSaving] = useState(false);
+    const back = () => {
+        if (lock.current) return;
+        if (view === 'add') setView('list');
+        else closeApp();
+    };
+    useBackGuard([[!!confirmDialog, () => setConfirmDialog(null)], [view === 'add', back]]);
     const [filterTag, setFilterTag] = useState<string | null>(null);
 
     const loadImages = useCallback(async () => {
@@ -35,6 +44,7 @@ const XhsStockApp: React.FC = () => {
         : images;
 
     const handleAdd = async () => {
+        if (lock.current || !previewOk) return;
         const url = newUrl.trim();
         if (!url) { addToast('请填写图片URL', 'error'); return; }
         if (!/^https?:\/\//i.test(url)) { addToast('URL必须以 http(s):// 开头', 'error'); return; }
@@ -50,12 +60,17 @@ const XhsStockApp: React.FC = () => {
             usedCount: 0,
         };
 
-        await DB.saveXhsStockImage(img);
+        lock.current = true;
+        setSaving(true);
+        try { await DB.saveXhsStockImage(img); }
+        catch { addToast('照片未保存，请重试', 'error'); return; }
+        finally { lock.current = false; setSaving(false); }
+        setImages(old => [img,...old]);
         setNewUrl('');
         setNewTags('');
         setPreviewOk(null);
         setView('list');
-        await loadImages();
+        setFilterTag(null);
         addToast('图片已入库', 'success');
     };
 
@@ -66,8 +81,9 @@ const XhsStockApp: React.FC = () => {
             message: `确定删除这张图片吗？\n标签: ${img.tags.join(', ')}`,
             variant: 'danger',
             onConfirm: async () => {
-                await DB.deleteXhsStockImage(img.id);
-                await loadImages();
+                try { await DB.deleteXhsStockImage(img.id); }
+                catch { addToast('删除失败，请重试', 'error'); return; }
+                setImages(rows => rows.filter(item => item.id !== img.id));
                 addToast('已删除', 'success');
                 setConfirmDialog(null);
             }
@@ -81,7 +97,7 @@ const XhsStockApp: React.FC = () => {
                 <label className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-2 block">图片URL</label>
                 <input
                     type="url"
-                    value={newUrl}
+                    disabled={saving} value={newUrl}
                     onChange={e => { setNewUrl(e.target.value); setPreviewOk(null); }}
                     placeholder="https://your-image-host.com/image.jpg"
                     className="w-full px-4 py-3 rounded-2xl bg-white border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-red-300 focus:border-transparent placeholder:text-slate-300"
@@ -92,7 +108,7 @@ const XhsStockApp: React.FC = () => {
             {newUrl && /^https?:\/\//i.test(newUrl) && (
                 <div className="rounded-2xl overflow-hidden bg-slate-100 border border-slate-200 relative" style={{ maxHeight: 200 }}>
                     <img
-                        src={newUrl}
+                        key={newUrl} src={newUrl}
                         className="w-full h-full object-contain"
                         style={{ maxHeight: 200 }}
                         onLoad={() => setPreviewOk(true)}
@@ -112,7 +128,7 @@ const XhsStockApp: React.FC = () => {
                 <label className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-2 block">标签 (空格/逗号分隔)</label>
                 <input
                     type="text"
-                    value={newTags}
+                    disabled={saving} value={newTags}
                     onChange={e => setNewTags(e.target.value)}
                     placeholder="美食 咖啡 下午茶 或 #穿搭 #日常"
                     className="w-full px-4 py-3 rounded-2xl bg-white border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-red-300 focus:border-transparent placeholder:text-slate-300"
@@ -129,10 +145,10 @@ const XhsStockApp: React.FC = () => {
             {/* Submit */}
             <button
                 onClick={handleAdd}
-                disabled={!newUrl || previewOk === false}
+                disabled={saving || !previewOk || !newTags.trim()}
                 className="w-full py-3.5 bg-gradient-to-r from-red-400 to-rose-500 text-white font-bold rounded-2xl shadow-lg active:scale-[0.98] transition-transform disabled:opacity-40 disabled:pointer-events-none text-sm"
             >
-                添加到图库
+                {saving ? '正在保存…' : '添加到图库'}
             </button>
         </div>
     );
@@ -228,7 +244,7 @@ const XhsStockApp: React.FC = () => {
             {/* Header */}
             <div className="bg-white/80 backdrop-blur-xl border-b border-slate-100/60 shrink-0 z-10" style={{ paddingTop: 'var(--chrome-top)' }}>
                 <div className="h-14 flex items-center px-4">
-                    <BackButton onClick={view === 'add' ? () => setView('list') : closeApp} className="text-slate-600" />
+                    <BackButton onClick={back} className="text-slate-600" />
                     <h1 className="text-lg font-semibold text-slate-800 ml-2 tracking-tight">
                         {view === 'add' ? '添加图片' : '小红书图库'}
                     </h1>

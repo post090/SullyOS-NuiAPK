@@ -1,3 +1,5 @@
+import { DB } from '../utils/db';
+import { sharePlainText } from '../utils/shareExport';
 import { ApiSecretInput } from '../components/settings/ApiInput';
 
 import { extractLlmContent } from '../utils/llmContent';
@@ -139,6 +141,31 @@ const BrowserApp: React.FC = () => {
 
     // Refs
     const scrollRef = useRef<HTMLDivElement>(null);
+
+    const [bookmarks, setBookmarks] = useState<string[]>();
+    const [savingBookmark, setSavingBookmark] = useState(false);
+    const bookmarked = bookmarks?.includes(currentUrl) ?? false;
+    const canShare = /^https?:\/\//i.test(currentUrl);
+    useEffect(() => {
+        DB.getAsset('browser_bookmarks').then(raw => {
+            const values = raw ? JSON.parse(raw) : [];
+            if (!Array.isArray(values) || !values.every(url => typeof url === 'string' && /^https?:\/\//i.test(url))) {
+                throw new Error('书签格式无效');
+            }
+            setBookmarks(values);
+        }).catch(() => addToast('书签读取失败', 'error'));
+    }, []);
+    const toggleBookmark = async () => {
+        if (!bookmarks || savingBookmark) return;
+        const next = bookmarked ? bookmarks.filter(url => url !== currentUrl) : [currentUrl, ...bookmarks];
+        setSavingBookmark(true);
+        try {
+            await DB.saveAsset('browser_bookmarks', JSON.stringify(next));
+            setBookmarks(next);
+            addToast(bookmarked ? '已移除书签' : '已添加书签', 'success');
+        } catch { addToast('书签未保存，请重试', 'error'); }
+        finally { setSavingBookmark(false); }
+    };
 
     // Initial Load
     useEffect(() => {
@@ -410,7 +437,7 @@ Generate realistic results linking to hypothetical URLs.`;
     };
 
     const renderStartPage = () => (
-        <div className="flex flex-col items-center justify-center h-full pb-20 p-4 animate-fade-in">
+        <div className="flex flex-col items-center justify-center min-h-full pb-20 p-4 animate-fade-in">
             <div className="text-5xl font-bold text-slate-300 mb-8 flex flex-col items-center gap-2">
                 <GlobeSimple size={48} className="text-slate-300" />
                 <span className="text-2xl tracking-widest uppercase">Sully Browser</span>
@@ -454,6 +481,12 @@ Generate realistic results linking to hypothetical URLs.`;
                 ))}
             </div>
             
+            {!!bookmarks?.length && <div className="mt-6 w-full max-w-sm shrink-0 px-4">
+                <h3 className="mb-1 text-xs font-bold text-slate-500">书签</h3>
+                <div className="max-h-28 overflow-y-auto no-scrollbar">
+                    {bookmarks.map(url => <button key={url} onClick={() => navigate(url)} className="block w-full rounded-xl px-2 py-2 text-left text-xs truncate text-slate-600 hover:bg-slate-100 focus-visible:ring-2 focus-visible:ring-primary">{url}</button>)}
+                </div>
+            </div>}
             <div className="mt-12 text-center">
                 <button 
                     onClick={() => setShowSettings(true)}
@@ -534,11 +567,11 @@ Generate realistic results linking to hypothetical URLs.`;
 
             {/* Bottom Toolbar */}
             <div className="h-12 bg-slate-50 border-t border-slate-200 flex justify-between items-center px-6 pb-safe shrink-0 z-20">
-                <button onClick={handleBack} disabled={historyIndex <= 0} className="p-2 text-slate-500 disabled:opacity-30 active:scale-90 transition-transform"><svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="w-5 h-5"><path strokeLinecap="round" strokeLinejoin="round" d="M15.75 19.5 8.25 12l7.5-7.5" /></svg></button>
-                <button onClick={handleForward} disabled={historyIndex >= history.length - 1} className="p-2 text-slate-500 disabled:opacity-30 active:scale-90 transition-transform rotate-180"><svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="w-5 h-5"><path strokeLinecap="round" strokeLinejoin="round" d="M15.75 19.5 8.25 12l7.5-7.5" /></svg></button>
-                <button className="p-2 text-slate-500 active:scale-90 transition-transform"><svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="w-5 h-5"><path strokeLinecap="round" strokeLinejoin="round" d="M3 16.5v2.25A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75V16.5m-13.5-9L12 3m0 0 4.5 4.5M12 3v13.5" /></svg></button>
-                <button onClick={() => navigate('home://start')} className="p-2 text-slate-500 active:scale-90 transition-transform"><svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="w-5 h-5"><path strokeLinecap="round" strokeLinejoin="round" d="m2.25 12 8.954-8.955c.44-.439 1.152-.439 1.591 0L21.75 12M4.5 9.75v10.125c0 .621.504 1.125 1.125 1.125H9.75v-4.875c0-.621.504-1.125-1.125-1.125h2.25c.621 0 1.125.504 1.125 1.125V21h4.125c.621 0 1.125-.504 1.125-1.125V9.75M8.25 21h8.25" /></svg></button>
-                <button className="p-2 text-slate-500 active:scale-90 transition-transform"><svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="w-5 h-5"><path strokeLinecap="round" strokeLinejoin="round" d="M16.5 3.75V16.5L12 14.25 7.5 16.5V3.75m9 0H18A2.25 2.25 0 0 1 20.25 6v12A2.25 2.25 0 0 1 18 20.25H6A2.25 2.25 0 0 1 3.75 18V6A2.25 2.25 0 0 1 6 3.75h1.5m9 0h-9" /></svg></button>
+                <button aria-label="后退" onClick={handleBack} disabled={historyIndex <= 0} className="p-2 text-slate-500 disabled:opacity-30 active:scale-90 transition-transform"><svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="w-5 h-5"><path strokeLinecap="round" strokeLinejoin="round" d="M15.75 19.5 8.25 12l7.5-7.5" /></svg></button>
+                <button aria-label="前进" onClick={handleForward} disabled={historyIndex >= history.length - 1} className="p-2 text-slate-500 disabled:opacity-30 active:scale-90 transition-transform rotate-180"><svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="w-5 h-5"><path strokeLinecap="round" strokeLinejoin="round" d="M15.75 19.5 8.25 12l7.5-7.5" /></svg></button>
+                <button aria-label="分享网址" disabled={!canShare} onClick={() => void sharePlainText(currentUrl, addToast)} className="disabled:opacity-30 aria-pressed:text-primary p-2 text-slate-500 active:scale-90 transition-transform"><svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="w-5 h-5"><path strokeLinecap="round" strokeLinejoin="round" d="M3 16.5v2.25A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75V16.5m-13.5-9L12 3m0 0 4.5 4.5M12 3v13.5" /></svg></button>
+                <button aria-label="主页" onClick={() => navigate('home://start')} className="p-2 text-slate-500 active:scale-90 transition-transform"><svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="w-5 h-5"><path strokeLinecap="round" strokeLinejoin="round" d="m2.25 12 8.954-8.955c.44-.439 1.152-.439 1.591 0L21.75 12M4.5 9.75v10.125c0 .621.504 1.125 1.125 1.125H9.75v-4.875c0-.621.504-1.125-1.125-1.125h2.25c.621 0 1.125.504 1.125 1.125V21h4.125c.621 0 1.125-.504 1.125-1.125V9.75M8.25 21h8.25" /></svg></button>
+                <button aria-label={bookmarked ? "移除书签" : "添加书签"} aria-pressed={bookmarked} disabled={!canShare || !bookmarks || savingBookmark} onClick={toggleBookmark} className="disabled:opacity-30 aria-pressed:text-primary p-2 text-slate-500 active:scale-90 transition-transform"><svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="w-5 h-5"><path strokeLinecap="round" strokeLinejoin="round" d="M16.5 3.75V16.5L12 14.25 7.5 16.5V3.75m9 0H18A2.25 2.25 0 0 1 20.25 6v12A2.25 2.25 0 0 1 18 20.25H6A2.25 2.25 0 0 1 3.75 18V6A2.25 2.25 0 0 1 6 3.75h1.5m9 0h-9" /></svg></button>
             </div>
 
             {/* Settings Modal */}

@@ -130,15 +130,15 @@ export async function parseResumeIntoProfile(resume: JobResume, apiConfig: APICo
     if (!apiConfig?.baseUrl || !apiConfig?.apiKey || !apiConfig?.model) {
         throw new Error('还没配置可用的 API');
     }
-    const positions = await DB.getJobPositions();
+    const positions = await DB.getJobPositions(resume.planId ?? 'main');
     const safeText = codifyCompanies(resume.rawText || '', positions).slice(0, 12000);
     if (safeText.replace(/\s/g, '').length < 20) throw new Error('这份简历内容太短，解析不出东西');
 
     const raw = await callJsonLLM(apiConfig, RESUME_PARSE_SYSTEM, `简历文本（已脱敏）：\n\n${safeText}`);
     const draft = normalizeDraft(raw);
-    const existing = await DB.getJobProfile();
+    const existing = await DB.getJobProfile(resume.planId ?? 'main');
     const merged = mergeAiDraft(existing, draft);
-    await DB.saveJobProfile(merged);
+    await DB.saveJobProfile({...merged, planId: resume.planId ?? 'main'});
     return merged;
 }
 

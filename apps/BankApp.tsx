@@ -271,7 +271,8 @@ export default function BankApp() {
             variant: 'danger',
         });
         if (!confirmed) return;
-        await DB.deleteTransaction(id);
+        try { await DB.deleteTransaction(id); }
+        catch { addToast('账目未删除，请重试', 'error'); return; }
         trackEvent('删除一笔账');
 
         txRef.current = txRef.current.filter((t) => t.id !== id);

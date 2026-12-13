@@ -15,6 +15,9 @@ export default function VoyageParty({ letter, actor, letters }: { letter:TravelI
     useEffect(() => () => {controller.current?.abort();}, []);
     const guest = available.find(c => c.id === guestId);
     const child = guest && letters.find(row => row.charId === guest.id && row.partyOrigin?.id === letter.id && row.partyOrigin.digest === letter.approvedPlan?.digest);
+    const offer = letter.partyOffers?.[guestId];
+    const hostChoice = offer?.digest === letter.approvedPlan?.digest ? offer?.decision : undefined;
+    const choice = child?.reply?.decision ?? (hostChoice === 'accept' ? undefined : hostChoice);
     const first = letter.approvedPlan?.travelDates && scheduledVoyageStops(letter)[0];
     const accepted = letters.filter(row => row.partyOrigin?.id === letter.id && row.partyOrigin?.digest === letter.approvedPlan?.digest
         && row.reply?.decision === 'accept' && row.journey?.status !== 'cancelled' && !row.journey?.detached);
@@ -34,13 +37,19 @@ export default function VoyageParty({ letter, actor, letters }: { letter:TravelI
         {accepted.length > 0 && <p>已约好同行　{accepted.map(row => characters.find(c => c.id === row.charId)?.name ?? row.partyOrigin!.guestName).join('、')}</p>}
         {open && <><label className="voyage-field">邀请旅伴<select value={guestId} disabled={busy} onChange={e => {const id=e.target.value; setGuestId(id); setNotice('');
                 const selected=available.find(c=>c.id===id);
-                if (selected && !accepted.some(row=>row.charId===id)) void invite(selected);}}>
+                const prior = letters.find(row => row.charId === id && row.partyOrigin?.id === letter.id && row.partyOrigin.digest === letter.approvedPlan?.digest);
+                const host = letter.partyOffers?.[id];
+                if (selected && !prior && (!host || host.digest !== letter.approvedPlan?.digest || host.decision === 'accept')) void invite(selected);
+            }}>
             <option value="">选择角色</option>{available.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
             {busy && <p role="status">正在等回信…</p>}
-            {guest && !busy && child?.reply?.decision==='accept' && !child.journey &&
+            {guest && !busy && child?.reply?.decision==='accept' && !!letter.journeyConsent && (!child.journey || child.journey.registrationPending) &&
                 <button type="button" className="voyage-secondary" onClick={()=>void invite(guest)}>确认同行安排</button>}
-            {guest && !busy && !child && notice && <button className="voyage-link" onClick={()=>void invite(guest)}>重试</button>}
+            {guest && !busy && !choice && (notice || child) && <button className="voyage-link" onClick={()=>void invite(guest)}>重试</button>}
         </>}
+        {guest && open && !busy && choice === 'later' && <button type="button" className="voyage-link" onClick={() => void invite(guest)}>再问一次</button>}
         {notice && <p role="status">{notice}</p>}
+        {!busy && !notice && choice === 'decline' && <p role="status">对方婉拒了这次同行。</p>}
+        {!busy && !notice && choice === 'later' && <p role="status">对方想晚些再决定。</p>}
     </details>;
 }

@@ -19,6 +19,9 @@
 import { JobNoteKind, JobStage, JobRoundKind, JobRoundStatus } from '../types';
 
 export interface ParsedJobUpdate {
+    sources?: number[];
+    interviewAt?: number;
+    error?: string;
     code: string;
     stage?: JobStage;
     nextStep: string;
@@ -195,24 +198,17 @@ export function parseJobTimeText(raw: string, now: Date = new Date()): number | 
     const hour = m[4] !== undefined ? parseInt(m[4], 10) : 9;
     const minute = m[5] !== undefined ? parseInt(m[5], 10) : 0;
     if (month < 1 || month > 12 || day < 1 || day > 31 || hour > 23 || minute > 59) return null;
-    if (m[1]) {
-        const d = new Date(parseInt(m[1], 10), month - 1, day, hour, minute);
-        return isNaN(d.getTime()) ? null : d.getTime();
-    }
-    // 年缺省：取就近未来——今年该日期已过去超过一天则算明年
-    const thisYear = new Date(now.getFullYear(), month - 1, day, hour, minute);
-    if (isNaN(thisYear.getTime())) return null;
-    if (thisYear.getTime() < now.getTime() - 24 * 3600 * 1000) {
-        return new Date(now.getFullYear() + 1, month - 1, day, hour, minute).getTime();
-    }
-    return thisYear.getTime();
+    const valid = (d: Date) => d.getMonth() === month - 1 && d.getDate() === day && d.getHours() === hour;
+    const d = new Date(m[1] ? Number(m[1]) : now.getFullYear(), month - 1, day, hour, minute);
+    if (!m[1] && d.getTime() < now.getTime() - 86400000) d.setFullYear(d.getFullYear() + 1, month - 1, day);
+    return valid(d) ? d.getTime() : null;
 }
 
 export const normalizeJobField = (raw: string): JobSettableField | null =>
     FIELD_MAP[(raw || '').trim().toLowerCase()] ?? null;
 
-export const normalizeJobStage = (raw: string): JobStage =>
-    STAGE_MAP[raw.trim().toLowerCase()] ?? 'applied';
+export const normalizeJobStage = (raw: string): JobStage | undefined =>
+    STAGE_MAP[raw.trim().toLowerCase()];
 
 export const normalizeNoteKind = (raw: string): JobNoteKind =>
     NOTE_KIND_MAP[raw.trim().toLowerCase()] ?? 'note';
@@ -267,16 +263,30 @@ export function parseJobHuntCommands(text: string): JobParseResult {
         if (segments.length > 0 && segments[0].includes(':')) {
             const fields: Partial<Record<JobSettableField, string>> = {};
             let stage: JobStage | undefined;
+            let sources: number[] | undefined;
+            let interviewAt: number | undefined;
+            let error: string | undefined;
             let nextStep = '';
             for (const seg of segments) {
                 const ci = seg.indexOf(':');
                 if (ci < 0) continue;
                 const rawKey = seg.slice(0, ci).trim().toLowerCase();
                 const val = seg.slice(ci + 1).trim();
+                if (rawKey === 'interview' || rawKey === '面试时间') {
+                    const at = /^\d{4}-\d{1,2}-\d{1,2} \d{1,2}:\d{2}$/.test(val) && parseJobTimeText(val);
+                    if (at) interviewAt = at;
+                    else error = '需要完整有效的面试日期与时间';
+                    continue;
+                }
+                if (rawKey === 'source') {
+                    sources = [...new Set(val.split(/[,，]/).map(Number))];
+                    continue;
+                }
                 const field = normalizeJobField(rawKey);
                 if (!field || !val) continue;
                 if (field === 'stage') {
                     stage = normalizeJobStage(val);
+                    if (!stage) error = '无法识别岗位阶段';
                 } else if (field === 'nextStep' || rawKey === 'next') {
                     nextStep = val;
                     fields.nextStep = val;
@@ -284,12 +294,12 @@ export function parseJobHuntCommands(text: string): JobParseResult {
                     fields[field] = val;
                 }
             }
-            updates.push({ code: c, stage, nextStep, fields: Object.keys(fields).length > 0 ? fields : undefined });
+            updates.push({ code: c, sources, stage, nextStep, interviewAt, error, fields: Object.keys(fields).length > 0 ? fields : undefined });
         } else {
             // 老三段式：代号|阶段|下一步
             const stage = normalizeJobStage(segments[0] || '');
             const nextStep = (segments[1] || '').trim();
-            updates.push({ code: c, stage, nextStep });
+            updates.push({ code: c, stage, nextStep, error: !stage && segments[0] ? '无法识别岗位阶段' : undefined });
         }
         return '';
     });
@@ -414,7 +424,7 @@ export function parseJobHuntCommands(text: string): JobParseResult {
 
 /** 注入 system prompt 的指令说明段（教角色怎么用标记；精确匹配优先，删除要审慎） */
 export const JOB_COMMAND_GUIDE = [
-    '【求职工作台指令】对话里出现岗位进展变化或值得沉淀的结论时，你可以在回复末尾追加指令（用户看不到标记本身，会看到一张操作卡片）。系统摘要里已列出在推进的岗位代号和阶段——日常编辑直接用这些代号，不需要先查看。',
+    '【求职工作台指令】对话里出现岗位进展变化或值得沉淀的结论时，你可以在回复末尾追加指令（用户看不到标记本身，会看到一张操作卡片）。系统摘要里已列出在推进的岗位代号和阶段——编辑已有岗位优先使用 @编号，无法判断归属时先询问。',
     '',
     '【查看类】需要看 JD / 笔记 / 详情时才用，日常编辑不用。',
     '- 查看工作台全貌（岗位详情+笔记列表+教学）：[[JOB_VIEW]]',
@@ -423,20 +433,18 @@ export const JOB_COMMAND_GUIDE = [
     '',
     '【岗位编辑类】',
     '1. 建卡/批量录入（推荐键值对，一次带全字段）：[[JOB_UPDATE:代号|stage:阶段|title:岗位名|project:项目|location:地点|salary:薪资|next:下一步|jd:岗位描述]]。字段可省，顺序无所谓。阶段限 watching(观望中)/applied(已投递)/written(笔试)/interview(面试)/offer_talk(沟通Offer)/offer(已接受Offer)/rejected(挂了)。例：[[JOB_UPDATE:C司|stage:面试|title:前端工程师|location:北京|salary:25k|next:准备二面]]。老格式 [[JOB_UPDATE:代号|阶段|下一步]] 仍兼容。用户提到新投了岗位就建卡（代号自拟，如 C司）；看上了但还没投用 watching。',
-    '   ⚠ JOB_UPDATE 代号匹配到已有岗位时只改你传的字段，没传的 stage/字段都保持原样（不会重置阶段）；代号匹配不到就建新卡。所以改已有岗位的某个字段，用 JOB_UPDATE 或 JOB_SET 都行；但只想改阶段不动别的，用 JOB_SET 更明确。',
+    '已有岗位用 @编号 代替代号。同公司不同岗位分别建卡，建卡要提供岗位名。不确定哪一份投递时只问一个澄清问题，不能猜。单独的招聘资料默认观望中，时间变更先核对来源；删除必须用户本人操作。',
     '2. 改短字段（覆盖语义，用于 title/project/location/salary/stage/next）：[[JOB_SET:代号|字段|值]]，一条改一个字段。例：[[JOB_SET:C司|salary|28k]]。只能改已建档的岗位，找不到代号直接拒绝（不会建新卡）。改阶段也用它：[[JOB_SET:C司|stage|面试]]。',
     '3. 改长字段 jd / notes（片段替换，必须精确匹配旧片段）：[[JOB_EDIT:代号|字段|旧片段|新片段]]。旧片段必须在现有内容里精确出现，否则拒绝。例：[[JOB_EDIT:C司|jd|负责前端开发|负责 React 前端开发]]。没看过现有内容写不出旧片段 → 改不了 → 自然需要先 [[JOB_VIEW]] 看一眼。追加内容时找一个锚点片段替换成「锚点+新内容」。',
     '4. 环节轮次：[[JOB_ROUND:代号|轮次|类型|状态|时间]]。类型限 interview(面试)/written(笔试)；轮次 1~10；状态限 pending(待安排)/scheduled(待进行)/awaiting(等结果)/passed(通过)/failed(挂了)；时间可省，格式 M-D HH:mm（如 8-2 14:00），填「清除」删时间。例：[[JOB_ROUND:C司|3|面试|待进行|8-6 14:00]]。同代号同类型同轮次再发即更新该轮。',
     '5. 面试时间快捷：[[JOB_INTERVIEW:代号|M-D HH:mm]] / [[JOB_INTERVIEW:代号|清除]]；等反馈：[[JOB_WAITING:代号]]（开始）/ [[JOB_WAITING:代号|清除]]（结束）。',
-    '6. 删岗位卡：[[JOB_DEL:代号]]。仅当用户明确要求删除时才用，删除要克制。',
     '',
     '【笔记类】',
     '7. 记入笔记本：[[JOB_NOTE:类型|标题|正文]]。类型限 eval(面试评价)/resume_advice(简历建议)/analysis(岗位分析)/note(随手记)；正文用 markdown，可多行。只记真正值得回看的结论。',
     '8. 改笔记（标题精确匹配 + 旧片段精确替换）：[[JOB_NOTE_EDIT:完整标题|旧片段|新片段]]。标题必须精确出现，旧片段必须在正文里精确出现，否则拒绝。例：[[JOB_NOTE_EDIT:C司一面复盘|面试官问了项目|面试官重点问了项目细节和性能优化]]。',
-    '9. 删笔记（标题精确匹配）：[[JOB_NOTE_DEL:完整标题]]。标题必须精确出现，否则拒绝。删除审慎。',
     '',
     '【竞争力档案】（聊到相关话题才用）',
-    '10. 加竞争点 [[JOB_EDGE_ADD:一句话优势]]；删竞争点 [[JOB_EDGE_DEL:关键词]]；加改进点 [[JOB_GAP_ADD:strategy或resume|一句话]]（strategy=求职策略层，resume=简历写法层）；删改进点 [[JOB_GAP_DEL:关键词]]；设求职方向 [[JOB_DIRECTION:一句话方向]]（覆盖式）。删除或覆盖前先跟用户确认。',
+    '10. 加竞争点 [[JOB_EDGE_ADD:一句话优势]]；加改进点 [[JOB_GAP_ADD:strategy或resume|一句话]]（strategy=求职策略层，resume=简历写法层）；设求职方向 [[JOB_DIRECTION:一句话方向]]（覆盖式）。删除或覆盖前先跟用户确认。',
     '',
     '【原则】',
     '11. 精确匹配：岗位代号、笔记标题、编辑旧片段都必须精确匹配，匹配不上直接拒绝。没看过就写不出精确值 → 自然改不了 → 需要先查看。这是工具设计的安全机制，不是缺陷。',

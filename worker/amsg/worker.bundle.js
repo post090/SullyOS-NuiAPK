@@ -1351,6 +1351,228 @@ var init_networkFailureDiagnosis = __esm({
   }
 });
 
+// utils/chatMessageVisibility.ts
+var isVisibleChatMessage;
+var init_chatMessageVisibility = __esm({
+  "utils/chatMessageVisibility.ts"() {
+    "use strict";
+    init_define_import_meta_env();
+    isVisibleChatMessage = (message, hideSystemLogs = false) => !message.groupId && message.type !== "secret_note" && message.metadata?.source !== "date" && message.metadata?.source !== "call" && message.metadata?.source !== "home" && message.metadata?.source !== "story_theater_memory" && !message.metadata?.proactiveHint && !(hideSystemLogs && message.role === "system" && message.type !== "score_card" && message.type !== "friend_feed_card" && !(message.metadata?.source === "companion" && message.metadata.companionKind === "video"));
+  }
+});
+
+// utils/jobPlans.ts
+function activePlan(plans) {
+  return plans.entries.find((p) => p.id === plans.active);
+}
+var initialPlans;
+var init_jobPlans = __esm({
+  "utils/jobPlans.ts"() {
+    "use strict";
+    init_define_import_meta_env();
+    initialPlans = () => ({
+      id: "plans",
+      active: "main",
+      entries: [{ id: "main", title: "\u6211\u7684\u6C42\u804C", roles: {} }]
+    });
+  }
+});
+
+// utils/jobInbox.ts
+function includeSources(db, plan, role, messages2) {
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(["messages", "job_profile"], "readwrite");
+    tx.onabort = () => reject(tx.error ?? new Error("\u59D4\u6258\u6216\u539F\u6D88\u606F\u5DF2\u53D8\u5316\uFF0C\u8BF7\u91CD\u65B0\u6838\u5BF9"));
+    tx.oncomplete = () => resolve();
+    const store = tx.objectStore("job_profile");
+    const req = store.get("plans");
+    req.onsuccess = () => {
+      const scope = activePlan(req.result).roles[role];
+      if (req.result.active !== plan || !scope?.enabled || !scope.collect) return tx.abort();
+      for (const message of messages2) {
+        const get = tx.objectStore("messages").get(message);
+        get.onsuccess = () => {
+          const m = get.result;
+          if (!m || !canSubmit(m, role)) return tx.abort();
+          const source = { id: sourceKey(plan, message), planId: plan, role, message, received: m.timestamp, kind: m.type };
+          store.add(source);
+        };
+      }
+    };
+  });
+}
+function receiveSource(tx, msg, id, received) {
+  const store = tx.objectStore("job_profile");
+  const request2 = store.get("plans");
+  request2.onsuccess = () => {
+    const plans = request2.result;
+    if (!plans) return;
+    const scope = activePlan(plans).roles[msg.charId];
+    if (!scope?.enabled || !scope.collect) return;
+    const source = { id: sourceKey(plans.active, id), role: msg.charId, planId: plans.active, kind: msg.type, message: id, received };
+    store.add(source);
+  };
+}
+function readInbox(db, plan, role) {
+  return new Promise((resolve, reject) => {
+    const store = db.transaction("job_profile").objectStore("job_profile");
+    const prefix = "source/" + plan + "/";
+    const req = store.getAll(IDBKeyRange.bound(prefix, prefix + "\uFFFF"));
+    req.onsuccess = () => resolve(req.result.filter((s) => !role || s.role === role).sort((a, b) => b.message - a.message));
+    req.onerror = () => reject(req.error);
+  });
+}
+function fileSources(tx, ids, planId, role, position) {
+  const store = tx.objectStore("job_profile");
+  for (const id of ids) {
+    const req = store.get(sourceKey(planId, id));
+    req.onsuccess = () => {
+      const source = req.result;
+      if (!source || source.role !== role || source.skipped || source.position) return tx.abort();
+      const original = tx.objectStore("messages").get(id);
+      original.onsuccess = () => {
+        const m = original.result;
+        if (!m || m.role !== "user" || m.charId !== role || m.timestamp !== source.received || m.type !== source.kind || m.groupId) return tx.abort();
+        store.put({ ...source, position });
+      };
+    };
+  }
+}
+function assignSource(db, source, destination, skip = false) {
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(["job_profile", "job_positions", "messages"], "readwrite");
+    tx.oncomplete = () => resolve();
+    tx.onabort = () => reject(tx.error ?? new Error("\u539F\u6D88\u606F\u6216\u5C97\u4F4D\u5DF2\u53D8\u66F4\uFF0C\u8BF7\u5237\u65B0"));
+    const store = tx.objectStore("job_profile");
+    const check = store.get("plans");
+    check.onsuccess = () => {
+      if (check.result.active !== source.planId) return tx.abort();
+      const req = store.get(source.id);
+      req.onsuccess = () => {
+        const row = req.result;
+        if (row.position !== source.position || row.skipped !== source.skipped) return tx.abort();
+        const pending = { ...row, position: void 0, skipped: skip };
+        store.put(pending);
+        if (destination) {
+          const p = tx.objectStore("job_positions").get(destination);
+          p.onsuccess = () => {
+            if (!p.result || (p.result.planId ?? "main") !== source.planId) return tx.abort();
+            fileSources(tx, [source.message], source.planId, source.role, destination);
+          };
+        }
+      };
+    };
+  });
+}
+var sourceKey, canSubmit;
+var init_jobInbox = __esm({
+  "utils/jobInbox.ts"() {
+    "use strict";
+    init_define_import_meta_env();
+    init_chatMessageVisibility();
+    init_jobPlans();
+    sourceKey = (planId, message) => "source/" + planId + "/" + message;
+    canSubmit = (msg, role) => msg.charId === role && msg.role === "user" && !msg.groupId && isVisibleChatMessage(msg) && ["text", "image", "chat_forward", "collaboration_file"].includes(msg.type);
+  }
+});
+
+// utils/jobPlanStore.ts
+function readPlans(db) {
+  const tx = db.transaction(catalog);
+  return new Promise((resolve, reject) => {
+    tx.onabort = () => reject(tx.error || new Error("\u65E0\u6CD5\u8BFB\u53D6\u6C42\u804C\u8BA1\u5212"));
+    getPlans(tx, resolve);
+  });
+}
+function changePlan(db, expected, edit) {
+  const tx = db.transaction(catalog, "readwrite");
+  return new Promise((resolve, reject) => {
+    tx.onabort = () => reject(tx.error || new Error("\u8BA1\u5212\u5DF2\u5207\u6362\uFF0C\u8BF7\u5237\u65B0\u540E\u91CD\u8BD5"));
+    getPlans(tx, (plans) => {
+      if (plans.active !== expected) return tx.abort();
+      if ("create" in edit) {
+        plans.active = crypto.randomUUID();
+        plans.entries.unshift({ id: plans.active, title: edit.create.trim(), roles: {} });
+      } else if ("activate" in edit) {
+        if (!plans.entries.some((p) => p.id === edit.activate)) return tx.abort();
+        plans.active = edit.activate;
+      } else if ("rename" in edit) {
+        activePlan(plans).title = edit.rename.trim();
+      } else {
+        const roles = activePlan(plans).roles;
+        if ((roles[edit.role]?.revision ?? 0) !== (edit.access.revision ?? 0)) return tx.abort();
+        if (expected !== "main" && edit.legacyEnabled === false) {
+          const main = plans.entries.find((p) => p.id === "main");
+          main.roles[edit.role] ??= { ...edit.access, enabled: false, collect: false };
+        }
+        roles[edit.role] = { ...edit.access, revision: (roles[edit.role]?.revision ?? 0) + 1 };
+      }
+      tx.objectStore(catalog).put(plans);
+      tx.oncomplete = () => resolve(plans);
+    });
+  });
+}
+function listPlanItems(db, name, planId) {
+  const tx = db.transaction([catalog, name]);
+  return new Promise((resolve, reject) => {
+    tx.onabort = () => reject(tx.error || new Error("\u6C42\u804C\u8BB0\u5F55\u8BFB\u53D6\u5931\u8D25"));
+    getPlans(tx, (plans) => {
+      const scope = planId ?? plans.active;
+      const store = tx.objectStore(name);
+      if (name === catalog) {
+        const req = store.get(scope);
+        req.onsuccess = () => resolve(req.result ? [{ ...req.result, id: "main", planId: scope }] : []);
+      } else {
+        const rows = [];
+        const req = store.openCursor();
+        req.onsuccess = () => {
+          const cursor = req.result;
+          if (!cursor) return resolve(rows);
+          const value = cursor.value;
+          if ((value.planId ?? "main") === scope) rows.push({ ...value, planId: scope });
+          cursor.continue();
+        };
+      }
+    });
+  });
+}
+function writePlanItem(db, name, row, remove = false, accessCheck) {
+  const tx = db.transaction(accessCheck?.sources?.length ? [catalog, name, "messages"] : [catalog, name], "readwrite");
+  return new Promise((resolve, reject) => {
+    tx.onabort = () => reject(tx.error || new Error("\u8BA1\u5212\u6216\u6388\u6743\u5DF2\u53D8\u66F4\uFF0C\u8BF7\u5237\u65B0\u540E\u91CD\u8BD5"));
+    tx.oncomplete = () => resolve();
+    getPlans(tx, (plans) => {
+      if (row.planId && row.planId !== plans.active) return tx.abort();
+      if (accessCheck && (activePlan(plans).roles[accessCheck.role]?.revision ?? 0) !== accessCheck.revision) return tx.abort();
+      const store = tx.objectStore(name);
+      const id = name === catalog ? plans.active : row.id;
+      const existing = store.get(id);
+      existing.onsuccess = () => {
+        if (existing.result && (existing.result.planId ?? "main") !== plans.active) return tx.abort();
+        if (accessCheck?.expectedUpdatedAt !== void 0 && existing.result?.updatedAt !== accessCheck.expectedUpdatedAt) return tx.abort();
+        if (accessCheck?.sources?.length && !activePlan(plans).roles[accessCheck.role]?.collect) return tx.abort();
+        if (accessCheck?.sources?.length) fileSources(tx, accessCheck.sources, plans.active, accessCheck.role, id);
+        if (remove) store.delete(id);
+        else store.put({ ...row, id, planId: plans.active });
+      };
+    });
+  });
+}
+var catalog, getPlans;
+var init_jobPlanStore = __esm({
+  "utils/jobPlanStore.ts"() {
+    "use strict";
+    init_define_import_meta_env();
+    init_jobInbox();
+    init_jobPlans();
+    catalog = "job_profile";
+    getPlans = (tx, read3) => {
+      const req = tx.objectStore(catalog).get("plans");
+      req.onsuccess = () => read3(req.result ?? initialPlans());
+    };
+  }
+});
+
 // utils/companionWardrobe.ts
 function saveCompanionCustomAction(character2, assetId, action) {
   const update = (model) => {
@@ -1394,7 +1616,7 @@ var init_buildInfo = __esm({
     "use strict";
     init_define_import_meta_env();
     init_appVersion();
-    BUILD_LABEL = `${"codex/nui-1213-pair-check"}@${"65c6fb2"}`;
+    BUILD_LABEL = `${"main"}@${"3ddcc5f5d"}`;
   }
 });
 
@@ -1693,7 +1915,7 @@ function findContractConflict(record6, tasks, anniversaries) {
   const booking = record6.appointment;
   return [...tasks, ...anniversaries].some((other) => {
     const second = other.appointment;
-    if (!second || !active(other) || second.charId !== booking.charId || sourceKey(record6) === sourceKey(other)) return false;
+    if (!second || !active(other) || second.charId !== booking.charId || sourceKey2(record6) === sourceKey2(other)) return false;
     if (!annual(record6)) return coincides(record6, recordDate(record6), other);
     if (!annual(other)) return coincides(other, recordDate(other), record6);
     if (!annualDatesCanMeet(recordDate(record6), recordDate(other))) return false;
@@ -1713,7 +1935,7 @@ function stripContractSlots(schedule2) {
   }
   return slots === schedule2.slots ? schedule2 : { ...schedule2, slots };
 }
-var CONTRACT_APPOINTMENTS_CHANGED, CONTRACT_CONFLICT_MESSAGE, clockPattern, clocks, recordDate, annual, active, sourceKey, occurrence, annualClockConflicts, clockOrder, byStartTime;
+var CONTRACT_APPOINTMENTS_CHANGED, CONTRACT_CONFLICT_MESSAGE, clockPattern, clocks, recordDate, annual, active, sourceKey2, occurrence, annualClockConflicts, clockOrder, byStartTime;
 var init_contractAppointments = __esm({
   "utils/contractAppointments.ts"() {
     "use strict";
@@ -1728,7 +1950,7 @@ var init_contractAppointments = __esm({
     recordDate = (record6) => "date" in record6 ? record6.date : record6.deadline?.slice(0, 10) || "";
     annual = (record6) => "kind" in record6 && record6.kind === "annual";
     active = (record6) => !!record6.appointment && !("isCompleted" in record6 && record6.isCompleted);
-    sourceKey = (record6) => ("supervisorId" in record6 ? "task:" : "anniversary:") + record6.id;
+    sourceKey2 = (record6) => ("supervisorId" in record6 ? "task:" : "anniversary:") + record6.id;
     occurrence = (record6, year) => annual(record6) ? annualAnniversaryDate(recordDate(record6), year) : recordDate(record6);
     annualClockConflicts = /* @__PURE__ */ new Map();
     clockOrder = new Intl.Collator("en", { numeric: true });
@@ -5267,14 +5489,6 @@ var init_libraryAnnotations = __esm({
   }
 });
 
-// utils/chatMessageVisibility.ts
-var init_chatMessageVisibility = __esm({
-  "utils/chatMessageVisibility.ts"() {
-    "use strict";
-    init_define_import_meta_env();
-  }
-});
-
 // utils/storyTheaterTimeline.ts
 var TIMESTAMP_VERSION, repairs, validTime, hasReliableMessageTimestamp, invalidateStoryTimelineRepair, ensureStoryTimelineRepair;
 var init_storyTheaterTimeline = __esm({
@@ -8093,6 +8307,9 @@ function clearStaleMemoryMirror(transaction, charId, newId) {
     if (Number.isFinite(hwm) && hwm >= newId) assets.delete(key);
   };
 }
+function matchesDiaryCard(msg, entry) {
+  return msg.charId === entry.charId && msg.type === "score_card" && msg.metadata?.source === "journal-exchange" && msg.metadata.scoreCard?.type === "diary_card" && msg.metadata.scoreCard.date === entry.date;
+}
 function makeSpaceOpener(DB_NAME3) {
   let dbPromise2 = null;
   const open2 = () => {
@@ -8565,6 +8782,8 @@ var init_db = __esm({
   "utils/db.ts"() {
     "use strict";
     init_define_import_meta_env();
+    init_jobInbox();
+    init_jobPlanStore();
     init_companionWardrobe();
     init_contractCalendarStore();
     init_contractAppointments();
@@ -9373,16 +9592,17 @@ var init_db = __esm({
           tx.onabort = () => reject(failure || tx.error || new Error("\u540C\u6B65\u5931\u8D25\uFF0C\u8BF7\u91CD\u8BD5"));
         });
       },
-      saveMessage: async (msg, voice) => {
+      saveMessage: async (msg, voice, jobMaterial = false) => {
         const db = await openDB2();
         return new Promise((resolve, reject) => {
-          const transaction = db.transaction([STORE_MESSAGES2, STORE_ASSETS2], "readwrite");
+          const transaction = db.transaction(jobMaterial ? [STORE_MESSAGES2, STORE_ASSETS2, STORE_JOB_PROFILE] : [STORE_MESSAGES2, STORE_ASSETS2], "readwrite");
           const store = transaction.objectStore(STORE_MESSAGES2);
           const timestamp2 = typeof msg.timestamp === "number" ? msg.timestamp : Date.now();
           const { timestamp: _ignored, ...payload } = msg;
           const request2 = store.add({ ...payload, timestamp: timestamp2 });
           request2.onsuccess = () => {
             const id = request2.result;
+            if (jobMaterial) receiveSource(transaction, msg, id, timestamp2);
             clearStaleMemoryMirror(transaction, msg.charId, id);
             if (voice) putMessageVoice(transaction.objectStore(STORE_ASSETS2), id, voice);
           };
@@ -9591,12 +9811,13 @@ var init_db = __esm({
       deleteMessage: async (id) => {
         await DB.deleteMessages([id]);
       },
-      deleteMessages: async (ids) => {
-        if (!ids.length) return;
+      deleteMessages: async (ids, diary) => {
+        if (!ids.length && !diary) return;
         const { preserveContentFavoritesBeforeMessageDeletion: preserveContentFavoritesBeforeMessageDeletion2 } = await Promise.resolve().then(() => (init_contentFavorites(), contentFavorites_exports));
-        await preserveContentFavoritesBeforeMessageDeletion2({ ids });
+        if (ids.length) await preserveContentFavoritesBeforeMessageDeletion2({ ids });
         const db = await openDB2();
         const storeNames = [STORE_MESSAGES2, STORE_ASSETS2];
+        if (diary) storeNames.push(STORE_DIARIES);
         const hasAnnStore = db.objectStoreNames.contains(STORE_VR_ANNOTATIONS);
         const hasCharStore = db.objectStoreNames.contains(STORE_CHARACTERS);
         if (hasAnnStore) storeNames.push(STORE_VR_ANNOTATIONS);
@@ -9611,11 +9832,21 @@ var init_db = __esm({
           const deletedMessages = [];
           let effects = null;
           let remaining = uniqueIds.length;
+          if (diary) {
+            const entries2 = transaction.objectStore(STORE_DIARIES);
+            const current = entries2.get(diary.id);
+            current.onsuccess = () => {
+              const entry = current.result;
+              if (entry?.charId !== diary.charId || entry.chatCardMessageId !== diary.chatCardMessageId) return transaction.abort();
+              entries2.delete(diary.id);
+            };
+          }
           for (const id of uniqueIds) {
             const req = store.get(id);
             req.onsuccess = () => {
               const msg = req.result;
               if (msg) {
+                if (diary && !matchesDiaryCard(msg, diary)) return transaction.abort();
                 deletedMessages.push(msg);
                 deleteLinkedSecretNotes(store, msg);
               }
@@ -9694,11 +9925,13 @@ var init_db = __esm({
         const db = await openDB2();
         const transaction = db.transaction(STORE_GROUPS, "readwrite");
         transaction.objectStore(STORE_GROUPS).put(group);
+        return transactionDone2(transaction, "saveGroup");
       },
       deleteGroup: async (id) => {
         const db = await openDB2();
         const transaction = db.transaction(STORE_GROUPS, "readwrite");
         transaction.objectStore(STORE_GROUPS).delete(id);
+        return transactionDone2(transaction, "deleteGroup");
       },
       getGroupMessages: async (groupId) => {
         const db = await openDB2();
@@ -9751,11 +9984,13 @@ var init_db = __esm({
         const db = await openDB2();
         const transaction = db.transaction(STORE_SOCIAL_POSTS, "readwrite");
         transaction.objectStore(STORE_SOCIAL_POSTS).put(post);
+        return transactionDone2(transaction, "saveSocialPost");
       },
       deleteSocialPost: async (id) => {
         const db = await openDB2();
         const transaction = db.transaction(STORE_SOCIAL_POSTS, "readwrite");
         transaction.objectStore(STORE_SOCIAL_POSTS).delete(id);
+        return transactionDone2(transaction, "deleteSocialPost");
       },
       /** 一个事务删一批帖子（Spark 帖子保留清理用），评论在帖子行里，跟着一起删。 */
       deleteSocialPosts: async (ids) => {
@@ -9774,6 +10009,7 @@ var init_db = __esm({
         const db = await openDB2();
         const transaction = db.transaction(STORE_SOCIAL_POSTS, "readwrite");
         transaction.objectStore(STORE_SOCIAL_POSTS).clear();
+        return transactionDone2(transaction, "clearSocialPosts");
       },
       getEmojis: async () => {
         const db = await openDB2();
@@ -9799,6 +10035,7 @@ var init_db = __esm({
         const db = await openDB2();
         const transaction = db.transaction(STORE_EMOJIS, "readwrite");
         transaction.objectStore(STORE_EMOJIS).delete(name);
+        return transactionDone2(transaction, "deleteEmoji");
       },
       // A scan may be older than a re-import or a move in another tab.
       deleteScannedEmojis: async (items) => {
@@ -9985,6 +10222,7 @@ var init_db = __esm({
         const db = await openDB2();
         const transaction = db.transaction(STORE_THEMES, "readwrite");
         transaction.objectStore(STORE_THEMES).delete(id);
+        return transactionDone2(transaction, "deleteTheme");
       },
       getAllAssets: async () => {
         const db = await openDB2();
@@ -10305,11 +10543,13 @@ var init_db = __esm({
         const db = await openDB2();
         const transaction = db.transaction(STORE_JOURNAL_STICKERS, "readwrite");
         transaction.objectStore(STORE_JOURNAL_STICKERS).put({ name, url });
+        return transactionDone2(transaction, "saveJournalSticker");
       },
       deleteJournalSticker: async (name) => {
         const db = await openDB2();
         const transaction = db.transaction(STORE_JOURNAL_STICKERS, "readwrite");
         transaction.objectStore(STORE_JOURNAL_STICKERS).delete(name);
+        return transactionDone2(transaction, "deleteJournalSticker");
       },
       saveGalleryImage: async (img) => {
         const db = await openDB2();
@@ -10450,11 +10690,13 @@ var init_db = __esm({
         const db = await openDB2();
         const transaction = db.transaction(STORE_XHS_STOCK, "readwrite");
         transaction.objectStore(STORE_XHS_STOCK).put(img);
+        return transactionDone2(transaction, "saveXhsStockImage");
       },
       deleteXhsStockImage: async (id) => {
         const db = await openDB2();
         const transaction = db.transaction(STORE_XHS_STOCK, "readwrite");
         transaction.objectStore(STORE_XHS_STOCK).delete(id);
+        return transactionDone2(transaction, "deleteXhsStockImage");
       },
       updateXhsStockImageUsage: async (id) => {
         const db = await openDB2();
@@ -10479,6 +10721,7 @@ var init_db = __esm({
         const db = await openDB2();
         const transaction = db.transaction(STORE_XHS_ACTIVITIES, "readwrite");
         transaction.objectStore(STORE_XHS_ACTIVITIES).put(activity);
+        return transactionDone2(transaction, "saveXhsActivity");
       },
       getXhsActivities: async (characterId, limit) => {
         const db = await openDB2();
@@ -10509,6 +10752,7 @@ var init_db = __esm({
         const db = await openDB2();
         const transaction = db.transaction(STORE_XHS_ACTIVITIES, "readwrite");
         transaction.objectStore(STORE_XHS_ACTIVITIES).delete(id);
+        return transactionDone2(transaction, "deleteXhsActivity");
       },
       clearXhsActivities: async (characterId) => {
         const activities = await DB.getXhsActivities(characterId);
@@ -10680,15 +10924,45 @@ var init_db = __esm({
           request2.onerror = () => reject(request2.error);
         });
       },
-      saveDiary: async (diary) => {
+      saveDiary: async (diary, card) => {
         const db = await openDB2();
-        const transaction = db.transaction(STORE_DIARIES, "readwrite");
-        transaction.objectStore(STORE_DIARIES).put(diary);
+        const tx = db.transaction(card ? [STORE_DIARIES, STORE_MESSAGES2, STORE_ASSETS2] : STORE_DIARIES, "readwrite");
+        const entries2 = tx.objectStore(STORE_DIARIES);
+        let saved = diary;
+        if (!card) entries2.put(diary);
+        else {
+          const messages2 = tx.objectStore(STORE_MESSAGES2);
+          const current = entries2.get(diary.id);
+          current.onsuccess = () => {
+            const entry = current.result;
+            if (!entry || entry.charId !== diary.charId || entry.date !== diary.date) return tx.abort();
+            const payload = { content: JSON.stringify(card), metadata: { scoreCard: card, source: "journal-exchange" } };
+            const create = () => {
+              const add = messages2.add({ ...payload, charId: diary.charId, role: "system", type: "score_card", timestamp: Date.now() });
+              add.onsuccess = () => {
+                const id = add.result;
+                clearStaleMemoryMirror(tx, diary.charId, id);
+                saved = { ...diary, chatCardMessageId: id };
+                entries2.put(saved);
+              };
+            };
+            if (!entry.chatCardMessageId) return create();
+            const old = messages2.get(entry.chatCardMessageId);
+            old.onsuccess = () => {
+              const msg = old.result;
+              if (!msg) return create();
+              if (!matchesDiaryCard(msg, entry)) return tx.abort();
+              messages2.put({ ...msg, content: payload.content, metadata: { ...msg.metadata, ...payload.metadata } });
+              saved = { ...diary, chatCardMessageId: msg.id };
+              entries2.put(saved);
+            };
+          };
+        }
+        await transactionDone2(tx, "\u4FDD\u5B58\u4EA4\u6362\u65E5\u8BB0");
+        return saved;
       },
-      deleteDiary: async (id) => {
-        const db = await openDB2();
-        const transaction = db.transaction(STORE_DIARIES, "readwrite");
-        transaction.objectStore(STORE_DIARIES).delete(id);
+      deleteDiary: async (entry) => {
+        return DB.deleteMessages(entry.chatCardMessageId ? [entry.chatCardMessageId] : [], entry);
       },
       getContractRecords: async (charId) => readContractRecords(await openDB2(), charId),
       getAllTasks: async (excludeMigratedCopies = false) => {
@@ -10731,11 +11005,13 @@ var init_db = __esm({
         const db = await openDB2();
         const transaction = db.transaction(STORE_TASKS_V2, "readwrite");
         transaction.objectStore(STORE_TASKS_V2).put(task);
+        return transactionDone2(transaction, "saveTaskV2");
       },
       deleteTaskV2: async (id) => {
         const db = await openDB2();
         const transaction = db.transaction(STORE_TASKS_V2, "readwrite");
         transaction.objectStore(STORE_TASKS_V2).delete(id);
+        return transactionDone2(transaction, "deleteTaskV2");
       },
       // --- 资产系统（钱包 / 智能家居）---
       getWalletProfile: async (charId) => {
@@ -10832,105 +11108,26 @@ var init_db = __esm({
         const db = await openDB2();
         db.transaction(STORE_CHAR_HOMES, "readwrite").objectStore(STORE_CHAR_HOMES).delete(charId);
       },
-      // --- 上岸计划（求职工作台）---
-      /** 全部会话，最近更新在前 */
-      getJobSessions: async () => {
-        const db = await openDB2();
-        if (!db.objectStoreNames.contains(STORE_JOB_SESSIONS)) return [];
-        return new Promise((resolve, reject) => {
-          const req = db.transaction(STORE_JOB_SESSIONS, "readonly").objectStore(STORE_JOB_SESSIONS).getAll();
-          req.onsuccess = () => resolve((req.result || []).sort((a, b) => b.updatedAt - a.updatedAt));
-          req.onerror = () => reject(req.error);
-        });
-      },
-      saveJobSession: async (session2) => {
-        const db = await openDB2();
-        db.transaction(STORE_JOB_SESSIONS, "readwrite").objectStore(STORE_JOB_SESSIONS).put(session2);
-      },
-      deleteJobSession: async (id) => {
-        const db = await openDB2();
-        db.transaction(STORE_JOB_SESSIONS, "readwrite").objectStore(STORE_JOB_SESSIONS).delete(id);
-      },
-      /** 全部岗位卡，最近更新在前 */
-      getJobPositions: async () => {
-        const db = await openDB2();
-        if (!db.objectStoreNames.contains(STORE_JOB_POSITIONS)) return [];
-        return new Promise((resolve, reject) => {
-          const req = db.transaction(STORE_JOB_POSITIONS, "readonly").objectStore(STORE_JOB_POSITIONS).getAll();
-          req.onsuccess = () => resolve((req.result || []).sort((a, b) => b.updatedAt - a.updatedAt));
-          req.onerror = () => reject(req.error);
-        });
-      },
-      saveJobPosition: async (position) => {
-        const db = await openDB2();
-        return new Promise((resolve, reject) => {
-          const tx = db.transaction(STORE_JOB_POSITIONS, "readwrite");
-          tx.objectStore(STORE_JOB_POSITIONS).put(position);
-          tx.oncomplete = () => resolve();
-          tx.onerror = () => reject(tx.error);
-          tx.onabort = () => reject(tx.error);
-        });
-      },
-      deleteJobPosition: async (id) => {
-        const db = await openDB2();
-        return new Promise((resolve, reject) => {
-          const tx = db.transaction(STORE_JOB_POSITIONS, "readwrite");
-          tx.objectStore(STORE_JOB_POSITIONS).delete(id);
-          tx.oncomplete = () => resolve();
-          tx.onerror = () => reject(tx.error);
-          tx.onabort = () => reject(tx.error);
-        });
-      },
-      /** 全部笔记，新的在前 */
-      getJobNotes: async () => {
-        const db = await openDB2();
-        if (!db.objectStoreNames.contains(STORE_JOB_NOTES)) return [];
-        return new Promise((resolve, reject) => {
-          const req = db.transaction(STORE_JOB_NOTES, "readonly").objectStore(STORE_JOB_NOTES).getAll();
-          req.onsuccess = () => resolve((req.result || []).sort((a, b) => (b.updatedAt ?? b.createdAt) - (a.updatedAt ?? a.createdAt)));
-          req.onerror = () => reject(req.error);
-        });
-      },
-      saveJobNote: async (note) => {
-        const db = await openDB2();
-        db.transaction(STORE_JOB_NOTES, "readwrite").objectStore(STORE_JOB_NOTES).put(note);
-      },
-      deleteJobNote: async (id) => {
-        const db = await openDB2();
-        db.transaction(STORE_JOB_NOTES, "readwrite").objectStore(STORE_JOB_NOTES).delete(id);
-      },
-      /** 全部简历（已脱敏），新的在前 */
-      getJobResumes: async () => {
-        const db = await openDB2();
-        if (!db.objectStoreNames.contains(STORE_JOB_RESUMES)) return [];
-        return new Promise((resolve, reject) => {
-          const req = db.transaction(STORE_JOB_RESUMES, "readonly").objectStore(STORE_JOB_RESUMES).getAll();
-          req.onsuccess = () => resolve((req.result || []).sort((a, b) => b.createdAt - a.createdAt));
-          req.onerror = () => reject(req.error);
-        });
-      },
-      saveJobResume: async (resume) => {
-        const db = await openDB2();
-        db.transaction(STORE_JOB_RESUMES, "readwrite").objectStore(STORE_JOB_RESUMES).put(resume);
-      },
-      deleteJobResume: async (id) => {
-        const db = await openDB2();
-        db.transaction(STORE_JOB_RESUMES, "readwrite").objectStore(STORE_JOB_RESUMES).delete(id);
-      },
-      /** 竞争力档案（用户级单份 id='main'）；表未建/未写过返回 null */
-      getJobProfile: async () => {
-        const db = await openDB2();
-        if (!db.objectStoreNames.contains(STORE_JOB_PROFILE)) return null;
-        return new Promise((resolve, reject) => {
-          const req = db.transaction(STORE_JOB_PROFILE, "readonly").objectStore(STORE_JOB_PROFILE).get("main");
-          req.onsuccess = () => resolve(req.result || null);
-          req.onerror = () => reject(req.error);
-        });
-      },
-      saveJobProfile: async (profile) => {
-        const db = await openDB2();
-        db.transaction(STORE_JOB_PROFILE, "readwrite").objectStore(STORE_JOB_PROFILE).put({ ...profile, id: "main" });
-      },
+      // --- 上岸计划 ---
+      includeJobSources: async (plan, role, messages2) => includeSources(await openDB2(), plan, role, messages2),
+      getJobInbox: async (plan, role) => readInbox(await openDB2(), plan, role),
+      assignJobSource: async (source, dest, skip) => assignSource(await openDB2(), source, dest, skip),
+      getJobPlans: async () => readPlans(await openDB2()),
+      changeJobPlan: async (expected, edit) => changePlan(await openDB2(), expected, edit),
+      getJobSessions: async (planId) => (await listPlanItems(await openDB2(), STORE_JOB_SESSIONS, planId)).sort((a, b) => b.updatedAt - a.updatedAt),
+      saveJobSession: async (row, check) => writePlanItem(await openDB2(), STORE_JOB_SESSIONS, row, false, check),
+      deleteJobSession: async (id, check) => writePlanItem(await openDB2(), STORE_JOB_SESSIONS, { id }, true, check),
+      getJobPositions: async (planId) => (await listPlanItems(await openDB2(), STORE_JOB_POSITIONS, planId)).sort((a, b) => b.updatedAt - a.updatedAt),
+      saveJobPosition: async (row, check) => writePlanItem(await openDB2(), STORE_JOB_POSITIONS, row, false, check),
+      deleteJobPosition: async (id, check) => writePlanItem(await openDB2(), STORE_JOB_POSITIONS, { id }, true, check),
+      getJobNotes: async (planId) => (await listPlanItems(await openDB2(), STORE_JOB_NOTES, planId)).sort((a, b) => (b.updatedAt ?? b.createdAt) - (a.updatedAt ?? a.createdAt)),
+      saveJobNote: async (row, check) => writePlanItem(await openDB2(), STORE_JOB_NOTES, row, false, check),
+      deleteJobNote: async (id, check) => writePlanItem(await openDB2(), STORE_JOB_NOTES, { id }, true, check),
+      getJobResumes: async (planId) => (await listPlanItems(await openDB2(), STORE_JOB_RESUMES, planId)).sort((a, b) => b.createdAt - a.createdAt),
+      saveJobResume: async (row, check) => writePlanItem(await openDB2(), STORE_JOB_RESUMES, row, false, check),
+      deleteJobResume: async (id, check) => writePlanItem(await openDB2(), STORE_JOB_RESUMES, { id }, true, check),
+      getJobProfile: async (planId) => (await listPlanItems(await openDB2(), STORE_JOB_PROFILE, planId))[0] ?? null,
+      saveJobProfile: async (row, check) => writePlanItem(await openDB2(), STORE_JOB_PROFILE, row, false, check),
       /**
        * 老任务（STORE_TASKS）→ 新任务（STORE_TASKS_V2）一次性迁移。
        * 规则：
@@ -11037,6 +11234,7 @@ var init_db = __esm({
         const db = await openDB2();
         const transaction = db.transaction(STORE_ROOM_TODOS, "readwrite");
         transaction.objectStore(STORE_ROOM_TODOS).put(todo);
+        return transactionDone2(transaction, "saveRoomTodo");
       },
       getRoomNotes: async (charId) => {
         const db = await openDB2();
@@ -11057,11 +11255,13 @@ var init_db = __esm({
         const db = await openDB2();
         const transaction = db.transaction(STORE_ROOM_NOTES, "readwrite");
         transaction.objectStore(STORE_ROOM_NOTES).put(note);
+        return transactionDone2(transaction, "saveRoomNote");
       },
       deleteRoomNote: async (id) => {
         const db = await openDB2();
         const transaction = db.transaction(STORE_ROOM_NOTES, "readwrite");
         transaction.objectStore(STORE_ROOM_NOTES).delete(id);
+        return transactionDone2(transaction, "deleteRoomNote");
       },
       // ─── Daily Schedule (角色日程表) ───
       getDailySchedule: async (charId, date) => {
@@ -11128,6 +11328,7 @@ var init_db = __esm({
         const db = await openDB2();
         const transaction = db.transaction(STORE_HOTNEWS, "readwrite");
         transaction.objectStore(STORE_HOTNEWS).put(snapshot);
+        return transactionDone2(transaction, "saveHotNewsSnapshot");
       },
       // 拿最近一次快照（按 fetchedAt 倒序），失败兜底与 App 展示用
       getLatestHotNewsSnapshot: async () => {
@@ -11227,11 +11428,13 @@ var init_db = __esm({
         const db = await openDB2();
         const transaction = db.transaction(STORE_HANDBOOK, "readwrite");
         transaction.objectStore(STORE_HANDBOOK).put(entry);
+        return transactionDone2(transaction, "saveHandbook");
       },
       deleteHandbook: async (date) => {
         const db = await openDB2();
         const transaction = db.transaction(STORE_HANDBOOK, "readwrite");
         transaction.objectStore(STORE_HANDBOOK).delete(date);
+        return transactionDone2(transaction, "deleteHandbook");
       },
       // ─── Trackers (手账打卡引擎) ───
       getAllTrackers: async () => {
@@ -11450,6 +11653,7 @@ var init_db = __esm({
         const db = await openDB2();
         const transaction = db.transaction(STORE_COURSES, "readwrite");
         transaction.objectStore(STORE_COURSES).delete(id);
+        return transactionDone2(transaction, "deleteCourse");
       },
       // --- Quiz / Practice Book ---
       getAllQuizzes: async () => {
@@ -11467,11 +11671,13 @@ var init_db = __esm({
         const db = await openDB2();
         const transaction = db.transaction(STORE_QUIZZES, "readwrite");
         transaction.objectStore(STORE_QUIZZES).put(quiz);
+        return transactionDone2(transaction, "saveQuiz");
       },
       deleteQuiz: async (id) => {
         const db = await openDB2();
         const transaction = db.transaction(STORE_QUIZZES, "readwrite");
         transaction.objectStore(STORE_QUIZZES).delete(id);
+        return transactionDone2(transaction, "deleteQuiz");
       },
       getAllGames: async () => {
         const db = await openDB2();
@@ -11488,11 +11694,13 @@ var init_db = __esm({
         const db = await openDB2();
         const transaction = db.transaction(STORE_GAMES, "readwrite");
         transaction.objectStore(STORE_GAMES).put({ ...game, widgetDigest: gameWidgetDigest(game) });
+        return transactionDone2(transaction, "saveGame");
       },
       deleteGame: async (id) => {
         const db = await openDB2();
         const transaction = db.transaction(STORE_GAMES, "readwrite");
         transaction.objectStore(STORE_GAMES).delete(id);
+        return transactionDone2(transaction, "deleteGame");
       },
       getAllWorldbooks: async () => {
         const db = await openDB2();
@@ -11509,11 +11717,13 @@ var init_db = __esm({
         const db = await openDB2();
         const transaction = db.transaction(STORE_WORLDBOOKS, "readwrite");
         transaction.objectStore(STORE_WORLDBOOKS).put(book);
+        return transactionDone2(transaction, "saveWorldbook");
       },
       deleteWorldbook: async (id) => {
         const db = await openDB2();
         const transaction = db.transaction(STORE_WORLDBOOKS, "readwrite");
         transaction.objectStore(STORE_WORLDBOOKS).delete(id);
+        return transactionDone2(transaction, "deleteWorldbook");
       },
       // Read current records and update the library + mounted caches atomically.
       // Never loop updateWorldbook with a captured React character snapshot.
@@ -11635,6 +11845,7 @@ var init_db = __esm({
         const db = await openDB2();
         const transaction = db.transaction(STORE_STORY_THEATER_PRESETS, "readwrite");
         transaction.objectStore(STORE_STORY_THEATER_PRESETS).delete(id);
+        return transactionDone2(transaction, "deleteStoryTheaterPreset");
       },
       getStoryTheaterMasks: async () => {
         const db = await openDB2();
@@ -11659,6 +11870,7 @@ var init_db = __esm({
         const db = await openDB2();
         const transaction = db.transaction(STORE_STORY_THEATER_MASKS, "readwrite");
         transaction.objectStore(STORE_STORY_THEATER_MASKS).delete(id);
+        return transactionDone2(transaction, "deleteStoryTheaterMask");
       },
       // ─── 自定义 App（docs/custom-apps.md「数据」）──────────────────
       // 数据表的方法都只按传进来的 appId 取自己那一段，没有跨 App 读写的入口。
@@ -11741,11 +11953,13 @@ var init_db = __esm({
         const db = await openDB2();
         const transaction = db.transaction(STORE_NOVELS, "readwrite");
         transaction.objectStore(STORE_NOVELS).put(novel);
+        return transactionDone2(transaction, "saveNovel");
       },
       deleteNovel: async (id) => {
         const db = await openDB2();
         const transaction = db.transaction(STORE_NOVELS, "readwrite");
         transaction.objectStore(STORE_NOVELS).delete(id);
+        return transactionDone2(transaction, "deleteNovel");
       },
       // --- VR World 「彼方」 全局小说库 ---
       getVRLibraryCategories: async () => {
@@ -11935,6 +12149,7 @@ var init_db = __esm({
         const db = await openDB2();
         const transaction = db.transaction(STORE_CC_PARTS, "readwrite");
         transaction.objectStore(STORE_CC_PARTS).delete(id);
+        return transactionDone2(transaction, "deleteCustomCreatorPart");
       },
       // --- 听歌房共享状态（单例 id='state'） ---
       getVRMusicRoom: async () => {
@@ -11951,6 +12166,7 @@ var init_db = __esm({
         const db = await openDB2();
         const transaction = db.transaction(STORE_VR_MUSIC, "readwrite");
         transaction.objectStore(STORE_VR_MUSIC).put({ ...state, id: "state" });
+        return transactionDone2(transaction, "saveVRMusicRoom");
       },
       // --- 留言簿共享状态（单例 id='board'） ---
       getVRGuestbook: async () => {
@@ -12086,6 +12302,7 @@ var init_db = __esm({
         const db = await openDB2();
         const transaction = db.transaction(STORE_VR_LETTERS, "readwrite");
         transaction.objectStore(STORE_VR_LETTERS).put(letter);
+        return transactionDone2(transaction, "saveVRLetter");
       },
       saveVRLetters: async (letters) => {
         if (letters.length === 0) return;
@@ -12102,6 +12319,7 @@ var init_db = __esm({
         const db = await openDB2();
         const transaction = db.transaction(STORE_VR_LETTERS, "readwrite");
         transaction.objectStore(STORE_VR_LETTERS).delete(id);
+        return transactionDone2(transaction, "deleteVRLetter");
       },
       // --- 家园（世界定义 + 演绎历史）---
       getWorlds: async () => {
@@ -12496,11 +12714,13 @@ var init_db = __esm({
         const db = await openDB2();
         const transaction = db.transaction(STORE_BANK_TX, "readwrite");
         transaction.objectStore(STORE_BANK_TX).put(txData);
+        return transactionDone2(transaction, "saveTransaction");
       },
       deleteTransaction: async (id) => {
         const db = await openDB2();
         const transaction = db.transaction(STORE_BANK_TX, "readwrite");
         transaction.objectStore(STORE_BANK_TX).delete(id);
+        return transactionDone2(transaction, "deleteTransaction");
       },
       // --- Songs (Songwriting App) ---
       getAllSongs: async () => {
@@ -12528,6 +12748,7 @@ var init_db = __esm({
         const db = await openDB2();
         const transaction = db.transaction(STORE_SONGS, "readwrite");
         transaction.objectStore(STORE_SONGS).delete(id);
+        return transactionDone2(transaction, "deleteSong");
       },
       // --- Guidebook (攻略本) ---
       getAllGuidebookSessions: async () => {
@@ -12545,11 +12766,13 @@ var init_db = __esm({
         const db = await openDB2();
         const transaction = db.transaction(STORE_GUIDEBOOK, "readwrite");
         transaction.objectStore(STORE_GUIDEBOOK).put(session2);
+        return transactionDone2(transaction, "saveGuidebookSession");
       },
       deleteGuidebookSession: async (id) => {
         const db = await openDB2();
         const transaction = db.transaction(STORE_GUIDEBOOK, "readwrite");
         transaction.objectStore(STORE_GUIDEBOOK).delete(id);
+        return transactionDone2(transaction, "deleteGuidebookSession");
       },
       // ── LifeSim (模拟人生) ────────────────────────────────────
       getLifeSimState: async () => {
@@ -12575,6 +12798,7 @@ var init_db = __esm({
         const db = await openDB2();
         const transaction = db.transaction(STORE_LIFE_SIM, "readwrite");
         transaction.objectStore(STORE_LIFE_SIM).clear();
+        return transactionDone2(transaction, "clearLifeSimState");
       },
       getRawStoreData: async (storeName) => {
         const db = await openDB2();
@@ -12853,6 +13077,7 @@ var init_db = __esm({
           STORE_JOB_POSITIONS,
           STORE_JOB_NOTES,
           STORE_JOB_RESUMES,
+          STORE_JOB_PROFILE,
           STORE_GROUPS,
           STORE_JOURNAL_STICKERS,
           STORE_SOCIAL_POSTS,
@@ -18741,13 +18966,13 @@ function pickStaleStoppedReplyKeys(rows, nowMs = Date.now(), protectKey) {
   return [...stale];
 }
 
-// node_modules/.pnpm/@rei-standard+amsg-server@4.0.0_@neondatabase+serverless@1.1.0_pg@8.22.0/node_modules/@rei-standard/amsg-server/dist/cloudflare.mjs
+// node_modules/.pnpm/@rei-standard+amsg-server@4_86c92d6a6f99aa911858ddd3d6a1562c/node_modules/@rei-standard/amsg-server/dist/cloudflare.mjs
 init_define_import_meta_env();
 
-// node_modules/.pnpm/@rei-standard+amsg-server@4.0.0_@neondatabase+serverless@1.1.0_pg@8.22.0/node_modules/@rei-standard/amsg-server/dist/chunk-QET334UA.mjs
+// node_modules/.pnpm/@rei-standard+amsg-server@4_86c92d6a6f99aa911858ddd3d6a1562c/node_modules/@rei-standard/amsg-server/dist/chunk-QET334UA.mjs
 init_define_import_meta_env();
 
-// node_modules/.pnpm/@rei-standard+amsg-server@4.0.0_@neondatabase+serverless@1.1.0_pg@8.22.0/node_modules/@rei-standard/amsg-server/dist/chunk-R2CRPRKR.mjs
+// node_modules/.pnpm/@rei-standard+amsg-server@4_86c92d6a6f99aa911858ddd3d6a1562c/node_modules/@rei-standard/amsg-server/dist/chunk-R2CRPRKR.mjs
 init_define_import_meta_env();
 var CLEANUP_BATCH_LIMIT = 100;
 var UPDATABLE_COLUMNS = /* @__PURE__ */ new Set([
@@ -20053,7 +20278,7 @@ function stringifyDecisionForError(value) {
   }
 }
 
-// node_modules/.pnpm/@rei-standard+amsg-server@4.0.0_@neondatabase+serverless@1.1.0_pg@8.22.0/node_modules/@rei-standard/amsg-server/dist/chunk-QET334UA.mjs
+// node_modules/.pnpm/@rei-standard+amsg-server@4_86c92d6a6f99aa911858ddd3d6a1562c/node_modules/@rei-standard/amsg-server/dist/chunk-QET334UA.mjs
 var DAY_MS2 = 24 * 60 * 60 * 1e3;
 var MAX_LISTED_SKIPPED_OCCURRENCES = 32;
 var MAX_ADJUST_STEPS = 32;
@@ -29675,6 +29900,14 @@ init_define_import_meta_env();
 // worker/amsg/src/classifier.ts
 init_define_import_meta_env();
 
+// utils/jobTags.ts
+init_define_import_meta_env();
+var jobTag = /\[\[JOB_(?:SCOPE|VIEW|SEARCH|NOTE_READ|SET|EDIT|UPDATE|ROUND|INTERVIEW|WAITING|DEL|NOTE|NOTE_EDIT|NOTE_DEL|EDGE_ADD|EDGE_DEL|GAP_ADD|GAP_DEL|DIRECTION)(?::[^\]]*)?\]\]/g;
+function isJobTag(text5) {
+  const match = text5.match(jobTag);
+  return match?.length === 1 && match[0] === text5 && !text5.slice(2).includes("[[");
+}
+
 // utils/sanitize.ts
 init_define_import_meta_env();
 
@@ -30474,6 +30707,11 @@ var DATA_TAGS = [
 ];
 var DATA_TOOL_NAMES = Object.freeze([...new Set(DATA_TAGS.map((spec) => spec.toolName))]);
 var SIDE_EFFECT_TAGS = [
+  { re: jobTag, toDirective: (m) => isJobTag(m[0]) ? { type: "job_action", tag: m[0] } : null },
+  {
+    re: /\[\[\s*ACTION\s*[：:]\s*HOME\s*[：:]\s*(BUY|RESTOCK|CONSUME|DISCARD)\s*\|([^\]\n]{1,500})\]\]/gi,
+    toDirective: (m) => ({ type: "home_event", action: m[1].toUpperCase(), fields: m[2] })
+  },
   {
     re: /\[\[ACTION:VOYAGE_PROPOSE\s*\|\s*(\d{1,10}(?:\.\d{1,2})?)\s*\|\s*([^\]\n|]{1,600})\]\]/gi,
     toDirective: (m) => Number(m[1]) > 0 ? { type: "voyage_propose", budget: Number(m[1]), idea: m[2].trim() } : null
@@ -31214,7 +31452,7 @@ function buildScheduledPush(message, build, extraMeta, bannerBody) {
 
 // utils/amsgBundleVersion.ts
 init_define_import_meta_env();
-var AMSG_BUNDLE_VERSION = "2026-12-13";
+var AMSG_BUNDLE_VERSION = "2026-12-14";
 
 // worker/amsg/src/reproduction.ts
 async function writeDiagnosticStage(writeState, runId, event, fields = {}) {

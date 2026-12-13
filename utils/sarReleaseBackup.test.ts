@@ -37,7 +37,8 @@ describe('SAR / 私聊偏好备份兼容', () => {
         expect(localStorage.getItem(CHAT_INPUT_PREFERENCES_KEY)).not.toContain('poison');
     });
     it('从备份 ZIP 还原只在加号菜单显示的私聊语音键', async () => {
-        saveChatInputPreferences({ ...DEFAULT_CHAT_INPUT_PREFERENCES, voiceInMenuOnly: true });
+        const actionLayout = {shared:['image','settings'], personal:{mentor:['jobhunt-panel','settings']}};
+        saveChatInputPreferences({ ...DEFAULT_CHAT_INPUT_PREFERENCES, voiceInMenuOnly: true, actionLayout });
         const source = new JSZip();
         await writeV2Backup(source, { chatInputPreferences: loadChatInputPreferences() });
         const archive = await JSZip.loadAsync(await source.generateAsync({ type: 'uint8array' }));
@@ -46,6 +47,7 @@ describe('SAR / 私聊偏好备份兼容', () => {
         const restored = await assembleV2Backup(archive, manifest);
         saveChatInputPreferences(restored.chatInputPreferences);
         expect(loadChatInputPreferences().voiceInMenuOnly).toBe(true);
+        expect(loadChatInputPreferences().actionLayout).toEqual(actionLayout);
     });
 });
 

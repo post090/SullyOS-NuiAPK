@@ -388,6 +388,9 @@ export async function buildChatRequestPayload(input: BuildChatPayloadInput): Pro
     // 但主 API 的 historyMsgsForPrompt 来自完整 DB，仍然会看到它们。模式切换必须以 API
     // 真正要发送的历史为准，否则模型会收到特殊模式正文，却收不到「切回聊天格式」的提示。
     const returningFromMode = detectChatModeTransition(chronologicalHistory);
+    const jobs = char.jobHuntEnabled && input.recallEntryPoint === 'chat_app' && !input.homePhoneContext && !input.appPrompt
+        ? await (await import('./jobDirectives')).buildJobHuntPromptBlock(char.id)
+        : undefined;
     // 在公共上下文管线之前准备实际历史，世界书触发和摆放共用这一份消息。
     const { apiMessages } = ChatPrompts.buildMessageHistory(
         historyMsgsForPrompt,
@@ -396,7 +399,7 @@ export async function buildChatRequestPayload(input: BuildChatPayloadInput): Pro
         userProfile,
         emojis,
         undefined,
-        { useVisionDescriptions, stickerVision, contextHighWaterMark, protectPendingChatTurn: true },
+        { useVisionDescriptions, stickerVision, contextHighWaterMark, protectPendingChatTurn: true, jobSourceIds: jobs?.sourceIds },
     );
 
     // ── 8. 剥离历史里旧的双语标签（stripImages 时先压平 image_url → 纯文本占位；
@@ -432,6 +435,7 @@ export async function buildChatRequestPayload(input: BuildChatPayloadInput): Pro
     input.signal?.throwIfAborted();
     let systemPrompt = parts.stable;
     let volatileTail = parts.volatileState;
+    if (jobs) volatileTail += `\n${jobs.prompt}\n`;
     const sarModulePlan = input.recallEntryPoint === 'chat_app' && !input.appPrompt
         ? getSARModuleRuntimePlan(char, userProfile)
         : undefined;

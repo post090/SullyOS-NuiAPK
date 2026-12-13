@@ -30,6 +30,7 @@ import { VOICE_ACTING_GUIDE } from './minimaxTts';
 import { getFishVoiceActingGuide } from './fishAudioTts';
 import { getElevenLabsModel, getTtsProvider, getVoicePromptOverride } from './ttsProvider';
 import { getElevenLabsVoiceActingGuide } from './elevenLabsTts';
+import { homeToday } from './homeDaily';
 import { resolveCharTimeZone, nowInTimeZone, tzAwarenessNote } from './timezone';
 import { buildLifeRecordInjection } from './lifeRecords';
 import { buildTaskSupervisionContext, buildTaskCommandGuide } from './taskContextInjector';
@@ -610,6 +611,11 @@ ${groupLogStr}\n`;
                 if (wallet) lines.push('如果你确实想自费旅行，可以在聊天中提出想法，并附 [[ACTION:VOYAGE_PROPOSE|预算数字|旅行想法]]。预算以你的钱包币种 ' + (wallet.currency ?? 'CNY') + ' 计。发起后由策划调查，行程还要双方确认。随意闲聊无需提出。');
                 if (wallet?.intuition) lines.push(`- 钱的直觉：${wallet.intuition}。`);
                 if (home?.intuition) lines.push(`- 家里的直觉：${home.intuition}。`);
+                if (home && char.timeAwarenessEnabled !== false) {
+                    const status = homeToday(home, char);
+                    const low = home.supplies.filter(v => status.estimates.get(v.id)?.low);
+                    if (low.length) lines.push('日常补给预计偏少（还没确认用完）：' + low.map(s => s.name).join('、'));
+                }
                 if (lines.length === 0) return '';
                 return `\n### 💰【你的经济与生活直觉】\n（这是你对自己经济状况和家里情况的日常感觉——你只有大概概念，记不清精确数字，聊天时就按这个感觉来，别报出精确金额。转账收钱/花钱后这份感觉会自己更新。）\n${lines.join('\n')}\n`;
             } catch (e) {
@@ -729,18 +735,6 @@ ${groupLogStr}\n`;
             console.error('Failed to inject task supervision context:', e);
         }
 
-        // 求职工作台（上岸计划）：per-char 开关驱动，开了才注入岗位状态+笔记清单+指令教学。
-        // 岗位阶段/笔记随对话实时变 → 易变段（与时光契约同一待遇）。
-        if (char.jobHuntEnabled) {
-            try {
-                const { buildJobHuntPromptBlock } = await import('./jobDirectives');
-                const jobBlock = await buildJobHuntPromptBlock();
-                if (jobBlock) volatileState += `\n${jobBlock}\n`;
-            } catch (e) {
-                console.error('Failed to inject job hunt context:', e);
-            }
-        }
-
         baseSystemPrompt += notionDiaryText;
         baseSystemPrompt += feishuDiaryText;
         baseSystemPrompt += notionNotesText;
@@ -858,7 +852,7 @@ ${CHAT_BUBBLE_FORMAT_RULES}
    - 转账: 必须使用且只使用 \`[[ACTION:TRANSFER|to=user|amount=100]]\`（to 固定写 user，金额只写数字）；不要写成 \`[系统: 你向某人转账 100]\` 等系统日志文本。
    - **处理用户转账**: 当历史里出现 \`[[记录:TRANSFER|to=char|...|status=待处理]]\`（用户转给你、还没处理）时，你可以决定收下或退回。收下: \`[[ACTION:TRANSFER_ACCEPT]]\`；退回: \`[[ACTION:TRANSFER_RETURN]]\`。请结合人设和情境自然选择（比如害羞地退回、开心地收下），并配上一句话。
    - **【重要】\`[[记录:...]]\` 是系统日志**: 历史里以 \`[[记录:\` 开头的标签是已经发生的事实（谁转给谁、什么状态），只供你了解，**严禁**在回复里照抄输出。你要做动作时只能用 \`[[ACTION:...]]\`。${walletHasProfile ? `
-   - **记账（你的钱包会真实变动）**: 当你在聊天里**真的发生了**一笔花销或进账时（比如你说自己买了咖啡、点了外卖、打车了，或收到稿费/兼职钱），在那句话的末尾附上: 花钱 \`[[ACTION:SPEND:金额|用途]]\`，进账 \`[[ACTION:INCOME:金额|来源]]\`（如 \`[[ACTION:SPEND:32|一杯燕麦拿铁]]\`）。规则: ①只记你**此刻实际发生**的收支，回忆过去/计划将来/打比方都不记；②金额按物价合理估，跟你的经济状况匹配；③工资、房租、月供这类固定收支系统会自动扣，**不要**用这个指令重复记；④转账走 TRANSFER，不要用 SPEND/INCOME 记转账。这个账本影响你的"钱的直觉"，记了钱就真的少了/多了。` : ''}${homeHasProfile && !forFirePack && !timelyByWorker ? `
+   - **记账（你的钱包会真实变动）**: 当你在聊天里**真的发生了**一笔花销或进账时（比如你说自己买了咖啡、点了外卖、打车了，或收到稿费/兼职钱），在那句话的末尾附上: 花钱 \`[[ACTION:SPEND:金额|用途]]\`，进账 \`[[ACTION:INCOME:金额|来源]]\`（如 \`[[ACTION:SPEND:32|一杯燕麦拿铁]]\`）。规则: ①只记你**此刻实际发生**的收支，回忆过去/计划将来/打比方都不记；②金额按物价合理估，跟你的经济状况匹配；③工资、房租、月供这类固定收支系统会自动扣，**不要**用这个指令重复记；④转账走 TRANSFER，不要用 SPEND/INCOME 记转账。这个账本影响你的"钱的直觉"，记了钱就真的少了/多了。` : ''}${homeHasProfile ? `
    - **栖居生活事件（你的住所会真实更新）**: 只有你自己刚刚明确发生的住所变化，才在正文外单独一行输出对应标签：
      ① 买回耐用品（家具、家电、摆件等）: \`[[ACTION:HOME:BUY|物品名|房间名|durable]]\`；
      ② 买回食品或其他消耗品: \`[[ACTION:HOME:BUY|物品名|房间名|consumable|YYYY-MM-DD]]\`（最后是最新保质期，不知道就不写最后一栏）；
@@ -1254,6 +1248,7 @@ ${voiceActingGuide()}`;
         emojis: Emoji[],
         processedExcludeIds?: Set<number>,
         options?: {
+            jobSourceIds?: ReadonlySet<number>;
             useVisionDescriptions?: boolean;
             stickerVision?: boolean;
             contextHighWaterMark?: number;
@@ -1266,7 +1261,8 @@ ${voiceActingGuide()}`;
         // Filter Logic
         // 新版上下文范围由 chatContextRange 先按「自适应/拉杆最大范围」取窗；
         // 这里再次校验统一边界，兼容只提供内存快照的入口。
-        let effectiveHistory = selectCharacterContextMessages(messages, char, options?.contextHighWaterMark);
+        let effectiveHistory = selectCharacterContextMessages(messages, char, options?.contextHighWaterMark)
+            .filter(m => m.type !== 'job_card' || (!m.metadata?.isViewResult && m.metadata?.source !== 'job-view-result'));
         // Memory Palace: 过滤已被记忆宫殿处理过的消息（由向量记忆替代，节省 token）
         if (processedExcludeIds && processedExcludeIds.size > 0) {
             effectiveHistory = effectiveHistory.filter(m => !processedExcludeIds.has(m.id));
@@ -1312,7 +1308,8 @@ ${voiceActingGuide()}`;
                 // 历史里的坏语音格式按规范写法呈现：模型照着上文学格式，旧错不能一路示范下去
                 let content: any = m.role === 'assistant' && typeof m.content === 'string' ? normalizeVoiceTags(m.content) : m.content;
                 if (m.metadata?.source === 'date' && m.role === 'assistant') content = stripDateVoiceTranslations(content || '');
-                const timeStr = timeAwarenessOn && hasReliableMessageTimestamp(m) ? `[${ChatPrompts.formatDate(m.timestamp, charTz)}]` : '';
+                const source = m.role === 'user' && options?.jobSourceIds?.has(m.id) ? '[待核对资料编号 ' + m.id + '] ' : '';
+                const timeStr = source + (timeAwarenessOn && hasReliableMessageTimestamp(m) ? `[${ChatPrompts.formatDate(m.timestamp, charTz)}]` : '');
                 const sourceTag = (() => {
                     const source = m.metadata?.source;
                     if (source === 'call') return '[通话]';

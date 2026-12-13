@@ -1,3 +1,5 @@
+import { activePlan } from '../utils/jobPlans';
+import { isJobMaterial } from '../utils/jobInbox';
 import ChatRecordManager from '../components/chat/ChatRecordManager';
 import { buildChatRerollPrompt } from '../utils/chatRerollPrompt';
 import { findAppLock, readAppLocks } from '../utils/appLock';
@@ -322,6 +324,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
     const [settingsContextRangeMode, setSettingsContextRangeMode] = useState<ContextRangeMode>('manual');
     const [settingsHideSysLogs, setSettingsHideSysLogs] = useState(false);
     const [inputPreferences, setInputPreferences] = useState(loadChatInputPreferences);
+    const [settingsSearch,setSettingsSearch] = useState('');
     const [settingsInputPreferences, setSettingsInputPreferences] = useState(loadChatInputPreferences);
     const [linkCardQuestion, setLinkCardQuestion] = useState<'linkCards' | 'xhsCards' | null>(null);
     const linkCardAnswer = useRef<((convert: boolean) => void) | null>(null);
@@ -379,6 +382,17 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
     const [showApiHubModal, setShowApiHubModal] = useState(false);
     const [showChatSearch, setShowChatSearch] = useState(false);
     // 上岸计划：求职快捷面板（加号菜单第 2 页「上岸计划」）
+    const [delegatedRole, setDelegatedRole] = useState('');
+    useEffect(() => {
+        if (showPanel !== 'actions' || !char?.jobHuntEnabled || homePhone) return;
+        let live = true;
+        DB.getJobPlans().then(plans => {
+            if (!live) return;
+            const plan = activePlan(plans);
+            setDelegatedRole((plan.roles[char.id]?.enabled ?? plan.id === 'main') ? char.id : '');
+        }, () => { if (live) addToast('无法读取求职委托', 'error'); });
+        return () => { live = false; };
+    }, [showPanel, char?.id, char?.jobHuntEnabled, homePhone]);
     const [jobHuntPanelOpen, setJobHuntPanelOpen] = useState(false);
     // 点求职聚合卡 → 跳上岸计划（MessageItem 是 memo 组件，回调必须稳定）
     const handleOpenJobHunt = useCallback(() => openApp(AppID.JobHunt), [openApp]);
@@ -1467,6 +1481,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
     // 每次真正打开聊天设置时从角色持久化值重新初始化；避免用户在记忆宫殿页
     // 切换全自动模式后，隐藏着的 Chat 组件仍带着旧拉杆状态。
     useEffect(() => {
+        if (modalType === 'none') setSettingsSearch('');
         if (modalType !== 'chat-settings' || !char) return;
         setSettingsContextLimit(char.contextLimit || 500);
         setSettingsContextRangeMode(resolveContextRangeMode(char));
@@ -1792,7 +1807,8 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
             setReplyTarget(null);
         }
 
-        const savedUserMsgId = await DB.saveMessage(msgPayload, recording ? { blob: recording, originalText: text } : undefined);
+        const jobMaterial = !!char.jobHuntEnabled && !homePhone && !liveTrial && isJobMaterial(type, text);
+        const savedUserMsgId = await DB.saveMessage(msgPayload, recording ? { blob: recording, originalText: text } : undefined, jobMaterial);
 
         // 用户主动发消息 → 清零该角色的"无回应计数"（节制模式：用户回了就重新开始计数）
         if (char.id) resetNoResponseCount(char.id);
@@ -1820,7 +1836,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
         // 小红书链接 → xhs_card。主路径不依赖任何后端：小红书分享文案自带标题（【标题】）
         // 和笔记 id/token，直接解析就能建卡，让「没部署小红书 MCP」的用户也能让角色看到分享了哪篇笔记。
         // 配了 MCP 的话再抓详情补正文/封面/作者（锦上添花，抓失败也不影响基础卡）。
-        if (type === 'text' && !metadata?.userVoice) {
+        if (type === 'text' && !metadata?.userVoice && !metadata?.jobDocument) {
             let xhsCardCreated = false;
             let webpageCardCreated = false;
             const xhsFullNote = extractXhsNoteLink(text);
@@ -2265,7 +2281,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
             case 'transfer': setModalType('transfer'); break;
             case 'poke': handleSendText('[戳一戳]', 'interaction'); break;
             case 'archive': setModalType(char?.memoryPalaceEnabled ? 'archive-legacy-warning' : 'archive-settings'); break;
-            case 'settings': setModalType('chat-settings'); break;
+            case 'settings': setSettingsSearch(''); setModalType('chat-settings'); break;
             case 'chrome-css': setShowPanel('none'); setDecorationTab('library'); setModalType('chrome-css'); break;
             case 'chrome-sound': setShowPanel('none'); setDecorationTab('sound'); setModalType('chrome-css'); break;
             case 'fine-tune': setShowPanel('none'); setDecorationTab('layout'); setModalType('chrome-css'); break;
@@ -2313,11 +2329,8 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
                 break;
             }
             case 'html-mode-settings': {
-                // 长按 → 跳进聊天设置 modal 的 HTML 模块板块 (顺便确保开关已打开, 不然滚下去看不见 textarea)
                 if (!char) break;
-                if (!(char as any).htmlModeEnabled) {
-                    updateCharacter(char.id, { htmlModeEnabled: true } as any);
-                }
+                setSettingsSearch('HTML');
                 setModalType('chat-settings');
                 break;
             }
@@ -2883,6 +2896,11 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
         }
     };
 
+    const settingsDirty = !!char && (settingsContextLimit !== (char.contextLimit || 500)
+        || settingsContextRangeMode !== resolveContextRangeMode(char)
+        || settingsHideSysLogs !== !!char.hideSystemLogs
+        || settingsHtmlModeCustomPrompt !== (char.htmlModeCustomPrompt || '')
+        || JSON.stringify(settingsInputPreferences) !== JSON.stringify(inputPreferences));
     const saveSettings = async () => {
         const canUseAdaptiveRange = !!(char.autoArchiveEnabled || char.contextFollowsMemoryPalaceHwm);
         const nextMode: ContextRangeMode = canUseAdaptiveRange
@@ -4715,6 +4733,19 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
 
                 <ChatInputArea
                     compactHome={!!homePhone}
+                    actionMenu={{
+                        layout: inputPreferences.actionLayout,
+                        save: actionLayout => {
+                            const next = {...loadChatInputPreferences(), actionLayout};
+                            if (saveChatInputPreferences(next)) trackEvent('保存常用布局');
+                            else {
+                                trackEvent('保存常用布局失败');
+                                addToast('存储空间不足，布局只在本次聊天生效', 'error');
+                            }
+                            setInputPreferences(next);
+                            setSettingsInputPreferences(prev => ({...prev, actionLayout}));
+                        },
+                    }}
                     awayMessageOn={!!char?.awayMessage?.enabled}
                     input={input} setInput={handleInputChange}
                     isTyping={isTyping || instantChatPending} selectionMode={selectionMode}
@@ -4767,7 +4798,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
                     mcdActivated={mcdActivated}
                     luckinConfigured={luckinConfiguredFlag}
                     luckinActivated={luckinActivated}
-                    jobHuntEnabled={!!char?.jobHuntEnabled}
+                    jobHuntEnabled={delegatedRole === char?.id}
                     htmlModeEnabled={!!(char as any).htmlModeEnabled}
                     showThinkingChain={!!(char as any).showThinkingChain}
                     inputStyle={osTheme.chatInputStyle}
@@ -4941,6 +4972,13 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
 
                 onTransfer={() => { if(parseFloat(transferAmt) > 0) handleSendText(`[转账]`, 'transfer', { amount: transferAmt, note: transferNote.trim() || undefined, status: 'pending' }); setTransferNote(''); setModalType('none'); }}
                 onSaveSettings={saveSettings}
+                initialSearch={settingsSearch}
+                settingsDirty={settingsDirty}
+                openSetting={async key => {
+                    if (settingsDirty) await saveSettings();
+                    else setModalType('none');
+                    handlePanelAction(key);
+                }}
                 onOpenHistoryCleanup={() => { setModalType('none'); setShowHistoryCleanup(true); }} onArchive={handleFullArchive}
                 onCreatePrompt={createNewPrompt} onEditPrompt={editSelectedPrompt} onSavePrompt={handleSavePrompt} onDeletePrompt={handleDeletePrompt}
                 onSetHistoryStart={handleSetHistoryStart} onRestoreAdaptiveContext={restoreAdaptiveContext} onJumpToMessageInChat={handleJumpToMessageInChat} onEnterSelectionMode={handleEnterSelectionMode}
@@ -5246,17 +5284,21 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
             {/* 上岸计划求职快捷面板 — 加号菜单第 2 页「上岸计划」 */}
             {char && (
                 <JobHuntPanelModal
+                    messages={messages}
                     isOpen={jobHuntPanelOpen}
                     onClose={() => setJobHuntPanelOpen(false)}
                     char={char}
                     onToggleJobHunt={(enabled) => {
-                        updateCharacter(char.id, { jobHuntEnabled: enabled });
+                        setDelegatedRole(enabled ? char.id : '');
+                        if (enabled && !char.jobHuntEnabled) updateCharacter(char.id, { jobHuntEnabled: true });
                         addToast(enabled ? `求职模式已开启，${char.name} 能看到你的求职工作台了` : '求职模式已关闭', enabled ? 'success' : 'info');
                     }}
                     onSendResume={(resume) => {
-                        handleSendText(`【我的简历 · ${resume.name}】（已脱敏）\n${resume.rawText}`, 'text');
+                        handleSendText(`【我的简历 ${resume.name}】\n${resume.rawText}`, 'text');
                     }}
                     onOpenApp={() => openApp(AppID.JobHunt)}
+                    onJump={handleJumpToMessageInChat}
+                    onSendMaterial={text => handleSendText(text, 'text', {jobDocument:true})}
                 />
             )}
 

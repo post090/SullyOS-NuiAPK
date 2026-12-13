@@ -45,6 +45,7 @@ export interface PdfTextResult {
 
 export interface ExtractPdfTextOptions {
     maxPages?: number;
+    requirePageText?: boolean;
     onProgress?: (progress: PdfExtractionProgress) => void;
 }
 
@@ -232,7 +233,9 @@ export const extractPdfDocumentText = async (
         const page = await pdf.getPage(pageNumber);
         try {
             const content = await page.getTextContent();
-            pages.push(pdfItemsToText(content.items || []));
+            const text = pdfItemsToText(content.items || []);
+            if (options.requirePageText && !text.trim()) throw new Error('第 ' + pageNumber + ' 页未读到文字，请核对原件');
+            pages.push(text);
         } finally {
             page.cleanup?.();
         }

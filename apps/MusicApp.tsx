@@ -283,6 +283,8 @@ const MusicApp: React.FC = () => {
     setView(intent.entryId === 'visit_char' ? (intent.characterId ? 'visit_char' : 'profile') : (intent.entryId || 'profile') as View);
   });
   const [keyword, setKeyword] = useState('');
+  const searchId = useRef(0);
+  const pendingQuery = useRef('');
   const [results, setResults] = useState<Song[]>([]);
   const [searching, setSearching] = useState(false);
   const lyricBoxRef = useRef<HTMLDivElement | null>(null);
@@ -304,10 +306,15 @@ const MusicApp: React.FC = () => {
   // ── 搜索 ──
   const doSearch = useCallback(async (kwArg?: string) => {
     const kw = (kwArg ?? keyword).trim(); if (!kw) return;
+    if (pendingQuery.current === kw) return;
+    const id = ++searchId.current;
+    pendingQuery.current = kw;
+    setResults([]);
     setSearching(true);
     trackEvent('搜索一首歌');
     try {
       const r = await musicApi.search(cfg, kw);
+      if (id !== searchId.current) return;
       const songs: Song[] = (r?.result?.songs || []).map((s: any) => ({
         id: s.id, name: s.name,
         artists: (s.ar || s.artists || []).map((a: any) => a.name).join(' / '),
@@ -323,9 +330,12 @@ const MusicApp: React.FC = () => {
         addToast(`没找到: ${hint}`, 'info');
       }
     } catch (e: any) {
-      addToast(`搜索失败：${e.message}`, 'error');
+      if (id === searchId.current) addToast(`搜索失败：${e.message}`, 'error');
     } finally {
-      setSearching(false);
+      if (id === searchId.current) {
+        pendingQuery.current = '';
+        setSearching(false);
+      }
     }
   }, [keyword, cfg, addToast]);
 
@@ -366,7 +376,14 @@ const MusicApp: React.FC = () => {
           </div>
         }
       />
-      <SearchBar value={keyword} onChange={setKeyword} onSearch={() => doSearch()} searching={searching} />
+      <SearchBar value={keyword} onChange={value => {
+        setKeyword(value);
+        if (value.trim() === keyword.trim()) return;
+        searchId.current++;
+        pendingQuery.current = '';
+        setSearching(false);
+        setResults([]);
+      }} onSearch={() => doSearch()} searching={searching} />
 
       {/* 用户状态 — 玻璃标签 */}
       {profile && (

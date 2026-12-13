@@ -19,7 +19,9 @@ import { useBackGuard } from '../hooks/useBackGuard';
 import { DB } from '../utils/db';
 import { CharHomeProfile, HomeItemKind, HomeLifeEventType, HomeRoom, HomeSupplyLevel } from '../types';
 import { generateHomeProfile } from '../utils/assetGen';
-import { recordHomeLifeEvent } from '../utils/homeOps';
+import { trackEvent } from '../utils/analytics';
+import { dailySupply, homeToday } from '../utils/homeDaily';
+import { recordHomeLifeEvent, replaceHome } from '../utils/homeOps';
 import {
     ArrowLeft, Lightbulb, ArrowsClockwise, Sparkle, CaretDown, CaretUp, Warning, Timer, Plus,
 } from '@phosphor-icons/react';
@@ -44,8 +46,6 @@ const BAR_COLOR: Record<HomeSupplyLevel, string> = {
 };
 
 /** 距今天数：负=已过期 */
-const daysUntil = (dateStr: string) => Math.ceil((new Date(dateStr).getTime() - Date.now()) / 86400000);
-
 const SmartHomeApp: React.FC = () => {
     const { closeApp, characters, apiConfig, addToast } = useOS();
     // 两级导航：selId=null → 角色列表页；有值 → 该角色的住所详情页
@@ -58,6 +58,9 @@ const SmartHomeApp: React.FC = () => {
     const [editorOpen, setEditorOpen] = useState(false);
     const [editorAction, setEditorAction] = useState<HomeLifeEventType>('buy');
     const [editorName, setEditorName] = useState('');
+    const [target, setTarget] = useState('');
+    const [audit, setAudit] = useState<HomeSupplyLevel>();
+    const [cycle, setCycle] = useState(0);
     const [editorRoom, setEditorRoom] = useState('');
     const [editorKind, setEditorKind] = useState<HomeItemKind>('durable');
     const [editorExpiry, setEditorExpiry] = useState('');
@@ -113,16 +116,16 @@ const SmartHomeApp: React.FC = () => {
                 if (home) walletHint = `${home.name}（${home.mode === 'renting' ? '租的' : home.mode === 'mortgaged' ? '还贷中' : '自有'}）`;
             } catch { /* 钱包没档案就自由发挥 */ }
             const next = await generateHomeProfile(selChar, apiConfig, walletHint, isReroll ? profile : null);
-            if (isReroll) await DB.saveHomeProfile(next);
-            else {
+            if (isReroll && profile) {
+                await replaceHome(profile, next);
+            } else {
                 const {receiveVoyageSouvenirs} = await import('../utils/voyage/souvenirs');
                 await receiveVoyageSouvenirs(selChar.id,{newHome:next});
             }
             await reload();
             addToast(isReroll ? '已重新生成住所档案' : `${selChar.name}的家已统计完成`, 'success');
         } catch (e) {
-            console.error('[SmartHome] generate failed:', e);
-            addToast('生成失败了，稍后再试试', 'error');
+            addToast(e instanceof Error ? e.message : '住所生成失败', 'error');
         } finally {
             setGenerating(false);
         }
@@ -130,6 +133,7 @@ const SmartHomeApp: React.FC = () => {
 
     const openEventEditor = useCallback((action: HomeLifeEventType = 'buy', name = '', room = '') => {
         setEditorAction(action);
+        setTarget(''); setAudit(undefined);
         setEditorName(name);
         setEditorRoom(room);
         setEditorKind('durable');
@@ -149,38 +153,48 @@ const SmartHomeApp: React.FC = () => {
                 : editorAction === 'restock'
                     ? { type: 'restock' as const, name: editorName, roomName: editorRoom, expiryDate: editorExpiry }
                     : { type: editorAction, name: editorName };
-            const result = await recordHomeLifeEvent(selId, input, { source: 'manual' });
+            const result = await recordHomeLifeEvent(selId, input, { source: 'manual', targetId: target || undefined, level: audit, cycleDays: audit ? cycle : undefined });
             if (!result) { addToast('住所档案不存在，请重新读取', 'error'); return; }
+            if (audit) trackEvent(result.changed ? '手动核对补给' : '手动核对补给失败');
             addToast(result.summary, result.changed ? 'success' : 'info');
             if (result.changed) {
                 setEditorOpen(false);
                 await reload();
             }
         } catch (error) {
-            console.error('[SmartHome] manual event failed:', error);
+            if (audit) trackEvent('手动核对补给失败');
             addToast('这次修正没有保存，请再试一次', 'error');
         } finally {
             setSavingEvent(false);
         }
-    }, [selId, editorAction, editorName, editorRoom, editorKind, editorExpiry, reload, addToast]);
+    }, [selId, target, cycle, audit, editorAction, editorName, editorRoom, editorKind, editorExpiry, reload, addToast]);
 
     // 需要关注的事：过期/临期物品 + 见底补给（放顶部当"今日提醒"）
+    const status = useMemo(() => profile && selChar ? homeToday(profile, selChar) : null, [profile, selChar]);
+    const petLife = selChar?.home3D?.petLife;
+    const sameName = (v: string) => v.replace(/\s/g,'').toLowerCase() === editorName.replace(/\s/g,'').toLowerCase();
+    const candidates = profile && editorAction !== 'buy' ? [
+        ...profile.rooms.flatMap(room => room.items.filter(i => sameName(i.name) && (editorAction === 'discard' || i.kind === 'consumable' || i.expiryDate)).map(i => ({id:i.id, label:room.name+' '+(i.expiryDate ?? i.name)}))),
+        ...profile.supplies.filter(s => sameName(s.name) && !editorExpiry).map(s => ({id:s.id, label:'补给 '+s.name})),
+    ] : [];
+
     const alerts = useMemo(() => {
-        if (!profile) return [];
+        if (!profile || !status) return [];
         const out: { icon: React.ReactNode; text: string; tone: 'warn' | 'info' }[] = [];
         for (const room of profile.rooms) {
             for (const item of room.items) {
                 if (!item.expiryDate) continue;
-                const d = daysUntil(item.expiryDate);
+                const d = status!.daysUntil(item.expiryDate);
                 if (d < 0) out.push({ icon: <Warning size={13} weight="fill" />, text: `${item.name} 已过期 ${Math.abs(d)} 天`, tone: 'warn' });
                 else if (d <= 14) out.push({ icon: <Timer size={13} weight="fill" />, text: `${item.name} 还有 ${d} 天到期`, tone: 'info' });
             }
         }
         for (const s of profile.supplies) {
+            if (status.estimates.get(s.id)?.low) out.push({ icon: <Timer size={13} />, text: s.name + '预计偏少', tone: 'info' });
             if (s.level === 'out') out.push({ icon: <Warning size={13} weight="fill" />, text: `${s.name}用完了，该补货了`, tone: 'warn' });
         }
         return out;
-    }, [profile]);
+    }, [profile, status]);
 
     const renderRoom = (room: HomeRoom) => {
         const open = openRoomId === room.id;
@@ -198,7 +212,7 @@ const SmartHomeApp: React.FC = () => {
                 {open && (
                     <div className="border-t border-slate-100 divide-y divide-slate-50">
                         {room.items.map(item => {
-                            const d = item.expiryDate ? daysUntil(item.expiryDate) : null;
+                            const d = item.expiryDate ? status!.daysUntil(item.expiryDate) : null;
                             return (
                                 <div key={item.id} className="px-4 py-2.5 flex items-center gap-3">
                                     <span className="text-base shrink-0 w-6 text-center">{item.icon || '·'}</span>
@@ -334,6 +348,7 @@ const SmartHomeApp: React.FC = () => {
                                 <div className="text-[10px] font-bold uppercase tracking-[0.2em] text-slate-400 px-1 mb-2">补给情况</div>
                                 <div className="rounded-2xl divide-y divide-slate-50" style={CARD}>
                                     {profile.supplies.map(s => {
+                                        const estimate = status?.estimates.get(s.id);
                                         const meta = LEVEL_META[s.level];
                                         return (
                                             <div key={s.id} className="px-4 py-3">
@@ -341,9 +356,13 @@ const SmartHomeApp: React.FC = () => {
                                                     <span className="text-base shrink-0 w-6 text-center">{s.icon || '📦'}</span>
                                                     <div className="flex-1 min-w-0">
                                                         <div className="text-xs font-bold text-slate-600 truncate">{s.name}</div>
-                                                        {s.note && <div className="text-[10px] text-slate-400 truncate mt-0.5">{s.note}</div>}
+                                                        <div className="text-[10px] text-slate-500 truncate mt-0.5">{estimate ? `在家使用约 ${estimate.days} 天` : s.note}</div>
                                                     </div>
                                                     <span className={`px-2 py-0.5 rounded-full text-[9px] font-bold shrink-0 ${meta.cls}`}>{meta.text}</span>
+                                                    <button className="rounded-xl bg-teal-50 px-2 py-1.5 font-bold text-[11px] text-teal-700 hover:bg-teal-100 active:scale-95" onClick={() => {
+                                                        openEventEditor('restock', s.name);
+                                                        setTarget(s.id); setAudit(s.level); setCycle(dailySupply(s));
+                                                    }}>核对</button>
                                                 </div>
                                                 <div className="h-1.5 bg-slate-100 rounded-full overflow-hidden mt-2 ml-9">
                                                     <div className={`h-full rounded-full transition-all duration-700 ${BAR_COLOR[s.level]}`} style={{ width: `${meta.bar}%` }} />
@@ -356,7 +375,19 @@ const SmartHomeApp: React.FC = () => {
                         )}
 
                         {/* 房间 */}
-                        {profile.rooms.length > 0 && (
+                        {!!petLife?.pets.length && <div className="space-y-2">
+                                <div className="text-[10px] font-bold tracking-[0.2em] text-slate-500">家园里的伙伴</div>
+                                <div style={CARD} className="divide-y divide-slate-100">
+                                    {petLife.pets.map(pet => {
+                                        const last = petLife.events.filter(event => event.petId === pet.id).sort((a,b) => b.at-a.at)[0];
+                                        return <div key={pet.id} className="px-4 py-3">
+                                            <div className="text-xs font-bold text-slate-700">{pet.name}</div>
+                                            {last && <div className="mt-1 text-[11px] text-slate-500">{last.text}</div>}
+                                        </div>;
+                                    })}
+                                </div>
+                            </div>}
+                            {profile.rooms.length > 0 && (
                             <div>
                                 <div className="text-[10px] font-bold uppercase tracking-[0.2em] text-slate-400 px-1 mb-2">房间</div>
                                 <div className="space-y-2">{profile.rooms.map(renderRoom)}</div>
@@ -371,7 +402,7 @@ const SmartHomeApp: React.FC = () => {
                                         <div key={event.id} className="text-[11px] leading-relaxed">
                                             <div className="font-semibold text-slate-600">{event.summary}</div>
                                             <div className="text-[9px] text-slate-400 mt-0.5">
-                                                {event.source === 'chat' ? '聊天自动记录' : '手动修正'} · {new Date(event.timestamp).toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })}
+                                                {event.source === 'chat' ? '聊天自动记录' : event.source === 'voyage' ? '旅迹' : '手动修正'} {new Date(event.timestamp).toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })}
                                             </div>
                                         </div>
                                     ))}
@@ -379,9 +410,7 @@ const SmartHomeApp: React.FC = () => {
                             </div>
                         )}
 
-                        <div className="text-[10px] text-slate-400 px-1 leading-relaxed">
-                            聊天里明确发生的购买、补货、消耗和丢弃会增量更新；顶部 + 可手动修正。重置才会覆盖整套档案。
-                        </div>
+
                     </>
                 )}
             </div>
@@ -397,17 +426,26 @@ const SmartHomeApp: React.FC = () => {
 
                         <label className="block mt-4">
                             <span className="text-[10px] font-bold text-slate-400">发生了什么</span>
-                            <select value={editorAction} onChange={event => setEditorAction(event.target.value as HomeLifeEventType)} className="mt-1.5 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-xs text-slate-600 outline-none focus:border-teal-300">
+                            {audit ? <div className="mt-2 space-y-3">
+                                <div className="flex gap-1">
+                                    {(Object.keys(LEVEL_META) as HomeSupplyLevel[]).map(level => <button key={level} aria-pressed={level===audit} onClick={() => setAudit(level)} className={'rounded-xl flex-1 text-xs py-2 font-semibold hover:opacity-80 ' + (audit === level ? 'bg-teal-500 text-white' : 'bg-slate-100 text-slate-600')}>{LEVEL_META[level].text}</button>)}
+                                </div>
+                                <label className="block text-xs text-slate-600">一份通常用多久
+                                    <select value={cycle} onChange={e => setCycle(Number(e.target.value))} className="mt-1.5 w-full rounded-xl bg-slate-50 border border-slate-200 p-2 text-slate-700 focus:border-teal-400">
+                                        {[0,3,5,7,14,21,30,60,90].map(n => <option key={n} value={n}>{n ? n+' 天' : '不估算'}</option>)}
+                                    </select>
+                                </label>
+                            </div> : <select value={editorAction} onChange={event => { setEditorAction(event.target.value as HomeLifeEventType); setTarget(''); setEditorExpiry(''); }} className="mt-1.5 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-xs text-slate-600 outline-none focus:border-teal-300">
                                 <option value="buy">购买了新物品</option>
                                 <option value="restock">购买补给 / 重新补货</option>
                                 <option value="consume">吃完 / 用完</option>
                                 <option value="discard">丢弃 / 清空</option>
-                            </select>
+                            </select>}
                         </label>
 
                         <label className="block mt-3">
                             <span className="text-[10px] font-bold text-slate-400">物品或补给名称</span>
-                            <input value={editorName} onChange={event => setEditorName(event.target.value)} list="home-life-targets" maxLength={40} placeholder="例如：牛奶、纸巾、咖啡机" className="mt-1.5 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-xs text-slate-600 outline-none focus:border-teal-300" />
+                            <input readOnly={!!audit} value={editorName} onChange={event => { setEditorName(event.target.value); setTarget(''); }} list="home-life-targets" maxLength={40} placeholder="例如：牛奶、纸巾、咖啡机" className="mt-1.5 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-xs text-slate-600 outline-none focus:border-teal-300" />
                             <datalist id="home-life-targets">
                                 {Array.from(new Set([
                                     ...(profile?.rooms.flatMap(room => room.items.map(item => item.name)) || []),
@@ -416,9 +454,10 @@ const SmartHomeApp: React.FC = () => {
                             </datalist>
                         </label>
 
-                        {(editorAction === 'buy' || editorAction === 'restock') && (
+                        {!audit && candidates.length > 1 && <div className="mt-3 flex flex-wrap gap-2">{candidates.map(c => <button key={c.id} aria-pressed={target===c.id} onClick={() => setTarget(c.id)} className={'px-3 py-2 rounded-xl text-xs hover:opacity-80 '+(target===c.id?'bg-teal-500 text-white':'bg-slate-100 text-slate-600')}>{c.label}</button>)}</div>}
+                        {!audit && (editorAction === 'buy' || editorAction === 'restock') && (
                             <label className="block mt-3">
-                                <span className="text-[10px] font-bold text-slate-400">所在房间{editorAction === 'restock' ? '（新增消耗品时必填，默认厨房）' : ''}</span>
+                                <span className="text-[10px] font-bold text-slate-400">所在房间</span>
                                 <input value={editorRoom} onChange={event => setEditorRoom(event.target.value)} maxLength={20} placeholder={editorAction === 'buy' ? '例如：厨房（留空归入其他）' : '留空默认厨房'} className="mt-1.5 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-xs text-slate-600 outline-none focus:border-teal-300" />
                             </label>
                         )}
@@ -433,17 +472,17 @@ const SmartHomeApp: React.FC = () => {
                             </label>
                         )}
 
-                        {(editorAction === 'restock' || (editorAction === 'buy' && editorKind === 'consumable')) && (
+                        {!audit && (editorAction === 'restock' || (editorAction === 'buy' && editorKind === 'consumable')) && (
                             <label className="block mt-3">
                                 <span className="text-[10px] font-bold text-slate-400">新保质期（可选）</span>
-                                <input type="date" value={editorExpiry} onChange={event => setEditorExpiry(event.target.value)} className="mt-1.5 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-xs text-slate-600 outline-none focus:border-teal-300" />
+                                <input type="date" value={editorExpiry} onChange={event => { setEditorExpiry(event.target.value); setTarget(''); }} className="mt-1.5 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-xs text-slate-600 outline-none focus:border-teal-300" />
                                 <span className="block text-[9px] text-slate-400 mt-1">旧消耗品补货但不填日期时，会清掉已经失效的旧保质期。</span>
                             </label>
                         )}
 
                         <div className="flex gap-2 mt-5">
                             <button onClick={() => setEditorOpen(false)} disabled={savingEvent} className="flex-1 py-2.5 rounded-xl text-xs font-bold bg-slate-100 text-slate-500 active:scale-95 transition-all disabled:opacity-50">取消</button>
-                            <button onClick={handleManualEvent} disabled={savingEvent || !editorName.trim()} className="flex-1 py-2.5 rounded-xl text-xs font-bold text-white bg-teal-500 hover:bg-teal-400 active:scale-95 transition-all disabled:opacity-50">
+                            <button onClick={handleManualEvent} disabled={savingEvent || !editorName.trim() || (!target && candidates.length > 1)} className="flex-1 py-2.5 rounded-xl text-xs font-bold text-white bg-teal-500 hover:bg-teal-400 active:scale-95 transition-all disabled:opacity-50">
                                 {savingEvent ? '保存中…' : '保存这次变化'}
                             </button>
                         </div>
@@ -457,7 +496,7 @@ const SmartHomeApp: React.FC = () => {
                     <div className="absolute inset-0 bg-black/30" onClick={() => setConfirmReroll(false)} />
                     <div className="relative w-full rounded-3xl p-6 bg-white shadow-2xl border border-slate-100">
                         <div className="text-sm font-black text-slate-700">重置 {selChar?.name} 的住所档案？</div>
-                        <div className="text-[11px] text-slate-400 mt-2 leading-relaxed">这不是日常刷新：会覆盖当前房间、物品、补给和生活记录，旧档案不可恢复。只是想看最新状态，请用顶部的重新读取。</div>
+                        <div className="text-[11px] text-slate-400 mt-2 leading-relaxed">保留旅迹纪念品，其他物品、补给和生活记录将被替换。</div>
                         <div className="flex gap-2 mt-5">
                             <button onClick={() => setConfirmReroll(false)} className="flex-1 py-2.5 rounded-xl text-xs font-bold bg-slate-100 text-slate-500 active:scale-95 transition-all">算了</button>
                             <button onClick={() => handleGenerate(true)} disabled={generating} className="flex-1 py-2.5 rounded-xl text-xs font-bold text-white bg-teal-500 hover:bg-teal-400 active:scale-95 transition-all disabled:opacity-50">

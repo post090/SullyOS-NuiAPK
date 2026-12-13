@@ -246,11 +246,33 @@ describe('private chat input controls', () => {
         }
     });
 
+    it('edits private shortcuts without sending actions and cancels drafts', () => {
+        const save = vi.fn();
+        renderInput({showPanel: 'actions', activeCharacterId:'x', actionMenu:{save},onToggleVoice: vi.fn(),onAudioSelect: vi.fn()});
+        const tap = (label:string) => act(() => {
+            const b = Array.from(container.querySelectorAll('button')).find(el => el.textContent?.trim() === label);
+            expect(b, label).toBeDefined();
+            b!.click();
+        });
+        expect(container.querySelectorAll('.sully-chat-action-page > button')).toHaveLength(8);
+        tap('编辑'); tap('此角色'); tap('相册'); tap('戳一戳'); tap('取消');
+        expect(save).not.toHaveBeenCalled();
+        tap('编辑'); tap('此角色'); tap('相册'); tap('戳一戳'); tap('完成');
+        expect(save.mock.calls[0][0].personal.x[0]).toBe('poke');
+        expect(save.mock.calls[0][0].shared[0]).toBe('image');
+        expect(props.onPanelAction).not.toHaveBeenCalled();
+        tap('全部');
+        expect(container.querySelectorAll('.sully-chat-action-page > button')).toHaveLength(26);
+        tap('上岸计划');
+        expect(props.onPanelAction).toHaveBeenCalledWith('jobhunt-panel');
+    });
+
     it('uses the requested switch defaults and opens help without toggling a setting', () => {
         const onChange = vi.fn();
         act(() => root.render(React.createElement(ChatInputSettings, { value: loadChatInputPreferences(), onChange })));
         const boxes = container.querySelectorAll<HTMLButtonElement>('button[role="switch"]');
-        expect(Array.from(boxes, box => box.getAttribute('aria-checked') === 'true')).toEqual([false, true, false, false, false, true, true]);
+        expect(Array.from(boxes, box => box.getAttribute('aria-checked') === 'true')).toEqual([false, true, false, false, false, false, true, true]);
+        expect(boxes[4].getAttribute('aria-label')).toBe('重新生成时跳过确认');
         const help = container.querySelector<HTMLButtonElement>('button[aria-label="发送按钮代替生成按钮说明"]')!;
         act(() => help.click());
         expect(help.getAttribute('aria-expanded')).toBe('true');

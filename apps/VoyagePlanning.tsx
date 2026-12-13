@@ -67,15 +67,6 @@ export default function VoyagePlanning({ letter, actor, reviewAs }: { letter: Tr
                     if (signal.aborted) return;
                 }
                 row = remote;
-                if (!remote && op==='connect' && !letter.approvedPlan && !letter.amendmentOrigin && !letter.planningServiceHash) {
-                    if (!service.requireCharacterReview) throw new Error('请先更新旅行服务，启用角色审稿。');
-                    const reference=await context.referenceForSubmission();
-                    if (signal.aborted) return;
-                    if (reference && !service.characterReference) throw new Error('请更新旅行服务以发送角色资料，或选择只发送简报。');
-                    op='submit';
-                    trackVoyageResult('connect',true);
-                    row=await submitBrief(c,id,brief,signal,reference,service.chatReviewAvailable);
-                }
             } else if (op === 'submit') {
                 if (!status?.requireCharacterReview) throw new Error('请先更新旅行服务，启用角色审稿，再提交简报。');
                 const reference = await context.referenceForSubmission();
@@ -168,7 +159,7 @@ export default function VoyagePlanning({ letter, actor, reviewAs }: { letter: Tr
             </details>
             <label className="voyage-field">服务地址<input type="url" autoCapitalize="none" spellCheck={false} value={address} placeholder="https://voyage.example.com" onChange={e => { setAddress(e.target.value); setPassword(''); }}/></label>
             <label className="voyage-field">设备配对码<input type="password" autoComplete="off" autoCapitalize="none" spellCheck={false} value={password} placeholder="粘贴设备配对码" onChange={e => setPassword(e.target.value)}/></label>
-            <button className="voyage-primary" disabled={busy || !address || !password || (!context.choice && !letter.approvedPlan)} onClick={() => void run('connect')}>{letter.approvedPlan || letter.amendmentOrigin || letter.planningServiceHash ? '连接' : '连接并发给 Dot'}</button>
+            <button className="voyage-primary" disabled={busy || !address || !password} onClick={() => void run('connect')}>连接</button>
         </section>;
     if (approved) return <div className="voyage-planning"><PlanPaper draft={approved} approved/>
         {incomplete && <><p>本机只保存了部分已批准资料。</p>{connection

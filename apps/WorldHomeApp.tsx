@@ -1,3 +1,4 @@
+import Checkbox from '../components/os/Checkbox';
 /**
  * 「家园」—— 同世界观多角色共同生活的大世界。
  *
@@ -1046,10 +1047,7 @@ const WorldEditor: React.FC<{
 
             <div className={sectionCls}>
                 <div className={labelCls}>通知</div>
-                <label className="flex items-center justify-between">
-                    <span className="text-[12px] text-stone-700">演绎完成后推送通知</span>
-                    <input type="checkbox" checked={!!w.notifyOnEpisode} onChange={e => upd({ notifyOnEpisode: e.target.checked })} className="w-4 h-4 accent-amber-500" />
-                </label>
+                <Checkbox checked={!!w.notifyOnEpisode} onChange={value => upd({ notifyOnEpisode: value })} label="演绎完成后推送通知" className="w-full flex-row-reverse justify-between text-[12px] text-stone-700" />
                 <div className="text-[10px] text-stone-400 leading-snug">每轮演绎完成后弹一条「“{w.name.trim() || '世界名'}”推进到了周五夜晚……」，点通知直达这个世界。仅安卓 APK 且开启常驻服务时生效。</div>
             </div>
 

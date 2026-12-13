@@ -1,3 +1,4 @@
+import ChatActionMenu, {type MenuBinding} from './ChatActionMenu';
 import { disableCredentialAutofill } from '../../utils/credentialAutofill';
 import AlbumPhotoPicker from './AlbumPhotoPicker';
 import EmojiExportDialog from './EmojiExportDialog';
@@ -27,6 +28,7 @@ const ACTION_PAGE_SIZE = 8;
 
 interface ChatInputAreaProps {
     compactHome?: boolean;
+    actionMenu?: MenuBinding;
     /** 这个角色开着离开后消息：菜单项上亮一个点。 */
     awayMessageOn?: boolean;
 
@@ -109,7 +111,7 @@ interface ChatInputAreaProps {
 }
 
 const ChatInputArea: React.FC<ChatInputAreaProps> = ({
-    input, setInput, isTyping, selectionMode, compactHome=false, awayMessageOn=false,
+    input, setInput, isTyping, selectionMode, compactHome=false, actionMenu, awayMessageOn=false,
     showPanel, setShowPanel, onSend, onDeleteSelected, onForwardSelected, onFavoriteSelected, favoriteSelectedCount = 0, selectedCount,
     sendButtonGenerates = false, enterToSend = true, onGenerate, voiceConfig, onToggleVoice, voiceInMenuOnly = false, onSendVoice,
     autoReplyEnabled = false, autoReplySeconds = null, onCancelAutoReply, onInputFocusChange,
@@ -928,7 +930,9 @@ const ChatInputArea: React.FC<ChatInputAreaProps> = ({
             {!selectionMode && (
                 <div
                     className={`sully-chat-panel ${panelClass} overflow-hidden relative z-0 flex flex-col will-change-[max-height] transition-[max-height] duration-200 ease-out`}
-                    style={{ maxHeight: showPanel !== 'none' && showPanel !== 'voice' ? '18rem' : '0px' }}
+                    style={{ maxHeight: showPanel === 'actions' && actionMenu && !actionsContent && !compactHome
+                        ? 'clamp(18rem, 62dvh, 32rem)'
+                        : showPanel !== 'none' && showPanel !== 'voice' ? '18rem' : '0px' }}
                 >
 
                     {/* Emojis Panel with Categories */}
@@ -1098,7 +1102,10 @@ const ChatInputArea: React.FC<ChatInputAreaProps> = ({
                         </div>
                     )}
                     {/* Actions Panel: eight entries per page, with a stable two-row height */}
-                    {showPanel === 'actions' && !actionsContent && (
+                    {showPanel === 'actions' && !actionsContent && actionMenu && !compactHome && (
+                        <ChatActionMenu key={activeCharacterId} tiles={actionTiles} charId={activeCharacterId} binding={actionMenu} dark={isDiscordStyle} acnh={!!acnh} />
+                    )}
+                    {showPanel === 'actions' && !actionsContent && (!actionMenu || compactHome) && (
                         <div
                             className="overflow-y-auto no-scrollbar"
                             onTouchStart={handleActionsSwipeStart}

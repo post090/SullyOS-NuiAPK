@@ -1,13 +1,14 @@
 /**
- * 栖居 · 生活事件落账
+ * 栖居   生活事件落账
  *
  * 住所不再靠定期重生成来“追平”生活，而是只响应已经发生的事实：
  * 购买耐用品、购买/补货消耗品、吃完用完、丢弃。聊天指令和手动修正共用这里，
  * 旧档案没有 kind / updatedAt / recentEvents 也能直接使用。
  */
 
-import { CharHomeProfile, HomeItem, HomeLifeEventRecord, HomeRoom, HomeSupplyLevel } from '../types';
+import { CharHomeProfile, HomeItem, HomeLifeEventRecord, HomeSupplyLevel } from '../types';
 import { buildHomeIntuition, normalizeHomeExpiryDate } from './assetGen';
+import { preserveSouvenirs } from './homeDaily';
 import { openDB } from './db';
 
 export type HomeLifeEventInput =
@@ -20,6 +21,9 @@ export interface HomeLifeEventOptions {
     now?: number;
     /** 同一消息重放时保持稳定；完全相同的事件不会执行两次。 */
     eventId?: string;
+    targetId?: string;
+    cycleDays?: number;
+    level?: HomeSupplyLevel;
 }
 
 export interface HomeLifeEventResult {
@@ -55,7 +59,7 @@ export function applyHomeLifeEvent(
 
     const fallbackId = `${input.type}:${now}:${matchKey(name)}:${'expiryDate' in input ? input.expiryDate || '' : ''}`;
     const eventId = options.eventId?.trim() || fallbackId;
-    if ((profile.recentEvents || []).some(event => event.id === eventId)) {
+    if (profile.recordedIds?.includes(eventId) || (profile.recentEvents || []).some(event => event.id === eventId)) {
         return unchanged('这条生活事件已经记录过了');
     }
 
@@ -66,6 +70,17 @@ export function applyHomeLifeEvent(
 
     const next = cloneProfile(profile);
     let summary = '';
+    const selected = (row: {name: string; id: string}) =>
+        (!options.targetId || row.id === options.targetId) && matchKey(row.name) === matchKey(name);
+    const matches = next.rooms.flatMap(room =>
+        room.items.filter(item => selected(item) && (input.type === 'discard' || isConsumable(item)))
+            .map(item => ({room, item})));
+    const supplies = expiryDate ? [] : next.supplies.filter(selected);
+    if (input.type !== 'buy') {
+        if (matches.length + supplies.length > 1) return unchanged('有多个同名条目，请选择房间或补给');
+        if (options.targetId && !matches.length && !supplies.length) return unchanged('条目已变化，请重新选择');
+        if (options.source === 'chat' && (matches[0]?.item.updatedAt ?? supplies[0]?.updatedAt ?? 0) > now) return unchanged('已有更新的记录');
+    }
 
     if (input.type === 'buy') {
         const roomName = cleanName(input.roomName) || '其他';
@@ -76,7 +91,8 @@ export function applyHomeLifeEvent(
             next.rooms.push(room);
         }
         const souvenirId = options.source === 'voyage' && options.eventId ? options.eventId : undefined;
-        const existing = room.items.find(item => souvenirId ? item.id === souvenirId : matchKey(item.name) === matchKey(name));
+        const existing = souvenirId ? room.items.find(item => item.id === souvenirId)
+            : kind === 'durable' ? room.items.find(item => !item.id.startsWith('voyage/') && !isConsumable(item) && selected(item)) : undefined;
         if (existing) {
             existing.kind = kind;
             existing.expiryDate = expiryDate;
@@ -89,23 +105,10 @@ export function applyHomeLifeEvent(
                 note: '刚买的', updatedAt: now,
             });
         }
-        summary = `购买了${name}（${roomName}·${kind === 'consumable' ? '消耗品' : '耐用品'}${expiryDate ? `·${expiryDate} 到期` : ''}）`;
+        summary = `购买了${name}（${roomName} ${kind === 'consumable' ? '消耗品' : '耐用品'}${expiryDate ? ` ${expiryDate} 到期` : ''}）`;
     } else if (input.type === 'restock') {
-        let itemRoom: HomeRoom | undefined;
-        let item: HomeItem | undefined;
-        // 带了新保质期时优先更新消耗品；不带时优先更新补给档位。
-        if (expiryDate) {
-            itemRoom = next.rooms.find(room => room.items.some(candidate =>
-                matchKey(candidate.name) === matchKey(name) && isConsumable(candidate)));
-            item = itemRoom?.items.find(candidate => matchKey(candidate.name) === matchKey(name) && isConsumable(candidate));
-        }
-        const supply = expiryDate ? undefined : next.supplies.find(candidate => matchKey(candidate.name) === matchKey(name));
-        if (!expiryDate && !supply) {
-            itemRoom = next.rooms.find(room => room.items.some(candidate =>
-                matchKey(candidate.name) === matchKey(name) && isConsumable(candidate)));
-            item = itemRoom?.items.find(candidate => matchKey(candidate.name) === matchKey(name) && isConsumable(candidate));
-        }
-
+        const { room: itemRoom, item } = matches[0] || {};
+        const supply = supplies[0];
         if (item && itemRoom) {
             item.kind = 'consumable';
             item.expiryDate = expiryDate;
@@ -113,10 +116,12 @@ export function applyHomeLifeEvent(
             item.updatedAt = now;
             summary = `补充了${name}${expiryDate ? `，新保质期到 ${expiryDate}` : '，已清除旧保质期'}`;
         } else if (supply) {
-            supply.level = 'plenty';
-            supply.note = '刚补过货';
+            supply.level = options.level ?? 'plenty';
+            supply.note = options.level ? '已核对余量' : '刚补过货';
             supply.updatedAt = now;
-            summary = `补充了${supply.name}，库存调为充足`;
+            supply.baselineAt = now;
+            if (options.cycleDays !== undefined) supply.cycleDays = options.cycleDays;
+            summary = options.level ? `核对了${supply.name}的余量` : `补充了${supply.name}，库存调为充足`;
         } else if (expiryDate) {
             const roomName = cleanName(input.roomName) || '厨房';
             let room = next.rooms.find(candidate => matchKey(candidate.name) === matchKey(roomName));
@@ -131,21 +136,19 @@ export function applyHomeLifeEvent(
             summary = `新增消耗品${name}，保质期到 ${expiryDate}`;
         } else {
             next.supplies.push({
-                id: newId('hs', now), name, icon: '📦', level: 'plenty',
+                id: newId('hs', now), name, icon: '📦', level: 'plenty', baselineAt: now, cycleDays: options.cycleDays,
                 note: '刚补过货', updatedAt: now,
             });
             summary = `新增补给${name}，库存为充足`;
         }
     } else {
-        const room = next.rooms.find(candidate => candidate.items.some(item =>
-            matchKey(item.name) === matchKey(name) && (input.type === 'discard' || isConsumable(item))));
+        const room = matches[0]?.room;
         if (room) {
-            const index = room.items.findIndex(item =>
-                matchKey(item.name) === matchKey(name) && (input.type === 'discard' || isConsumable(item)));
+            const index = room.items.indexOf(matches[0].item);
             room.items.splice(index, 1);
             summary = input.type === 'consume' ? `${name}已经吃完/用完，从住所移除` : `丢弃了${name}`;
         } else {
-            const supply = next.supplies.find(candidate => matchKey(candidate.name) === matchKey(name));
+            const supply = supplies[0];
             if (!supply) {
                 return unchanged(input.type === 'consume'
                     ? `没有找到可消耗的「${name}」，未更新`
@@ -153,10 +156,9 @@ export function applyHomeLifeEvent(
             }
             if (input.type === 'consume') {
                 if (supply.level === 'out') return unchanged(`${supply.name}本来就用完了`);
-                const previous: Record<HomeSupplyLevel, HomeSupplyLevel> = { plenty: 'ok', ok: 'low', low: 'out', out: 'out' };
-                supply.level = previous[supply.level];
-                supply.note = supply.level === 'out' ? '刚用完' : '刚消耗了一些';
-                summary = `${supply.name}库存调为${{ plenty: '充足', ok: '还够', low: '快没了', out: '用完了' }[supply.level]}`;
+                supply.level = 'out';
+                supply.note = '刚用完';
+                summary = `${supply.name}已经用完`;
             } else {
                 if (supply.level === 'out') return unchanged(`${supply.name}本来就没有库存`);
                 supply.level = 'out';
@@ -170,18 +172,35 @@ export function applyHomeLifeEvent(
     const record: HomeLifeEventRecord = {
         id: eventId, type: input.type, name, summary, timestamp: now, source: options.source,
     };
+    if (options.eventId) next.recordedIds = [eventId, ...(profile.recordedIds ?? (profile.recentEvents ?? []).map(e => e.id))].slice(0, 512);
     next.recentEvents = [record, ...(next.recentEvents || [])].slice(0, 20);
     next.updatedAt = now;
     next.intuition = buildHomeIntuition(next);
-    console.log(`🏠 [Home] ${summary}（${options.source}）`);
     return { profile: next, changed: true, summary };
 }
 
-export async function recordHomeLifeEvent(
+export function recordHomeLifeEvent(
     charId: string,
     input: HomeLifeEventInput,
     options: HomeLifeEventOptions,
 ): Promise<HomeLifeEventResult | null> {
+    return changeHome(charId, home => applyHomeLifeEvent(home, input, options));
+}
+
+export async function replaceHome(expected: CharHomeProfile, next: CharHomeProfile) {
+    const result = await changeHome(expected.charId, current => {
+        if (current.generatedAt !== expected.generatedAt || current.updatedAt !== expected.updatedAt ||
+            current.recentEvents?.[0]?.id !== expected.recentEvents?.[0]?.id) {
+            throw new Error('住所已有新变化，请重新读取');
+        }
+        const profile = preserveSouvenirs(next, current);
+        profile.intuition = buildHomeIntuition(profile);
+        return {profile, changed: true, summary: '已重新生成住所档案'};
+    });
+    if (!result) throw new Error('住所档案已不存在');
+}
+
+async function changeHome(charId: string, edit: (home: CharHomeProfile) => HomeLifeEventResult): Promise<HomeLifeEventResult | null> {
     const db = await openDB();
     // Serialize with incoming voyage receipts, including receipts in a second window.
     return new Promise((resolve,reject) => {
@@ -191,7 +210,7 @@ export async function recordHomeLifeEvent(
         read.onsuccess = () => {
             if (!read.result) return;
             try {
-                result = applyHomeLifeEvent(read.result,input,options);
+                result = edit(read.result);
                 if (result.changed) homes.put(result.profile);
             } catch (err) { cause = err; tx.abort(); }
         };
