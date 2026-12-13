@@ -54,7 +54,7 @@ import { memoryGraphStores, openBackupReadSnapshot } from '../utils/backupReadSn
 import { watchNativeQueue } from '../utils/runtime/nativeQueueWake';
 import { ChatPrompts } from '../utils/chatPrompts';
 import { ChatParser } from '../utils/chatParser';
-import { resolveDialogueApi } from '../utils/characterApi';
+import { resolveAuxiliaryApi } from '../utils/apiSlots';
 import { buildChatRequestPayload } from '../utils/chatRequestPayload';
 import { shouldRequestAmbient, buildAmbientEvalSection } from '../utils/roomAmbient';
 import { prepareHomeSecretTask, failHomeSecretTask, HOME_SECRETS_UPDATED } from '../utils/homeSecrets';
@@ -3641,14 +3641,9 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                   } catch (error) { console.warn('[Friend feed] Proactive reply preparation failed', error); }
               }
 
-              // 3c. 情绪评估 fire-and-forget — 与主 API 并行，沿用 useChatAI 的 API 选择逻辑：
-              //     角色专属情绪 API > 主 apiConfig（与记忆宫殿副 API 完全独立）
               if (!payload.flags.promptBuildSkipped && !isEmotionEvalSkipped() && isScheduleFeatureOn(char) && char.emotionConfig?.enabled) {
-                  const emotionApi = (char.emotionConfig.api?.baseUrl)
-                      ? char.emotionConfig.api
-                      : (char.chatApiOverride?.baseUrl
-                          ? char.chatApiOverride
-                          : { baseUrl: apiConfigRef.current.baseUrl, apiKey: apiConfigRef.current.apiKey, model: apiConfigRef.current.model });
+                  const config = apiConfigRef.current;
+                  const emotionApi = resolveAuxiliaryApi(config.emotionApi, config);
                   if (emotionApi.baseUrl && currentUserProfile) {
                       evaluateEmotionBackground(char, currentUserProfile, systemPrompt, apiMessages, emotionApi)
                           .then((innerState) => {

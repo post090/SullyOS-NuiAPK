@@ -1821,7 +1821,7 @@ const CallApp: React.FC = () => {
       const callChar = selectedChar;
       void import('../utils/scheduleRevision').then(m => m.reviseScheduleForEvent({
         char: callChar,
-        api: m.revisionApiOf(callChar, { baseUrl: apiConfig.baseUrl, apiKey: apiConfig.apiKey, model: apiConfig.model }),
+        api: m.revisionApiOf(apiConfig),
         source: 'call',
         sourceLabel: formatDuration(elapsedSeconds),
         eventSummary: `刚和用户通了 ${formatDuration(elapsedSeconds)} 电话（${Math.max(1, userTurns)} 轮对话）${keepsakeLine ? `，印象最深的一句：${keepsakeLine}` : ''}`,

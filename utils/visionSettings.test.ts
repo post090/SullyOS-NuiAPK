@@ -131,7 +131,7 @@ describe('识图设置开关', () => {
         await act(async () => root.render(createElement(Harness)));
         await openVision();
         const tabs = [...visionSection().querySelectorAll<HTMLButtonElement>('[role="tab"]')];
-        expect(tabs.map(tab => tab.textContent)).toEqual(['对话', '识图', '音频', '视频', '调用记录']);
+        expect(tabs.map(tab => tab.textContent)).toEqual(['对话', '识图', '音频', '视频', '决策模型', '调用记录']);
         await act(async () => tabs[3].click());
         const area = visionSection().querySelector('[data-companion-video]')!;
         const picker = area.querySelector<HTMLButtonElement>('.settings-select-trigger[aria-label="视频服务商"]')!;

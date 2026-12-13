@@ -57,6 +57,7 @@ env:
 
 jobs:
   sync:
+    if: github.event_name != 'push' || github.repository == 'qegj567-cloud/SullyOS'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     # 放在 job 级：被调用时也一定生效。按目标分支分组，canary 和 main 互不取消。

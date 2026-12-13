@@ -174,7 +174,7 @@ describe('便利贴与窗台期盼的分寸措辞', () => {
                 lastCompressedAt: d10,
             });
 
-            const out = await expandAndFormat(
+            const { text: out } = await expandAndFormat(
                 [{ node: summaryNode, finalScore: 0.9, similarity: 0.9, bm25Score: 0, roomScore: 0.9 }],
                 boxCharId,
                 [],

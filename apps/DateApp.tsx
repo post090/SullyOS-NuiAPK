@@ -821,7 +821,7 @@ const DateApp: React.FC = () => {
             const lastScene = typeof lastAssistant?.content === 'string' ? lastAssistant.content.slice(0, 300) : '';
             void import('../utils/scheduleRevision').then(m => m.reviseScheduleForEvent({
                 char: dateChar,
-                api: m.revisionApiOf(dateChar, { baseUrl: apiConfig.baseUrl, apiKey: apiConfig.apiKey, model: apiConfig.model }),
+                api: m.revisionApiOf(apiConfig),
                 source: 'date',
                 eventSummary: `刚和用户线下见面约会了一场，刚刚结束。${lastScene ? `最后的场景：${lastScene}` : ''}`,
             })).catch(() => { /* ignore */ });

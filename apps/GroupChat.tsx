@@ -1520,7 +1520,7 @@ ${memberTimeline || '(暂无互动记录)'}
                     if (!claimGroupRevisionSlot(c.id)) continue;
                     void reviseScheduleForEvent({
                         char: c,
-                        api: revisionApiOf(c, { baseUrl: apiConfig.baseUrl, apiKey: apiConfig.apiKey, model: apiConfig.model }),
+                        api: revisionApiOf(apiConfig),
                         source: 'group',
                         sourceLabel: group.name,
                         eventSummary: recent,

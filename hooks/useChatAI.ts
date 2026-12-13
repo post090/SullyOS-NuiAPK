@@ -1529,7 +1529,7 @@ export const useChatAI = ({
                 }).join('\n').slice(-1200);
                 void reviseScheduleForEvent({
                     char: charForGen,
-                    api: revisionApiOf(charForGen, { baseUrl: apiConfig.baseUrl, apiKey: apiConfig.apiKey, model: apiConfig.model }),
+                    api: revisionApiOf(apiConfig),
                     source: 'chat',
                     eventSummary: recentText,
                 });

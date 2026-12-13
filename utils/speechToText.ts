@@ -489,7 +489,6 @@ const MIC_READY_TIMEOUT_MS = 3000;
  * 再交给 getUserMedia。非原生环境（普通浏览器）直接跳过，交给浏览器自身的权限流程。
  */
 const ensureNativeMicPermission = async (): Promise<void> => {
-  if (!isNative()) return;
   try {
     const { SpeechRecognition } = await import('@capacitor-community/speech-recognition');
     let st: string | undefined;
@@ -525,7 +524,7 @@ const startApiStt = async (
   const audioCtx: AudioContext = new AudioCtx();
   audioCtx.resume().catch(() => {});
   // 原生 App：录音前先把 RECORD_AUDIO 真正落到进程上（见 ensureNativeMicPermission 注释）
-  await ensureNativeMicPermission();
+  if (isNative()) await ensureNativeMicPermission();
 
   let stream: MediaStream;
   try {
@@ -724,7 +723,7 @@ export const startCloudStt = async (lang: string, cb: SttCallbacks, cfg: SttProv
 
   // 关键修复：录音前先确保原生 RECORD_AUDIO 真正落到进程上，规避“设置里已允许、
   // getUserMedia 仍秒拒 NotAllowed”的机型坑（见 ensureNativeMicPermission 注释）。
-  await ensureNativeMicPermission();
+  if (isNative()) await ensureNativeMicPermission();
 
   const stream = await navigator.mediaDevices.getUserMedia({ audio: true }).catch((err: any) => {
     // 不能把所有失败都说成"权限被拒绝"。按错误名区分，给准确可操作文案；

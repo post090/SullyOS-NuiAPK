@@ -638,8 +638,7 @@ describe('即时对话的图片按哈希外置', () => {
     const controller = new AbortController();
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     const outcome = send(messages, controller.signal).then(() => null, (error) => error);
-    for (let i = 0; i < 50 && uploads.length === 0; i += 1) await vi.advanceTimersByTimeAsync(0);
-    expect(uploads).toHaveLength(1);
+    await vi.waitFor(() => expect(uploads).toHaveLength(1), { interval: 5 });
     controller.abort();
     const error = await outcome;
     expect(error?.name).toBe('AbortError');

@@ -610,7 +610,7 @@ export async function runWorldEpisode(deps: WorldEpisodeDeps): Promise<WorldEpis
                 if (!beat.narrative?.trim()) continue;
                 void reviseScheduleForEvent({
                     char,
-                    api: revisionApiOf(char, { baseUrl: apiConfig.baseUrl, apiKey: apiConfig.apiKey, model: apiConfig.model }),
+                    api: revisionApiOf(apiConfig),
                     source: 'world',
                     sourceLabel: world.name,
                     eventSummary: `你在「${world.name}」家园世界里刚发生的事：${beat.narrative.slice(0, 600)}`,

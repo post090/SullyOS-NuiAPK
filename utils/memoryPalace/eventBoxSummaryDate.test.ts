@@ -105,14 +105,14 @@ async function recallBox(boxId: string, omitDates = false) {
     const box = (await EventBoxDB.getById(boxId))!;
     const hitId = box.summaryNodeId || box.liveMemoryIds[0];
     const node = (await MemoryNodeDB.getById(hitId))!;
-    return expandAndFormat(
+    return (await expandAndFormat(
         [{ node, finalScore: 1, similarity: 1, bm25Score: 0, roomScore: 1 }],
         box.charId,
         [],
         user.name,
         15,
         { omitDates },
-    );
+    )).text;
 }
 
 afterEach(() => {
@@ -332,7 +332,7 @@ describe('事件盒摘要真实事件日期与合盒兼容', () => {
         // 降级旧摘要被移出为独立记忆后，依然使用原事件区间而不是整理日
         await unbindAllLiveMemories('box-primary');
         const standaloneDemoted = (await MemoryNodeDB.getById(oSum.id))!;
-        const standaloneOut = await expandAndFormat(
+        const { text: standaloneOut } = await expandAndFormat(
             [{ node: standaloneDemoted, finalScore: 1, similarity: 1, bm25Score: 0, roomScore: 1 }],
             charId,
             [],

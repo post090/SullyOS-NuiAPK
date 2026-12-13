@@ -14,7 +14,8 @@
  * 硬规则：只修订「当前时刻之后」的时段（过去的不改）；修订次数不设上限；
  * reason 要求 LLM 用角色第一人称+性格口吻写。
  */
-import type { CharacterProfile, DailySchedule, ScheduleRevision, ScheduleSlot } from '../types';
+import { resolveAuxiliaryApi } from './apiSlots';
+import type { APIConfig, CharacterProfile, DailySchedule, ScheduleRevision, ScheduleSlot } from '../types';
 import { DB } from './db';
 import { getDailyScheduleForChar } from './dailySchedule';
 import { activeVoyageAt } from './voyage/lifeClock';
@@ -44,13 +45,8 @@ export function isRevisionEnabled(char: CharacterProfile): boolean {
     return char.scheduleFeatureEnabled === true || (char.scheduleFeatureEnabled === undefined && !!char.scheduleStyle);
 }
 
-/** 修订用的轻量 API：优先角色情绪评估副 API，回落传入的全局配置 */
-export function revisionApiOf(
-    char: CharacterProfile,
-    fallback: { baseUrl: string; apiKey: string; model: string },
-): { baseUrl: string; apiKey: string; model: string } {
-    const e = char.emotionConfig?.api;
-    return e?.baseUrl ? e : fallback;
+export function revisionApiOf(config: APIConfig) {
+    return resolveAuxiliaryApi(config.emotionApi, config);
 }
 
 /** 群聊防轰炸：同一角色 10 分钟内只修一次。返回 true = 本次可以修（并占用配额）。 */
