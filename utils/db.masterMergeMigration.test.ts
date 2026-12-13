@@ -121,3 +121,23 @@ it('rejects invalid diary dates and stale period corrections without changing ot
   expect((await DB.getAllLifeRecords()).map(r=>r.id).sort()).toEqual(['a','ignored','water']);
  } finally { (await openDB()).close(); }
 });
+
+it('预留旅费阻止覆盖，重新生成只清空对应钱包的流水',async()=>{
+ vi.resetModules();
+ vi.stubGlobal('indexedDB',new IDBFactory());
+ const {openDB,DB}=await import('./db');
+ const db=await openDB();
+ const profile={charId:'a',currency:'CNY',accounts:[]} as unknown as import('../types').CharWalletProfile;
+ try {
+  const seed=db.transaction(['char_wallets','wallet_transactions'],'readwrite');
+  seed.objectStore('char_wallets').put({...profile,accounts:[{id:'voyage-reserve/1'}]});
+  for(const id of ['a','b']) seed.objectStore('wallet_transactions').put({id,charId:id,timestamp:1});
+  await expect(DB.replaceGeneratedWallet(profile,true)).rejects.toThrow(/预留/);
+  expect(await DB.getWalletTransactions('a')).toHaveLength(1);
+  await DB.saveWalletProfile(profile);
+  await DB.replaceGeneratedWallet({...profile,currency:'USD'},true);
+  expect((await DB.getWalletProfile('a'))?.currency).toBe('CNY');
+  expect(await DB.getWalletTransactions('a')).toHaveLength(0);
+  expect(await DB.getWalletTransactions('b')).toHaveLength(1);
+ } finally {db.close();}
+});

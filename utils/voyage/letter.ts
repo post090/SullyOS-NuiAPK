@@ -24,7 +24,7 @@ export type TripDraft = {
     digest: string;
     travelDates?: { startDate: string; endDate: string; timeZone: string };
     characterFeedback?: string;
-    content: { destination: string; outline: string; revisionBrief?:string; arrivalOnly?:string[]; weather: string; alternatives: string; sources: string[]; itinerary?: VoyageItinerary };
+    content: { destination: string; outline: string; revisionBrief?:string; revisionStops?: import('./revisionStops').RevisionStop[]; arrivalOnly?:string[]; weather: string; alternatives: string; sources: string[]; itinerary?: VoyageItinerary };
 };
 /** The worker hashes its normalized content before versioning. Older clients may have projected away newer fields. */
 export async function matchesTripDigest(draft: TripDraft): Promise<boolean | undefined> {

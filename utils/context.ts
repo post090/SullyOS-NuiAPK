@@ -10,7 +10,7 @@ import { getUserLocationContext } from './userLocation';
 
 import { CharacterProfile, UserProfile, DailySchedule, MountedWorldbook } from '../types';
 import { normalizeUserImpression } from './impression';
-import { getFlowNarrativeKey } from './scheduleGenerator';
+import { getFlowNarrativeKey } from './scheduleFeature';
 import {buildHomePetContext} from './homePetContext';
 import { buildHomeDefinitionContext } from './homeDefinitionContext';
 import { isScheduleFeatureOn } from './scheduleFeature';

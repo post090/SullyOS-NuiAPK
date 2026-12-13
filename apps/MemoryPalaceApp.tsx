@@ -4051,9 +4051,7 @@ export default function MemoryPalaceApp() {
                                 const embeddedCount = vecStats?.embedded ?? 0;
                                 // 二次确认（如果记忆很多）
                                 if (embeddedCount > 100) {
-                                    const ok = window.confirm(
-                                        `将重新生成 ${vecTargetChar.name} 的 ${embeddedCount} 条记忆向量，会发送较多 API 请求。继续？`
-                                    );
+                                    const ok = await requestConfirm({title:'重新生成记忆向量',message:`将重新生成 ${vecTargetChar.name} 的 ${embeddedCount} 条记忆向量，会发送较多 API 请求。继续？`,confirmText:'重新生成',variant:'warning'});
                                     if (!ok) return;
                                 }
                                 setRebuilding(true);

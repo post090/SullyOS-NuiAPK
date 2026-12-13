@@ -1,3 +1,4 @@
+import {useConfirmDialog} from '../../hooks/useConfirmDialog';
 /**
  * 统一歌单详情页 — 网易云歌单和角色本地歌单共用一套壳（shizuku 风格）。
  *
@@ -67,6 +68,7 @@ const mapTrack = (s: any): Song => ({
 const PAGE_RENDER = 120;   // 每次向下滚追加渲染的行数
 
 const PlaylistDetailPage: React.FC<Props> = ({ source, onBack, onOpenPlayer, onOpenComments, onOpenArtist, onOpenAlbum }) => {
+  const {requestConfirm,confirmDialog}=useConfirmDialog({portal:true});
   const { characters, updateCharacter, addToast } = useOS();
   const {
     cfg, playSong,
@@ -285,23 +287,19 @@ const PlaylistDetailPage: React.FC<Props> = ({ source, onBack, onOpenPlayer, onO
   };
   const exitSelectMode = () => { setSelecting(false); setSelectedIds(new Set()); };
 
-  const deleteSelected = () => {
+  const deleteSelected = async () => {
     if (!charPl || !charProfile || selectedIds.size === 0) return;
     const n = selectedIds.size;
-    const ok = typeof window !== 'undefined'
-      ? window.confirm(`从《${charPl.title}》移除选中的 ${n} 首歌？`)
-      : true;
+    const ok = await requestConfirm({title:'确认移除',message:`从《${charPl.title}》移除选中的 ${n} 首歌？`,confirmText:'移除',variant:'danger'});
     if (!ok) return;
     persistPlaylists(removeSongsFromPlaylist(charProfile.playlists, charPl.id, selectedIds, Date.now()));
     addToast(`已移除 ${n} 首`, 'success');
     exitSelectMode();
   };
 
-  const deletePlaylist = () => {
+  const deletePlaylist = async () => {
     if (!charPl || !charProfile) return;
-    const ok = typeof window !== 'undefined'
-      ? window.confirm(`删除歌单《${charPl.title}》？\n里面的 ${charPl.songs.length} 首歌也会一起移除，不可恢复。`)
-      : true;
+    const ok = await requestConfirm({title:'删除歌单',message:`删除歌单《${charPl.title}》？\n里面的 ${charPl.songs.length} 首歌也会一起移除，不可恢复。`,confirmText:'删除',variant:'danger'});
     if (!ok) return;
     persistPlaylists(charProfile.playlists.filter(p => p.id !== charPl.id));
     addToast(`已删除歌单《${charPl.title}》`, 'success');
@@ -326,6 +324,7 @@ const PlaylistDetailPage: React.FC<Props> = ({ source, onBack, onOpenPlayer, onO
   return (
     <div className="flex flex-col h-full relative"
       style={{ background: `linear-gradient(180deg, #ffffff 0%, ${C.bg} 50%, ${C.bgDeep} 100%)` }}>
+      {confirmDialog}
       <BokehBg />
       <MizuHeader
         title={isChar ? '歌单' : 'Playlist'}

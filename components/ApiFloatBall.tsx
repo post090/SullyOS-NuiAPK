@@ -1,9 +1,10 @@
+import {useApiStations} from '../hooks/useApiStations';
+import {useLocalBackHandler} from '../hooks/useLocalBackHandler';
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { Lightning } from '@phosphor-icons/react';
 import { useOS } from '../context/OSContext';
 import {
     FloatBallConfig, loadFloatBallConfig, saveFloatBallConfig, FLOATBALL_EVENT,
-    deriveStations, findActiveStation, Station,
 } from '../utils/apiStations';
 import { clampBubblePos, resolveInsets, resolveSafeTopInset } from '../utils/floatingBallBounds';
 import { isIOSStandaloneWebApp, readSafeAreaInsets } from '../utils/iosStandalone';
@@ -41,7 +42,7 @@ const computeInsets = (parent: HTMLElement): { insetTop: number; insetBottom: nu
 };
 
 const ApiFloatBall: React.FC = () => {
-    const { apiPresets, apiConfig, updateApiConfig, addToast } = useOS();
+    const { apiConfig, addToast } = useOS();
     const [config, setConfig] = useState<FloatBallConfig>(() => loadFloatBallConfig());
     const [open, setOpen] = useState(false);
     const [panel, setPanel] = useState<{ side: 'left' | 'right'; top: number }>({ side: 'right', top: 120 });
@@ -70,6 +71,7 @@ const ApiFloatBall: React.FC = () => {
         const onCfg = (e: Event) => {
             const next = (e as CustomEvent).detail as FloatBallConfig;
             setConfig({ ...next });
+            if (!next.enabled) setOpen(false);
             if (next.enabled) {
                 setHidden(false);
                 try { sessionStorage.removeItem(HIDDEN_KEY); } catch {}
@@ -79,18 +81,11 @@ const ApiFloatBall: React.FC = () => {
         return () => window.removeEventListener(FLOATBALL_EVENT, onCfg);
     }, []);
 
-    const stations = deriveStations(apiPresets);
-    const active = findActiveStation(stations, apiConfig);
-
-    const applyStation = useCallback((st: Station, presetId?: string) => {
-        const m = (presetId ? st.models.find(x => x.presetId === presetId) : undefined)
-            // 站内没指定模型 → 优先保当前模型（同站切换时），否则用第一个
-            || st.models.find(x => x.model === apiConfig.model)
-            || st.models[0];
-        if (!m) return;
-        updateApiConfig({ baseUrl: st.baseUrl, apiKey: st.apiKey, model: m.model, stream: m.stream, temperature: m.temperature });
-        addToast(`已切换 · ${st.name}（${m.label}）`, 'success');
-    }, [apiConfig.model, updateApiConfig, addToast]);
+    const {stations,activeStation:active,activeModel,applyStation}=useApiStations();
+    useLocalBackHandler(() => { setOpen(false); return true; }, 115, open && config.enabled && !hidden);
+    useEffect(() => () => {
+        if (longPressTimer.current) window.clearTimeout(longPressTimer.current);
+    }, [config.enabled,hidden]);
 
     // 球当前的像素位（没有 x/y 的旧配置按 side/yPct 换算一次）
     const ballXY = (parentW: number, parentH: number): { x: number; y: number } => {
@@ -144,13 +139,13 @@ const ApiFloatBall: React.FC = () => {
         const childMo = new MutationObserver(() => { watchMusic(); check(); });
         childMo.observe(host, { childList: true });
         return () => { childMo.disconnect(); styleMo?.disconnect(); };
-    }, [config.x, config.y, config.side, config.yPct, config.size]); // eslint-disable-line react-hooks/exhaustive-deps
+    }, [config.enabled,hidden,config.x, config.y, config.side, config.yPct, config.size]); // eslint-disable-line react-hooks/exhaustive-deps
 
     const hide = useCallback(() => {
         setHidden(true);
         setOpen(false);
         try { sessionStorage.setItem(HIDDEN_KEY, '1'); } catch {}
-        addToast('悬浮球已隐藏（本次会话）— 设置里重新开关可立即恢复', 'info');
+        addToast('已隐藏，可在设置恢复', 'info');
     }, [addToast]);
 
     // ─── 拖动（音乐球同款配方）───
@@ -255,9 +250,12 @@ const ApiFloatBall: React.FC = () => {
                 };
 
     return (
-        <div ref={rootRef} className="absolute inset-0 z-[58] pointer-events-none">
+        <div ref={rootRef} className="sully-floating-ball absolute inset-0 z-[58] pointer-events-none">
             {/* 球体 */}
             <button
+                type="button"
+                aria-expanded={open}
+                onClick={event => { if (event.detail === 0) togglePanel(); }}
                 onPointerDown={onPointerDown}
                 onPointerMove={onPointerMove}
                 onPointerUp={onPointerUp}
@@ -275,7 +273,7 @@ const ApiFloatBall: React.FC = () => {
                     border: '1px solid rgba(255,255,255,0.35)',
                 }}
                 aria-label="切换 API（点击展开，拖动移位，长按隐藏）"
-                title="点击展开 · 拖动移位 · 长按隐藏"
+                title="点击展开  拖动移位  长按隐藏"
             >
                 <Lightning size={Math.max(14, config.size * 0.42)} weight="fill" color="#fff" />
             </button>
@@ -299,7 +297,7 @@ const ApiFloatBall: React.FC = () => {
                             <div className="flex-1 min-w-0">
                                 <p className="text-xs font-bold text-slate-700 leading-tight">快速切换 API</p>
                                 <p className="text-[10px] text-slate-400 truncate">
-                                    {active ? `${active.name} · ${active.models.find(m => m.model === apiConfig.model)?.label || apiConfig.model}` : '当前配置不在任何站点里'}
+                                    {active ? `${active.name}  ${activeModel?.label || apiConfig.model}` : '当前配置不在任何站点里'}
                                 </p>
                             </div>
                         </div>
@@ -323,7 +321,7 @@ const ApiFloatBall: React.FC = () => {
                                     <GlassSelect
                                         compact
                                         disabled={!active}
-                                        value={active?.models.find(m => m.model === apiConfig.model)?.presetId || ''}
+                                        value={activeModel?.presetId || ''}
                                         placeholder="— 选择模型 —"
                                         options={(active?.models || []).map(m => ({ value: m.presetId, label: m.label, sub: m.label !== m.model ? m.model : undefined }))}
                                         onChange={v => { if (active) applyStation(active, v); }}

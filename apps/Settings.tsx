@@ -1,3 +1,5 @@
+import {useApiStations} from '../hooks/useApiStations';
+import {slotFromPreset} from '../utils/apiSlots';
 import BackupProgressDialog from '../components/settings/BackupProgressDialog';
 import AutoBackupSettings from '../components/settings/AutoBackupSettings';
 import { isAutoBackupSupported } from '../utils/autoBackup';
@@ -1576,8 +1578,7 @@ const Settings: React.FC = () => {
   };
 
   // ─── 站点视图：官方预设的派生分组（底层数据不动，界面换个活法）───
-  const stations = useMemo(() => deriveStations(apiPresets), [apiPresets]);
-  const activeStation = findActiveStation(stations, apiConfig);
+  const {stations,activeStation,activeModel,applyStation}=useApiStations();
   const presetsOfStation = (key: string) => apiPresets.filter(p => stationKey(p.config.baseUrl, p.config.apiKey) === key);
 
   // 首次归并确认：老用户有预设且没确认过 → 弹清单让用户过目；新用户直接标记确认
@@ -1588,27 +1589,18 @@ const Settings: React.FC = () => {
       setShowMergeModal(true);
   }, [apiPresets]);
 
-  // 切站 / 切模型 — 即选即生效，不用再点保存
-  const applyStation = (st: Station, presetId?: string) => {
-      const m = (presetId ? st.models.find(x => x.presetId === presetId) : undefined)
-          || st.models.find(x => x.model === apiConfig.model)
-          || st.models[0];
-      if (!m) { addToast('这个站还没有模型', 'error'); return; }
-      updateApiConfig({ baseUrl: st.baseUrl, apiKey: st.apiKey, model: m.model, stream: m.stream, temperature: m.temperature });
-      addToast(`已切到 ${st.name} · ${m.label}`, 'success');
-  };
-
   const saveStationEdit = () => {
       if (!stationEdit) return;
       const { key, name, baseUrl, apiKey } = stationEdit;
       if (!name.trim() || !baseUrl.trim() || !apiKey.trim()) { addToast('站名 / URL / KEY 都不能空', 'error'); return; }
       const newKey = stationKey(baseUrl, apiKey);
       // URL / KEY 变了 → 批量改写该站名下所有官方预设的 config（预设名不动）
-      savePresets(apiPresets.map(p =>
+      const edited=apiPresets.map(p =>
           stationKey(p.config.baseUrl, p.config.apiKey) === key
               ? { ...p, config: { ...p.config, baseUrl: baseUrl.trim(), apiKey: apiKey.trim() } }
               : p
-      ));
+      );
+      savePresets(edited);
       // meta 键迁移 + 站名落地
       const meta = loadStationMeta();
       if (newKey !== key) delete meta[key];
@@ -1616,15 +1608,16 @@ const Settings: React.FC = () => {
       saveStationMeta(meta);
       // 正在用的连接就是这个站 → apiConfig 跟着走
       if (stationKey(apiConfig.baseUrl, apiConfig.apiKey) === key) {
-          updateApiConfig({ baseUrl: baseUrl.trim(), apiKey: apiKey.trim() });
+          const bound=edited.find(p=>p.id===apiConfig.presetId);
+          updateApiConfig(bound ? slotFromPreset(bound) : { baseUrl: baseUrl.trim(), apiKey: apiKey.trim() });
       }
       setStationEdit(null);
       addToast('站点已更新', 'success');
   };
 
-  const deleteStation = (key: string) => {
+  const deleteStation = async (key: string) => {
       const group = presetsOfStation(key);
-      if (!window.confirm(`删除这个站？它名下的 ${group.length} 个模型预设会一起删除（不影响当前正在用的连接）。`)) return;
+      if (!await requestConfirm({title:'删除站点',message:`同时删除 ${group.length} 个模型预设，当前连接保留。`,confirmText:'删除',variant:'danger'})) return;
       savePresets(apiPresets.filter(p => stationKey(p.config.baseUrl, p.config.apiKey) !== key));
       const meta = loadStationMeta();
       delete meta[key];
@@ -1639,13 +1632,13 @@ const Settings: React.FC = () => {
       const lbl = label.trim() || model.trim();
       // 底层就是一条官方预设：「站名（模型标签）」，跟老命名习惯完全一致
       // label 同时独立存一份，别名含括号也不会被 splitPresetName 截断
-      addApiPreset(presetNameFor(name.trim(), lbl), {
+      const created=addApiPreset(presetNameFor(name.trim(), lbl), {
           baseUrl: baseUrl.trim(), apiKey: apiKey.trim(), model: model.trim(),
           stream: apiConfig.stream === true,
           temperature: typeof apiConfig.temperature === 'number' ? apiConfig.temperature : 0.85,
       }, { label: lbl });
       renameStationInMeta(stationKey(baseUrl, apiKey), name.trim());
-      updateApiConfig({ baseUrl: baseUrl.trim(), apiKey: apiKey.trim(), model: model.trim() });
+      updateApiConfig({...slotFromPreset(created),maxTokens:created.config.maxTokens});
       setShowNewStation(false);
       setNewStation({ name: '', baseUrl: '', apiKey: '', model: '', label: '' });
       addToast(`站点「${name.trim()}」已创建并启用`, 'success');
@@ -1662,6 +1655,7 @@ const Settings: React.FC = () => {
       const lbl = label.trim() || model.trim();
       addApiPreset(presetNameFor(st.name, lbl), {
           baseUrl: st.baseUrl, apiKey: st.apiKey, model: model.trim(),
+          apiType:apiPresets.find(p=>p.id===first.presetId)?.config.apiType,
           stream: first ? first.stream : false, // 继承站内既有模型的流式/温度习惯
           temperature: first ? first.temperature : 0.85,
       }, { label: lbl });
@@ -3598,7 +3592,7 @@ const Settings: React.FC = () => {
                         )}
                     </div>
                     <GlassSelect
-                        value={activeStation?.models.find(m => m.model === apiConfig.model)?.presetId || ''}
+                        value={activeModel?.presetId || ''}
                         disabled={!activeStation}
                         placeholder={activeStation ? `当前: ${apiConfig.model}（不在站内）` : '先选一个站点'}
                         options={(activeStation?.models || []).map(m => ({ value: m.presetId, label: m.label, sub: m.label !== m.model ? m.model : undefined }))}
@@ -5302,11 +5296,11 @@ const Settings: React.FC = () => {
                                       <p className="text-sm font-bold text-slate-600">{m.label}</p>
                                       {m.label !== m.model && <p className="text-[10px] font-mono text-slate-400 break-all">{m.model}</p>}
                                   </div>
-                                  {m.model === apiConfig.model && stationKey(apiConfig.baseUrl, apiConfig.apiKey) === st.key && (
+                                  {m.presetId === activeModel?.presetId && (
                                       <span className="text-[9px] bg-primary/10 text-primary px-2 py-0.5 rounded-full font-bold shrink-0">使用中</span>
                                   )}
                                   <button
-                                      onClick={() => { if (window.confirm(`删除模型「${m.label}」？`)) removeApiPreset(m.presetId); }}
+                                      onClick={async () => { if (await requestConfirm({title:"删除模型", message:`删除「${m.label}」？`, confirmText:"删除",variant:"danger"})) removeApiPreset(m.presetId); }}
                                       className="p-1.5 rounded-full text-slate-300 hover:bg-red-50 hover:text-red-400 transition-colors shrink-0"
                                   >
                                       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" className="w-3.5 h-3.5"><path d="M6.28 5.22a.75.75 0 0 0-1.06 1.06L8.94 10l-3.72 3.72a.75.75 0 1 0 1.06 1.06L10 11.06l3.72 3.72a.75.75 0 1 0 1.06-1.06L11.06 10l3.72-3.72a.75.75 0 0 0-1.06-1.06L10 8.94 6.28 5.22Z" /></svg>

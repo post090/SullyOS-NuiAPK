@@ -1,3 +1,4 @@
+import {useLocalBackHandler} from '../../hooks/useLocalBackHandler';
 /**
  * 玻璃拟态下拉选择器 — 替代原生 <select>（安卓原生弹窗太出戏）。
  * 按钮 + 弹出的圆角磨砂卡片列表，选中项主题色高亮。
@@ -44,6 +45,7 @@ interface MenuPos {
 const GlassSelect: React.FC<GlassSelectProps> = ({ value, options, onChange, placeholder = '请选择…', disabled, compact, tone = 'light' }) => {
     const dark = tone === 'dark';
     const [open, setOpen] = useState(false);
+    useLocalBackHandler(() => { setOpen(false); return true; }, 135, open);
     const [pos, setPos] = useState<MenuPos | null>(null);
     const rootRef = useRef<HTMLDivElement>(null);
     const menuRef = useRef<HTMLDivElement>(null);

@@ -1,3 +1,5 @@
+import {slotFromPreset} from './apiSlots';
+import {presetMatchesConfig} from './apiPresetSwitch';
 /**
  * API 站点视图层 —— 官方平铺预设 (os_api_presets) 之上的"纯派生"分组视图。
  *
@@ -173,3 +175,20 @@ export const saveFloatBallConfig = (config: Partial<FloatBallConfig>): FloatBall
     try { window.dispatchEvent(new CustomEvent(FLOATBALL_EVENT, { detail: next })); } catch { /* ignore */ }
     return next;
 };
+
+export function stationSelection(station:Station, presets:ApiPreset[], config:APIConfig, id?:string) {
+    const selected = id ? station.models.find(m=>m.presetId===id)
+        : station.models.find(m=>m.presetId===config.presetId)
+          ?? station.models.find(m=>m.model===config.model)
+          ?? station.models[0];
+    const preset = presets.find(p=>p.id===selected?.presetId);
+    if (!preset || !selected) return;
+    const slot=slotFromPreset(preset);
+    return {model:selected, patch:{...slot,maxTokens:slot.maxTokens,stream:selected.stream,temperature:selected.temperature}};
+}
+
+export function currentStationModel(station:Station|undefined, presets:ApiPreset[], config:APIConfig) {
+    const matches=presets.filter(p=>presetMatchesConfig(p,config));
+    const id=config.presetId ?? (matches.length===1 ? matches[0].id : undefined);
+    return station?.models.find(m=>m.presetId===id);
+}

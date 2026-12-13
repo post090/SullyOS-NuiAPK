@@ -1,3 +1,5 @@
+import {checkRevision,readRevisionStops,remainingStops} from '../../utils/voyage/revisionStops.ts';
+import {voyageStationByIndex} from '../../utils/voyage/route.ts';
 import { MAX_VOYAGE_REFERENCE_BYTES } from '../../utils/voyage/referenceLimits.js';
 import { allVoyageStops, itinerarySchema, MAX_VOYAGE_SOURCES, readItinerary } from '../../utils/voyage/itinerary.ts';
 import { readTravelDates } from '../../utils/voyage/reviewDates.ts';
@@ -34,6 +36,7 @@ export const draftSchema = {
     ...Object.fromEntries(Object.entries(fields).map(([k, maxLength]) => [k, { type: 'string', maxLength }])),
     outline: { type: 'string', minLength: 1, maxLength: fields.outline, description: '直接写给旅行者的完整信件正文，每版必填。原文分段寄出。自然写出风光、节奏和可选安排，现场惊喜仅写入 scene，班次与时长存入 itinerary。' },
     arrivalOnly: {type:'array',maxItems:48,items:{type:'string',minLength:1,maxLength:100},description:'到站才可揭晓的礼物或情景关键词。服务用来检查标题、信件和分支预览。'},
+    revisionStops: {type:'array', minItems:1, maxItems:48, description:'替换原站填写原 stopIndex 和新主线下标 to；取消时 to 填 null 并写明 reason。下标从 0 起。',items:{type:'object',additionalProperties:false,required:['stopIndex','to'],properties:{stopIndex:{type:'integer',minimum:0,maximum:47},to:{anyOf:[{type:'integer',minimum:0,maximum:47},{type:'null'}]},reason:{type:'string',minLength:1,maxLength:100}}}},
     revisionBrief: { type: 'string', minLength: 1, maxLength: 1000, description: '途中改稿必填。给角色看的变化说明：回应原愿望、实际改动的时间和接驳、天气依据及可保留或跳过的安排。只写作决定所需的内容，将惊喜留在现场。' },
     sources: { type: 'array', minItems: 1, maxItems: MAX_VOYAGE_SOURCES, items: { type: 'string', format: 'uri' } },
     itinerary: itinerarySchema,
@@ -49,6 +52,10 @@ function validateDraft(value) {
     Object.entries(fields).map(([key, max]) => [key, key === 'outline' ? outline : cleanText(value[key], max)]),
   );
   if (value.revisionBrief !== undefined) draft.revisionBrief = cleanText(value.revisionBrief, 1000);
+  if (value.revisionStops !== undefined) {
+    try { draft.revisionStops=readRevisionStops(value.revisionStops); }
+    catch (error) { throw new InputError(error.message); }
+  }
   if (value.arrivalOnly !== undefined) {
     if (!Array.isArray(value.arrivalOnly) || value.arrivalOnly.length > 48) throw new InputError('到站才揭晓的词条格式有误。');
     draft.arrivalOnly = value.arrivalOnly.map(term => cleanText(term,100));
@@ -64,7 +71,7 @@ function validateDraft(value) {
     catch (error) { throw new InputError(error.message); }
   }
   if (draft.arrivalOnly?.length) {
-    const visible = [draft.destination, draft.outline, draft.revisionBrief,
+    const visible = [draft.destination, draft.outline, draft.revisionBrief, ...(draft.revisionStops ?? []).map(row=>row.reason),
       ...(draft.itinerary ? allVoyageStops(draft.itinerary).map(stop => stop.reviewLabel ?? stop.place) : []),
       ...(draft.itinerary?.branches ?? []).flatMap(branch => [branch.defaultLabel, branch.defaultCondition,
         ...branch.options.flatMap(option => [option.label, option.condition, option.impact])])];
@@ -213,6 +220,15 @@ export async function submitDraft(db, owner, id, baseVersion, value) {
     const saved = await db.prepare('SELECT digest FROM drafts WHERE owner=? AND id=? AND version=?').bind(owner,id,version).first();
     if (saved?.digest === hash) return {version,digest:hash};
     throw new InputError('补充方案需要填写 revisionBrief，让旅行者知道愿望怎样安排、接驳和天气核对结果，以及可以改期或跳过的选择。');
+  }
+  if (draft.revisionBrief || draft.revisionStops) {
+    const row=await getRequest(db,owner,id);
+    if (row.version===version && row.draft?.digest===hash) return {version,digest:hash};
+    const context=await getRevisionContext(db,owner,row);
+    if (context) {
+      try { checkRevision(context.remainingOriginalSchedule,draft.itinerary.stops,draft.revisionStops); }
+      catch (error) { throw new InputError(error.message); }
+    } else if (draft.revisionStops) throw new InputError('首稿无需填写原站去向。');
   }
   return saveVersion(db, owner, id, baseVersion, content, hash, ['requested', 'returned', 'draft'], roleBriefing);
 }
@@ -379,4 +395,22 @@ export async function reviewCharacter(db, owner, id, input, allowLateReceipt = f
   const result = await getRequest(db, owner, id);
   if (!matches(result)) throw new InputError('请刷新后由角色审阅当前版本', 409);
   return result;
+}
+
+export async function getRevisionContext(db, owner, row) {
+    if (!row.amendmentOrigin) return;
+    const {parentId,parentDigest,stopIndex} = row.amendmentOrigin;
+    const parent = await getRequest(db,owner,parentId);
+    const plan = parent.approvedDraft;
+    if (plan?.digest !== parentDigest) throw new InputError('原行程版本已改变',409);
+    const itinerary = plan.content.itinerary;
+    const {results} = await db.prepare(`SELECT stop_index AS stopIndex,action,branch_choice AS branchChoice
+        FROM voyage_amendment_progress WHERE owner=? AND id=? ORDER BY stop_index`).bind(owner,row.id).all();
+    const place = index => voyageStationByIndex(itinerary,index).place;
+    return {destination:plan.content.destination,travelDates:plan.travelDates,...(stopIndex===-1 ? {phase:'before_departure'} : {wishFrom:place(stopIndex)}),
+        reportedActions:results.map(record=>({...record,place:place(record.stopIndex)})),
+        remainingOriginalSchedule:remainingStops(itinerary,stopIndex,results).map(({stopIndex,day,startLocal,durationMinutes,place,route,sourceNumbers})=>
+            ({stopIndex,day,startLocal,durationMinutes,place,route,sourceNumbers})),
+        sources:plan.content.sources,weather:plan.content.weather,
+        instruction:'只有 reportedActions 是本站收到的实际进度。remainingOriginalSchedule 可能包含尚未回传的活动；按目的地此刻的时间核对尚可调整的部分，保留已发生的行动。请提交完整余程。保留同名站点可省略映射；替换时在 revisionStops 填原 stopIndex 和新主线下标 to（从 0 开始），取消时填 to=null 并写 reason。需要原稿详情时用 parentId 读取。'};
 }

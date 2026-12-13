@@ -2991,6 +2991,28 @@ export const DB = {
       });
   },
 
+  replaceGeneratedWallet: async (profile: CharWalletProfile, resetHistory:boolean): Promise<void> => {
+      const db=await openDB();
+      const tx=db.transaction([STORE_CHAR_WALLETS, STORE_WALLET_TX], 'readwrite');
+      const wallets=tx.objectStore(STORE_CHAR_WALLETS);
+      const history=tx.objectStore(STORE_WALLET_TX);
+      const current=await requestResult<CharWalletProfile|undefined>(wallets.get(profile.charId));
+      if (current?.accounts.some(account=>account.id.startsWith('voyage-reserve/')))
+          throw new Error('旅行预留款尚未结清，返程或停止旅行后可以重新生成。');
+      if (!resetHistory && current) throw new Error('资产档案已更新，请重新查看。');
+      wallets.put(current?.currency ? {...profile,currency:current.currency} : profile);
+      if (resetHistory) {
+          const keys=history.index('charId').openKeyCursor(profile.charId);
+          keys.onsuccess=()=>{
+              const cursor=keys.result;
+              if (!cursor) return;
+              history.delete(cursor.primaryKey);
+              cursor.continue();
+          };
+      }
+      return transactionDone(tx,'更新资产档案');
+  },
+
   saveWalletProfile: async (profile: CharWalletProfile): Promise<void> => {
       const db = await openDB();
       await new Promise<void>((resolve,reject) => {

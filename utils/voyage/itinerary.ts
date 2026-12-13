@@ -1,5 +1,5 @@
 import { readStopPhotos, stopPhotosSchema, type StopPhotos } from './photos';
-import { calendarDay } from './reviewDates';
+import { calendarDay } from './calendarDay';
 
 export const MAX_VOYAGE_SOURCES = 32;
 export const travelEffortLabels = { gentle: '轻松', moderate: '适中', active: '较费体力' } as const;

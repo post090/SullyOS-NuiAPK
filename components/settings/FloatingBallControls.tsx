@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import Switch from '../os/Switch';
-import { loadFloatBallConfig, saveFloatBallConfig, type FloatBallConfig } from '../../utils/apiStations';
+import { DEFAULT_FLOATBALL, loadFloatBallConfig, saveFloatBallConfig, type FloatBallConfig } from '../../utils/apiStations';
 import { resetMusicBallPosition, setMusicBallEnabled, useMusicBallEnabled } from '../../utils/musicBallSettings';
 
 export function BallSwitch({ label, hint, enabled, onChange }: {
@@ -17,7 +17,7 @@ export function MusicBallSettings() {
   const enabled = useMusicBallEnabled();
   const [reset, setReset] = useState(false);
   return <div className="space-y-4">
-    <BallSwitch label="开启音乐悬浮球" hint="在音乐 App 外显示迷你播放器，可暂停或切歌。" enabled={enabled} onChange={setMusicBallEnabled}/>
+    <BallSwitch label="开启音乐悬浮球" enabled={enabled} onChange={setMusicBallEnabled}/>
     <div className="border-t border-slate-100 pt-4">
       <button type="button" onClick={() => { resetMusicBallPosition(); setReset(true); }}
         className="rounded-xl bg-slate-100 px-4 py-2.5 text-xs font-medium text-slate-600">恢复默认位置</button>
@@ -30,8 +30,10 @@ export function ApiBallSettings() {
   const [config, setConfig] = useState(loadFloatBallConfig);
   const update = (patch: Partial<FloatBallConfig>) => setConfig(saveFloatBallConfig(patch));
   return <div className="space-y-4">
-    <BallSwitch label="开启 API 悬浮球" hint="点开可切换 API 站点和主模型。" enabled={config.enabled} onChange={enabled => update({ enabled })}/>
+    <BallSwitch label="开启 API 悬浮球" enabled={config.enabled} onChange={enabled => update({ enabled })}/>
     {config.enabled && <div className="space-y-4 border-t border-slate-100 pt-4">
+      <button type="button" onClick={() => update({x:undefined,y:undefined,side:DEFAULT_FLOATBALL.side,yPct:DEFAULT_FLOATBALL.yPct})}
+        className="rounded-xl bg-slate-100 px-4 py-2.5 text-xs font-medium text-slate-600 hover:bg-slate-200 focus-visible:ring-2 focus-visible:ring-primary/30">恢复默认位置</button>
       <label className="block text-xs text-slate-600">大小 <span className="float-right tabular-nums">{config.size}px</span>
         <input type="range" min="36" max="64" step="2" value={config.size} onChange={event => update({ size: event.target.valueAsNumber })} className="mt-2 w-full accent-primary"/></label>
       <label className="block text-xs text-slate-600">透明度 <span className="float-right tabular-nums">{Math.round(config.opacity * 100)}%</span>

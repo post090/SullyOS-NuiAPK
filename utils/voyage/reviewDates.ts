@@ -1,3 +1,5 @@
+import {calendarDay} from './calendarDay';
+export {calendarDay};
 import { allVoyageStops, type VoyageBranchOption, type VoyageItinerary } from './itinerary';
 
 export function itineraryCalendarDays(itinerary: VoyageItinerary): number {
@@ -12,12 +14,6 @@ export function voyageOptionAvailableOn(option: VoyageBranchOption, startDate: s
     const firstDay = calendarDay(startDate);
     return Number.isFinite(firstDay) && option.stops.every(stop =>
         !stop.availableOn || stop.availableOn.some(date => calendarDay(date) === firstDay + stop.day - 1));
-}
-
-export function calendarDay(value: unknown): number {
-    if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return NaN;
-    const midnight = Date.parse(value + 'T00:00:00Z');
-    return Number.isFinite(midnight) && new Date(midnight).toISOString().slice(0, 10) === value ? midnight / 86400000 : NaN;
 }
 
 /** Scheduling input for the review model. No stop names, scenes or unchosen routes enter the letter. */

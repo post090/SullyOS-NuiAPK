@@ -1,3 +1,5 @@
+import Checkbox from '../components/os/Checkbox';
+import {useConfirmDialog} from '../hooks/useConfirmDialog';
 // 上岸计划 — 角色辅助求职工作台
 // 定位：聊天是过程，沉淀下来的岗位进展/面试评价/简历建议才是资产。视觉像备忘录。
 // 对话流是文档流而非气泡（参照 StudyApp 骨架）：角色发言=完整 markdown 块，用户发言=浅色引用条。
@@ -288,7 +290,7 @@ const computeProfileStats = (p: JobProfile | null) => {
     if (s) parts.push(`${s} 项竞争力`);
     if (g) parts.push(`${g} 项待补`);
     if (s && g) parts.push(g > s ? '重心在补短板' : (s >= g * 2 ? '优势明显' : '攻守均衡'));
-    return { s, g, hasDir, hasAny: hasDir || s > 0 || g > 0, line: parts.join(' · ') };
+    return { s, g, hasDir, hasAny: hasDir || s > 0 || g > 0, line: parts.join(' ') };
 };
 
 const TideChip: React.FC<{ text: string; tone: 'sea' | 'sand'; tag?: string }> = ({ text, tone, tag }) => (
@@ -320,7 +322,7 @@ const renderProfileTide = (p: JobProfile | null, compact: boolean) => {
             {/* 上：竞争点 */}
             {sList.length > 0 && (
                 <div className="space-y-2 mb-2">
-                    {!compact && <div className="text-center text-[10px] tracking-[0.2em] text-emerald-500/70 mb-1">竞争点 · 已上岸的浪</div>}
+                    {!compact && <div className="text-center text-[10px] tracking-[0.2em] text-emerald-500/70 mb-1">竞争点 已上岸的浪</div>}
                     {sList.map((s, i) => <TideRow key={s.id} side={i % 2 ? 'right' : 'left'} tone="sea"><TideChip text={s.text} tone="sea" /></TideRow>)}
                 </div>
             )}
@@ -336,7 +338,7 @@ const renderProfileTide = (p: JobProfile | null, compact: boolean) => {
             {/* 下：改进点 */}
             {gList.length > 0 && (
                 <div className="space-y-2 mt-2">
-                    {!compact && <div className="text-center text-[10px] tracking-[0.2em] text-amber-500/70 mb-1">改进点 · 待涨的潮</div>}
+                    {!compact && <div className="text-center text-[10px] tracking-[0.2em] text-amber-500/70 mb-1">改进点 待涨的潮</div>}
                     {gList.map((g, i) => <TideRow key={g.id} side={i % 2 ? 'right' : 'left'} tone="sand"><TideChip text={g.text} tone="sand" tag={g.kind === 'resume' ? '简历' : '策略'} /></TideRow>)}
                 </div>
             )}
@@ -345,6 +347,7 @@ const renderProfileTide = (p: JobProfile | null, compact: boolean) => {
 };
 
 const JobHuntApp: React.FC = () => {
+    const {requestConfirm,confirmDialog}=useConfirmDialog({portal:true});
     const { closeApp, characters, activeCharacterId, setActiveCharacterId, openApp, apiConfig, addToast, userProfile, memoryPalaceConfig, realtimeConfig, updateCharacter, openCallWithChar } = useOS();
 
     // 数据
@@ -383,7 +386,7 @@ const JobHuntApp: React.FC = () => {
     const [pasteText, setPasteText] = useState('');
     const [importBusy, setImportBusy] = useState(false);
     const fileInputRef = useRef<HTMLInputElement>(null);
-    // 简历导入 · 生成脱敏预览前先弹打码选项（默认勾选基础敏感信息+姓名，公司/学校/项目名靠手填词）
+    // 简历导入 生成脱敏预览前先弹打码选项（默认勾选基础敏感信息+姓名，公司/学校/项目名靠手填词）
     const [pendingImport, setPendingImport] = useState<{ name: string; format: JobResume['sourceFormat']; rawText: string } | null>(null);
     const [impPii, setImpPii] = useState(true);
     const [impName, setImpName] = useState(true);
@@ -391,7 +394,7 @@ const JobHuntApp: React.FC = () => {
     const [impCustom, setImpCustom] = useState(true); // 公司/学校/项目名打码总开关（默认开）
     const [impCustomTerms, setImpCustomTerms] = useState('');
     const [impCustomMode, setImpCustomMode] = useState<'hide' | 'initial' | 'pinyin'>('hide');
-    // 脱敏预览 · 可编辑正文 + Markdown 渲染/编辑态切换
+    // 脱敏预览 可编辑正文 + Markdown 渲染/编辑态切换
     const [previewEditText, setPreviewEditText] = useState('');
     const [previewMdMode, setPreviewMdMode] = useState(false);
 
@@ -856,7 +859,7 @@ const JobHuntApp: React.FC = () => {
             openCallWithChar({
                 charId: selectedChar.id,
                 sceneContext,
-                sceneLabel: `模拟面试 · ${pos ? `${pos.code} ${pos.title}` : '综合'} · ${practiceMode === 'coach' ? '轻松陪练' : '严肃面试官'}`,
+                sceneLabel: `模拟面试 ${pos ? `${pos.code} ${pos.title}` : '综合'} ${practiceMode === 'coach' ? '轻松陪练' : '严肃面试官'}`,
                 // 面试独立 API 三路（§13）：对话 LLM = jhSettings.api.chat > jobHuntApiOverride > dialogueApi > 全局
                 apiOverride: jhSettings.api.chat?.baseUrl ? jhSettings.api.chat
                     : selectedChar.jobHuntApiOverride?.baseUrl ? selectedChar.jobHuntApiOverride
@@ -888,7 +891,7 @@ const JobHuntApp: React.FC = () => {
                 // 挂断时按这个上下文补一条 interview 练习记录进「练习记录」（有说过话才记）
                 practice: {
                     target: { kind, positionId: pos?.id, mode: practiceMode, extraPrompt: extra || undefined },
-                    title: `模拟面试 · ${pos ? `${pos.code} ${pos.title}` : '综合模式'}`,
+                    title: `模拟面试 ${pos ? `${pos.code} ${pos.title}` : '综合模式'}`,
                 },
             });
             return;
@@ -896,7 +899,7 @@ const JobHuntApp: React.FC = () => {
         const session: JobSession = {
             id: genId('jses'), charId: selectedChar.id, topic: 'interview', positionId: pos?.id,
             practiceTarget: { kind, positionId: pos?.id, mode: practiceMode, extraPrompt: extra || undefined },
-            title: `模拟面试 · ${pos ? `${pos.code} ${pos.title}` : '综合模式'}`,
+            title: `模拟面试 ${pos ? `${pos.code} ${pos.title}` : '综合模式'}`,
             messages: [], memorySyncedCount: 0, createdAt: now, updatedAt: now,
         };
         setShowPracticeSetup(false);
@@ -1116,7 +1119,7 @@ const JobHuntApp: React.FC = () => {
             // 两道闸：先代号化真实公司名，再本地脱敏个人信息
             const codified = codifyCompanies(rawLines, positions);
             const redacted = redactPrivacy(codified).text;
-            const header = `【求职工作台 · ${session.title} · ${new Date(session.updatedAt).toLocaleDateString('zh-CN')}】`;
+            const header = `【求职工作台 ${session.title} ${new Date(session.updatedAt).toLocaleDateString('zh-CN')}】`;
             const { importExternalMemoryText } = await import('../utils/memoryPalace/pipeline');
             const result = await importExternalMemoryText(
                 `${header}\u000a${redacted}`, char.id, char.name, emb, llm, userProfile?.name || '',
@@ -1323,7 +1326,7 @@ const JobHuntApp: React.FC = () => {
     }, [reloadAll]);
 
     const deletePosition = useCallback(async (pos: JobPosition) => {
-        if (!window.confirm(`删除岗位卡「${pos.code} · ${pos.title}」？关联笔记会保留。`)) return;
+        if (!await requestConfirm({title:'确认删除',message:`删除岗位卡「${pos.code} ${pos.title}」？关联笔记会保留。`,confirmText:'删除',variant:'danger'})) return;
         try {
             await DB.deleteJobPosition(pos.id);
             await reloadAll();
@@ -1340,7 +1343,7 @@ const JobHuntApp: React.FC = () => {
     const exitSelectMode = useCallback(() => { setPosSelectMode(false); setSelectedPosIds(new Set()); }, []);
     const bulkDeletePositions = useCallback(async () => {
         if (selectedPosIds.size === 0) return;
-        if (!window.confirm(`删除选中的 ${selectedPosIds.size} 个岗位卡？关联笔记会保留，此操作不可撤销。`)) return;
+        if (!await requestConfirm({title:'确认删除',message:`删除选中的 ${selectedPosIds.size} 个岗位卡？关联笔记会保留，此操作不可撤销。`,confirmText:'删除',variant:'danger'})) return;
         for (const id of selectedPosIds) { try { await DB.deleteJobPosition(id); } catch { /* 单个失败跳过 */ } }
         exitSelectMode();
         await reloadAll();
@@ -1359,13 +1362,13 @@ const JobHuntApp: React.FC = () => {
     }, [selectedPosIds, exitSelectMode, reloadAll]);
 
     const deleteSession = useCallback(async (session: JobSession) => {
-        if (!window.confirm(`删除会话「${session.title}」？`)) return;
+        if (!await requestConfirm({title:'确认删除',message:`删除会话「${session.title}」？`,confirmText:'删除',variant:'danger'})) return;
         await DB.deleteJobSession(session.id);
         await reloadAll();
     }, [reloadAll]);
 
     const deleteNote = useCallback(async (note: JobNote) => {
-        if (!window.confirm(`删除笔记「${note.title}」？`)) return;
+        if (!await requestConfirm({title:'确认删除',message:`删除笔记「${note.title}」？`,confirmText:'删除',variant:'danger'})) return;
         await DB.deleteJobNote(note.id);
         setViewingNote(null);
         await reloadAll();
@@ -1422,7 +1425,7 @@ const JobHuntApp: React.FC = () => {
         if (!positions.length) { addToast('还没有岗位可导出', 'info'); return; }
         const positionToTxt = (p: JobPosition): string => {
             const lines = [
-                `${p.code}${p.title && p.title !== p.code ? ' · ' + p.title : ''}`,
+                `${p.code}${p.title && p.title !== p.code ? ' ' + p.title : ''}`,
                 `【阶段】${STAGE_LABEL[p.stage]}`,
                 p.companyNameLocal ? `【公司】${p.companyNameLocal}` : '',
                 p.projectName ? `【项目/业务】${p.projectName}` : '',
@@ -1509,7 +1512,7 @@ const JobHuntApp: React.FC = () => {
     }, [notes, noteSearch, noteKindFilter, noteTagFilter, noteSort, noteGroupBy, allNoteTags]);
 
     const deleteResume = useCallback(async (resume: JobResume) => {
-        if (!window.confirm(`删除简历「${resume.name}」？`)) return;
+        if (!await requestConfirm({title:'确认删除',message:`删除简历「${resume.name}」？`,confirmText:'删除',variant:'danger'})) return;
         await DB.deleteJobResume(resume.id);
         await reloadAll();
     }, [reloadAll]);
@@ -1553,22 +1556,16 @@ const JobHuntApp: React.FC = () => {
         return (
             <div className="absolute inset-0 z-50 bg-black/40 flex items-end sm:items-center justify-center p-4">
                 <div className="w-full max-w-md bg-white rounded-3xl p-5 max-h-[88%] overflow-y-auto">
-                    <div className="font-bold text-slate-800 mb-1">导入前 · 选择要打码的内容</div>
+                    <div className="font-bold text-slate-800 mb-1">导入前 选择要打码的内容</div>
                     <div className="text-xs text-slate-500 mb-4">全程本地处理，原文不出设备。默认项已勾选，按需调整。</div>
-                    <label className="flex items-start gap-3 py-2 cursor-pointer">
-                        <input type="checkbox" checked={impPii} onChange={e => setImpPii(e.target.checked)} className="mt-0.5 w-4 h-4 accent-sky-500" />
-                        <div>
-                            <div className="text-sm font-semibold text-slate-700">基础敏感信息</div>
-                            <div className="text-[11px] text-slate-400">手机号 / 邮箱 / 身份证 / 银行卡 / 详细住址（建议保持勾选）</div>
-                        </div>
-                    </label>
-                    <label className="flex items-start gap-3 py-2 cursor-pointer">
-                        <input type="checkbox" checked={impName} onChange={e => setImpName(e.target.checked)} className="mt-0.5 w-4 h-4 accent-sky-500" />
-                        <div className="flex-1">
-                            <div className="text-sm font-semibold text-slate-700">姓名</div>
-                            <div className="text-[11px] text-slate-400">你的真实姓名</div>
-                        </div>
-                    </label>
+                    <Checkbox className="w-full py-2" checked={impPii} onChange={setImpPii} label={<span className="block">
+                            <span className="block text-sm font-semibold text-slate-700">基础敏感信息</span>
+                            <span className="block text-[11px] text-slate-400">手机号 / 邮箱 / 身份证 / 银行卡 / 详细住址（建议保持勾选）</span>
+                        </span>}/>
+                    <Checkbox className="w-full py-2" checked={impName} onChange={setImpName} label={<span className="block" className="flex-1">
+                            <span className="block text-sm font-semibold text-slate-700">姓名</span>
+                            <span className="block text-[11px] text-slate-400">你的真实姓名</span>
+                        </span>}/>
                     {impName && (
                         <div className="flex gap-2 pl-7 mb-1">
                             {nameModes.map(m => (
@@ -1578,13 +1575,10 @@ const JobHuntApp: React.FC = () => {
                         </div>
                     )}
                     <div className="mt-3 pt-3 border-t border-slate-100">
-                        <label className="flex items-start gap-3 py-1 cursor-pointer">
-                            <input type="checkbox" checked={impCustom} onChange={e => setImpCustom(e.target.checked)} className="mt-0.5 w-4 h-4 accent-sky-500" />
-                            <div className="flex-1">
-                                <div className="text-sm font-semibold text-slate-700">公司名 / 学校名 / 项目名等</div>
-                                <div className="text-[11px] text-slate-400">这些没法自动认出来，填上要隐去的词（逗号、顿号或换行分隔），预览里还能手动补改。</div>
-                            </div>
-                        </label>
+                        <Checkbox className="w-full py-1" checked={impCustom} onChange={setImpCustom} label={<span className="block" className="flex-1">
+                                <span className="block text-sm font-semibold text-slate-700">公司名 / 学校名 / 项目名等</span>
+                                <span className="block text-[11px] text-slate-400">这些没法自动认出来，填上要隐去的词（逗号、顿号或换行分隔），预览里还能手动补改。</span>
+                            </span>}/>
                         {impCustom && (
                             <div className="pl-7 mt-1.5">
                                 <textarea value={impCustomTerms} onChange={e => setImpCustomTerms(e.target.value)} rows={2}
@@ -1618,7 +1612,7 @@ const JobHuntApp: React.FC = () => {
             <div className="absolute inset-0 z-50 bg-black/40 flex items-center justify-center p-4">
                 <div className="w-full max-w-md bg-white rounded-3xl p-5 max-h-[88%] flex flex-col">
                     <div className="flex items-center justify-between mb-1">
-                        <div className="font-bold text-slate-800">脱敏预览 · {resumePreview.name}</div>
+                        <div className="font-bold text-slate-800">脱敏预览 {resumePreview.name}</div>
                         <button onClick={() => setPreviewMdMode(m => !m)}
                             className="text-[11px] font-bold px-2.5 py-1 rounded-lg bg-slate-100 text-slate-500 active:scale-95 transition-transform">
                             {previewMdMode ? '切到编辑' : '预览排版'}
@@ -1896,7 +1890,8 @@ const JobHuntApp: React.FC = () => {
         for (let i = msgs.length - 1; i >= 0; i--) { if (msgs[i].role === 'char') { lastCharIdx = i; break; } }
         return (
             <div className="h-full w-full bg-[#f6f8fa] flex flex-col font-sans relative">
-                {/* 顶栏 */}
+                {confirmDialog}
+            {/* 顶栏 */}
                 <div className="bg-white/85 backdrop-blur-md border-b border-slate-200/80 shrink-0 z-20" style={{ paddingTop: 'var(--safe-top)' }}>
                     <div className="flex items-center px-3 py-2.5 gap-2">
                         <button onClick={handleLeaveChat} className="p-2 rounded-full hover:bg-slate-100 active:scale-90 transition-transform">
@@ -1905,7 +1900,7 @@ const JobHuntApp: React.FC = () => {
                         <div className="flex-1 min-w-0">
                             <div className="text-slate-800 font-bold text-sm truncate">{activeSession.title}</div>
                             <div className="text-[11px] text-slate-400 truncate">
-                                {sessionChar?.name || '角色已删除'}{activeSession.topic === 'interview' ? ' · 面试官模式' : ' · 求职工作台'}
+                                {sessionChar?.name || '角色已删除'}{activeSession.topic === 'interview' ? ' 面试官模式' : ' 求职工作台'}
                             </div>
                         </div>
                         {/* 记忆沉淀仅面试会话保留：日常对话已进单聊，由现有记忆体系覆盖 */}
@@ -2061,7 +2056,7 @@ const JobHuntApp: React.FC = () => {
                                     <button key={r.id} onClick={() => sendResumeToChat(r)}
                                         className="w-full text-left px-4 py-3 rounded-xl bg-slate-50 border border-slate-200 active:scale-[0.98] transition-transform">
                                         <div className="text-sm font-semibold text-slate-700">{r.name}</div>
-                                        <div className="text-[11px] text-slate-400 mt-0.5">{r.sourceFormat.toUpperCase()} · {new Date(r.createdAt).toLocaleDateString('zh-CN')} · 已脱敏</div>
+                                        <div className="text-[11px] text-slate-400 mt-0.5">{r.sourceFormat.toUpperCase()} {new Date(r.createdAt).toLocaleDateString('zh-CN')} 已脱敏</div>
                                     </button>
                                 ))}
                             </div>
@@ -2092,6 +2087,7 @@ const JobHuntApp: React.FC = () => {
 
     return (
         <div className="h-full w-full bg-[#f6f8fa] flex flex-col font-sans relative">
+            {confirmDialog}
             {/* 顶栏 */}
             <div className="bg-white/85 backdrop-blur-md border-b border-slate-200/80 shrink-0 z-20" style={{ paddingTop: 'var(--safe-top)' }}>
                 <div className="flex items-center px-3 py-2.5">
@@ -2236,7 +2232,7 @@ const JobHuntApp: React.FC = () => {
                                         <div className="text-xs text-slate-400 mt-1.5 truncate">
                                             {s.messages.length ? s.messages[s.messages.length - 1].content.slice(0, 60) : '还没开始聊'}
                                         </div>
-                                        <div className="text-[10px] text-slate-300 mt-1">{sessionCharName(s)} · {new Date(s.updatedAt).toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })} · {s.messages.length} 条</div>
+                                        <div className="text-[10px] text-slate-300 mt-1">{sessionCharName(s)} {new Date(s.updatedAt).toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })} {s.messages.length} 条</div>
                                     </div>
                                 ))}
                             </div>
@@ -2379,9 +2375,9 @@ const JobHuntApp: React.FC = () => {
                                 {(p.projectName || p.location || p.hrName) && (
                                     <div className="text-[11px] text-slate-400 mt-1">
                                         {p.projectName && <span>项目：{p.projectName}</span>}
-                                        {p.projectName && (p.location || p.hrName) && <span> · </span>}
+                                        {p.projectName && (p.location || p.hrName) && <span> </span>}
                                         {p.location && <span>地点：{p.location}</span>}
-                                        {p.location && p.hrName && <span> · </span>}
+                                        {p.location && p.hrName && <span> </span>}
                                         {p.hrName && <span>HR：{p.hrName}</span>}
                                     </div>
                                 )}
@@ -2403,7 +2399,7 @@ const JobHuntApp: React.FC = () => {
                                         const today = ivCountdownLabel(ivTs) === '就在今天';
                                         return (
                                             <div className={`text-xs rounded-lg px-2.5 py-1.5 mt-2 font-semibold ${today ? 'text-rose-600 bg-rose-50' : 'text-cyan-700 bg-cyan-50'}`}>
-                                                下一场面试：{fmtJobTime(ivTs)} · {ivCountdownLabel(ivTs)}
+                                                下一场面试：{fmtJobTime(ivTs)} {ivCountdownLabel(ivTs)}
                                             </div>
                                         );
                                     }
@@ -2414,7 +2410,7 @@ const JobHuntApp: React.FC = () => {
                                 })()}
                                 {(() => {
                                     const wd = waitingDays(p);
-                                    return wd ? <div className="text-xs text-amber-700 bg-amber-50 rounded-lg px-2.5 py-1.5 mt-2">⏳ 等反馈中 · 第 {wd} 天</div> : null;
+                                    return wd ? <div className="text-xs text-amber-700 bg-amber-50 rounded-lg px-2.5 py-1.5 mt-2">⏳ 等反馈中 第 {wd} 天</div> : null;
                                 })()}
                                 {p.jd && (
                                     <div className="mt-2 flex items-start gap-1.5">
@@ -2447,7 +2443,7 @@ const JobHuntApp: React.FC = () => {
                     <div>
                         {/* 头部：与「岗位库」一致的标题 + 新建 + 导出全部 */}
                         <div className="flex items-center mb-3">
-                            <span className="text-sm font-bold text-slate-700">笔记本{notes.length ? ` · ${notes.length}` : ''}</span>
+                            <span className="text-sm font-bold text-slate-700">笔记本{notes.length ? ` ${notes.length}` : ''}</span>
                             <div className="ml-auto flex items-center gap-2">
                                 {notes.length > 0 && (
                                     <button onClick={handleExportAllNotes}
@@ -2537,7 +2533,7 @@ const JobHuntApp: React.FC = () => {
                             {noteGroups.map(group => (
                                 <div key={group.key} className="space-y-2">
                                     {group.label && (
-                                        <div className="text-[11px] font-bold text-slate-400 px-1 pt-1">{group.label} · {group.notes.length}</div>
+                                        <div className="text-[11px] font-bold text-slate-400 px-1 pt-1">{group.label} {group.notes.length}</div>
                                     )}
                                     <div className={jhSettings.noteView === 'masonry' ? 'columns-2 gap-2.5' : 'space-y-2.5'}>
                                         {group.notes.map(n => {
@@ -2572,7 +2568,7 @@ const JobHuntApp: React.FC = () => {
                                                             ))}
                                                         </div>
                                                     ) : null}
-                                                    <div className="text-[10px] text-slate-300 mt-1">{characters.find(c => c.id === n.charId)?.name || ''} · 最后更新 {relTimeLabel(n.updatedAt ?? n.createdAt)}</div>
+                                                    <div className="text-[10px] text-slate-300 mt-1">{characters.find(c => c.id === n.charId)?.name || ''} 最后更新 {relTimeLabel(n.updatedAt ?? n.createdAt)}</div>
                                                 </div>
                                             );
                                         })}
@@ -2601,7 +2597,7 @@ const JobHuntApp: React.FC = () => {
                                         <FileText className="w-4 h-4 text-slate-400 shrink-0" />
                                         <div className="flex-1 min-w-0">
                                             <div className="text-sm font-semibold text-slate-700 truncate">{r.name}</div>
-                                            <div className="text-[10px] text-slate-400">{r.sourceFormat.toUpperCase()} · {new Date(r.createdAt).toLocaleDateString('zh-CN')} · {r.rawText.length} 字</div>
+                                            <div className="text-[10px] text-slate-400">{r.sourceFormat.toUpperCase()} {new Date(r.createdAt).toLocaleDateString('zh-CN')} {r.rawText.length} 字</div>
                                         </div>
                                         <button onClick={() => parseResume(r)} disabled={!!parsingResumeId}
                                             className="flex items-center gap-1 text-xs text-sky-600 font-semibold shrink-0 disabled:opacity-50">
@@ -2732,7 +2728,7 @@ const JobHuntApp: React.FC = () => {
                                         className={`text-xs px-3 py-1.5 rounded-xl font-semibold border transition-all active:scale-95 ${practiceTargetId === '' ? 'bg-sky-50 text-sky-600 border-sky-200 ring-1 ring-sky-100' : 'bg-white text-slate-500 border-slate-200'}`}>综合模式</button>
                                     {positions.filter(p => p.stage !== 'rejected').map(p => (
                                         <button key={p.id} onClick={() => setPracticeTargetId(p.id)}
-                                            className={`text-xs px-3 py-1.5 rounded-xl font-semibold border transition-all active:scale-95 ${practiceTargetId === p.id ? 'bg-sky-50 text-sky-600 border-sky-200 ring-1 ring-sky-100' : 'bg-white text-slate-500 border-slate-200'}`}>{p.code} · {p.title}</button>
+                                            className={`text-xs px-3 py-1.5 rounded-xl font-semibold border transition-all active:scale-95 ${practiceTargetId === p.id ? 'bg-sky-50 text-sky-600 border-sky-200 ring-1 ring-sky-100' : 'bg-white text-slate-500 border-slate-200'}`}>{p.code} {p.title}</button>
                                     ))}
                                 </div>
                             </div>
@@ -2741,7 +2737,7 @@ const JobHuntApp: React.FC = () => {
                                 <div className="flex gap-2">
                                     <button onClick={() => setPracticeForm('voice')}
                                         className={`flex-1 py-2.5 rounded-xl text-xs font-semibold border transition-all active:scale-95 ${practiceForm === 'voice' ? 'bg-sky-50 text-sky-600 border-sky-200 ring-1 ring-sky-100' : 'bg-white text-slate-500 border-slate-200'}`}>语音</button>
-                                    <div className="flex-1 py-2.5 rounded-xl text-xs font-semibold border border-slate-200 bg-slate-50 text-slate-300 text-center">视频 · 研发中</div>
+                                    <div className="flex-1 py-2.5 rounded-xl text-xs font-semibold border border-slate-200 bg-slate-50 text-slate-300 text-center">视频 研发中</div>
                                 </div>
                             </div>
                             <div>
@@ -2792,7 +2788,7 @@ const JobHuntApp: React.FC = () => {
                         <div className="font-bold text-slate-800 mb-4">{editingPosition ? '编辑岗位卡' : '新建岗位卡'}</div>
                         <div className="space-y-3">
                             <div>
-                                <label className="text-xs text-slate-500 font-semibold">公司代号 *（发给 AI 的只有代号）{(posCodeDirty || editingPosition?.codeLocked) && <span className="text-amber-500"> · 🔒已钉住，自动生成不再覆盖</span>}</label>
+                                <label className="text-xs text-slate-500 font-semibold">公司代号 *（发给 AI 的只有代号）{(posCodeDirty || editingPosition?.codeLocked) && <span className="text-amber-500"> 🔒已钉住，自动生成不再覆盖</span>}</label>
                                 <input value={posCode} onChange={e => { setPosCode(e.target.value); setPosCodeDirty(true); }} placeholder="如：A厂、B司；填真实公司名会自动生成"
                                     className="w-full mt-1 bg-slate-100 rounded-xl px-3 py-2.5 text-sm outline-none focus:ring-2 focus:ring-sky-200" />
                             </div>
@@ -2983,7 +2979,7 @@ const JobHuntApp: React.FC = () => {
                         ) : (
                             <div className="mt-3">
                                 <div className="text-[10px] text-slate-300">
-                                    {characters.find(c => c.id === viewingNote.charId)?.name || ''} · 最后更新 {relTimeLabel(viewingNote.updatedAt ?? viewingNote.createdAt)}
+                                    {characters.find(c => c.id === viewingNote.charId)?.name || ''} 最后更新 {relTimeLabel(viewingNote.updatedAt ?? viewingNote.createdAt)}
                                     {viewingNote.sessionId && sessions.some(s => s.id === viewingNote.sessionId) && (
                                         <button className="text-sky-500 font-semibold ml-2"
                                             onClick={() => { const src = sessions.find(x => x.id === viewingNote.sessionId); if (src) { setViewingNote(null); setNoteEditing(false); setActiveSession(src); setView('chat'); } }}>
@@ -3052,9 +3048,9 @@ const JobHuntApp: React.FC = () => {
                             </div>
                             <div>
                                 <div className="font-bold text-slate-700 mb-0.5">⑤ 做不到的地方（请知悉）</div>
-                                · 脱敏是本机规则化处理，<b>不能保证 100%</b> 挡住所有敏感信息，尤其你手写进正文/字段的真名。<br />
-                                · 内容一旦发给 AI，如何传输/存储/使用取决于你选的 <b>API 服务商</b>，本机无法管控。<br />
-                                · 最稳做法：真名和隐私信息尽量<b>只用代号</b>，别写进字段和正文。
+                                脱敏是本机规则化处理，<b>不能保证 100%</b> 挡住所有敏感信息，尤其你手写进正文/字段的真名。<br />
+                                内容一旦发给 AI，如何传输/存储/使用取决于你选的 <b>API 服务商</b>，本机无法管控。<br />
+                                最稳做法：真名和隐私信息尽量<b>只用代号</b>，别写进字段和正文。
                             </div>
                             <div className="text-[11px] text-slate-400 pt-1 border-t border-slate-100">
                                 我们尽量让真名只留在本机，但<b>无法 100% 保证</b>——敏感信息请尽量只用代号。

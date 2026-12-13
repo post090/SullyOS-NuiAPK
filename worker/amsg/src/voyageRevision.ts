@@ -1,3 +1,4 @@
+import {checkRevision,remainingStops} from '../../../utils/voyage/revisionStops';
 import {bookStations} from './voyageBookings';
 import {packStateValue,unpackStateValue} from '../../../utils/amsgFirePack';
 import {makeModelCall} from '../../../utils/amsgApiCallRecords';
@@ -67,7 +68,11 @@ async function startContinuation(ctx:KindTransport, box:Inbox, handoff:VoyageHan
         changeDesk:{origin:box.desk.origin,pass}});
     if (!next) throw new Error('后续行程无法登记。');
     const ns=voyageRunNamespace(next.charId,next.jobId);
-    await ctx.writeState!(ns,[{key:'plan',value:await packStateValue(JSON.stringify(next))}]);
+    await ctx.writeState!(ns,[{key:'plan',value:await packStateValue(JSON.stringify(next))},
+        {key:'prepared-for',value:box.job.jobId}]);
+    const stored=(await ctx.readState!(ns)).find(row=>row.key==='plan');
+    if (!stored || parseVoyageExecutionJob(await unpackStateValue(stored.value))?.planDigest!==draft.digest)
+        throw new Error('后续行程尚未保存，原行程继续。');
     await bookStations(ctx,next,0);
 }
 async function receive(ctx:KindTransport,box:Inbox,row:Record<string,unknown>,draft:TripDraft,roleText?:string) {
@@ -80,6 +85,7 @@ async function receive(ctx:KindTransport,box:Inbox,row:Record<string,unknown>,dr
         handoff=JSON.parse(await unpackStateValue(box.values.get(prior)!));
         if (handoff.requestId!==row.requestId || handoff.draft.digest!==draft.digest) return;
     } else {
+        checkRevision(remainingStops(box.job,box.index,box.history),draft.content.itinerary!.stops,draft.content.revisionStops);
         const revision={version:draft.version,digest:draft.digest};
         if (voyageStopAt({...draft.travelDates,stops:draft.content.itinerary!.stops},0)<=Date.now()+130_000) {
             await request(box,'/travel-wish/review',{unavailable:{...revision,kind:'missed_connection'}});
@@ -95,14 +101,17 @@ async function receive(ctx:KindTransport,box:Inbox,row:Record<string,unknown>,dr
         const ids=await continuationIds(box.job.charId,box.job.letterId,box.job.jobId,box.job.planDigest,box.index,draft.digest);
         handoff={...ids,at:Date.now(),requestId:row.requestId,stopIndex:box.index,draft,feedback:answer.feedback,roleText,
             ...(self && {funding:{budget:self.required,currency:self.funding.currency}})};
+        await startContinuation(ctx,box,handoff,row.nextPass as string);
         // D1 accepts the handoff only while the old immutable receipt count is unchanged.
         const key='handoff:'+box.history.length;
         await ctx.writeState!(box.ns,[{key,value:await packStateValue(JSON.stringify(handoff))}]);
         const winner=(await ctx.readState!(box.ns,{key})).find(r=>r.key===key);
         if (!winner || JSON.parse(await unpackStateValue(winner.value)).jobId!==handoff.jobId) return;
     }
-    if (typeof row.nextPass!=='string') throw new Error('尚未取得后续旅行的寄信凭据。');
-    await startContinuation(ctx,box,handoff,row.nextPass);
+    if (prior) {
+        if (typeof row.nextPass!=='string') throw new Error('尚未取得后续旅行的寄信凭据。');
+        await startContinuation(ctx,box,handoff,row.nextPass);
+    }
     const acknowledged=await request(box,'/travel-wish/review',{applied:{version:draft.version,digest:draft.digest}});
     if (acknowledged?.state==='approved') await ctx.writeState!(box.ns,[{key:'handoff-sent',value:handoff.jobId}]);
 }
@@ -132,6 +141,18 @@ export const voyageRevisionHandler:FireKindHandler={
         const suffix=box.index+':'+draft.version+':'+draft.digest;
         const deferred = row.state==='character_later';
         const deferredReply=deferred ? readCharacterDecision(row.characterReview,draft) : undefined;
+        let routeChanges='';
+        if (![...box.values.keys()].some(key=>key.startsWith('handoff:'))) {
+            try {
+                routeChanges=checkRevision(remainingStops(box.job,box.index,box.history),draft.content.itinerary.stops,draft.content.revisionStops);
+            } catch (error) {
+                if (row.state==='approved') throw error;
+                const feedback=(error as Error).message.slice(0,1000);
+                await request(box,'/travel-wish/review',{decision:{version:draft.version,digest:draft.digest,decision:'return',feedback,
+                    ...(deferredReply && {previousFeedback:deferredReply.feedback})}});
+                return quiet('voyage-revision-incomplete');
+            }
+        }
         const rawManual=box.values.get('reread-wish:'+suffix);
         const manual=rawManual ? JSON.parse(rawManual) : undefined;
         const manualNonce=manual && typeof manual.nonce==='string' && /^[a-f\d-]{36}$/i.test(manual.nonce) &&
@@ -162,7 +183,8 @@ export const voyageRevisionHandler:FireKindHandler={
             .map(e=>e.reply.slice(0,320)).join('\n');
         let cost='';
         try {budget(box,draft);} catch(e) {cost=e instanceof Error?e.message:'旅费尚待核对';}
-        const constraints=[reviewCalendarContext(draft.content.itinerary), '目的地当地日期时间：'+new Intl.DateTimeFormat('zh-CN',{timeZone:draft.content.itinerary.timeZone,dateStyle:'full',timeStyle:'short'}).format(ctx.now),
+        const constraints=[reviewCalendarContext(draft.content.itinerary),draft.content.revisionBrief,routeChanges,
+            draft.content.itinerary.estimatedBudget && '预计旅费 '+draft.content.itinerary.estimatedBudget.amount+' '+draft.content.itinerary.estimatedBudget.currency, '目的地当地日期时间：'+new Intl.DateTimeFormat('zh-CN',{timeZone:draft.content.itinerary.timeZone,dateStyle:'full',timeStyle:'short'}).format(ctx.now),
             '你提出的愿望：'+box.wish, deferredReply?.feedback ?? row.previousCharacterFeedback,
             latest && '最近的经历：\n'+latest, cost && '旅费需调整：'+cost].filter(Boolean).join('\n');
         const attemptsKey='attempts:'+receiptKey;

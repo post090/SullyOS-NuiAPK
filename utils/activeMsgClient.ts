@@ -70,11 +70,7 @@ import {
   AmsgDiagnosticsProbe, AmsgFailKind, type AmsgTickReportResult, describeAmsgFetchFailure, parseAmsgDebugReport,
 } from './amsgDiagnostics';
 import { parseAmsgTickReport } from './amsgTickReport';
-// 「这个角色欠着一条即时对话回复吗」的两个原始信号（待收记录 + 发送在飞）。
-// amsgInstantChat 反过来也 import 这个文件，两边都只在函数体里用对方，模块求值期
-// 谁都不碰谁，所以这个环是安全的；换成在这里另读一遍 localStorage 才是真麻烦
-// （挂起判定就有了两把尺，而「发送在飞」那半截根本抄不过来，它是内存里的集合）。
-import { getInstantChatPending, isInstantChatSendInFlight } from './amsgInstantChat';
+import { getInstantChatPending, isInstantChatSendInFlight } from './instantChatPending';
 import {
   buildCharChatCredRow,
   charCredId,

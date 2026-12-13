@@ -4,6 +4,15 @@ import {isVoyageJobId,parseVoyageExecutionJob,voyageAdjustedUuid,voyageRegistrat
 import type {FireKindHandler,KindTransport} from './fireKinds';
 
 export const VOYAGE_BOOKING_KIND='voyage-bookings';
+// A scheduled task can outlive a failed or superseded handoff. Only the D1 winner may execute.
+export async function continuationReady(ctx:Pick<KindTransport,'readState'>, charId:string, id:string, parent:string|undefined) {
+    if (!parent) return true;
+    if (!isVoyageJobId(parent)) return false;
+    const rows=await ctx.readState!(voyageRunNamespace(charId,parent));
+    const handoff=rows.find(r=>/^handoff:\d+$/.test(r.key));
+    return !!handoff && JSON.parse(await unpackStateValue(handoff.value)).jobId===id;
+}
+
 export async function bookStations(ctx:KindTransport, job:VoyageExecutionJob, cursor:number) {
     await ctx.scheduleTask!({uuid:await voyageAdjustedUuid(job.jobId,cursor,-10000),
         firstSendTime:new Date(Date.now()+65_000).toISOString(),tzId:job.timeZone,recurrenceType:'none',messageType:'auto',
@@ -20,6 +29,8 @@ export const voyageBookingHandler:FireKindHandler={
         if (!plan || rows.some(r=>r.key==='cancelled' || r.key.startsWith('handoff:'))) return {skip:true,reason:'closed-booking'};
         const job=parseVoyageExecutionJob(await unpackStateValue(plan));
         if (!job || job.charId!==charId || job.jobId!==id) throw new Error('找不到要安排的后续行程。');
+        if (!await continuationReady(ctx,charId,id,rows.find(r=>r.key==='prepared-for')?.value))
+            return {skip:true,reason:'booking-not-selected'};
         const slots=voyageRegistrationStops(job);
         const slot=slots[cursor];
         if (!slot) return {skip:true,reason:'booking-complete'};

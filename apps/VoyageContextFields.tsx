@@ -1,3 +1,4 @@
+import Checkbox from '../components/os/Checkbox';
 import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Books, CaretDown, Check, Eye, PencilSimpleLine } from '@phosphor-icons/react';
 import type { CharacterProfile } from '../types';
@@ -106,10 +107,10 @@ export default function VoyageContextFields({ context, busy, brief }: { context:
                 <small>{choice.worldbookIds.length ? '已选 ' + choice.worldbookIds.length + ' 项' : books.size ? books.size + ' 项可选' : '暂无可选'}</small>
                 <CaretDown className="voyage-disclosure" size={16} aria-hidden="true"/></summary>
                 {books.size > 0 ? <div className="voyage-book-list">{Array.from(books.values(), book =>
-                    <label key={book.id}><input type="checkbox" checked={choice.worldbookIds.includes(book.id)} onChange={e => {
-                        const worldbookIds = e.target.checked ? [...choice.worldbookIds, book.id] : choice.worldbookIds.filter(id => id !== book.id);
+                    <Checkbox key={book.id} checked={choice.worldbookIds.includes(book.id)} onChange={checked => {
+                        const worldbookIds = checked ? [...choice.worldbookIds, book.id] : choice.worldbookIds.filter(id => id !== book.id);
                         onChange({ ...choice, worldbookIds });
-                    }}/><span>{book.title}{book.category && <small>{book.category}</small>}</span></label>
+                    }} label={<>{book.title}{book.category && <small>{book.category}</small>}</>}/>
                 )}</div> : <p className="voyage-book-empty">这位角色没有已启用的挂载世界书。</p>}
             </details>
             <details><summary><Eye className="voyage-index-icon" size={32} aria-hidden="true"/><span>发送前预览</span>

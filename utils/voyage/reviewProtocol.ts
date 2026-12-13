@@ -1,3 +1,4 @@
+import {readRevisionStops} from './revisionStops';
 import type { TripDraft } from './letter';
 import { MAX_VOYAGE_SOURCES, readItinerary } from './itinerary';
 import { readTravelDates } from './reviewDates';
@@ -51,7 +52,7 @@ export function parseDraft(value: unknown): TripDraft | null {
         if (!itinerary || !isRecord(value.travelDates) || value.travelDates.timeZone !== itinerary.timeZone) throw error();
         travelDates = readTravelDates(value.travelDates.startDate, value.travelDates.endDate, itinerary);
     }
-    return { version: value.version, digest: value.digest, ...(travelDates && {travelDates}), content: { destination, outline:letter, weather, alternatives, ...(revisionBrief && { revisionBrief }), ...(arrivalOnly && {arrivalOnly}), sources: links, ...(itinerary && { itinerary }) } };
+    return { version: value.version, digest: value.digest, ...(travelDates && {travelDates}), content: { destination, outline:letter, weather, alternatives, ...(revisionBrief && { revisionBrief }), ...(value.content.revisionStops !== undefined && {revisionStops:readRevisionStops(value.content.revisionStops)}), ...(arrivalOnly && {arrivalOnly}), sources: links, ...(itinerary && { itinerary }) } };
 }
 const isDecision = (v: unknown): v is CharacterReviewBody['decision'] => v === 'approve' || v === 'return' || v === 'later' || v === 'decline';
 export function readCharacterDecision(value: unknown, draft: TripDraft): CharacterReviewBody {

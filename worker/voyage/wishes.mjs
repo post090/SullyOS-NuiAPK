@@ -1,5 +1,5 @@
 import {createRequest, digest, getRequest, InputError, reviewCharacter} from './plans.mjs';
-import {voyageRouteIndexes, voyageRouteStop, voyageStationByIndex} from '../../utils/voyage/route.ts';
+import {voyageStationByIndex} from '../../utils/voyage/route.ts';
 import {voyageStopAt} from '../../utils/voyage/execution.ts';
 
 const utf8 = new TextEncoder();
@@ -66,34 +66,7 @@ async function saveProgress(db,owner,id,receipts) {
         ON CONFLICT(owner,id,stop_index) DO NOTHING`).bind(owner,id,JSON.stringify(receipts)).run();
 }
 
-export async function getRevisionContext(db, owner, row) {
-    if (!row.amendmentOrigin) return;
-    const {parentId,parentDigest,stopIndex} = row.amendmentOrigin;
-    const parent = await getRequest(db,owner,parentId);
-    const plan = parent.approvedDraft;
-    if (plan?.digest !== parentDigest) throw new InputError('原行程版本已改变',409);
-    const itinerary = plan.content.itinerary;
-    const {results} = await db.prepare(`SELECT stop_index AS stopIndex,action,branch_choice AS branchChoice
-        FROM voyage_amendment_progress WHERE owner=? AND id=? ORDER BY stop_index`).bind(owner,row.id).all();
-    const selections = new Map(results.filter(record=>record.branchChoice).map(record=>[record.stopIndex,record.branchChoice]));
-    const recorded = new Set(results.map(record=>record.stopIndex));
-    // Older devices send only the originating station. Its stable alternate index still identifies the chosen route.
-    let offset = itinerary.stops.length;
-    for (const branch of itinerary.branches ?? []) for (const option of branch.options) {
-        if (stopIndex >= offset && stopIndex < offset+option.stops.length) selections.set(branch.atStop,option.id);
-        offset += option.stops.length;
-    }
-    const route = voyageRouteIndexes(itinerary,selections);
-    const place = index => voyageStationByIndex(itinerary,index).place;
-    return {destination:plan.content.destination,travelDates:plan.travelDates,...(stopIndex===-1 ? {phase:'before_departure'} : {wishFrom:place(stopIndex)}),
-        reportedActions:results.map(record=>({...record,place:place(record.stopIndex)})),
-        remainingOriginalSchedule:route.slice(route.indexOf(stopIndex)+1).filter(index=>!recorded.has(index)).map(index=>{
-            const {day,startLocal,durationMinutes,place,route,sourceNumbers} = voyageRouteStop(itinerary,index,selections);
-            return {stopIndex:index,day,startLocal,durationMinutes,place,route,sourceNumbers};
-        }),
-        sources:plan.content.sources,weather:plan.content.weather,
-        instruction:'只有 reportedActions 是本站收到的实际进度。remainingOriginalSchedule 可能包含尚未回传的活动；按目的地此刻的时间核对尚可调整的部分，保留已发生的行动。需要原稿详情时用 parentId 读取。'};
-}
+export {getRevisionContext} from './plans.mjs';
 
 export async function deliverWish(env, pass, input) {
     const {owner,id,planDigest,stopIndex,stop,requestId,plan} = await wishScope(env,pass,input,false);

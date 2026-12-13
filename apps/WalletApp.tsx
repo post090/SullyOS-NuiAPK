@@ -1,3 +1,4 @@
+import {useCharacterRecord} from '../hooks/useCharacterRecord';
 /**
  * 钱包 App —— 资产系统的金钱面板。
  *
@@ -45,14 +46,11 @@ const WalletApp: React.FC = () => {
     const { closeApp, characters, apiConfig, addToast } = useOS();
     // 两级导航：selId=null → 角色列表页；有值 → 该角色（或"我"）的钱包详情页
     const [selId, setSelId] = useState<string | null>(null);
-    const [profile, setProfile] = useState<CharWalletProfile | null>(null);
     const currencyFormat = useMemo(() => new Intl.NumberFormat('zh-CN',{style:'currency',currency:walletCurrency(profile),minimumFractionDigits:0}),[profile?.currency]);
     const fmt = (n:number) => currencyFormat.format(n);
-    const [txs, setTxs] = useState<WalletTransaction[]>([]);
     const [tab, setTab] = useState<'overview' | 'txs'>('overview');
     const [generating, setGenerating] = useState(false);
     const [confirmReroll, setConfirmReroll] = useState(false);
-    const [loading, setLoading] = useState(true);
     // 列表页角标：已建档角色
     const [walletBriefs, setWalletBriefs] = useState<Record<string, boolean>>({});
 
@@ -79,21 +77,10 @@ const WalletApp: React.FC = () => {
         return () => { cancelled = true; };
     }, [selId, characters]);
 
-    const reload = useCallback(async () => {
-        if (!selId) { setProfile(null); setTxs([]); setLoading(false); return; }
-        setLoading(true);
-        try {
-            const p = isUser ? await getOrCreateUserWallet() : await DB.getWalletProfile(selId);
-            setProfile(p);
-            setTxs(await DB.getWalletTransactions(selId));
-        } catch (e) {
-            console.error('[Wallet] load failed:', e);
-        } finally {
-            setLoading(false);
-        }
-    }, [selId, isUser]);
-
-    useEffect(() => { reload(); setTab('overview'); setConfirmReroll(false); }, [reload]);
+    const {data,loading,error,reload}=useCharacterRecord(selId,readWallet);
+    const profile=data?.profile ?? null;
+    const txs=data?.txs ?? [];
+    useEffect(() => { setTab('overview'); setConfirmReroll(false); }, [reload]);
 
     // 净资产：流动(现金+储蓄+投资) + 固定(自有/还贷中估值) − 负债(信用已用+贷款本金)
     const stats = useMemo(() => {
@@ -111,6 +98,7 @@ const WalletApp: React.FC = () => {
         setGenerating(true);
         setConfirmReroll(false);
         try {
+            if (hasVoyageReserve(await DB.getWalletProfile(selChar.id))) throw new Error('旅行预留款尚未结清，返程或停止旅行后可以重新生成。');
             // 栖居里已有住所 → 喂给生成器对账：住房一致 + 随身物品不与住所内物品重复
             let homeHint: string | undefined;
             try {
@@ -121,13 +109,7 @@ const WalletApp: React.FC = () => {
                 }
             } catch { /* 栖居没档案就自由发挥 */ }
             const next = await generateWalletProfile(selChar, apiConfig, isReroll ? profile : null, homeHint);
-            await enqueueWalletOp(async () => {
-                const fresh = await DB.getWalletProfile(selChar.id);
-                if (hasVoyageReserve(fresh)) throw new Error('旅行预留款尚未结清，返程或停止旅行后可以重新生成。');
-                if (isReroll) await DB.deleteWalletTransactionsByChar(selChar.id);
-                if (fresh?.currency) next.currency = fresh.currency;
-                await DB.saveWalletProfile(next);
-            });
+            await enqueueWalletOp(()=>DB.replaceGeneratedWallet(next,isReroll));
             await reload();
             addToast(isReroll ? '已重新生成资产档案' : `${selChar.name}的资产档案已生成`, 'success');
         } catch (e) {
@@ -145,9 +127,9 @@ const WalletApp: React.FC = () => {
             if (!fresh) return;
             const next: CharWalletProfile = { ...fresh, visibility: fresh.visibility === 'full' ? 'summary' : 'full' };
             await DB.saveWalletProfile(next);
-            setProfile(next);
         });
-    }, [profile, isUser]);
+        await reload();
+    }, [profile, isUser, reload]);
 
     const summaryOnly = !isUser && profile?.visibility === 'summary';
 
@@ -282,10 +264,13 @@ const WalletApp: React.FC = () => {
             </div>
 
             <div className="flex-1 overflow-y-auto no-scrollbar px-5 py-4 space-y-3 z-10">
+                <div role="status" className="text-center text-sm">
+                    {error && <button type="button" onClick={reload} className="my-8 rounded-xl bg-white/90 px-4 py-3 text-sm font-medium text-slate-700 shadow-sm hover:bg-white focus-visible:ring-2 focus-visible:ring-primary">{error}，重试</button>}
+                </div>
                 {loading && <div className="text-center text-white/35 text-xs py-16">加载中…</div>}
 
                 {/* 空档案引导（仅角色） */}
-                {!loading && !profile && !isUser && (
+                {!loading && !error && !profile && !isUser && (
                     <div className="rounded-3xl p-8 text-center" style={GLASS_CARD}>
                         <Sparkle size={32} className="text-violet-300 mx-auto" weight="fill" />
                         <div className="text-base font-black mt-4">{selChar?.name || 'TA'} 还没有资产档案</div>
@@ -458,3 +443,8 @@ const WalletApp: React.FC = () => {
 };
 
 export default WalletApp;
+
+async function readWallet(id:string) {
+    const profile=id===WALLET_USER_ID ? await getOrCreateUserWallet() : await DB.getWalletProfile(id);
+    return {profile,txs:await DB.getWalletTransactions(id)};
+}

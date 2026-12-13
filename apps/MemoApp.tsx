@@ -189,23 +189,10 @@ const MemoApp: React.FC = () => {
         const tags = parseTagsInput(editor.tagsInput);
 
         if (editor.id) {
-            // 编辑；若在弹窗里手动切成「已完成」→ 划掉即完成即删除（跟角色侧、跟列表勾选一个待遇）
-            if (editor.status === 'done') {
-                updateCharacter(selectedChar.id, prev => ({
-                    memos: userDeleteMemo(prev, editor.id!),
-                }));
-                addToast('已完成，收工！', 'success');
-            } else {
-                updateCharacter(selectedChar.id, prev => ({
-                    memos: userEditMemo(prev, editor.id!, {
-                        content,
-                        type: editor.type,
-                        status: editor.status,
-                        tags,
-                    }),
-                }));
-                addToast('备忘录已更新', 'success');
-            }
+            updateCharacter(selectedChar.id, prev => ({
+                memos: userEditMemo(prev, editor.id!, {content,type:editor.type,status:editor.type==='todo' ? editor.status : 'active',tags}),
+            }));
+            addToast('备忘录已更新', 'success');
         } else {
             // 新建
             const result = userAddMemo(selectedChar, content, editor.type, tags);
@@ -213,7 +200,9 @@ const MemoApp: React.FC = () => {
                 addToast('备忘录已满，无法新增', 'error');
                 return;
             }
-            updateCharacter(selectedChar.id, { memos: result.newMemos });
+            updateCharacter(selectedChar.id, { memos: editor.type==='todo' && editor.status==='done'
+                ? result.newMemos.map(m=>m.id===result.added.id ? {...m,status:'done' as const} : m)
+                : result.newMemos });
             addToast('已添加备忘录', 'success');
         }
         setEditorOpen(false);
@@ -221,11 +210,9 @@ const MemoApp: React.FC = () => {
 
     const handleToggleDone = (m: CharacterMemo) => {
         if (!selectedChar) return;
-        // 划掉即完成即删除：勾一下就真没了，不留划线尸体（跟角色 [[MEMO_EDIT:status:done]] 一致）
-        updateCharacter(selectedChar.id, prev => ({
-            memos: userDeleteMemo(prev, m.id),
-        }));
-        addToast('已完成，收工！', 'success');
+        const status=m.status==='done' ? 'active' : 'done';
+        updateCharacter(selectedChar.id, prev => ({ memos:userEditMemo(prev,m.id,{status}) }));
+        addToast(status==='done' ? '已完成' : '已恢复待办','success');
     };
 
     const handleConfirmDelete = () => {
@@ -312,7 +299,7 @@ const MemoApp: React.FC = () => {
     // ─── 渲染：角色详情 ──────────────────────────
     const renderDetail = () => {
         if (!selectedChar) return null;
-        const memos = (selectedChar.memos || []).slice().sort((a, b) => b.updatedAt - a.updatedAt);
+        const memos = (selectedChar.memos || []).slice().sort((a, b) => Number(a.status==='done')-Number(b.status==='done') || b.updatedAt-a.updatedAt);
         const isFull = memos.length >= MEMO_MAX_COUNT;
 
         return (

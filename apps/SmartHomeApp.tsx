@@ -1,3 +1,4 @@
+import {useCharacterRecord} from '../hooks/useCharacterRecord';
 /**
  * 栖居 App —— 资产系统的空间与物品面板（原「智能家居」，AppID 仍为 smart_home）。
  *
@@ -49,13 +50,11 @@ const SmartHomeApp: React.FC = () => {
     const { closeApp, characters, apiConfig, addToast } = useOS();
     // 两级导航：selId=null → 角色列表页；有值 → 该角色的住所详情页
     const [selId, setSelId] = useState<string | null>(null);
-    const [profile, setProfile] = useState<CharHomeProfile | null>(null);
     // 列表页角标用：每个角色是否已接入 + 住所名
     const [homeBriefs, setHomeBriefs] = useState<Record<string, string>>({});
     const [openRoomId, setOpenRoomId] = useState<string | null>(null);
     const [generating, setGenerating] = useState(false);
     const [confirmReroll, setConfirmReroll] = useState(false);
-    const [loading, setLoading] = useState(true);
     const [editorOpen, setEditorOpen] = useState(false);
     const [editorAction, setEditorAction] = useState<HomeLifeEventType>('buy');
     const [editorName, setEditorName] = useState('');
@@ -90,19 +89,8 @@ const SmartHomeApp: React.FC = () => {
         return () => { cancelled = true; };
     }, [selId, characters]);
 
-    const reload = useCallback(async () => {
-        if (!selId) { setLoading(false); return; }
-        setLoading(true);
-        try {
-            setProfile(await DB.getHomeProfile(selId));
-        } catch (e) {
-            console.error('[栖居] load failed:', e);
-        } finally {
-            setLoading(false);
-        }
-    }, [selId]);
-
-    useEffect(() => { reload(); setOpenRoomId(null); setConfirmReroll(false); setEditorOpen(false); }, [reload]);
+    const {data:profile,loading,error,reload}=useCharacterRecord(selId,readHome);
+    useEffect(() => { setOpenRoomId(null); setConfirmReroll(false); setEditorOpen(false); }, [reload]);
 
     // 从聊天或别的页面切回来时重新读取，而不是拿挂载时的旧快照冒充最新状态。
     useEffect(() => {
@@ -301,10 +289,13 @@ const SmartHomeApp: React.FC = () => {
 
             {selId && (
             <div className="flex-1 overflow-y-auto no-scrollbar px-5 py-4 space-y-3 z-10">
+                <div role="status" className="text-center text-sm">
+                    {error && <button type="button" onClick={reload} className="my-8 rounded-xl bg-white/90 px-4 py-3 text-sm font-medium text-slate-700 shadow-sm hover:bg-white focus-visible:ring-2 focus-visible:ring-primary">{error}，重试</button>}
+                </div>
                 {loading && <div className="text-center text-slate-300 text-xs py-16">加载中…</div>}
 
                 {/* 空档案引导 */}
-                {!loading && !profile && selChar && (
+                {!loading && !error && !profile && selChar && (
                     <div className="rounded-3xl p-8 text-center" style={CARD}>
                         <Sparkle size={32} className="text-teal-400 mx-auto" weight="fill" />
                         <div className="text-base font-black mt-4 text-slate-700">{selChar.name} 的家还没接入</div>
@@ -481,3 +472,5 @@ const SmartHomeApp: React.FC = () => {
 };
 
 export default SmartHomeApp;
+
+const readHome=(id:string)=>DB.getHomeProfile(id);

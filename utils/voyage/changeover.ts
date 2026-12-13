@@ -1,3 +1,4 @@
+import {checkRevision,remainingStops} from './revisionStops';
 import type { APIConfig, CharacterProfile, UserProfile } from '../../types';
 import { SESSION_SPACE_ID } from '../userSpaces';
 import { voyageStopAt } from './execution';
@@ -28,6 +29,10 @@ function inspect(child:TravelInvitation, letters:TravelInvitation[]) {
         throw new Error('这份心愿与原来的旅行记录不符，请重新打开原手帐。');
     if (!child.approvedPlan || !child.approvedPlan.travelDates || child.reply?.decision !== 'accept')
         throw new Error('这段新行程需要旅行者先确认路线和日期。');
+    if (!parent.continuedBy && parent.approvedPlan?.content.itinerary && child.approvedPlan.content.itinerary) {
+        checkRevision(remainingStops(parent.approvedPlan.content.itinerary,origin.stopIndex,parent.journey.experiences),
+            child.approvedPlan.content.itinerary.stops,child.approvedPlan.content.revisionStops);
+    }
     if (child.proposal?.currency !== parent.proposal?.currency) throw new Error('新行程的付款方式与原旅行不符，请核对申请。');
     if (parent.continuedBy && (parent.continuedBy.letterId !== child.id || parent.continuedBy.digest !== child.approvedPlan.digest))
         throw new Error('原来的旅程已经接上另一份行程。');

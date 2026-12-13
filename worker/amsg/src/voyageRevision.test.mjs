@@ -24,20 +24,22 @@ const amended={...initial,destination:'山间小镇',outline:'下午搭车去图
 const stationMeta=(i)=>({amsgKind:'voyage-stop',amsgJobId:jobId,voyageStopIndex:i});
 const revisionMeta=(attempt=0)=>({amsgKind:'voyage-revision',amsgJobId:jobId,voyageStopIndex:0,attempt});
 
-async function trip(self=false,predeparture=false) {
+async function trip(self=false,predeparture=false,source=initial) {
+    const endDate=source===initial?date:"2026-12-03";
     vi.useFakeTimers({toFake:['Date']});
     vi.setSystemTime(new Date('2026-12-01T09:00:00+08:00'));
     const env=fixture(), db=env.DB;
     await createRequest(db,owner,parentId,'想去海边看展。','',null,true);
-    const version=await submitDraft(db,owner,parentId,0,initial);
+    const version=await submitDraft(db,owner,parentId,0,source);
     await review(db,owner,parentId,{...version,decision:'approve'});
-    await reviewCharacter(db,owner,parentId,{...version,...approved});
+    await reviewCharacter(db,owner,parentId,{...version,...approved,endDate});
     const pass=await issueWishPass(env,owner,parentId,version.digest);
     const ns=voyageRunNamespace(charId,jobId);
     const states=new Map([[ns,new Map([['plan',JSON.stringify({v:1,charId,jobId,letterId:'letter',planDigest:version.digest,
-        destination:initial.destination,startDate:date,endDate:date,...initial.itinerary,identityContext:'我喜欢慢慢走。',
+        destination:source.destination,startDate:date,endDate,...source.itinerary,identityContext:'我喜欢慢慢走。',
         changeDesk:{origin:'https://travel.example.workers.dev',pass},
         ...(self && {funding:{mode:'self',currency:'CNY',budget:40,offerPrices:[[],[]]}})})]])]]);
+    const booking=vi.fn();
     const jobs=new Map(), sent=[], network=[];
     const fetch=vi.spyOn(globalThis,'fetch').mockImplementation(async(url,init)=>{
         const req=new Request(url,init);
@@ -64,6 +66,7 @@ async function trip(self=false,predeparture=false) {
             },
             scheduleTask:async(task)=>{
                 expect(++bookings).toBeLessThanOrEqual(2);
+                if(task.metadata.amsgKind==="voyage-bookings") booking();
                 const created=!jobs.has(task.uuid);
                 jobs.set(task.uuid,task);
                 return {created};
@@ -91,13 +94,13 @@ async function trip(self=false,predeparture=false) {
     expect(id).toMatch(/^[a-f0-9]{64}$/);
     const propose=(draft,base=0)=>submitDraft(db,owner,id,base,draft);
     const get=()=>getRequest(db,owner,id);
-    return {db,states,jobs,sent,network,fetch,parent,id,fire,propose,get,check};
+    return {booking,db,states,jobs,sent,network,fetch,parent,id,fire,propose,get,check};
 }
 afterEach(()=>{vi.restoreAllMocks();vi.useRealTimers();});
 
 it('改稿服务返回跳转时保留原行程与待审稿，下一次直连能继续审阅',async()=>{
     const r=await trip(false,true);
-    await r.propose(amended);
+    await r.propose({...amended,revisionStops:[{stopIndex:0,to:0},{stopIndex:1,to:null,reason:'取消灯塔'}]});
     const callsBefore=r.fetch.mock.calls.length;
     r.fetch.mockImplementationOnce(async(url,init)=>{
         const req=new Request(url,init);
@@ -118,7 +121,7 @@ it('第一站前可按角色的新念头重排，交棒后没有凭空新增的�
     expect(r.parent.has('experience:-1')).toBe(false);
     expect(r.parent.has('experience:0')).toBe(false);
     expect([...r.jobs.keys()].every(k=>/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(k))).toBe(true);
-    await r.propose(amended);
+    await r.propose({...amended,revisionStops:[{stopIndex:0,to:0},{stopIndex:1,to:null,reason:'旅行者要求取消灯塔'}]});
     const turn=await r.check(1);
     expect(turn.messages[0].content).toContain('出发前想把车次换到下午');
     expect(turn.messages[1].content).toBe(amended.outline);
@@ -250,4 +253,32 @@ it.each(['交通','旅费'])('%s 条件发生变化时保留角色原话、交�
     expect(r.network.find(body=>body.decision)?.decision).toMatchObject({decision:'approve',feedback:approved.feedback});
     expect(r.network.find(body=>body.unavailable)?.unavailable.kind).toBe(cause==='交通'?'missed_connection':'insufficient_budget');
     expect(r.parent.has('handoff-sent')).toBe(false);
+});
+
+const museum={...stop,place:'博物馆',day:2};
+const park={...stop,place:'河畔公园',day:3};
+const threeDays={...initial,itinerary:{...initial.itinerary,stops:[...initial.itinerary.stops,museum,park]}};
+it.each([[],[park]])('漏站的补稿被退回，原路线仍然可走 %j',async(...tail)=>{
+    const r=await trip(false,false,threeDays);
+    await expect(r.propose({...amended,itinerary:{...amended.itinerary,stops:[...amended.itinerary.stops,...tail]}})).rejects.toThrow(/博物馆/);
+    expect([...r.parent.keys()].some(k=>k.startsWith('handoff:'))).toBe(false);
+    expect((await r.get()).version).toBe(0);
+});
+it('只换下一站时保留后两天，签收的路线有三站',async()=>{
+    const r=await trip(false,false,threeDays);
+    await r.propose({...amended,itinerary:{...amended.itinerary,stops:[...amended.itinerary.stops,museum,park]}});
+    await (await r.check(1)).reply({...approved,endDate:'2026-12-03'});
+    const id=r.parent.get('handoff-sent');
+    const child=JSON.parse(await unpackStateValue(r.states.get(voyageRunNamespace(charId,id)).get('plan')));
+    expect(child.stops.map(s=>s.place)).toEqual(['山间图书馆','博物馆','河畔公园']);
+});
+it('新排程登记失败不冻结原行程，再次收信只接续一次',async()=>{
+    const r=await trip();
+    await r.propose(amended);
+    r.booking.mockImplementationOnce(()=>{throw new Error('排期失败');});
+    await expect((await r.check(1)).reply(approved)).rejects.toThrow('排期失败');
+    expect([...r.parent.keys()].some(k=>k.startsWith('handoff:'))).toBe(false);
+    await r.check(2);
+    expect(r.parent.get('handoff-sent')).toMatch(/^[a-f0-9]{64}$/);
+    expect([...r.jobs.values()].filter(t=>t.metadata.amsgKind==='voyage-bookings')).toHaveLength(1);
 });

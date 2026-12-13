@@ -860,6 +860,7 @@ const EditNameModal: React.FC<{
   onMatchImage: () => void;
   matching: boolean;
 }> = ({ title, original, onCancel, onSave, onDelete, onMatchImage, matching }) => {
+  const {requestConfirm,confirmDialog}=useConfirmDialog({portal:true});
   const [value, setValue] = useState(original);
   const trimmed = value.trim();
   const changed = trimmed !== original.trim() && trimmed.length > 0;
@@ -877,6 +878,7 @@ const EditNameModal: React.FC<{
       style={{ background: 'rgba(0,0,0,0.4)' }}
       onClick={onCancel}
     >
+      {confirmDialog}
       <div
         className="w-full max-w-sm rounded-2xl p-4 shizuku-glass-strong"
         style={{ background: C.bg }}
@@ -927,8 +929,8 @@ const EditNameModal: React.FC<{
           </button>
           {onDelete && (
             <button
-              onClick={() => {
-                if (typeof window !== 'undefined' && !window.confirm('删除这一项？')) return;
+              onClick={async () => {
+                if (!await requestConfirm({title:'确认删除',message:'删除这一项？',confirmText:'删除',variant:'danger'})) return;
                 onDelete();
               }}
               title="删除这一项"

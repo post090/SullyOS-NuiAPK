@@ -1,3 +1,4 @@
+import {continuationReady} from './voyageBookings';
 import { amsgStateNamespace, unpackStateValue } from '../../../utils/amsgFirePack';
 import { AMSG_BACKGROUND_JOB_SUBTYPE } from '../../../utils/amsgTaskKinds';
 import { MIN_SCHEDULE_LEAD_MS } from '../../../utils/amsgFireSchedule';
@@ -63,6 +64,7 @@ async function station(ctx:KindTransport, charId:string, meta:Record<string,unkn
     const rows = await ctx.readState(ns);
     const values = new Map(rows.map(r=>[r.key,r.value]));
     if (!values.get('plan') || values.get('cancelled') || rows.some(row=>row.key.startsWith('handoff:'))) return null;
+    if (!await continuationReady(ctx,charId,id,values.get('prepared-for'))) return null;
     const job = parseVoyageExecutionJob(await unpackStateValue(values.get('plan')!));
     if (!job || job.jobId!==id || job.charId!==charId || i>voyageStationCount(job)) return null;
     if (values.has('wish_desk')) {
