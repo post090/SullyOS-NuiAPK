@@ -1,6 +1,7 @@
 import type {CharacterProfile, DailySchedule, ScheduleSlot} from '../types';
 import type {Home3DRoom} from '../apps/room3d/types';
 import {STARTER_ROOMS} from '../apps/room3d/starterRooms.js';
+import {UNPLANNED_MIDNIGHT_SLOT} from './scheduleFeature';
 
 export type HomeScheduleCharacter = Pick<CharacterProfile, 'home3D' | 'chibiStudio'>;
 export type HomeScheduleRoom = Pick<Home3DRoom, 'id' | 'name' | 'level'>;
@@ -31,7 +32,9 @@ export function parseHomePosition(value: unknown, rooms: readonly HomeScheduleRo
 }
 
 export function hasHomeSchedulePositions(schedule: DailySchedule | null, char: Pick<CharacterProfile, 'home3D'>): boolean {
-    return !!schedule?.slots.length && schedule.slots.every(slot => !!parseHomePosition(slot.homePosition, char.home3D?.rooms ?? []));
+    return !!schedule?.slots.length && schedule.slots.every(slot =>
+        !!parseHomePosition(slot.homePosition, char.home3D?.rooms ?? [])
+        || (slot.unplanned === true && slot.activity === UNPLANNED_MIDNIGHT_SLOT.activity && !slot.homePosition));
 }
 
 export function resolveHomeSchedulePlace(

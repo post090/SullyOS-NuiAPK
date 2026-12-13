@@ -4,6 +4,11 @@ const pack={type:'sully_appearance_preset',version:1,name:'作品',theme:{wallpa
 it('keeps all supported contents by default and exposes what will be shared',()=>{
  expect(selectBeautyShareContents(pack)).toEqual(pack);expect(beautyShareContents(pack).map(x=>x.key)).toEqual(['theme','desktop','css','layout','bubbles','sound']);
 });
+it('exports only the active wallpaper, even when a whitebox image is held for reset',()=>{
+ const theme={...pack.theme,chatBackground:'picked',chatWhiteboxBackground:{image:'private',style:'paper'}};
+ expect(selectBeautyShareContents({...pack,theme}).theme).not.toHaveProperty('chatWhiteboxBackground');
+ expect(mergeAppliedTheme(pack.theme,theme,{background:false,css:false}).chatWhiteboxBackground).toEqual(theme.chatWhiteboxBackground);
+});
 it('omits deselected sound and bubbles only in the outgoing copy, including embedded sound directives',()=>{
  const original=structuredClone(pack);const result=selectBeautyShareContents(pack,{sound:false,bubbles:false});
  expect(result.theme).not.toHaveProperty('chatSound');expect(result.theme.chatChromeCustomCss).not.toContain('sully-sound');
@@ -119,6 +124,28 @@ it('keeps unticked chat parts from the local theme, splitting marked CSS blocks'
  // 本机提示音写在白框正文里：正文换成预设的，提示音仍是本机那个
  const embedded={...local(),chatSound:undefined,chatChromeCustomCss:'/* @sully-sound {"src":"local-embedded"} */ .header{}'};
  expect(mergeAppliedTheme(preset,embedded,{sound:false}).chatSound.src).toBe('local-embedded');
+});
+// 自定义 App 的桌面条目（docs/custom-apps.md「桌面图标」）：分享出去不带，应用别人的预设不丢自己的
+const withCustomApps=()=>({...desktopTheme(),
+ launcherLayouts:{portrait:{items:[{id:'chat',page:0,col:0,row:0},{id:'capp:diary',page:0,col:1,row:0}]},landscape:{items:[{id:'capp:diary',page:0,col:7,row:0}]}},
+ launcherAppOrder:['chat','capp:diary'],launcherDockOrder:['chat','capp:diary']});
+it('never ships custom app entries, whatever is ticked',()=>{
+ const value={type:'sully_appearance_preset',version:1,name:'桌面',theme:withCustomApps()};
+ for(const selection of [undefined,{},{photos:true},{templates:false},{desktop:true}] as Array<Record<string,boolean>|undefined>){
+  const result=selectBeautyShareContents(value,selection);
+  expect(JSON.stringify(result)).not.toContain('capp:');
+  expect(result.theme.launcherLayouts.portrait.items).toEqual([{id:'chat',page:0,col:0,row:0}]);
+ }
+ expect(JSON.stringify(value)).toContain('capp:diary');
+});
+it('keeps the local custom app entries when applying a preset that replaces the desktop',()=>{
+ // 预设里夹带的 capp: 条目不认，本机自己的接在预设布局后面
+ const preset={...desktopTheme(),launcherLayouts:{portrait:{items:[{id:'chat',page:0,col:0,row:0},{id:'capp:theirs',page:0,col:2,row:0}]}}};
+ const applied=mergeAppliedTheme(preset,withCustomApps());
+ expect(applied.launcherLayouts.portrait.items).toEqual([{id:'chat',page:0,col:0,row:0},{id:'capp:diary',page:0,col:1,row:0}]);
+ expect(JSON.stringify(applied)).not.toContain('capp:theirs');
+ // 不换桌面时本机的布局整份留着
+ expect(mergeAppliedTheme(preset,withCustomApps(),{desktop:false}).launcherLayouts).toEqual(withCustomApps().launcherLayouts);
 });
 it('reports only fixed labels about the selection, never preset contents',()=>{
  const value=desktopPack();

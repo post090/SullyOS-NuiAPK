@@ -478,6 +478,7 @@ export async function transcribeAudioWithProvider(
 
 const MAX_RECORDING_MS = 60_000;
 const MIN_RECORDING_SAMPLES_AT_16K = 3200; // ~0.2s
+const MIC_READY_TIMEOUT_MS = 3000;
 
 /**
  * 云端 STT 走 WebView 的 getUserMedia。排查记录：RECORD_AUDIO 已由 speech-recognition 插件
@@ -512,6 +513,17 @@ const startApiStt = async (
     return { stop: () => {} };
   }
 
+  const AudioCtx = (window as any).AudioContext || (window as any).webkitAudioContext;
+  if (!AudioCtx) {
+    cb.onError?.('当前浏览器不支持 WebAudio 录音');
+    cb.onEnd?.();
+    return { stop: () => {} };
+  }
+
+  // 必须趁还在点按的手势里建好并 resume：iOS（尤其 Edge 等第三方浏览器）等麦克风授权弹窗过后
+  // 再建，AudioContext 常停在 suspended，整段录音一帧都收不到，松手只得到「录音时间太短」。
+  const audioCtx: AudioContext = new AudioCtx();
+  audioCtx.resume().catch(() => {});
   // 原生 App：录音前先把 RECORD_AUDIO 真正落到进程上（见 ensureNativeMicPermission 注释）
   await ensureNativeMicPermission();
 
@@ -525,29 +537,21 @@ const startApiStt = async (
       },
     });
   } catch (e: any) {
+    audioCtx.close().catch(() => {});
     cb.onError?.(microphoneError(e?.name || e?.message || 'unknown'));
     cb.onEnd?.();
     return { stop: () => {} };
   }
-
-  const AudioCtx = (window as any).AudioContext || (window as any).webkitAudioContext;
-  if (!AudioCtx) {
-    stream.getTracks().forEach((t) => t.stop());
-    cb.onError?.('当前浏览器不支持 WebAudio 录音');
-    cb.onEnd?.();
-    return { stop: () => {} };
-  }
-
-  const audioCtx: AudioContext = new AudioCtx();
-  if (audioCtx.state === 'suspended') {
-    await audioCtx.resume().catch(() => {});
-  }
+  // 授权弹窗、开麦切换音频会话都可能把它打断。不 await：处于打断状态时 resume 可能一直不返回。
+  if (audioCtx.state !== 'running') audioCtx.resume().catch(() => {});
 
   const source = audioCtx.createMediaStreamSource(stream);
   const processor = audioCtx.createScriptProcessor(4096, 1, 1);
+  const track = stream.getAudioTracks()[0];
   const recordedChunks: Float32Array[] = [];
   let totalSamples = 0;
   let stopped = false;
+  let markFlowing: (() => void) | undefined;
 
   processor.onaudioprocess = (event: AudioProcessingEvent) => {
     if (stopped) return;
@@ -556,24 +560,47 @@ const startApiStt = async (
     copy.set(input);
     recordedChunks.push(copy);
     totalSamples += copy.length;
+    markFlowing?.();
   };
 
   source.connect(processor);
   processor.connect(audioCtx.destination);
-  cb.onListening?.();
 
-  const stopRecordingAndTranscribe = async (discard = false) => {
-    if (stopped) return;
+  const release = () => {
     stopped = true;
-    window.clearTimeout(autoStopTimer);
-
     try {
       processor.disconnect();
       source.disconnect();
     } catch { /* ignore */ }
     stream.getTracks().forEach((t) => t.stop());
-    const sampleRate = audioCtx.sampleRate || 48000;
     audioCtx.close().catch(() => {});
+  };
+
+  // 收到第一帧真实声音才告诉界面「在录了」，免得用户对着一条没在收音的管线说完一整段。
+  const flowing = await new Promise<boolean>((resolve) => {
+    const timer = window.setTimeout(() => resolve(false), MIC_READY_TIMEOUT_MS);
+    markFlowing = () => {
+      // iOS 音频会话被打断后可能交出静音或已结束的轨道，帧照样会来，但全是空的。
+      if (track?.readyState !== 'live' || track.muted) return;
+      window.clearTimeout(timer);
+      markFlowing = undefined;
+      resolve(true);
+    };
+  });
+  if (!flowing) {
+    console.warn('[STT] 麦克风没有送来声音', { context: audioCtx.state, track: track?.readyState, muted: track?.muted });
+    release();
+    cb.onError?.('麦克风没有开始收音，请再试一次');
+    cb.onEnd?.();
+    return { stop: () => {} };
+  }
+  cb.onListening?.();
+
+  const stopRecordingAndTranscribe = async (discard = false) => {
+    if (stopped) return;
+    window.clearTimeout(autoStopTimer);
+    const sampleRate = audioCtx.sampleRate || 48000;
+    release();
 
     if (discard) return;
     const merged = new Float32Array(totalSamples);

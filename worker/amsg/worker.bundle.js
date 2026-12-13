@@ -373,15 +373,15 @@ var init_mcpFireCore = __esm({
     };
     splitTopLevel = (s) => {
       const out = [];
-      let depth = 0, cur = "", quote = "";
+      let depth = 0, cur = "", quote2 = "";
       for (const ch of s) {
-        if (quote) {
+        if (quote2) {
           cur += ch;
-          if (ch === quote) quote = "";
+          if (ch === quote2) quote2 = "";
           continue;
         }
         if (ch === '"' || ch === "'") {
-          quote = ch;
+          quote2 = ch;
           cur += ch;
           continue;
         }
@@ -589,7 +589,7 @@ var init_mcpFireCore = __esm({
           const hint = target.fetchErrorHint || "";
           throw new Error(`MCP \u8BF7\u6C42\u5931\u8D25: ${e?.message || e}\u3002${hint}`);
         }
-        const readText2 = async () => {
+        const readText3 = async () => {
           try {
             return await resp.text();
           } catch (e) {
@@ -603,13 +603,13 @@ var init_mcpFireCore = __esm({
         const newSid = resp.headers.get("Mcp-Session-Id") || resp.headers.get("mcp-session-id");
         if (newSid) session2.sessionId = newSid;
         if (resp.status === 401 || resp.status === 403) {
-          const txt = await readText2().catch(() => "");
+          const txt = await readText3().catch(() => "");
           const summary = summarizeMcpHttpBody(txt, 120);
           throw new Error(`MCP \u9274\u6743\u5931\u8D25 (${resp.status}): Token \u53EF\u80FD\u65E0\u6548\u6216\u8FC7\u671F\u3002${summary}`);
         }
         if (resp.status === 202) return { response: null };
         if (!resp.ok) {
-          const txt = await readText2().catch(() => "");
+          const txt = await readText3().catch(() => "");
           throw new Error(`MCP HTTP ${resp.status}: ${summarizeMcpHttpBody(txt, 200)}`);
         }
         if (!expectResponse) return { response: null };
@@ -618,7 +618,7 @@ var init_mcpFireCore = __esm({
           if (ct.includes("text/event-stream")) {
             return { response: await readSseResponse(resp, body.id) };
           }
-          const text5 = await readText2();
+          const text5 = await readText3();
           return { response: parseResp(text5, ct) };
         } catch (e) {
           target.signal?.throwIfAborted();
@@ -998,6 +998,7 @@ var init_worldbookScenes = __esm({
           { id: "apps.qixi", label: "\u7279\u522B\u65F6\u5149\xB7\u4E03\u5915" },
           { id: "apps.valentine", label: "\u7279\u522B\u65F6\u5149\xB7\u60C5\u4EBA\u8282" },
           { id: "apps.whiteDay", label: "\u7279\u522B\u65F6\u5149\xB7\u767D\u8272\u60C5\u4EBA\u8282" },
+          { id: "apps.customApps", label: "\u81EA\u5B9A\u4E49 App" },
           { id: "apps.bank", label: "\u5B58\u94B1\u7F50", hidden: true },
           { id: "apps.handbook", label: "\u624B\u8D26", hidden: true }
         ]
@@ -1350,6 +1351,28 @@ var init_networkFailureDiagnosis = __esm({
   }
 });
 
+// utils/companionWardrobe.ts
+function saveCompanionCustomAction(character2, assetId, action) {
+  const update = (model) => {
+    if (model.assetId !== assetId || model.format !== "live2d") return model;
+    const existing = model.actions.find((item) => item.id === action.id);
+    const content = action.authoredMotion ? { authoredMotion: action.authoredMotion, parameterIds: action.authoredMotion.Curves.map((curve) => curve.Id) } : { params: action.params };
+    const saved = existing ? { ...existing, name: action.name, tags: action.tags, ...content } : { ...action, permission: "manual" };
+    return { ...model, actions: existing ? model.actions.map((item) => item.id === action.id ? saved : item) : [...model.actions, saved] };
+  };
+  if (character2.videoAvatar?.assetId === assetId && character2.videoAvatar.format === "live2d") return { videoAvatar: update(character2.videoAvatar) };
+  if (character2.videoAvatarWardrobe?.some((model) => model.assetId === assetId && model.format === "live2d")) {
+    return { videoAvatarWardrobe: character2.videoAvatarWardrobe.map(update) };
+  }
+  return {};
+}
+var init_companionWardrobe = __esm({
+  "utils/companionWardrobe.ts"() {
+    "use strict";
+    init_define_import_meta_env();
+  }
+});
+
 // scripts/worker-stubs/capacitor-core.ts
 var Capacitor;
 var init_capacitor_core = __esm({
@@ -1371,7 +1394,7 @@ var init_buildInfo = __esm({
     "use strict";
     init_define_import_meta_env();
     init_appVersion();
-    BUILD_LABEL = `${"main"}@${"5f570a968"}`;
+    BUILD_LABEL = `${"codex/nui-1213"}@${"43ac6108b"}`;
   }
 });
 
@@ -1684,10 +1707,13 @@ function findContractConflict(record6, tasks, anniversaries) {
   });
 }
 function stripContractSlots(schedule2) {
-  if (!schedule2.slots.some((slot) => slot.contractSourceId)) return schedule2;
-  return { ...schedule2, slots: schedule2.slots.flatMap((slot) => slot.contractSourceId ? slot.contractReplacedSlots || [] : [slot]) };
+  const slots = schedule2.slots.some((slot) => slot.contractSourceId) ? schedule2.slots.flatMap((slot) => slot.contractSourceId ? slot.contractReplacedSlots || [] : [slot]) : schedule2.slots;
+  if (slots.some((slot, i) => i > 0 && byStartTime(slots[i - 1], slot) > 0)) {
+    return { ...schedule2, slots: [...slots].sort(byStartTime) };
+  }
+  return slots === schedule2.slots ? schedule2 : { ...schedule2, slots };
 }
-var CONTRACT_APPOINTMENTS_CHANGED, CONTRACT_CONFLICT_MESSAGE, clockPattern, clocks, recordDate, annual, active, sourceKey, occurrence, annualClockConflicts;
+var CONTRACT_APPOINTMENTS_CHANGED, CONTRACT_CONFLICT_MESSAGE, clockPattern, clocks, recordDate, annual, active, sourceKey, occurrence, annualClockConflicts, clockOrder, byStartTime;
 var init_contractAppointments = __esm({
   "utils/contractAppointments.ts"() {
     "use strict";
@@ -1705,6 +1731,8 @@ var init_contractAppointments = __esm({
     sourceKey = (record6) => ("supervisorId" in record6 ? "task:" : "anniversary:") + record6.id;
     occurrence = (record6, year) => annual(record6) ? annualAnniversaryDate(recordDate(record6), year) : recordDate(record6);
     annualClockConflicts = /* @__PURE__ */ new Map();
+    clockOrder = new Intl.Collator("en", { numeric: true });
+    byStartTime = (a, b) => clockOrder.compare(a.startTime, b.startTime);
   }
 });
 
@@ -2154,12 +2182,15 @@ var init_userSpaces = __esm({
       "sullyos_dev_fake_llm_v1",
       // 「减弱模糊」是针对这台设备性能的选择，各空间共用；index.html 的内联脚本在首屏前按原键名直接读它。
       "sullyos_reduced_blur_v1",
+      // iOS 自动备份的设置和状态：一份备份打包全部用户，设置也是这台设备的，不分空间（不进备份由 privateLocalExcluded 管）。
+      "sullyos_auto_backup_v1",
       "os_api_config",
       "os_api_presets",
       "os_available_models",
       "os_vision_available_models",
       "sullyos_endpoint_models_v1",
       "sullyos_api_preset_autobind_v1",
+      "sullyos_emotion_api_migrated_v1",
       "os_analytics",
       "os_memory_palace_config",
       "os_user_location_privacy_v1",
@@ -2355,7 +2386,71 @@ var init_backupReadSnapshot = __esm({
   }
 });
 
-// node_modules/.pnpm/@rei-standard+blob-store@0.1.0_react@18.3.1/node_modules/@rei-standard/blob-store/dist/index.mjs
+// utils/bank/cafeBackupMedia.ts
+function imageFields(record6, keys) {
+  return Object.fromEntries(keys.filter((key) => typeof record6?.[key] === "string" && /^(?:data:image\/|blobref:|https?:\/\/|\/|url\()/i.test(record6[key])).map((key) => [key, record6[key]]));
+}
+function projectImages(records, key) {
+  return (Array.isArray(records) ? records : []).flatMap((record6) => {
+    const fields = imageFields(record6, [key]);
+    return record6?.id && fields[key] ? [{ id: record6.id, ...fields }] : [];
+  });
+}
+function bankMediaRow(row) {
+  if (row.id === "dollhouse_state") {
+    const rooms = Array.isArray(row.data?.rooms) ? row.data.rooms : [];
+    return { id: row.id, data: { rooms: rooms.filter((r) => r?.id).map((room) => ({
+      id: room.id,
+      ...imageFields(room, roomImages),
+      stickers: projectImages(room.stickers, "url")
+    })) } };
+  }
+  return { id: row.id, shop: {
+    ...imageFields(row.shop, ["background"]),
+    staff: projectImages(row.shop?.staff, "avatar"),
+    guestbook: projectImages(row.shop?.guestbook, "avatar")
+  }, firedStaff: projectImages(row.firedStaff, "avatar") };
+}
+function patchImages(records, media) {
+  if (!Array.isArray(records)) return records;
+  const byId = new Map(media.map((record6) => [record6.id, record6]));
+  return records.map((record6) => ({ ...record6, ...byId.get(record6.id) }));
+}
+function restoreBankMedia(store, incoming) {
+  if (incoming.id !== "main_state" && incoming.id !== "dollhouse_state") return;
+  const media = bankMediaRow(incoming);
+  const read3 = store.get(media.id);
+  read3.onsuccess = () => {
+    const current = read3.result;
+    if (!current) return;
+    if (media.id === "dollhouse_state") {
+      if (!Array.isArray(current.data?.rooms)) return;
+      const roomsById = new Map(media.data.rooms.map((room) => [room.id, room]));
+      const rooms = current.data.rooms.map((room) => {
+        const patch = roomsById.get(room.id);
+        return patch ? { ...room, ...patch, stickers: patchImages(room.stickers, patch.stickers) } : room;
+      });
+      store.put({ ...current, data: { ...current.data, rooms } });
+      return;
+    }
+    if (!current.shop) return;
+    const avatars = [...media.firedStaff, ...media.shop.staff];
+    const shop = { ...current.shop, ...imageFields(media.shop, ["background"]) };
+    if (shop.staff) shop.staff = patchImages(shop.staff, avatars);
+    if (shop.guestbook) shop.guestbook = patchImages(shop.guestbook, media.shop.guestbook);
+    store.put({ ...current, shop, ...current.firedStaff ? { firedStaff: patchImages(current.firedStaff, avatars) } : {} });
+  };
+}
+var roomImages;
+var init_cafeBackupMedia = __esm({
+  "utils/bank/cafeBackupMedia.ts"() {
+    "use strict";
+    init_define_import_meta_env();
+    roomImages = ["wallpaperLeft", "wallpaperRight", "floorStyle", "roomTextureUrl"];
+  }
+});
+
+// node_modules/.pnpm/@rei-standard+blob-store@0.1.1_react@18.3.1/node_modules/@rei-standard/blob-store/dist/index.mjs
 function genId() {
   return `b_${Date.now().toString(36)}_${(seq++).toString(36)}_${Math.random().toString(36).slice(2, 8).padEnd(6, "0")}`;
 }
@@ -2756,7 +2851,7 @@ async function resolveDeep(store, root) {
 }
 var DEFAULT_PREFIX, ID_CHAR, ID_CHARSET, seq, DEFAULT_MIN_AGE_MS;
 var init_dist = __esm({
-  "node_modules/.pnpm/@rei-standard+blob-store@0.1.0_react@18.3.1/node_modules/@rei-standard/blob-store/dist/index.mjs"() {
+  "node_modules/.pnpm/@rei-standard+blob-store@0.1.1_react@18.3.1/node_modules/@rei-standard/blob-store/dist/index.mjs"() {
     init_define_import_meta_env();
     DEFAULT_PREFIX = "blobref:";
     ID_CHAR = /[A-Za-z0-9_]/;
@@ -3239,18 +3334,23 @@ Sully \u7CFB\u5217\u91CC\u8FD8\u6709\u51E0\u53EA\u5404\u6709\u5206\u5DE5\u7684\u
 
 // utils/sharedAssetLock.ts
 async function withSharedAssetLock(mode2, action) {
+  if (mode2 === "exclusive") {
+    for (const controller of yielders) controller.abort(new DOMException("\u6709\u72EC\u5360\u64CD\u4F5C\u8981\u6267\u884C\uFF0C\u540E\u53F0\u5907\u4EFD\u8BA9\u8DEF", "AbortError"));
+    yielders.clear();
+  }
   if (typeof navigator !== "undefined" && navigator.locks?.request) return navigator.locks.request(LOCK, { mode: mode2 }, action);
   const run = tail.then(action, action);
   tail = run.catch(() => void 0);
   return run;
 }
-var LOCK, tail, canCoordinateAssetDeletion;
+var LOCK, tail, yielders, canCoordinateAssetDeletion;
 var init_sharedAssetLock = __esm({
   "utils/sharedAssetLock.ts"() {
     "use strict";
     init_define_import_meta_env();
     LOCK = "sully-shared-asset-references-v1";
     tail = Promise.resolve();
+    yielders = /* @__PURE__ */ new Set();
     canCoordinateAssetDeletion = () => typeof window === "undefined" || typeof navigator !== "undefined" && !!navigator.locks?.request;
   }
 });
@@ -4056,6 +4156,7 @@ var init_decorationMediaBackup = __esm({
       "chatAppearance",
       "chatFineTune",
       "chatBackground",
+      "chatWhiteboxBackground",
       "chromeCustomCss",
       "chatIndependentParts",
       "chatFollowWhiteboxParts",
@@ -4098,11 +4199,18 @@ var init_appearance = __esm({
 });
 
 // utils/meetingAppearance.ts
+var MEETING_CSS_PROMPT, STORY_READING_CSS_EXAMPLE, STORY_CSS_PROMPT;
 var init_meetingAppearance = __esm({
   "utils/meetingAppearance.ts"() {
     "use strict";
     init_define_import_meta_env();
     init_scopedCss();
+    MEETING_CSS_PROMPT = `\u4E3A SullyOS \u89C1\u9762\uFF0F\u5267\u60C5\u9605\u8BFB\u754C\u9762\u5236\u4F5C CSS\u3002\u6BCF\u4E2A\u9009\u62E9\u5668\u5FC5\u987B\u4EE5 .meeting-reading \u5F00\u5934\uFF0C\u53EA\u8FD4\u56DE CSS\uFF0C\u4E0D\u8981 HTML \u6216\u811A\u672C\u3002
+\u53EF\u7528\uFF1A.meeting-reading\uFF08\u6839\uFF09\u3001.meeting-reading .meeting-reading-page\uFF08\u9605\u8BFB\u9875\uFF09\u3001.meeting-reading .meeting-prose\uFF08\u6B63\u6587\uFF09\u3001.meeting-reading .meeting-prose p\uFF08\u6BB5\u843D\uFF09\u3001.meeting-reading .meeting-user-turn\uFF08\u7528\u6237\u6BB5\u843D\uFF09\u3002
+\u6839\u8282\u70B9\u53D8\u91CF\uFF1A--meeting-paper \u80CC\u666F\u3001--meeting-ink \u6587\u5B57\u3001--meeting-font-size \u5B57\u53F7\u3001--meeting-line-height \u884C\u8DDD\u3001--meeting-letter-spacing \u5B57\u8DDD\u3002\u7528\u8FD9\u4E9B\u53D8\u91CF\u8986\u76D6\u5185\u7F6E\u9605\u8BFB\u6837\u5F0F\uFF1B\u66F4\u7EC6\u7684\u6B63\u6587\u8986\u76D6\u53EF\u4F7F\u7528 !important\u3002\u4E0D\u8981\u9690\u85CF\u6B63\u6587\u3001\u64CD\u4F5C\u6309\u94AE\u6216\u7834\u574F\u6EDA\u52A8\u3002\u9884\u89C8\u53EA\u4F7F\u7528\u793A\u4F8B\u5185\u5BB9\u3002`;
+    STORY_READING_CSS_EXAMPLE = ".meeting-reading { --meeting-paper: #fff6ed; --meeting-ink: #3e3029; --meeting-muted: #705e53; --meeting-story-bar: var(--meeting-paper); --meeting-story-card: transparent; --meeting-story-line: transparent; --meeting-story-label-size: 14px; --meeting-story-meta-size: 12px; --meeting-story-input-size: 16px; }";
+    STORY_CSS_PROMPT = MEETING_CSS_PROMPT + `
+\u5267\u60C5\u653E\u6620\u5385\u53EF\u5206\u522B\u8BBE\u7F6E .meeting-story-summary\uFF08\u89D2\u8272\u4E0E\u697C\u5C42\u6458\u8981\uFF09\u3001.meeting-story-footer\uFF08\u6574\u4E2A\u5E95\u680F\uFF09\u3001.meeting-story-note\uFF08\u5173\u7CFB\u5907\u6CE8\uFF09\u3001.meeting-story-composer\uFF08\u8F93\u5165\u680F\u5916\u6846\uFF09\u548C .meeting-story-input\uFF08\u8F93\u5165\u6587\u5B57\uFF09\u3002\u5728 .meeting-reading \u4E0A\u8BBE\u7F6E --meeting-story-bar\uFF08\u6458\u8981\u4E0E\u5E95\u680F\u5E95\u8272\uFF09\u3001--meeting-story-card\uFF08\u5907\u6CE8\u548C\u8F93\u5165\u6846\u5E95\u8272\uFF09\u3001--meeting-story-line\uFF08\u5206\u9694\u7EBF\u548C\u8FB9\u6846\u8272\uFF09\u3001--meeting-story-label-size\u3001--meeting-story-meta-size\u3001--meeting-story-input-size\u3002\u53EA\u7ED9\u5BF9\u5E94\u5BB9\u5668\u52A0\u8FB9\u6846\uFF1B\u9700\u8981\u5206\u522B\u8C03\u6574\u65F6\uFF0C\u5728\u5BF9\u5E94\u5BB9\u5668\u4E0A\u91CD\u8BBE\u53D8\u91CF\u3002\u793A\u4F8B\uFF1A${STORY_READING_CSS_EXAMPLE}`;
   }
 });
 
@@ -4766,6 +4874,7 @@ function mergePhoneGeneration(current, generation) {
       }
     }
     if (latest.note) merged.note = latest.note;
+    if (latest.identityManual) merged.identity = latest.identity;
     contacts[index2] = merged;
   }
   const ids = new Set((current?.records || []).map((record6) => record6.id));
@@ -5302,6 +5411,199 @@ var init_episodeOrder = __esm({
     "use strict";
     init_define_import_meta_env();
     init_localDate();
+  }
+});
+
+// utils/customApps/limits.ts
+var MB, CUSTOM_APP_API_VERSION, PACKAGE_MAX_BYTES, PACKAGE_CODE_MAX_BYTES, PACKAGE_ICON_MAX_BYTES, PACKAGE_MANIFEST_MAX_BYTES, STORAGE_DEFAULT_QUOTA_BYTES, STORAGE_QUOTA_MIN_BYTES, STORAGE_QUOTA_MAX_BYTES, clampCustomAppQuota, STORAGE_VALUE_MAX_BYTES, RENDER_MAX_STRING_LENGTH, MODEL_AUTO_PER_DAY_STEPS, MODEL_USER_PER_DAY_STEPS, MODEL_USER_PER_MINUTE_STEPS, MEMORY_RECALL_PER_DAY_STEPS;
+var init_limits = __esm({
+  "utils/customApps/limits.ts"() {
+    "use strict";
+    init_define_import_meta_env();
+    MB = 1024 * 1024;
+    CUSTOM_APP_API_VERSION = 1;
+    PACKAGE_MAX_BYTES = 20 * MB;
+    PACKAGE_CODE_MAX_BYTES = 20 * MB;
+    PACKAGE_ICON_MAX_BYTES = 1 * MB;
+    PACKAGE_MANIFEST_MAX_BYTES = 64 * 1024;
+    STORAGE_DEFAULT_QUOTA_BYTES = 20 * MB;
+    STORAGE_QUOTA_MIN_BYTES = 1 * MB;
+    STORAGE_QUOTA_MAX_BYTES = 200 * MB;
+    clampCustomAppQuota = (bytes) => Math.round(Math.min(STORAGE_QUOTA_MAX_BYTES, Math.max(STORAGE_QUOTA_MIN_BYTES, Number.isFinite(bytes) ? bytes : STORAGE_DEFAULT_QUOTA_BYTES)));
+    STORAGE_VALUE_MAX_BYTES = 4 * MB;
+    RENDER_MAX_STRING_LENGTH = 8 * MB;
+    MODEL_AUTO_PER_DAY_STEPS = [0, 10, 25, 50, 100, 200];
+    MODEL_USER_PER_DAY_STEPS = [50, 150, 300, 1e3];
+    MODEL_USER_PER_MINUTE_STEPS = [5, 10, 20, 30];
+    MEMORY_RECALL_PER_DAY_STEPS = [200, 1e3, 3e3, 1e4];
+  }
+});
+
+// utils/customApps/types.ts
+var CUSTOM_APP_PERMISSIONS;
+var init_types = __esm({
+  "utils/customApps/types.ts"() {
+    "use strict";
+    init_define_import_meta_env();
+    CUSTOM_APP_PERMISSIONS = ["characters", "user.profile", "chat.read", "memory.recall", "model"];
+  }
+});
+
+// utils/customApps/manifest.ts
+function readText2(value, label, min, max, singleLine) {
+  if (typeof value !== "string") throw new ManifestError(`${label}\u8981\u5199\u6210\u6587\u5B57`);
+  const text5 = value.trim();
+  const length = charCount(text5);
+  if (length < min || length > max) throw new ManifestError(min > 0 ? `${label}\u8981\u586B ${min}\u2013${max} \u4E2A\u5B57` : `${label}\u6700\u591A ${max} \u4E2A\u5B57`);
+  if (singleLine && LAYOUT_BREAKING_CHARS.test(text5)) throw new ManifestError(`${label}\u91CC\u4E0D\u80FD\u6709\u6362\u884C\u6216\u63A7\u5236\u5B57\u7B26`);
+  return text5;
+}
+function readPermissions(value) {
+  if (value === void 0) return [];
+  if (!Array.isArray(value)) throw new ManifestError("\u6743\u9650\uFF08permissions\uFF09\u8981\u5199\u6210\u5217\u8868");
+  const permissions = /* @__PURE__ */ new Set();
+  for (const item of value) {
+    if (!CUSTOM_APP_PERMISSIONS.includes(item)) throw new ManifestError(`\u6743\u9650\uFF08permissions\uFF09\u91CC\u6709\u4E0D\u8BA4\u8BC6\u7684\u4E00\u9879\uFF1A${quote(item)}`);
+    permissions.add(item);
+  }
+  return [...permissions];
+}
+function readRequiredPermissions(value, permissions) {
+  if (value === void 0) return [];
+  if (!Array.isArray(value)) throw new ManifestError("\u5FC5\u9700\u7684\u6743\u9650\uFF08requiredPermissions\uFF09\u8981\u5199\u6210\u5217\u8868");
+  const required = /* @__PURE__ */ new Set();
+  for (const item of value) {
+    if (!permissions.includes(item)) throw new ManifestError(`\u5FC5\u9700\u7684\u6743\u9650\uFF08requiredPermissions\uFF09\u91CC\u7684\u6BCF\u4E00\u9879\u90FD\u8981\u5148\u5199\u8FDB permissions\uFF1A${quote(item)}`);
+    if (item === "model") throw new ManifestError("\u8C03\u6A21\u578B\uFF08model\uFF09\u4E0D\u80FD\u6807\u6210\u5FC5\u9700\u7684\u6743\u9650");
+    required.add(item);
+  }
+  if ((required.has("chat.read") || required.has("memory.recall")) && !permissions.includes("characters")) {
+    throw new ManifestError("\u628A\u8BFB\u804A\u5929\uFF08chat.read\uFF09\u6216\u53EC\u56DE\u8BB0\u5FC6\uFF08memory.recall\uFF09\u6807\u6210\u5FC5\u9700\uFF0C\u5C31\u8981\u540C\u65F6\u7533\u8BF7\u6311\u89D2\u8272\uFF08characters\uFF09\u6743\u9650");
+  }
+  return [...required];
+}
+function readModelPurposes(value) {
+  if (value === void 0) return [];
+  if (!Array.isArray(value)) throw new ManifestError("\u8C03\u6A21\u578B\u7684\u7528\u9014\uFF08modelPurposes\uFF09\u8981\u5199\u6210\u5217\u8868");
+  if (value.length > MAX_MODEL_PURPOSES) throw new ManifestError(`\u8C03\u6A21\u578B\u7684\u7528\u9014\uFF08modelPurposes\uFF09\u6700\u591A\u767B\u8BB0 ${MAX_MODEL_PURPOSES} \u6761`);
+  const seenIds = /* @__PURE__ */ new Set();
+  return value.map((item, index2) => {
+    const at = `\u7B2C ${index2 + 1} \u6761\u8C03\u6A21\u578B\u7684\u7528\u9014`;
+    if (typeof item !== "object" || item === null || Array.isArray(item)) throw new ManifestError(`${at}\u8981\u5199\u6210 { id, label, trigger } \u7684\u5F62\u5F0F`);
+    const { id, label, trigger } = item;
+    if (typeof id !== "string" || !PURPOSE_ID_PATTERN.test(id)) throw new ManifestError(`${at}\u7684 id \u53EA\u80FD\u7528 1\u201332 \u4F4D\u5C0F\u5199\u5B57\u6BCD\u3001\u6570\u5B57\u548C\u6A2A\u7EBF`);
+    if (seenIds.has(id)) throw new ManifestError(`\u8C03\u6A21\u578B\u7684\u7528\u9014 id\u300C${id}\u300D\u91CD\u590D\u4E86`);
+    seenIds.add(id);
+    if (trigger !== "user" && trigger !== "auto") throw new ManifestError(`${at}\u7684 trigger \u53EA\u80FD\u586B user \u6216 auto`);
+    return { id, label: readText2(label, `${at}\u7684\u8BF4\u660E\uFF08label\uFF09`, 1, 40, true), trigger };
+  });
+}
+function buildManifest(raw2) {
+  if (typeof raw2 !== "object" || raw2 === null || Array.isArray(raw2)) throw new ManifestError("manifest.json \u7684\u5185\u5BB9\u8981\u662F\u4E00\u4E2A\u5BF9\u8C61");
+  const source = raw2;
+  if (typeof source.id !== "string" || !ID_PATTERN.test(source.id)) {
+    throw new ManifestError("\u5305\u7684\u6807\u8BC6\uFF08id\uFF09\u53EA\u80FD\u7528 3\u201364 \u4F4D\u5C0F\u5199\u5B57\u6BCD\u3001\u6570\u5B57\u3001\u70B9\u548C\u6A2A\u7EBF\uFF0C\u5E76\u4EE5\u5B57\u6BCD\u6216\u6570\u5B57\u5F00\u5934");
+  }
+  const name = readText2(source.name, "\u540D\u5B57\uFF08name\uFF09", 1, 30, true);
+  const version = readText2(source.version, "\u7248\u672C\uFF08version\uFF09", 1, 20, true);
+  const author = readText2(source.author, "\u4F5C\u8005\uFF08author\uFF09", 1, 40, true);
+  const description = source.description === void 0 ? "" : readText2(source.description, "\u7B80\u4ECB\uFF08description\uFF09", 0, 300, false);
+  const { api } = source;
+  if (typeof api !== "number" || !Number.isInteger(api) || api < 1) throw new ManifestError("\u63A5\u53E3\u7248\u672C\uFF08api\uFF09\u8981\u586B\u4E0D\u5C0F\u4E8E 1 \u7684\u6574\u6570");
+  if (api > CUSTOM_APP_API_VERSION) throw new ManifestError("\u8FD9\u4E2A App \u9700\u8981\u66F4\u65B0\u7248\u672C\u7684\u5E94\u7528\u624D\u80FD\u5B89\u88C5");
+  const permissions = readPermissions(source.permissions);
+  const requiredPermissions = readRequiredPermissions(source.requiredPermissions, permissions);
+  const modelPurposes = readModelPurposes(source.modelPurposes);
+  const wantsModel = permissions.includes("model");
+  if (wantsModel && modelPurposes.length === 0) throw new ManifestError("\u7533\u8BF7\u4E86\u8C03\u6A21\u578B\uFF08model\uFF09\u6743\u9650\uFF0C\u5C31\u8981\u5728 modelPurposes \u91CC\u767B\u8BB0\u81F3\u5C11\u4E00\u6761\u7528\u9014");
+  if (!wantsModel && modelPurposes.length > 0) throw new ManifestError("\u767B\u8BB0\u4E86\u8C03\u6A21\u578B\u7684\u7528\u9014\uFF0C\u5374\u6CA1\u6709\u7533\u8BF7\u8C03\u6A21\u578B\uFF08model\uFF09\u6743\u9650");
+  return { id: source.id, name, version, author, description, api, permissions, requiredPermissions, modelPurposes };
+}
+function validateManifest(raw2) {
+  try {
+    return { ok: true, manifest: buildManifest(raw2) };
+  } catch (error) {
+    if (error instanceof ManifestError) return { ok: false, error: error.message };
+    throw error;
+  }
+}
+var ID_PATTERN, PURPOSE_ID_PATTERN, MAX_MODEL_PURPOSES, LAYOUT_BREAKING_CHARS, ManifestError, charCount, quote;
+var init_manifest = __esm({
+  "utils/customApps/manifest.ts"() {
+    "use strict";
+    init_define_import_meta_env();
+    init_limits();
+    init_types();
+    ID_PATTERN = /^[a-z0-9][a-z0-9.-]{2,63}$/;
+    PURPOSE_ID_PATTERN = /^[a-z0-9-]{1,32}$/;
+    MAX_MODEL_PURPOSES = 10;
+    LAYOUT_BREAKING_CHARS = /[\p{Cc}\p{Zl}\p{Zp}\p{Bidi_Control}]/u;
+    ManifestError = class extends Error {
+    };
+    charCount = (text5) => [...text5].length;
+    quote = (value) => typeof value === "string" ? JSON.stringify(charCount(value) > 40 ? `${[...value].slice(0, 40).join("")}\u2026` : value) : "\u975E\u6587\u5B57\u7684\u4E00\u9879";
+  }
+});
+
+// utils/customApps/restoredApps.ts
+function clampModelLimits(raw2) {
+  const limits = {};
+  for (const [key, steps] of Object.entries(LIMIT_STEPS)) {
+    const value = raw2[key];
+    if (typeof value === "number" && Number.isFinite(value)) limits[key] = Math.round(Math.min(steps[steps.length - 1], Math.max(steps[0], value)));
+  }
+  return limits;
+}
+function cleanGrants(raw2) {
+  const grants = {};
+  for (const key of ["characters", "chatRead", "memoryRecall"]) {
+    const list = raw2[key];
+    if (Array.isArray(list)) grants[key] = list.filter((item) => typeof item === "string");
+  }
+  if (typeof raw2.userProfile === "boolean") grants.userProfile = raw2.userProfile;
+  return grants;
+}
+function sanitizeRestoredCustomApps(rows) {
+  const apps = [];
+  const droppedIds = /* @__PURE__ */ new Set();
+  for (const row of rows) {
+    if (!isRecord4(row) || typeof row.id !== "string") continue;
+    const { grants, modelLimits, storageQuotaBytes, packageIcon, fullscreen, ...rest } = row;
+    const checked2 = validateManifest(row.manifest);
+    if (!checked2.ok || checked2.manifest.id !== row.id || typeof row.code !== "string" || typeof row.icon !== "string") {
+      droppedIds.add(row.id);
+      continue;
+    }
+    apps.push({
+      ...rest,
+      manifest: checked2.manifest,
+      // 这几项到处被当成固定类型直接用（留底图标会被放回 icon 再调字符串方法），类型不对的不带过来
+      disabled: row.disabled === true,
+      ...typeof packageIcon === "string" ? { packageIcon } : {},
+      ...typeof fullscreen === "boolean" ? { fullscreen } : {},
+      // shortcut: 过审来源在本机还没法重新核验（没有分享码和审核库），一律记成文件导入；有了审核库后改成恢复时按包重新核验
+      source: "file",
+      ...isRecord4(grants) ? { grants: cleanGrants(grants) } : {},
+      ...isRecord4(modelLimits) ? { modelLimits: clampModelLimits(modelLimits) } : {},
+      ...typeof storageQuotaBytes === "number" ? { storageQuotaBytes: clampCustomAppQuota(storageQuotaBytes) } : {}
+    });
+  }
+  return { apps, droppedIds };
+}
+var LIMIT_STEPS, isRecord4;
+var init_restoredApps = __esm({
+  "utils/customApps/restoredApps.ts"() {
+    "use strict";
+    init_define_import_meta_env();
+    init_manifest();
+    init_limits();
+    LIMIT_STEPS = {
+      autoPerDay: MODEL_AUTO_PER_DAY_STEPS,
+      userPerDay: MODEL_USER_PER_DAY_STEPS,
+      userPerMinute: MODEL_USER_PER_MINUTE_STEPS,
+      recallPerDay: MEMORY_RECALL_PER_DAY_STEPS
+    };
+    isRecord4 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
   }
 });
 
@@ -6223,7 +6525,7 @@ var init_roomTemplateAssets = __esm({
 
 // features/collaboration/types.ts
 var EMPTY_COLLABORATION_API_PROFILE, DEFAULT_COLLABORATION_SETTINGS;
-var init_types = __esm({
+var init_types2 = __esm({
   "features/collaboration/types.ts"() {
     "use strict";
     init_define_import_meta_env();
@@ -6255,7 +6557,7 @@ var init_store = __esm({
     "use strict";
     init_define_import_meta_env();
     init_userSpaces();
-    init_types();
+    init_types2();
     init_appearance();
     DB_VERSION3 = 1;
     STORE_SESSIONS = "sessions";
@@ -7415,7 +7717,7 @@ async function saveFriendFeedSettings(settings) {
   if (settings.npcPrompt !== void 0 && (typeof settings.npcPrompt !== "string" || settings.npcPrompt.length > 3e3)) throw new Error("\u8DEF\u4EBA\u63D0\u793A\u8BCD\u6700\u591A 3000 \u5B57");
   const user = await DB.getUserProfile();
   await mutate((state) => {
-    const next = resolveFriendFeedSettings(settings);
+    const next = resolveFriendFeedSettings({ ...settings, weiboProfile: state.settings?.weiboProfile });
     const reserved = new Set([
       "user",
       "\u7528\u6237",
@@ -8036,6 +8338,8 @@ function makeSpaceOpener(DB_NAME3) {
         createStore(STORE_STORY_THEATERS, { keyPath: "id" });
         createStore(STORE_STORY_THEATER_PRESETS, { keyPath: "id" });
         createStore(STORE_STORY_THEATER_MASKS, { keyPath: "id" });
+        createStore(STORE_CUSTOM_APPS, { keyPath: "id" });
+        createStore(STORE_CUSTOM_APP_DATA, { keyPath: ["appId", "key"] });
         createStore(STORE_HOTNEWS, { keyPath: "id" });
         if (!db.objectStoreNames.contains("memory_nodes")) {
           const mnStore = db.createObjectStore("memory_nodes", { keyPath: "id" });
@@ -8256,11 +8560,12 @@ async function healAllCharactersOnReadFailure(db, spaceId, originalError) {
   if (healedCount > 0) trackEvent("\u81EA\u52A8\u6062\u590D\u635F\u574F\u89D2\u8272\u6863\u6848", { \u7ED3\u679C: "\u6210\u529F" });
   return characters;
 }
-var DB_NAME2, DB_VERSION4, STORE_CHARACTERS, STORE_CHAR_GROUPS, STORE_MESSAGES2, STORE_EMOJIS, STORE_EMOJI_CATEGORIES, STORE_THEMES, STORE_ASSETS2, STORE_BLOB_ASSETS, STORE_SCHEDULED, STORE_GALLERY, STORE_USER, STORE_DIARIES, STORE_TASKS, STORE_TASKS_V2, STORE_CHAR_WALLETS, STORE_WALLET_TX, STORE_CHAR_HOMES, STORE_JOB_SESSIONS, STORE_JOB_POSITIONS, STORE_JOB_NOTES, STORE_JOB_RESUMES, STORE_JOB_PROFILE, STORE_ANNIVERSARIES, STORE_ROOM_TODOS, STORE_ROOM_NOTES, STORE_GROUPS, STORE_JOURNAL_STICKERS, STORE_SOCIAL_POSTS, STORE_COURSES, STORE_GAMES, STORE_WORLDBOOKS, STORE_NOVELS, STORE_BANK_TX, STORE_BANK_DATA, STORE_XHS_STOCK, STORE_XHS_ACTIVITIES, STORE_XHS_OWNED_POSTS, STORE_SONGS, STORE_QUIZZES, STORE_GUIDEBOOK, STORE_LIFE_SIM, STORE_DAILY_SCHEDULE, STORE_HANDBOOK, STORE_TRACKERS, STORE_TRACKER_ENTRIES, STORE_HOTNEWS, STORE_VR_NOVELS, STORE_VR_ANNOTATIONS, STORE_CC_PARTS, STORE_VR_MUSIC, STORE_VR_GUESTBOOK, STORE_VR_SCRIPTS, STORE_VR_PLAYS, STORE_VR_PRESETS, STORE_VR_LETTERS, STORE_VR_SETTINGS, STORE_API_CALL_LOG, STORE_WORLDS, STORE_WORLD_EPISODES, STORE_LIFE_RECORDS, STORE_MED_PLANS, STORE_LIFE_SETTINGS, STORE_WORKOUT_ROUTINES, STORE_STORY_THEATERS, STORE_STORY_THEATER_PRESETS, STORE_STORY_THEATER_MASKS, API_CALL_LOG_MAX_AGE_MS, API_CALL_LOG_MAX_ENTRIES, WIDGET_DIGEST_INDEX, API_USAGE_DAILY_ID, digestNumber, digestText, SULLY_CATEGORY_ID, SULLY_PRESET_EMOJIS, withoutRuntimeRecall, spaceOpeners, openDB2, normalizeWorldRelationships, seededSafetySpaces, DB;
+var DB_NAME2, DB_VERSION4, STORE_CHARACTERS, STORE_CHAR_GROUPS, STORE_MESSAGES2, STORE_EMOJIS, STORE_EMOJI_CATEGORIES, STORE_THEMES, STORE_ASSETS2, STORE_BLOB_ASSETS, STORE_SCHEDULED, STORE_GALLERY, STORE_USER, STORE_DIARIES, STORE_TASKS, STORE_TASKS_V2, STORE_CHAR_WALLETS, STORE_WALLET_TX, STORE_CHAR_HOMES, STORE_JOB_SESSIONS, STORE_JOB_POSITIONS, STORE_JOB_NOTES, STORE_JOB_RESUMES, STORE_JOB_PROFILE, STORE_ANNIVERSARIES, STORE_ROOM_TODOS, STORE_ROOM_NOTES, STORE_GROUPS, STORE_JOURNAL_STICKERS, STORE_SOCIAL_POSTS, STORE_COURSES, STORE_GAMES, STORE_WORLDBOOKS, STORE_NOVELS, STORE_BANK_TX, STORE_BANK_DATA, STORE_XHS_STOCK, STORE_XHS_ACTIVITIES, STORE_XHS_OWNED_POSTS, STORE_SONGS, STORE_QUIZZES, STORE_GUIDEBOOK, STORE_LIFE_SIM, STORE_DAILY_SCHEDULE, STORE_HANDBOOK, STORE_TRACKERS, STORE_TRACKER_ENTRIES, STORE_HOTNEWS, STORE_VR_NOVELS, STORE_VR_ANNOTATIONS, STORE_CC_PARTS, STORE_VR_MUSIC, STORE_VR_GUESTBOOK, STORE_VR_SCRIPTS, STORE_VR_PLAYS, STORE_VR_PRESETS, STORE_VR_LETTERS, STORE_VR_SETTINGS, STORE_API_CALL_LOG, STORE_WORLDS, STORE_WORLD_EPISODES, STORE_LIFE_RECORDS, STORE_MED_PLANS, STORE_LIFE_SETTINGS, STORE_WORKOUT_ROUTINES, STORE_STORY_THEATERS, STORE_STORY_THEATER_PRESETS, STORE_STORY_THEATER_MASKS, STORE_CUSTOM_APPS, STORE_CUSTOM_APP_DATA, API_CALL_LOG_MAX_AGE_MS, API_CALL_LOG_MAX_ENTRIES, WIDGET_DIGEST_INDEX, API_USAGE_DAILY_ID, digestNumber, digestText, SULLY_CATEGORY_ID, SULLY_PRESET_EMOJIS, withoutRuntimeRecall, customAppDataRange, requestResult, transactionDone2, spaceOpeners, openDB2, normalizeWorldRelationships, seededSafetySpaces, DB;
 var init_db = __esm({
   "utils/db.ts"() {
     "use strict";
     init_define_import_meta_env();
+    init_companionWardrobe();
     init_contractCalendarStore();
     init_contractAppointments();
     init_messageVoiceStorage();
@@ -8268,6 +8573,7 @@ var init_db = __esm({
     init_letter();
     init_emojiOriginals();
     init_backupReadSnapshot();
+    init_cafeBackupMedia();
     init_backupMessageRows();
     init_backupTableRestore();
     init_backupPageWriter();
@@ -8298,6 +8604,7 @@ var init_db = __esm({
     init_libraryAnnotations();
     init_storyTheaterTimeline();
     init_episodeOrder();
+    init_restoredApps();
     init_postOffice();
     init_signal();
     init_luckinMcpClient();
@@ -8311,7 +8618,7 @@ var init_db = __esm({
     init_backupFormat();
     init_library();
     DB_NAME2 = spaceDatabaseName("AetherOS_Data");
-    DB_VERSION4 = 79;
+    DB_VERSION4 = 80;
     STORE_CHARACTERS = "characters";
     STORE_CHAR_GROUPS = "character_groups";
     STORE_MESSAGES2 = "messages";
@@ -8378,6 +8685,8 @@ var init_db = __esm({
     STORE_STORY_THEATERS = "story_theaters";
     STORE_STORY_THEATER_PRESETS = "story_theater_presets";
     STORE_STORY_THEATER_MASKS = "story_theater_masks";
+    STORE_CUSTOM_APPS = "custom_apps";
+    STORE_CUSTOM_APP_DATA = "custom_app_data";
     API_CALL_LOG_MAX_AGE_MS = 5 * 24 * 60 * 60 * 1e3;
     API_CALL_LOG_MAX_ENTRIES = 2e3;
     WIDGET_DIGEST_INDEX = "widgetDigest";
@@ -8400,6 +8709,16 @@ var init_db = __esm({
       const { memoryPalaceInjection: _recall, roomPlatesInjection: _plates, ...rest } = character2;
       return rest;
     };
+    customAppDataRange = (appId) => IDBKeyRange.bound([appId], [appId, []]);
+    requestResult = (request2) => new Promise((resolve, reject) => {
+      request2.onsuccess = () => resolve(request2.result);
+      request2.onerror = () => reject(request2.error);
+    });
+    transactionDone2 = (tx, label) => new Promise((resolve, reject) => {
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+      tx.onabort = () => reject(tx.error || new Error(`${label} aborted`));
+    });
     spaceOpeners = /* @__PURE__ */ new Map();
     openDB2 = () => {
       assertUserSpaceAvailable(SESSION_SPACE_ID);
@@ -8480,6 +8799,28 @@ var init_db = __esm({
         const cleaned = withoutRuntimeRecall(character2);
         await persistCharacterWithHomeMessages(db, cleaned, clearStaleMemoryMirror);
         scheduleCharacterSafetySnapshot(SESSION_SPACE_ID, cleaned);
+      },
+      /** A remote generation can finish after the user has switched outfits. Read and patch the owning model in one transaction. */
+      saveLive2DAction: async (charId, assetId, action) => {
+        const db = await openDB2();
+        let updated;
+        await new Promise((resolve, reject) => {
+          const tx = db.transaction(STORE_CHARACTERS, "readwrite");
+          const store = tx.objectStore(STORE_CHARACTERS);
+          const request2 = store.get(charId);
+          request2.onsuccess = () => {
+            const character2 = request2.result;
+            if (!character2) return;
+            const patch = saveCompanionCustomAction(character2, assetId, action);
+            if (!patch.videoAvatar && !patch.videoAvatarWardrobe) return;
+            updated = { ...character2, ...patch };
+            store.put(updated);
+          };
+          tx.oncomplete = () => updated ? resolve() : reject(new Error("\u89D2\u8272\u6216\u6A21\u578B\u5DF2\u79FB\u9664\uFF0C\u65E0\u6CD5\u4FDD\u5B58\u8FD9\u4E2A\u52A8\u4F5C"));
+          tx.onerror = () => reject(tx.error || new Error("\u52A8\u4F5C\u4FDD\u5B58\u5931\u8D25"));
+          tx.onabort = () => reject(tx.error || new Error("\u52A8\u4F5C\u4FDD\u5B58\u4E2D\u65AD"));
+        });
+        if (updated) scheduleCharacterSafetySnapshot(SESSION_SPACE_ID, withoutRuntimeRecall(updated));
       },
       /** An asynchronous evaluation updates only emotion fields, never its stale home/history snapshot. */
       saveCharacterEmotion: async (charId, activeBuffs, buffInjection) => {
@@ -8664,6 +9005,55 @@ var init_db = __esm({
           const index2 = transaction.objectStore(STORE_MESSAGES2).index(indexName);
           const request2 = key === void 0 ? index2.count() : index2.count(IDBKeyRange.only(key));
           request2.onsuccess = () => resolve(request2.result || 0);
+          request2.onerror = () => reject(request2.error);
+        });
+      },
+      /**
+       * 消息表按主键每 size 个编号一段，给出每段现有行数和最大编号，只走主键、不读行。
+       * 使用统计（utils/usageStats.ts）拿它判断哪一段变过。游标落进一段后直接跳到下一段开头，
+       * 编号中间的大片空洞不会逐段空转。表不存在时按空处理。
+       */
+      getMessageSegmentFingerprints: async (size) => {
+        const db = await openDB2();
+        if (!db.objectStoreNames.contains(STORE_MESSAGES2)) return [];
+        return new Promise((resolve, reject) => {
+          const transaction = db.transaction(STORE_MESSAGES2, "readonly");
+          const store = transaction.objectStore(STORE_MESSAGES2);
+          const segments = [];
+          const cursorRequest = store.openKeyCursor();
+          cursorRequest.onsuccess = () => {
+            const cursor = cursorRequest.result;
+            if (!cursor || typeof cursor.key !== "number") return;
+            const segment = Math.floor(cursor.key / size);
+            const range = IDBKeyRange.bound(segment * size, (segment + 1) * size, false, true);
+            const entry = { segment, count: 0, maxId: cursor.key };
+            segments.push(entry);
+            const countRequest = store.count(range);
+            countRequest.onsuccess = () => {
+              entry.count = countRequest.result || 0;
+            };
+            const lastRequest = store.openKeyCursor(range, "prev");
+            lastRequest.onsuccess = () => {
+              if (lastRequest.result) entry.maxId = lastRequest.result.key;
+            };
+            cursor.continue((segment + 1) * size);
+          };
+          transaction.oncomplete = () => resolve(segments);
+          transaction.onerror = () => reject(transaction.error);
+          transaction.onabort = () => reject(transaction.error || new Error("getMessageSegmentFingerprints aborted"));
+        });
+      },
+      /**
+       * 按主键读一页消息：编号大于 afterId、小于 beforeId，最多 limit 条，升序。
+       * 不看记忆水位线，表里有的都读出来。表不存在时返回空页。
+       */
+      getMessagesInIdRange: async (afterId, beforeId, limit) => {
+        const db = await openDB2();
+        if (!db.objectStoreNames.contains(STORE_MESSAGES2)) return [];
+        return new Promise((resolve, reject) => {
+          const transaction = db.transaction(STORE_MESSAGES2, "readonly");
+          const request2 = transaction.objectStore(STORE_MESSAGES2).getAll(IDBKeyRange.bound(afterId, beforeId, true, true), limit);
+          request2.onsuccess = () => resolve(request2.result || []);
           request2.onerror = () => reject(request2.error);
         });
       },
@@ -11249,6 +11639,72 @@ var init_db = __esm({
         const transaction = db.transaction(STORE_STORY_THEATER_MASKS, "readwrite");
         transaction.objectStore(STORE_STORY_THEATER_MASKS).delete(id);
       },
+      // ─── 自定义 App（docs/custom-apps.md「数据」）──────────────────
+      // 数据表的方法都只按传进来的 appId 取自己那一段，没有跨 App 读写的入口。
+      getCustomApps: async () => {
+        const db = await openDB2();
+        return requestResult(db.transaction(STORE_CUSTOM_APPS, "readonly").objectStore(STORE_CUSTOM_APPS).getAll());
+      },
+      getCustomApp: async (id) => {
+        const db = await openDB2();
+        return requestResult(db.transaction(STORE_CUSTOM_APPS, "readonly").objectStore(STORE_CUSTOM_APPS).get(id));
+      },
+      saveCustomApp: async (app) => {
+        const db = await openDB2();
+        const tx = db.transaction(STORE_CUSTOM_APPS, "readwrite");
+        tx.objectStore(STORE_CUSTOM_APPS).put(app);
+        return transactionDone2(tx, "saveCustomApp");
+      },
+      /** 卸载：包和它的全部数据在同一个事务里删，不会留下没有主人的数据。 */
+      deleteCustomApp: async (id) => {
+        const db = await openDB2();
+        const tx = db.transaction([STORE_CUSTOM_APPS, STORE_CUSTOM_APP_DATA], "readwrite");
+        tx.objectStore(STORE_CUSTOM_APPS).delete(id);
+        tx.objectStore(STORE_CUSTOM_APP_DATA).delete(customAppDataRange(id));
+        return transactionDone2(tx, "deleteCustomApp");
+      },
+      getCustomAppData: async (appId, key) => {
+        const db = await openDB2();
+        return requestResult(db.transaction(STORE_CUSTOM_APP_DATA, "readonly").objectStore(STORE_CUSTOM_APP_DATA).get([appId, key]));
+      },
+      putCustomAppData: async (record6) => {
+        const db = await openDB2();
+        const tx = db.transaction(STORE_CUSTOM_APP_DATA, "readwrite");
+        tx.objectStore(STORE_CUSTOM_APP_DATA).put(record6);
+        return transactionDone2(tx, "putCustomAppData");
+      },
+      deleteCustomAppData: async (appId, key) => {
+        const db = await openDB2();
+        const tx = db.transaction(STORE_CUSTOM_APP_DATA, "readwrite");
+        tx.objectStore(STORE_CUSTOM_APP_DATA).delete([appId, key]);
+        return transactionDone2(tx, "deleteCustomAppData");
+      },
+      listCustomAppDataKeys: async (appId) => {
+        const db = await openDB2();
+        const keys = await requestResult(db.transaction(STORE_CUSTOM_APP_DATA, "readonly").objectStore(STORE_CUSTOM_APP_DATA).getAllKeys(customAppDataRange(appId)));
+        return keys.map((key) => key[1]);
+      },
+      clearCustomAppData: async (appId) => {
+        const db = await openDB2();
+        const tx = db.transaction(STORE_CUSTOM_APP_DATA, "readwrite");
+        tx.objectStore(STORE_CUSTOM_APP_DATA).delete(customAppDataRange(appId));
+        return transactionDone2(tx, "clearCustomAppData");
+      },
+      /** 这个 App 全部记录的 size 之和。用游标逐条累加，配额上限是几百 MB，不整段读进内存。 */
+      getCustomAppDataUsage: async (appId) => {
+        const db = await openDB2();
+        return new Promise((resolve, reject) => {
+          let used = 0;
+          const request2 = db.transaction(STORE_CUSTOM_APP_DATA, "readonly").objectStore(STORE_CUSTOM_APP_DATA).openCursor(customAppDataRange(appId));
+          request2.onsuccess = () => {
+            const cursor = request2.result;
+            if (!cursor) return resolve(used);
+            used += cursor.value.size;
+            cursor.continue();
+          };
+          request2.onerror = () => reject(request2.error);
+        });
+      },
       getAllNovels: async () => {
         const db = await openDB2();
         if (!db.objectStoreNames.contains(STORE_NOVELS)) return [];
@@ -12192,7 +12648,7 @@ var init_db = __esm({
             req.onerror = () => resolve([]);
           });
         };
-        const [characters, characterGroups, messages2, themes, emojis, emojiCategories, assets, galleryImages, userProfiles, diaries, tasks, anniversaries, roomTodos, roomNotes, groups, journalStickers, socialPosts, courses, games, worldbooks, storyTheaters, storyTheaterPresets, storyTheaterMasks, novels, bankTx, bankData, xhsActivities, xhsOwnedPosts, xhsStockImages, songs, quizzes, guidebookSessions, scheduledMessages, lifeSimStates, handbooks, trackers, trackerEntries, hotNewsSnapshots, vrNovels, vrAnnotations, customCreatorParts, vrMusic, vrGuestbook, vrScripts, vrStagedPlays, vrPresets, vrLetters, vrSettings, worlds, worldEpisodes, lifeRecords, medPlans, lifeRecordSettings, charWallets, walletTx, charHomes, jobSessions, jobPositions, jobNotes, jobResumes, jobProfiles, workoutRoutines] = await Promise.all([
+        const [characters, characterGroups, messages2, themes, emojis, emojiCategories, assets, galleryImages, userProfiles, diaries, tasks, anniversaries, roomTodos, roomNotes, groups, journalStickers, socialPosts, courses, games, worldbooks, storyTheaters, storyTheaterPresets, storyTheaterMasks, novels, bankTx, bankData, xhsActivities, xhsOwnedPosts, xhsStockImages, songs, quizzes, guidebookSessions, scheduledMessages, lifeSimStates, handbooks, trackers, trackerEntries, hotNewsSnapshots, vrNovels, vrAnnotations, customCreatorParts, vrMusic, vrGuestbook, vrScripts, vrStagedPlays, vrPresets, vrLetters, vrSettings, worlds, worldEpisodes, lifeRecords, medPlans, lifeRecordSettings, charWallets, walletTx, charHomes, jobSessions, jobPositions, jobNotes, jobResumes, jobProfiles, customApps, customAppData, workoutRoutines] = await Promise.all([
           getAllFromStore(STORE_CHARACTERS),
           getAllFromStore(STORE_CHAR_GROUPS),
           getAllFromStore(STORE_MESSAGES2),
@@ -12254,6 +12710,8 @@ var init_db = __esm({
           getAllFromStore(STORE_JOB_NOTES),
           getAllFromStore(STORE_JOB_RESUMES),
           getAllFromStore(STORE_JOB_PROFILE),
+          getAllFromStore(STORE_CUSTOM_APPS),
+          getAllFromStore(STORE_CUSTOM_APP_DATA),
           getAllFromStore(STORE_WORKOUT_ROUTINES)
         ]);
         const userProfile = userProfiles.length > 0 ? { ...userProfiles[0] } : void 0;
@@ -12328,6 +12786,8 @@ var init_db = __esm({
           // 信号坠落处本机记录（句子归属「你·角色」+ 反复用清单，存 localStorage）
           worlds,
           worldEpisodes,
+          customApps,
+          customAppData,
           worldHomeLocal: exportWorldHomeLocal(),
           // 家园本机配置：全局 API + 文风收藏（存 localStorage）
           luckinLocal: exportLuckinLocal(),
@@ -12423,7 +12883,9 @@ var init_db = __esm({
           "digest_reports",
           "memory_batches",
           "pixel_home_assets",
-          "pixel_home_layouts"
+          "pixel_home_layouts",
+          STORE_CUSTOM_APPS,
+          STORE_CUSTOM_APP_DATA
         ].filter((name) => db.objectStoreNames.contains(name));
         const hasStore = (storeName) => availableStores.includes(storeName);
         const waitForTransaction = (tx) => new Promise((resolve, reject) => {
@@ -12547,6 +13009,9 @@ var init_db = __esm({
           data.mcdLocal !== void 0,
           data.pixelHomeAssets !== void 0,
           data.pixelHomeLayouts !== void 0,
+          !mediaOnly && data.customApps !== void 0,
+          !mediaOnly && data.customAppData !== void 0,
+          data.customAppIcons !== void 0,
           data.userProfile !== void 0,
           data.bankState !== void 0 || data.bankDollhouse !== void 0
         ];
@@ -13187,6 +13652,34 @@ var init_db = __esm({
           await clearAndAdd("pixel_home_layouts", data.pixelHomeLayouts, "\u50CF\u7D20\u5C0F\u5C4B\u5E03\u5C40", false);
           data.pixelHomeLayouts = void 0;
         }, data.pixelHomeLayouts?.length || 0);
+        let droppedCustomAppIds = /* @__PURE__ */ new Set();
+        await runSection("\u81EA\u5B9A\u4E49 App", !mediaOnly && data.customApps !== void 0, async () => {
+          const rows = await loaded(data.customApps);
+          if (Array.isArray(rows)) {
+            const { apps, droppedIds } = sanitizeRestoredCustomApps(rows);
+            droppedCustomAppIds = droppedIds;
+            await clearAndAdd(STORE_CUSTOM_APPS, apps, "\u81EA\u5B9A\u4E49 App", true);
+          }
+          data.customApps = void 0;
+        }, data.customApps?.length || 0);
+        await runSection("\u81EA\u5B9A\u4E49 App \u6570\u636E", !mediaOnly && data.customAppData !== void 0, async () => {
+          const rows = await loaded(data.customAppData);
+          await clearAndAdd(STORE_CUSTOM_APP_DATA, Array.isArray(rows) ? rows.filter((row) => !droppedCustomAppIds.has(row?.appId)) : rows, "\u81EA\u5B9A\u4E49 App \u6570\u636E", false);
+          data.customAppData = void 0;
+        }, data.customAppData?.length || 0);
+        await runSection("\u81EA\u5B9A\u4E49 App \u56FE\u6807", data.customAppIcons !== void 0, async () => {
+          const icons = (await loaded(data.customAppIcons) || []).filter((item) => typeof item?.id === "string" && typeof item.icon === "string");
+          if (hasStore(STORE_CUSTOM_APPS) && icons.length) {
+            await beforeWrite(icons, "\u81EA\u5B9A\u4E49 App \u56FE\u6807", true);
+            const iconById = new Map(icons.map((item) => [item.id, item]));
+            const patched = (await getAllFromStore(STORE_CUSTOM_APPS)).filter((app) => iconById.has(app.id)).map((app) => {
+              const { icon, packageIcon } = iconById.get(app.id);
+              return { ...app, icon, ...typeof packageIcon === "string" ? { packageIcon } : {} };
+            });
+            await putItems(STORE_CUSTOM_APPS, patched, "\u81EA\u5B9A\u4E49 App \u56FE\u6807", false);
+          }
+          data.customAppIcons = void 0;
+        }, data.customAppIcons?.length || 0);
         await runSection("\u7528\u6237\u8D44\u6599", data.userProfile !== void 0, async () => {
           if (!hasStore(STORE_USER)) return;
           await beforeWrite(data.userProfile, "\u7528\u6237\u8D44\u6599", true);
@@ -13202,6 +13695,11 @@ var init_db = __esm({
           if (!hasStore(STORE_BANK_DATA)) return;
           await beforeWrite([data.bankState, data.bankDollhouse], "\u94F6\u884C\u72B6\u6001", true);
           await withStore(STORE_BANK_DATA, (store) => {
+            if (mediaOnly) {
+              if (data.bankState) restoreBankMedia(store, { ...data.bankState, id: "main_state" });
+              if (data.bankDollhouse) restoreBankMedia(store, { id: "dollhouse_state", data: data.bankDollhouse });
+              return;
+            }
             store.clear();
             if (data.bankState) {
               store.put({ ...data.bankState, id: "main_state" });
@@ -13746,6 +14244,9 @@ init_define_import_meta_env();
 // apps/room3d/starterRooms.js
 init_define_import_meta_env();
 
+// utils/scheduleFeature.ts
+init_define_import_meta_env();
+
 // utils/homeSchedule.ts
 function describeHomeScheduleRooms(rooms) {
   return JSON.stringify(rooms.map(({ id, name, level }) => ({ id, name, floor: level + 1 })));
@@ -13753,11 +14254,11 @@ function describeHomeScheduleRooms(rooms) {
 
 // utils/scheduleInjection.ts
 function getFlowNarrativeKey(hour) {
+  if (hour < 5) return "preDawn";
   if (hour < 12) return "morning";
   if (hour < 18) return "afternoon";
   return "evening";
 }
-var PRE_DAWN_END_HOUR = 5;
 var resolveScheduleSlots = (schedule2, now) => {
   if (!schedule2?.slots?.length) return { current: null, next: null };
   const currentMinutes = now.getHours() * 60 + now.getMinutes();
@@ -13782,7 +14283,7 @@ var buildScheduleInjection = (schedule2, evolvedNarrative, now = /* @__PURE__ */
   const { current: currentSlot, next: nextSlot } = resolveScheduleSlots(schedule2, now);
   const withClock = options2.includeClock !== false;
   const withTime = (text5, startTime) => withClock ? `${text5}\uFF08${startTime}\uFF09` : text5;
-  const isPreDawnCarryOver = !currentSlot && now.getHours() < PRE_DAWN_END_HOUR;
+  const period = getFlowNarrativeKey(now.getHours());
   let slotHeader = "";
   if (currentSlot) {
     slotHeader = withClock ? `\u5F53\u524D\u65F6\u6BB5\uFF1A${currentSlot.startTime} \u4F60\u6B63\u5728${currentSlot.activity}` : `\u5F53\u524D\u65F6\u6BB5\uFF1A\u4F60\u6B63\u5728${currentSlot.activity}`;
@@ -13794,19 +14295,11 @@ var buildScheduleInjection = (schedule2, evolvedNarrative, now = /* @__PURE__ */
     }
     slotHeader += "\n";
   } else if (nextSlot) {
-    slotHeader = isPreDawnCarryOver ? `\u591C\u6DF1\u4E86\uFF0C\u4ECA\u5929\u7684\u5B89\u6392\u8FD8\u6CA1\u5F00\u59CB\uFF0C\u6700\u65E9\u7684\u4E00\u4EF6\u662F${withTime(nextSlot.activity, nextSlot.startTime)}
+    slotHeader = period === "preDawn" ? `\u591C\u6DF1\u4E86\uFF0C\u4ECA\u5929\u7684\u5B89\u6392\u8FD8\u6CA1\u5F00\u59CB\uFF0C\u6700\u65E9\u7684\u4E00\u4EF6\u662F${withTime(nextSlot.activity, nextSlot.startTime)}
 ` : `\u4ECA\u5929\u8FD8\u6CA1\u5F00\u59CB\u6D3B\u52A8\uFF0C\u7A0D\u540E\u5148${withTime(nextSlot.activity, nextSlot.startTime)}
 `;
   }
-  let narrative = "";
-  if (evolvedNarrative) {
-    narrative = evolvedNarrative;
-  } else if (schedule2.flowNarrative && Object.keys(schedule2.flowNarrative).length > 0) {
-    const key = isPreDawnCarryOver ? "evening" : getFlowNarrativeKey(now.getHours());
-    narrative = schedule2.flowNarrative[key] || schedule2.flowNarrative["evening"] || schedule2.flowNarrative["afternoon"] || schedule2.flowNarrative["morning"] || "";
-  } else if (currentSlot?.innerThought) {
-    narrative = currentSlot.innerThought;
-  }
+  const narrative = evolvedNarrative || schedule2.flowNarrative?.[period] || currentSlot?.innerThought;
   const preamble = `\u6B64\u523B\u4F60\u7684\u5FC3\u4E2D\u76D8\u65CB\u7740\u8FD9\u4E9B\u60F3\u6CD5\u2026\u2026
 `;
   const footnote = `
@@ -13822,6 +14315,7 @@ var buildScheduleInjection = (schedule2, evolvedNarrative, now = /* @__PURE__ */
     });
     out += `\u4F60\u4ECA\u5929\u7684\u5B8C\u6574\u65E5\u7A0B\uFF1A
 ${rows.join("\n")}
+\u8FD8\u6CA1\u5230\u7684\u5B89\u6392\u53EA\u80FD\u5F53\u4F5C\u8BA1\u5212\u3002
 `;
   }
   out += slotHeader;
@@ -17796,8 +18290,8 @@ function planSelfFunding(letter) {
   if (!estimate || estimate.currency !== proposal.currency) throw new Error("\u8BF7\u5148\u8BA9\u7B56\u5212\u8865\u9F50\u94B1\u5305\u5E01\u79CD\u7684\u5168\u7A0B\u9884\u8BA1\u5F00\u9500\u3002");
   const priceStop = (stop) => {
     const offers = stop.offers?.filter((offer) => {
-      const quote = quoteVoyageOffer(letter, offer, proposal.currency);
-      return quote && quote.converted > 0;
+      const quote2 = quoteVoyageOffer(letter, offer, proposal.currency);
+      return quote2 && quote2.converted > 0;
     });
     return stop.offers ? { ...stop, offers } : stop;
   };
@@ -18126,13 +18620,13 @@ function pickStaleStoppedReplyKeys(rows, nowMs = Date.now(), protectKey) {
   return [...stale];
 }
 
-// node_modules/.pnpm/@rei-standard+amsg-server@4_c4cb3ee2afa5374287e1c367a690888e/node_modules/@rei-standard/amsg-server/dist/cloudflare.mjs
+// node_modules/.pnpm/@rei-standard+amsg-server@4_86c92d6a6f99aa911858ddd3d6a1562c/node_modules/@rei-standard/amsg-server/dist/cloudflare.mjs
 init_define_import_meta_env();
 
-// node_modules/.pnpm/@rei-standard+amsg-server@4_c4cb3ee2afa5374287e1c367a690888e/node_modules/@rei-standard/amsg-server/dist/chunk-L2KV2JUZ.mjs
+// node_modules/.pnpm/@rei-standard+amsg-server@4_86c92d6a6f99aa911858ddd3d6a1562c/node_modules/@rei-standard/amsg-server/dist/chunk-QET334UA.mjs
 init_define_import_meta_env();
 
-// node_modules/.pnpm/@rei-standard+amsg-server@4_c4cb3ee2afa5374287e1c367a690888e/node_modules/@rei-standard/amsg-server/dist/chunk-R2CRPRKR.mjs
+// node_modules/.pnpm/@rei-standard+amsg-server@4_86c92d6a6f99aa911858ddd3d6a1562c/node_modules/@rei-standard/amsg-server/dist/chunk-R2CRPRKR.mjs
 init_define_import_meta_env();
 var CLEANUP_BATCH_LIMIT = 100;
 var UPDATABLE_COLUMNS = /* @__PURE__ */ new Set([
@@ -18153,7 +18647,7 @@ var UPDATABLE_COLUMNS = /* @__PURE__ */ new Set([
 var TASK_DELIVERY_COLUMNS = "id, user_id, uuid, encrypted_payload, message_type, next_send_at, retry_after, status, retry_count";
 var TASK_DETAIL_COLUMNS = "id, user_id, uuid, encrypted_payload, message_type, next_send_at, status, retry_count, last_error, created_at, updated_at";
 
-// node_modules/.pnpm/@rei-standard+amsg-shared@0.5.0-next.2/node_modules/@rei-standard/amsg-shared/dist/index.mjs
+// node_modules/.pnpm/@rei-standard+amsg-shared@0.5.0/node_modules/@rei-standard/amsg-shared/dist/index.mjs
 init_define_import_meta_env();
 var TEXT_ENCODER = new TextEncoder();
 var TEXT_DECODER = new TextDecoder("utf-8", { fatal: false });
@@ -19438,7 +19932,7 @@ function stringifyDecisionForError(value) {
   }
 }
 
-// node_modules/.pnpm/@rei-standard+amsg-server@4_c4cb3ee2afa5374287e1c367a690888e/node_modules/@rei-standard/amsg-server/dist/chunk-L2KV2JUZ.mjs
+// node_modules/.pnpm/@rei-standard+amsg-server@4_86c92d6a6f99aa911858ddd3d6a1562c/node_modules/@rei-standard/amsg-server/dist/chunk-QET334UA.mjs
 var DAY_MS2 = 24 * 60 * 60 * 1e3;
 var MAX_LISTED_SKIPPED_OCCURRENCES = 32;
 var MAX_ADJUST_STEPS = 32;
@@ -27147,7 +27641,7 @@ function createClientStateNamespacesHandler(ctx) {
   }
   return { GET };
 }
-var SERVER_VERSION = true ? "4.0.0-next.9" : "0.0.0-dev";
+var SERVER_VERSION = true ? "4.0.0" : "0.0.0-dev";
 var SERVER_FEATURES = Object.freeze([
   "client-state",
   "client-state-chunking",
@@ -29143,107 +29637,14 @@ function extractFriendFeedReplyTags(raw2, namespace = "FRIEND_FEED_REPLY") {
   return { text: text5 + raw2.slice(cursor), actions };
 }
 
-// node_modules/.pnpm/@rei-standard+amsg-instant@0.12.0-next.1/node_modules/@rei-standard/amsg-instant/dist/index.mjs
+// node_modules/.pnpm/@rei-standard+amsg-instant@0.12.0/node_modules/@rei-standard/amsg-instant/dist/index.mjs
 init_define_import_meta_env();
-
-// node_modules/.pnpm/@rei-standard+amsg-shared@0.5.0-next.1/node_modules/@rei-standard/amsg-shared/dist/index.mjs
-init_define_import_meta_env();
-var TEXT_ENCODER2 = new TextEncoder();
-var TEXT_DECODER2 = new TextDecoder("utf-8", { fatal: false });
-function utf83(str) {
-  return TEXT_ENCODER2.encode(String(str));
-}
-var LLM_MESSAGES_ERROR2 = Object.freeze({
-  MESSAGES_NOT_ARRAY: "MESSAGES_NOT_ARRAY",
-  MESSAGE_NOT_OBJECT: "MESSAGE_NOT_OBJECT",
-  INVALID_ROLE: "INVALID_ROLE",
-  TOOL_CALL_MALFORMED: "TOOL_CALL_MALFORMED",
-  TOOL_CONTENT_INVALID: "TOOL_CONTENT_INVALID",
-  TOOL_CALL_ID_MISSING: "TOOL_CALL_ID_MISSING",
-  CONTENT_EMPTY_STRING: "CONTENT_EMPTY_STRING",
-  CONTENT_EMPTY_ARRAY: "CONTENT_EMPTY_ARRAY",
-  CONTENT_INVALID_TYPE: "CONTENT_INVALID_TYPE"
-});
-var UPSTREAM_ERROR_BODY_MAX_BYTES2 = 16 * 1024;
-var KEY_INFO_PREFIX2 = utf83("WebPush: info\0");
-var CEK_INFO2 = utf83("Content-Encoding: aes128gcm\0");
-var NONCE_INFO2 = utf83("Content-Encoding: nonce\0");
-var VAPID_TOKEN_LIFETIME2 = 12 * 3600;
-var VAPID_MAX_TOKEN_LIFETIME2 = 24 * 3600;
-var RESPONSE_BODY_MAX_BYTES2 = 16 * 1024;
-var REI_SW_EVENT2 = Object.freeze({
-  CONTENT_RECEIVED: "rei-amsg-content-received",
-  REASONING_RECEIVED: "rei-amsg-reasoning-received",
-  TOOL_REQUEST_RECEIVED: "rei-amsg-tool-request-received",
-  ERROR_RECEIVED: "rei-amsg-error-received",
-  /** 宿主自定义的一条结果（`messageKind: 'result'`），不是聊天内容。 */
-  RESULT_RECEIVED: "rei-amsg-result-received",
-  MULTIPART_EXPIRED: "rei-amsg-multipart-expired",
-  UNKNOWN_RECEIVED: "rei-amsg-unknown-received"
-});
-var MULTIPART_FAILURE_REASON2 = Object.freeze({
-  /** TTL 到期仍未收齐，或收到的分片本身已经过期。 */
-  TTL_EXPIRED: "ttl-expired",
-  /** 分片信封不合规：version / encoding 对不上、index 越界、chunk 不是合法 base64url。 */
-  INVALID_CHUNK: "invalid-chunk",
-  /** 同一个 id 的分片报了不一样的 total / encoding，已收的部分拼不回去。 */
-  CHUNK_CONFLICT: "chunk-conflict",
-  /** 累计字节数超过 maxTotalBytes。 */
-  SIZE_LIMIT_EXCEEDED: "size-limit-exceeded",
-  /** 收齐了但拼不回原 payload（缺片、超限、JSON 解不开）。 */
-  RESTORE_FAILED: "restore-failed",
-  /** 分片仓库（IndexedDB）读写失败。 */
-  STORAGE_FAILED: "storage-failed",
-  /** 接收端把 multipart 关了（`multipart.enabled === false`），分片没法重组。 */
-  DISABLED: "disabled"
-});
-var REI_SW_MESSAGE_TYPE2 = Object.freeze({
-  ENQUEUE_REQUEST: "REI_ENQUEUE_REQUEST",
-  DELIVER: "REI_AMSG_DELIVER",
-  FLUSH_QUEUE: "REI_FLUSH_QUEUE",
-  /**
-   * 入队的点对点回执：谁发的 ENQUEUE_REQUEST 就回给谁一条，一次一条。
-   * 没转 MessagePort 过来时会落到全局的 `navigator.serviceWorker` message
-   * 监听器上。
-   */
-  QUEUE_RESULT: "REI_QUEUE_RESULT",
-  /**
-   * 队列请求被永久拒绝、即将从队列里删掉时广播给所有窗口的一条。
-   *
-   * 跟 QUEUE_RESULT 分开是因为两者的收信人不是一回事：这条是广播，可能来自后台
-   * `sync` 冲刷、说的也可能是另一条八竿子打不着的旧请求。共用一个 type 的话，
-   * 页面等自己那条入队回执时会先收到这一条、当成自己的结果处理。
-   */
-  QUEUE_DROPPED: "REI_QUEUE_DROPPED"
-});
-var REI_AMSG_DELIVER_MESSAGE_TYPE2 = REI_SW_MESSAGE_TYPE2.DELIVER;
-var MESSAGE_KIND2 = Object.freeze({
-  CONTENT: "content",
-  REASONING: "reasoning",
-  TOOL_REQUEST: "tool_request",
-  ERROR: "error",
-  RESULT: "result"
-});
-var MESSAGE_TYPE2 = Object.freeze({
-  INSTANT: "instant",
-  FIXED: "fixed",
-  PROMPTED: "prompted",
-  AUTO: "auto"
-});
-var PUSH_SOURCE2 = Object.freeze({
-  INSTANT: "instant",
-  SCHEDULED: "scheduled"
-});
-var REASONING_CHUNK_ENCODER2 = new TextEncoder();
-var REASONING_CHUNK_DECODER2 = new TextDecoder("utf-8", { fatal: true });
-
-// node_modules/.pnpm/@rei-standard+amsg-instant@0.12.0-next.1/node_modules/@rei-standard/amsg-instant/dist/index.mjs
 var MAX_REQUEST_BODY_BYTES = 32 * 1024 * 1024;
 var WEB_PUSH_MAX_BODY_BYTES2 = 4096;
 var WEB_PUSH_ENCRYPTION_OVERHEAD_BYTES2 = 16 + 4 + 1 + 65 + 1 + 16;
 var MAX_PUSH_PAYLOAD_BYTES2 = WEB_PUSH_MAX_BODY_BYTES2 - WEB_PUSH_ENCRYPTION_OVERHEAD_BYTES2;
 var PROBE_BYTE_ENCODER = new TextEncoder();
-var LONGEST_MESSAGE_KIND = Object.values(MESSAGE_KIND2).reduce((longest, kind) => kind.length > longest.length ? kind : longest, "");
+var LONGEST_MESSAGE_KIND = Object.values(MESSAGE_KIND).reduce((longest, kind) => kind.length > longest.length ? kind : longest, "");
 var PUSH_PAYLOAD_BYTE_ENCODER = new TextEncoder();
 function segmentTextWithProtectedBlocks(text5, options2) {
   if (!text5) return [];
@@ -30692,7 +31093,7 @@ function buildScheduledPush(message, build, extraMeta, bannerBody) {
 
 // utils/amsgBundleVersion.ts
 init_define_import_meta_env();
-var AMSG_BUNDLE_VERSION = "2026-12-04.2";
+var AMSG_BUNDLE_VERSION = "2026-12-13";
 
 // worker/amsg/src/reproduction.ts
 async function writeDiagnosticStage(writeState, runId, event, fields = {}) {
@@ -34788,8 +35189,8 @@ var readPushDisplay = (rawPayload) => {
   const charId = String(payload.charId ?? payload.metadata?.charId ?? "").trim() || void 0;
   return { payload, title, body, charId };
 };
-var utf84 = new TextEncoder();
-var jsonBytes = (text5) => utf84.encode(JSON.stringify(text5)).byteLength - 2;
+var utf83 = new TextEncoder();
+var jsonBytes = (text5) => utf83.encode(JSON.stringify(text5)).byteLength - 2;
 var truncateJsonText = (text5, maxBytes) => {
   if (jsonBytes(text5) <= maxBytes) return text5;
   const budget2 = maxBytes - jsonBytes("\u2026");
@@ -34872,13 +35273,13 @@ function buildThirdPartyClickUrl(baseUrl, charId) {
 
 // worker/amsg/src/nativeFcm.ts
 var accessTokenCache = null;
-var utf85 = new TextEncoder();
+var utf84 = new TextEncoder();
 var bytesToB64u = (bytes) => {
   let binary = "";
   for (const byte of bytes) binary += String.fromCharCode(byte);
   return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
 };
-var textToB64u = (value) => bytesToB64u(utf85.encode(value));
+var textToB64u = (value) => bytesToB64u(utf84.encode(value));
 var pemToPkcs8 = (raw2) => {
   const base64 = raw2.replace(/\\n/g, "\n").replace(/-----BEGIN PRIVATE KEY-----/g, "").replace(/-----END PRIVATE KEY-----/g, "").replace(/\s+/g, "");
   if (!base64) throw new Error("FCM_SERVICE_ACCOUNT_PRIVATE_KEY \u4E0D\u662F\u6709\u6548\u7684 PKCS#8 PEM");
@@ -34915,7 +35316,7 @@ var fetchFcmAccessToken = async (env) => {
     false,
     ["sign"]
   );
-  const signature = await crypto.subtle.sign("RSASSA-PKCS1-v1_5", key, utf85.encode(unsigned));
+  const signature = await crypto.subtle.sign("RSASSA-PKCS1-v1_5", key, utf84.encode(unsigned));
   const assertion = `${unsigned}.${bytesToB64u(new Uint8Array(signature))}`;
   const response = await fetch("https://oauth2.googleapis.com/token", {
     method: "POST",
@@ -34970,7 +35371,7 @@ var buildFcmMessage = (token, rawPayload) => {
       }
     }
   };
-  const bytes = utf85.encode(JSON.stringify(result)).byteLength;
+  const bytes = utf84.encode(JSON.stringify(result)).byteLength;
   if (bytes > 4e3) throw new Error(`FCM_PAYLOAD_TOO_LARGE: ${bytes} bytes\uFF08\u5B89\u5168\u4E0A\u9650 4000\uFF09`);
   return result;
 };

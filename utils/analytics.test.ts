@@ -15,6 +15,31 @@ const WEBSITE_ID = '00000000-0000-0000-0000-000000000000';
 const NOTICE_KEY = 'sullyos_notice_analytics_v1';
 const DISCLAIMER_KEY = 'sullyos_disclaimer_accepted';
 
+it('Live2D 校准只统计进入、实际保存和固定的识别结果', () => {
+    const panel = readFileSync(path.resolve(__dirname, '../components/call/Live2DTouchCalibration.tsx'), 'utf8');
+    expect(panel.match(/trackEvent\([^)]*\)/g)?.sort()).toEqual([
+        "trackEvent('打开 Live2D 触摸校准')", "trackEvent('保存 Live2D 触摸校准')",
+        ...['已识别', '无匹配', '失败'].map(result => "trackEvent('AI 识别 Live2D 触摸部位', { 结果: '" + result + "' })"),
+    ].sort());
+});
+
+it('制作 Live2D 动作只记录编辑器入口、保存以及固定的生成方式和结果', () => {
+    const panel = readFileSync(path.resolve(__dirname, '../components/call/Live2DMotionAuthor.tsx'), 'utf8');
+    expect(panel.match(/trackEvent\([^)]*\)/g)?.sort()).toEqual([
+        "trackEvent('打开 Live2D AI 动作编辑器')", "trackEvent('保存 Live2D AI 动作')",
+        "trackEvent('生成 Live2D AI 动作', { 方式: request.mode, 结果: '取消' })",
+        ...['成功', '待补充', '失败'].map(result => "trackEvent('生成 Live2D AI 动作', { 方式: mode, 结果: '" + result + "' })"),
+    ].sort());
+    expect(panel).toContain("type Mode = '新建' | '修订'");
+});
+
+it('Live2D 手动微调仅统计能否进入、应用到草稿，不上传部位或操作轨迹', () => {
+    const source = readFileSync(path.resolve(__dirname, '../components/call/useLive2DMotionTuning.ts'), 'utf8');
+    expect(source.match(/trackEvent\([^)]*\)/g)?.sort()).toEqual([
+        "trackEvent('打开 Live2D 动作微调')", "trackEvent('无法打开 Live2D 动作微调')", "trackEvent('应用 Live2D 动作微调')",
+    ].sort());
+});
+
 it('取消本地备份只记录动作，不带文件、进度或记忆数据', () => {
     const settings = readFileSync(path.resolve(__dirname, '../apps/Settings.tsx'), 'utf8');
     expect(settings.match(/trackEvent\('取消正在打包的本地备份'[^)]*\)/g))
@@ -1356,4 +1381,24 @@ describe('首次告知弹窗', () => {
         expect(privateLocalExcluded(NOTICE_KEY)).toBe(true);
         expect(canMigrateLocalKey(NOTICE_KEY)).toBe(false);
     });
+});
+
+it('咖啡馆新增动作仅有固定事件名', () => {
+    const source = ['apps/BankApp.tsx','components/bank/BankGameMenu.tsx','components/bank/BankPatisserieStudio.tsx'].map(p=>readFileSync(path.resolve(__dirname,'..',p),'utf8')).join(' ');
+    for (const event of ['切换存钱罐海报皮肤','投喂团子店员','手动存入心愿进度','点亮甜品名品邮票','拍板团子值班手记','手动刷新店铺情报志']) {
+        expect(source).toMatch(new RegExp("(?:trackEvent|onEvent|onTrackEvent(?:\\?\\.)?)\\(\\s*['\"]"+event+"['\"]\\s*\\)"));
+    }
+});
+
+it('存钱罐的开店和小票结局只报告固定原因', () => {
+    const bank = readFileSync(path.resolve(__dirname, '../apps/BankApp.tsx'), 'utf8');
+    for (const [event,values] of [
+        ['存钱罐开店结果', ['就绪','读写失败']],
+        ['存钱罐小票结果', ['已出小票','流水保存失败','店务保存失败']],
+    ] as const) {
+        const calls = bank.split("trackEvent('" + event + "',").slice(1).map(t=>t.split(');')[0]);
+        expect(calls.length).toBe(2);
+        for (const call of calls) expect(call.replace(/'[^']*'/g,'').replace(/结果|recorded/g,'')).toMatch(/^[{}?:,\s]*$/);
+        expect(calls.flatMap(call=>[...call.matchAll(/'([^']*)'/g)].map(m=>m[1])).sort()).toEqual([...values].sort());
+    }
 });

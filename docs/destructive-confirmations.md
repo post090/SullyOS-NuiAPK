@@ -14,6 +14,8 @@
 | 装扮 / 美化浮动面板 | `<BeautyConfirmDialog />` | [`components/share/BeautyConfirmDialog.tsx`](../components/share/BeautyConfirmDialog.tsx) 使用原生 `<dialog>.showModal()` 进入浏览器顶层（Top Layer），可直接越过面板 `transform` 与最高 `z-index`（如手账外观编辑器）。外观与 `ConfirmDialog` 一致：两者共用 [`ConfirmDialog.tsx`](../components/os/ConfirmDialog.tsx) 导出的 `ConfirmDialogCard` 与按钮样式，`danger` 走红色警示档，其余走主题色档。 |
 | 紧凑工具条 / `.friend-feed` / 独立 JS 模块 | 行内两步确认或原生 `<dialog>.showModal()` | 在小浮层、底部动作条、受独立按钮样式重置影响的页面（`.friend-feed`）以及原生 DOM 面板（如 `apps/room3d/editor.js` 的 `confirmWithDialog`、`petSystem.js`）中使用，避免全屏遮罩冲突。 |
 
+聊天装扮收藏的删除用 `<BeautyConfirmDialog>` 确认；摘下头像框在分类按钮旁原地确认，说明影响的角色和部件。
+
 ## 二、必须加二次确认的范围
 
 1. **删除与清空**：单条/批量删除消息、帖子、动态、日记、计划、预设、世界书、记忆、主题美化、自制素材、本地/云端数据、联系人和分身账号等。
@@ -38,7 +40,7 @@
 - **默认桌面整理模式里的「删除」组件（[`apps/Launcher.tsx`](../apps/Launcher.tsx)）**：单击移除，因为组件随时能从组件库加回，默认组件还会回到原来的格子。照片组件里放了图时例外，先确认，图会跟着实例一起移除。删除自制模板、清空组件样式、在设置里移除照片组件的图、导入时替换同 id 模板都先确认，见 [`launcher-widgets.md`](./launcher-widgets.md)。
 - **目标本就为空或无外部自定义资产被覆盖**：仅当目标已存在非空正文/用户上传资产时触发确认（例如已有内容的小说/写歌单行重生成、已有日程样式切换、已有月度总结重炼，以及已上传自定义 PWA 图标或内嵌上传音频 `isUpload` 将被清除或覆盖时）；空占位行或纯内置选项之间切换直接执行。
 
-- **「优化资源存储」里的孤儿图片清理（[`components/settings/StorageUsagePanel.tsx`](../components/settings/StorageUsagePanel.tsx)）**：被清理的图片按定义没有任何地方引用，用户在界面上看不到，弹窗里给不出能让人判断的信息，所以不加确认。防误删靠清理那一轮自己的安全阀（存进来不满 72 小时的不清、判断不了的保留、还开着别的标签页就不做，见 [`user-spaces.md`](./user-spaces.md)）；按钮说明写明会清理，结果如实报告清了几张。
+- **设置「使用情况」页「优化资源存储」里的孤儿图片清理（[`components/settings/StorageUsagePanel.tsx`](../components/settings/StorageUsagePanel.tsx)）**：被清理的图片按定义没有任何地方引用，用户在界面上看不到，弹窗里给不出能让人判断的信息，所以不加确认。防误删靠清理那一轮自己的安全阀（存进来不满 72 小时的不清、判断不了的保留、还开着别的标签页就不做，见 [`user-spaces.md`](./user-spaces.md)）；按钮说明写明会清理，结果如实报告清了几张。
 
 ## 四、取消不丢状态与埋点时机
 

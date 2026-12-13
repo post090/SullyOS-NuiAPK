@@ -1,10 +1,12 @@
 import {UPLOADED_AVATAR_FRAME_STYLE} from '../../utils/avatarFrameUpload';
+import { MessageReplyQuote } from './MessageReplyQuote';
 import {readDecorationOrigin,writeDecorationOrigin,importedOrigin,remixOrigin,canEditDecoration} from '../../utils/decorationLibrary';
 import { avatarDecorationImageStyle } from '../../utils/anniversaryGifts';
 
 
 
-import React, { useState, useRef, useEffect, useMemo } from 'react';
+import React, { useState, useRef, useEffect, useMemo, useCallback } from 'react';
+import { ArrowsOutSimple, MagnifyingGlass } from '@phosphor-icons/react';
 import { useOS } from '../../context/OSContext';
 import { useBackGuard } from '../../hooks/useBackGuard';
 import { ChatTheme, BubbleStyle } from '../../types';
@@ -17,6 +19,7 @@ import { readShareText } from '../../utils/pngShare';
 import { migrateDataUrlToRef, resolveBlobRefsDeep, useBlobRefUrl } from '../../utils/blobRef';
 import TokenImg from '../../components/os/TokenImg';
 import Switch from '../os/Switch';
+import { CssCodeExpandModal } from './CssCodeEditor';
 
 const cloneTheme = (theme: ChatTheme): ChatTheme => {
     if (typeof structuredClone === 'function') {
@@ -536,6 +539,20 @@ const ThemeMaker: React.FC<ThemeMakerProps> = ({embedded=false,initialTheme,onCl
         [isDirty, () => setPendingDiscardAction(() => closeApp)],
     ]);
     const [themeLibrarySearch, setThemeLibrarySearch] = useState('');
+    const [cssExpandState, setCssExpandState] = useState<{ open: boolean; focusSearch: boolean }>({ open: false, focusSearch: false });
+    const cssExpandTriggerRef = useRef<HTMLButtonElement | null>(null);
+    const cssExpandSelectionRef = useRef<[number, number] | null>(null);
+    const cssHasEmbeddedImages = (editingTheme.customCss || '').includes('data:image/');
+    const openCssExpanded = (focusSearch: boolean, button: HTMLButtonElement | null) => {
+        cssExpandTriggerRef.current = button;
+        if (cssHasEmbeddedImages) cssExpandSelectionRef.current = null;
+        setCssExpandState({ open: true, focusSearch });
+    };
+    const closeCssExpanded = useCallback((selection?: [number, number]) => {
+        setCssExpandState({ open: false, focusSearch: false });
+        if (selection && !cssHasEmbeddedImages) cssExpandSelectionRef.current = selection;
+        cssExpandTriggerRef.current?.focus({ preventScroll: true });
+    }, [cssHasEmbeddedImages]);
     
     // Local state for sliders
     const [paddingVal, setPaddingVal] = useState(12);
@@ -1119,10 +1136,7 @@ const ThemeMaker: React.FC<ThemeMakerProps> = ({embedded=false,initialTheme,onCl
                             <BubbleBgLayer value={style.backgroundImage} opacity={style.backgroundImageOpacity} />
                         )}
                         {mock.replyTo && (
-                            <div className="relative z-10 mb-1 text-[10px] bg-black/5 p-1.5 rounded-md border-l-2 border-current opacity-60 flex flex-col gap-0.5 max-w-full overflow-hidden">
-                                <span className="font-bold opacity-90 truncate">{mock.replyTo.name}</span>
-                                <span className="truncate italic">"{mock.replyTo.content}"</span>
-                            </div>
+                            <MessageReplyQuote name={mock.replyTo.name} text={mock.replyTo.content} />
                         )}
 
                         {mock.kind === 'voice' ? (
@@ -1478,13 +1492,56 @@ const ThemeMaker: React.FC<ThemeMakerProps> = ({embedded=false,initialTheme,onCl
                                 </div>
                             </div>
 
+                            <div className="flex items-center justify-between gap-2 -mb-3">
+                                <span className="text-[11px] font-bold text-slate-500">气泡 CSS 代码</span>
+                                <div className="flex items-center gap-1.5">
+                                    <button
+                                        type="button"
+                                        onClick={(e) => openCssExpanded(true, e.currentTarget)}
+                                        aria-label="搜索气泡 CSS"
+                                        className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-600 hover:bg-slate-50"
+                                    >
+                                        <MagnifyingGlass size={12} aria-hidden="true" />
+                                        <span>搜索</span>
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={(e) => openCssExpanded(false, e.currentTarget)}
+                                        aria-label="放大编辑气泡 CSS"
+                                        className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-600 hover:bg-slate-50"
+                                    >
+                                        <ArrowsOutSimple size={12} aria-hidden="true" />
+                                        <span>放大</span>
+                                    </button>
+                                </div>
+                            </div>
+
                             <textarea 
                                 ref={cssTextareaRef}
                                 value={editingTheme.customCss || ''} 
-                                onChange={(e) => updateTheme(prev => ({ ...prev, customCss: e.target.value }))}
+                                onSelect={(e) => {
+                                    if (!cssHasEmbeddedImages) cssExpandSelectionRef.current = [e.currentTarget.selectionStart, e.currentTarget.selectionEnd];
+                                }}
+                                onChange={(e) => {
+                                    if (!cssHasEmbeddedImages) cssExpandSelectionRef.current = [e.target.selectionStart, e.target.selectionEnd];
+                                    updateTheme(prev => ({ ...prev, customCss: e.target.value }));
+                                }}
                                 placeholder="/* 在这里输入 CSS 代码 */"
-                                className="flex-1 w-full bg-slate-800 text-slate-300 font-mono text-xs p-4 rounded-xl resize-none shadow-inner focus:ring-2 focus:ring-indigo-500 outline-none leading-relaxed"
+                                className="flex-1 min-h-[160px] w-full bg-slate-800 text-slate-300 font-mono text-xs p-4 rounded-xl resize-none shadow-inner focus:ring-2 focus:ring-indigo-500 outline-none leading-relaxed"
                                 spellCheck={false}
+                            />
+
+                            <CssCodeExpandModal
+                                open={cssExpandState.open}
+                                value={editingTheme.customCss || ''}
+                                onChange={(next) => updateTheme(prev => ({ ...prev, customCss: next }))}
+                                onClose={closeCssExpanded}
+                                title="气泡 CSS"
+                                placeholder="/* 在这里输入 CSS 代码 */"
+                                tone="dark"
+                                focusSearchOnOpen={cssExpandState.focusSearch}
+                                initialSelection={cssHasEmbeddedImages ? null : cssExpandSelectionRef.current}
+                                validationErrors={cssValidation.isValid ? undefined : cssValidation.errors.map((error, idx) => (cssValidation.errorLines[idx] ? `第 ${cssValidation.errorLines[idx]} 行：${error}` : error))}
                             />
 
                             {!cssValidation.isValid && (

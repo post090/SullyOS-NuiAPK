@@ -83,7 +83,7 @@ export const ScheduleCardView: React.FC<ScheduleCardProps & {theme:OSTheme;previ
     const [editActivity, setEditActivity] = useState('');
     const [editDesc, setEditDesc] = useState('');
     const [editEmoji, setEditEmoji] = useState('');
-    const [editHomePosition, setEditHomePosition] = useState('');
+    const [editHomePosition, setEditHomePosition] = useState<string | null>(null);
     const coverInputRef = useRef<HTMLInputElement>(null);
     const [coverUploadError, setCoverUploadError] = useState('');
 
@@ -128,7 +128,7 @@ export const ScheduleCardView: React.FC<ScheduleCardProps & {theme:OSTheme;previ
         setEditTime(slot.startTime);
         setEditActivity(slot.activity);
         setEditDesc(slot.description || '');
-        setEditHomePosition(slot.homePosition?.kind === 'away' ? '__away' : slot.homePosition?.kind === 'home' ? slot.homePosition.roomId : '');
+        setEditHomePosition(null);
         setEditEmoji(slot.emoji || '');
     };
 
@@ -140,8 +140,10 @@ export const ScheduleCardView: React.FC<ScheduleCardProps & {theme:OSTheme;previ
                 activity: editActivity,
                 description: editDesc || undefined,
                 emoji: editEmoji || undefined,
+                ...(editHomePosition !== null && {
                 homePosition: editHomePosition === '__away' ? {kind: 'away'} : room ? {kind: 'home', roomId: room.id} : undefined,
                 location: editHomePosition === '__away' ? '外出' : room?.name,
+                }),
             });
         }
         setEditingIdx(null);
@@ -351,7 +353,7 @@ export const ScheduleCardView: React.FC<ScheduleCardProps & {theme:OSTheme;previ
                                             style={{ background: cardBg, color: palette.text, borderColor: palette.line }}
                                             className="w-full rounded-lg px-2 py-1 text-xs border focus:outline-none opacity-80 placeholder:text-current placeholder:opacity-45"
                                         />
-                                        {homeRooms.length > 0 && <select aria-label="日程所在房间" value={editHomePosition} onChange={event => setEditHomePosition(event.target.value)} style={{ background: cardBg, color: palette.text, borderColor: palette.line, colorScheme: isDarkScheduleSurface ? 'dark' : 'light' }} className={`w-full rounded-lg border px-2 py-2 text-xs mt-2 focus:outline-none ${isDarkScheduleSurface ? '[&_option]:bg-[#161428] [&_option]:text-white' : '[&_option]:bg-white [&_option]:text-slate-800'}`}><option value="">位置待补全</option><option value="__away">外出</option>{homeRooms.map(room => <option key={room.id} value={room.id}>{room.name}</option>)}</select>}
+                                        {homeRooms.length > 0 && <select aria-label="日程所在房间" value={editHomePosition ?? (slot.homePosition?.kind === 'away' ? '__away' : slot.homePosition?.roomId || '')} onChange={event => setEditHomePosition(event.target.value)} style={{ background: cardBg, color: palette.text, borderColor: palette.line, colorScheme: isDarkScheduleSurface ? 'dark' : 'light' }} className={`w-full rounded-lg border px-2 py-2 text-xs mt-2 focus:outline-none ${isDarkScheduleSurface ? '[&_option]:bg-[#161428] [&_option]:text-white' : '[&_option]:bg-white [&_option]:text-slate-800'}`}><option value="">位置待补全</option><option value="__away">外出</option>{character.home3D.rooms.map(room => <option key={room.id} value={room.id}>{room.name}</option>)}</select>}
                                         <div className="flex gap-2 mt-2">
                                             <button onClick={saveEdit} style={{ background: cardBg, color: palette.text, borderColor: palette.line }} className="text-[10px] font-bold px-3 py-1 rounded-lg border hover:opacity-90 transition-opacity">保存</button>
                                             <button onClick={() => setEditingIdx(null)} style={{ background: cardBg, color: palette.text, borderColor: palette.line }} className="text-[10px] font-bold px-3 py-1 rounded-lg border opacity-75 hover:opacity-100 transition-opacity">取消</button>

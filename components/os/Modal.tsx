@@ -16,9 +16,10 @@ interface ModalProps {
     /** 自定义 footer 容器的 className。不传则用默认样式（27 个共用 Modal 的地方默认行为不变）。 */
     footerClassName?: string;
     className?: string;
+    scrollFade?: boolean;
 }
 
-const Modal: React.FC<ModalProps> = ({ isOpen, title, onClose, children, footer, footerClassName, className = '' }) => {
+const Modal: React.FC<ModalProps> = ({ isOpen, title, onClose, children, footer, footerClassName, className = '', scrollFade = true }) => {
     const floating = React.useContext(FloatingSettingsContext);
     useLocalBackHandler(() => { onClose(); return true; }, 40, isOpen && !!floating);
     useModalOpenMarker(isOpen);
@@ -30,14 +31,14 @@ const Modal: React.FC<ModalProps> = ({ isOpen, title, onClose, children, footer,
     }, []);
     React.useLayoutEffect(() => {
         const el = bodyRef.current;
-        if (!isOpen || !el) return;
+        if (!isOpen || !scrollFade || !el) return;
         updateMoreBelow();
         if (typeof ResizeObserver === 'undefined') return;
         const observer = new ResizeObserver(updateMoreBelow);
         observer.observe(el);
         if (el.firstElementChild) observer.observe(el.firstElementChild);
         return () => observer.disconnect();
-    }, [isOpen, updateMoreBelow]);
+    }, [isOpen, scrollFade, updateMoreBelow]);
     if (!isOpen) return null;
 
     return (
@@ -49,9 +50,9 @@ const Modal: React.FC<ModalProps> = ({ isOpen, title, onClose, children, footer,
                 </div>
                 <div
                     ref={bodyRef}
-                    onScroll={updateMoreBelow}
+                    onScroll={scrollFade ? updateMoreBelow : undefined}
                     className="px-5 py-3 min-h-0 max-h-[60vh] overflow-y-auto overscroll-contain no-scrollbar"
-                    style={moreBelow ? { maskImage: MORE_BELOW_MASK, WebkitMaskImage: MORE_BELOW_MASK } : undefined}
+                    style={scrollFade && moreBelow ? { maskImage: MORE_BELOW_MASK, WebkitMaskImage: MORE_BELOW_MASK } : undefined}
                 >
                     {/* 包一层给 ResizeObserver 盯内容高度，内容变长时渐隐跟着出现 */}
                     <div>{children}</div>

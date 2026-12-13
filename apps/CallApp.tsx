@@ -22,6 +22,7 @@ import { FISH_VOICE_ACTING_GUIDE, resolveFishAudioApiKey, stripFishMarkupForDisp
 import { resolveElevenLabsApiKey, getElevenLabsVoiceActingGuide, stripElevenLabsMarkupForDisplay } from '../utils/elevenLabsTts';
 import { callVoiceTranslationPrompt, extractVoiceTag } from '../utils/callVoiceTranslation';
 import { VIDEO_CONVERSATION_GUIDE } from '../utils/videoConversationPrompt';
+import { getFishVoiceActingGuide, stripFishMarkupForDisplay } from '../utils/fishAudioTts';
 import { resolveTtsProvider, getElevenLabsModel, getTtsProvider, getVoicePromptOverride } from '../utils/ttsProvider';
 import { canSynthesizeSpeech, stripTtsMarkupForDisplay, synthesizeSpeechDetailed as synthesizeSpeechRoutedDetailed } from '../utils/ttsRouter';
 import { CANTONESE_VOICE_SUPPORT_NOTE, VOICE_LANGUAGE_OPTIONS, voiceLanguageAnalyticsValue, voiceLanguagePromptLabel } from '../utils/voiceLanguage';
@@ -371,7 +372,7 @@ const currentVoiceActingGuide = (): string => {
   const provider = getTtsProvider();
   const custom = getVoicePromptOverride(provider);
   if (custom) return custom;
-  if (provider === 'fishaudio') return FISH_VOICE_ACTING_GUIDE;
+  if (provider === 'fishaudio') return getFishVoiceActingGuide();
   if (provider === 'elevenlabs') return getElevenLabsVoiceActingGuide(getElevenLabsModel());
   return VOICE_ACTING_GUIDE;
 };
@@ -503,7 +504,7 @@ ${currentVoiceActingGuide()}
   return [coreContext, timeContext, callPrompt, voiceLangPrompt].filter(Boolean).join('\n\n');
 };
 const CallApp: React.FC = () => {
-  const { closeApp, openApp, characters, activeCharacterId, addToast, logSystemError, apiConfig, apiPresets, updateApiConfig, userProfile: baseUserProfile, customThemes, suspendCall, suspendedCall, clearSuspendedCall, updateCharacter, characterGroups, groups, realtimeConfig, callAutoStart, consumeCallAutoStart, memoryPalaceConfig } = useOS();
+  const { closeApp, openApp, characters, activeCharacterId, addToast, logSystemError, apiConfig, apiPresets, updateApiConfig, userProfile: baseUserProfile, customThemes, suspendCall, suspendedCall, clearSuspendedCall, updateCharacter, saveLive2DAction, characterGroups, groups, realtimeConfig, callAutoStart, consumeCallAutoStart, memoryPalaceConfig } = useOS();
   const { requestConfirm, confirmDialog } = useConfirmDialog({ portal: true });
 
   const [viewMode, setViewMode] = useState<ViewMode>('role-select');
@@ -1952,7 +1953,7 @@ const CallApp: React.FC = () => {
 
   const resolvePerformanceDirectorApi = (character: CharacterProfile) => {
     // 与情绪 Buff 复用同一套全局副 API 选择与回退规则（支持预设 ID 实时联动与 Anthropic 原生接口）。
-    return resolveAuxiliaryApi(apiConfig.emotionApi ?? character.emotionConfig?.api, apiConfig, apiPresets);
+    return resolveAuxiliaryApi(apiConfig.emotionApi, apiConfig, apiPresets);
   };
 
   const buildLocalPerformancePersona = (character: CharacterProfile): string => {
@@ -3673,6 +3674,10 @@ ${sentencePlan}`;
         {showLive2DSettings && selectedChar?.videoAvatar?.format === 'live2d' && (
           <div className="sully-stage-dark" style={{ display: 'contents' }}>
             <Live2DActionSettings
+              key={selectedChar.id + ':' + selectedChar.videoAvatar.assetId}
+              characterId={selectedChar.id}
+              apiConfig={apiConfig}
+              onSaveAction={action => saveLive2DAction(selectedChar.id, selectedChar.videoAvatar!.assetId, action)}
               rolePlacement={placement}
               config={selectedChar.videoAvatar}
               characterName={selectedChar.name}
@@ -4554,6 +4559,10 @@ ${sentencePlan}`;
       {showLive2DSettings && selectedChar?.videoAvatar?.format === 'live2d' && (
         <div className="sully-stage-dark" style={{ display: 'contents' }}>
           <Live2DActionSettings
+            key={selectedChar.id + ':' + selectedChar.videoAvatar.assetId}
+            characterId={selectedChar.id}
+            apiConfig={apiConfig}
+            onSaveAction={action => saveLive2DAction(selectedChar.id, selectedChar.videoAvatar!.assetId, action)}
             rolePlacement={placement}
             config={selectedChar.videoAvatar}
             characterName={selectedChar.name}

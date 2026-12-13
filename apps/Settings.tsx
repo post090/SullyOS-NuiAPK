@@ -1,4 +1,6 @@
 import BackupProgressDialog from '../components/settings/BackupProgressDialog';
+import AutoBackupSettings from '../components/settings/AutoBackupSettings';
+import { isAutoBackupSupported } from '../utils/autoBackup';
 import { ApiInput, ApiTextarea, ApiSecretInput } from '../components/settings/ApiInput';
 import AwarenessSwitch from '../components/settings/AwarenessSwitch';
 import { listUserSpaces } from '../utils/userSpaces';
@@ -29,7 +31,7 @@ import ModelPicker from '../components/settings/ModelPicker';
 import { buildModelPickerView } from '../utils/modelPickerView';
 
 import { useFirstUseGuideStep } from '../utils/firstUseGuide';
-import React, { useState, useRef, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useRef, useEffect, useMemo, useCallback, useSyncExternalStore } from 'react';
 import { useOS } from '../context/OSContext';
 import { Capacitor } from '@capacitor/core';
 import { extractContent, safeResponseJson } from '../utils/safeApi';
@@ -65,11 +67,12 @@ import { getMcdToken, setMcdToken as saveMcdToken, isMcdEnabled, setMcdEnabled a
 import { getLuckinToken, setLuckinToken as saveLuckinToken, isLuckinEnabled, setLuckinEnabled as saveLuckinEnabled, testLuckinConnection, resetLuckinSession } from '../utils/luckinMcpClient';
 import { consumeProxyWorkerSettingsFocus, getProxyWorkerUrl, setProxyWorkerUrl, DEFAULT_PROXY_WORKER } from '../utils/proxyWorker';
 import { VOICE_ACTING_GUIDE } from '../utils/minimaxTts';
-import { FISH_VOICE_ACTING_GUIDE } from '../utils/fishAudioTts';
+import { DEFAULT_FISH_MODEL, FISH_S3_VOICE_ACTING_GUIDE, FISH_VOICE_ACTING_GUIDE, fishS3DirectionsActive, isFishS3Model } from '../utils/fishAudioTts';
 import GlassSelect from '../components/os/GlassSelect';
 import { DoubaoSpeechSettings, useDoubaoSpeechDraft } from '../components/settings/DoubaoSpeechSettings';
 import { COMPANION_VIDEO_PROVIDERS, videoProfilePatch, type CompanionVideoProvider } from '../utils/companion/videoProviders';
 import { CompanionVideoSettings } from '../components/companion/CompanionVideoSettings';
+import DecisionModelSettings from '../components/settings/DecisionModelSettings';
 import { FishVoiceTest } from '../components/companion/FishVoiceTest';
 import {
     DEFAULT_ELEVENLABS_MODEL,
@@ -99,11 +102,11 @@ import LegalAboutLinks from '../components/legal/LegalAboutLinks';
 import DevDebugAboutRow from '../components/settings/DevDebugAboutRow';
 import SullySupportEntry, { SupportIcon } from '../components/settings/SullySupportEntry';
 import ApiCallLogModal from '../components/settings/ApiCallLogModal';
-import StorageUsagePanel from '../components/settings/StorageUsagePanel';
 import AppLockSettingsSection from '../components/settings/AppLockSettingsSection';
 import WebCacheControl from '../components/settings/WebCacheControl';
 import McpConnectionConsole from '../components/settings/McpConnectionConsole';
 import { DB } from '../utils/db';
+import { getBackupReminderState, markBackupDone, setBackupReminderIntervalDays, subscribeToBackupDone, daysSinceLastBackup, BACKUP_REMINDER_MIN_DAYS, BACKUP_REMINDER_MAX_DAYS } from '../utils/backupReminder';
 import { deriveStations, findActiveStation, stationKey, presetNameFor, renameStationInMeta, loadStationMeta, saveStationMeta, isStationViewConfirmed, markStationViewConfirmed, type Station } from '../utils/apiStations';
 
 // 自动云备份间隔档位（小时）：滑条按下标选档
@@ -120,7 +123,7 @@ import {
 } from '../utils/avatarModelBackup';
 import { normalizeApiBaseUrl, normalizeApiCredential, normalizeApiModel, normalizeVisionImageQuality } from '../utils/apiConfigNormalize';
 import { configFromPreset, findActivePresetId, presetDiffersFromConfig, type PresetSwitchPatch } from '../utils/apiPresetSwitch';
-import type { APIConfig, AudioApiConfig, AudioApiSongQuality, TtsProvider, SttProvider } from '../types';
+import type { APIConfig, CharacterProfile, AudioApiConfig, AudioApiSongQuality, TtsProvider, SttProvider } from '../types';
 import { AppID } from '../types';
 import { appShortcutLaunch } from '../utils/appShortcutLaunch';
 import {
@@ -139,6 +142,8 @@ import {
 } from '../utils/firecrawl';
 
 const SullySupportPage = React.lazy(() => import('../components/settings/SullySupportPage'));
+const UsageStatsPage = React.lazy(() => import('../components/settings/UsageStatsPage'));
+import UsageLoading from '../components/settings/UsageLoading';
 
 // hot_news（news.orz.ai）可选热榜平台。key 必须与 API 的 ?platform= 完全一致。
 const HOTNEWS_PLATFORM_OPTIONS: { key: string; label: string }[] = [
@@ -697,7 +702,7 @@ const Settings: React.FC = () => {
   const doubaoSpeech = useDoubaoSpeechDraft(apiConfig.companionStt);
   const [localSttProvider, setLocalSttProvider] = useState<APIConfig['sttProvider']>(apiConfig.sttProvider);
   const [localFishKey, setLocalFishKey] = useState(apiConfig.fishAudioApiKey || '');
-  const [localFishModel, setLocalFishModel] = useState(apiConfig.fishAudioModel || 's2.1-pro');
+  const [localFishModel, setLocalFishModel] = useState(apiConfig.fishAudioModel || DEFAULT_FISH_MODEL);
   const [localElevenLabsKey, setLocalElevenLabsKey] = useState(apiConfig.elevenLabsApiKey || '');
   const [localElevenLabsModel, setLocalElevenLabsModel] = useState(apiConfig.elevenLabsModel || DEFAULT_ELEVENLABS_MODEL);
   const [localElevenLabsStability, setLocalElevenLabsStability] = useState(apiConfig.elevenLabsStability ?? 0.5);
@@ -752,6 +757,20 @@ const Settings: React.FC = () => {
       if (!showSupport && supportWasOpen.current) supportEntryRef.current?.focus({ preventScroll: true });
       supportWasOpen.current = showSupport;
   }, [showSupport]);
+  const [showUsage, setShowUsage] = useState(false);
+  // 从找存储的两个入口进来，直接落在「存储用量」页签
+  const [usageTab, setUsageTab] = useState<'stats' | 'storage'>('stats');
+  const openUsage = (entrance: '设置' | '备份与恢复' | '存储空间组件') => {
+      trackEvent('打开使用情况', { 入口: entrance });
+      setUsageTab(entrance === '设置' ? 'stats' : 'storage');
+      setShowUsage(true);
+  };
+  useSettingsFocus('usage', () => openUsage('存储空间组件'));
+  // 存储用量面板「导入的字体」一行的「管理」：打开外观并滚到全局字体
+  const manageFonts = () => {
+      appShortcutLaunch.request({ appId: AppID.Appearance, entryId: 'fonts' });
+      openApp(AppID.Appearance);
+  };
   const [showModelModal, setShowModelModal] = useState(false);
   // 打开模型弹窗那一刻的模型名：点 × 关掉时退回它，只有「确定」/点选列表才算数。
   const modelBeforePickerRef = useRef('');
@@ -797,7 +816,7 @@ const Settings: React.FC = () => {
 
   // 「该备份啦」提醒频率（1~30 天）。改动即落 localStorage（backupReminder 模块自管持久化）。
   const [backupReminderDays, setBackupReminderDays] = useState<number>(() => getBackupReminderState().intervalDays);
-  const backupDaysAgo = daysSinceLastBackup();
+  const backupDaysAgo = useSyncExternalStore(subscribeToBackupDone, daysSinceLastBackup, daysSinceLastBackup);
   const hasJournalAppearanceOverride = Boolean(
     theme.journalAppearance
     && ((theme.journalAppearance.preset || 'original') !== 'original'
@@ -1154,7 +1173,7 @@ const Settings: React.FC = () => {
   const [exportUserScope, setExportUserScope] = useState<'current' | 'all'>('current');
   // 卡片内页签：备份默认打开已在用的那一侧
   const [backupTab, setBackupTab] = useState<'local' | 'cloud'>(() => cloudBackupConfig.enabled ? 'cloud' : 'local');
-  const [apiTab, setApiTab] = useState<'chat' | 'vision' | 'audio' | 'video' | 'logs'>(entry === 'vision' || entry === 'video' ? entry : 'chat');
+  const [apiTab, setApiTab] = useState<'chat' | 'vision' | 'audio' | 'video' | 'decision' | 'logs'>(entry === 'vision' || entry === 'video' ? entry : 'chat');
   const [videoFocus, setVideoFocus] = useState<CompanionVideoProvider>();
   const [voiceFocus, setVoiceFocus] = useState<{ provider?: TtsProvider }>();
   const [voiceTab, setVoiceTab] = useState<'voice' | 'song'>('voice');
@@ -1167,6 +1186,8 @@ const Settings: React.FC = () => {
    * 主密钥能解开你那台机器上所有的密文。换设备恢复自己的备份才需要它。
    */
   const [exportBackendConnection, setExportBackendConnection] = useState(() => readBackupPreferences().includeBackendConnection);
+  /** 文件导出带不带 API 密钥；默认带，个人云备份始终带。登记的字段见 utils/backupSecrets.ts。 */
+  const [exportApiKeys, setExportApiKeys] = useState(() => readBackupPreferences().includeApiKeys);
 
   // 模型选择 Modal 的过滤 + 公共前缀（memo 掉，避免每次 Settings 重渲染都重算）
   const visionModelPickerView = useMemo(
@@ -1342,13 +1363,7 @@ const Settings: React.FC = () => {
   // 用 ref 跟住当前的 object URL，关弹窗 / 重新导出 / 卸载时都能 revoke 到最新那个，
   // 不受 state 闭包过期影响。
   const downloadUrlRef = useRef<string>('');
-  // 这次导出还没记过备份时间：分享成功和点手动下载链接都从这里取，同一次导出只记一次。
-  const backupRecordPendingRef = useRef(false);
-  const recordBackupOnce = useCallback(() => {
-      if (!backupRecordPendingRef.current) return;
-      backupRecordPendingRef.current = false;
-      markBackupDone();
-  }, []);
+  const recordManualBackupRef = useRef<(() => void) | null>(null);
   const revokeDownloadUrl = useCallback(() => {
       if (downloadUrlRef.current) {
           URL.revokeObjectURL(downloadUrlRef.current);
@@ -1413,7 +1428,7 @@ const Settings: React.FC = () => {
       );
       setLocalSttProvider(apiConfig.sttProvider);
       setLocalFishKey(apiConfig.fishAudioApiKey || '');
-      setLocalFishModel(apiConfig.fishAudioModel || 's2.1-pro');
+      setLocalFishModel(apiConfig.fishAudioModel || DEFAULT_FISH_MODEL);
       setLocalElevenLabsKey(apiConfig.elevenLabsApiKey || '');
       setLocalElevenLabsModel(apiConfig.elevenLabsModel || DEFAULT_ELEVENLABS_MODEL);
       setLocalElevenLabsStability(apiConfig.elevenLabsStability ?? 0.5);
@@ -2114,23 +2129,30 @@ const Settings: React.FC = () => {
   };
 
   const handleExport = async (mode: 'text_only' | 'media_only' | 'full') => {
-      trackEvent('导出本地备份', { scope: mode });
+      const includesSettings = mode !== 'media_only';
+      // 媒体包不含设置，带不带密钥无从谈起，不报这一项。
+      trackEvent('导出本地备份', { scope: mode, ...(includesSettings ? { API密钥: exportApiKeys ? '带' : '不带' } : {}) });
       try {
-          // 二次确认：整包备份（full / text_only）本就包含你的 API 密钥等设置——这是预期行为，
+          // 二次确认：整包备份（full / text_only）默认包含 API 密钥等设置——这是预期行为，
           // 但绝不能发给别人。media_only 只有媒体、不含密钥，视为可分享。
-          const includesSettings = mode !== 'media_only';
+          const includesKeys = includesSettings && exportApiKeys;
           const includesBackend = includesSettings && exportBackendConnection;
-          const msg = includesBackend
+          const msg = includesKeys && includesBackend
               ? '该导出数据包含了明文密钥，以及主动消息 2.0 的后端连接（Worker 地址与主密钥）。拿到这个文件的人可以连上你那台 Worker，请不要发送给任何人'
-              : includesSettings
+              : includesKeys
               ? '该导出数据包含了明文密钥，请不要发送给任何人'
+              : includesBackend
+              ? '该导出数据包含主动消息 2.0 的后端连接（Worker 地址与主密钥）。拿到这个文件的人可以连上你那台 Worker，请不要发送给任何人'
+              : includesSettings
+              ? '该导出数据不含 API 密钥，但包含聊天记录等个人数据'
               : '该导出内容安全，可以用于分享';
+          const warn = includesKeys || includesBackend;
           const ok = await requestConfirm({
-              title: includesSettings ? '导出前安全提醒' : '确认导出媒体包',
+              title: warn ? '导出前安全提醒' : includesSettings ? '确认导出' : '确认导出媒体包',
               message: msg,
               confirmText: '继续导出',
               cancelText: '取消',
-              variant: includesSettings ? 'warning' : 'info',
+              variant: warn ? 'warning' : 'info',
           });
           if (!ok) {
               trackEvent('取消导出前的密钥确认', { mode });
@@ -2149,7 +2171,13 @@ const Settings: React.FC = () => {
               backupClockStart.current = 0;
               setExportController(null);
           }
-          backupRecordPendingRef.current = true;
+          // Bind completion to this particular ZIP, including its manual download link.
+          let recorded = false;
+          const recordBackupOnce = () => {
+              if (recorded) return;
+              recorded = true;
+              markBackupDone();
+          };
           
           const fileName = `Sully_Backup_${mode}_${formatBackupTimestamp()}.zip`;
           if (!Capacitor.isNativePlatform()) {
@@ -2159,23 +2187,19 @@ const Settings: React.FC = () => {
               const url = URL.createObjectURL(blob);
               retainBrowserBackupDownload(blob);
               downloadUrlRef.current = url;
+              recordManualBackupRef.current = recordBackupOnce;
               setDownloadUrl(url);
               setDownloadFileName(fileName);
               setShowExportModal(true);
           }
-          // 原生端与网页主路径统一走 shareOrDownloadBlob：原生壳分片写盘（nativeChunked
-          // 避免 WebView 一次性读入大 ZIP 导致 OOM）再调系统分享面板；网页走 Web Share /
-          // 自动下载。分享被用户取消不算失败，静默返回。
-          const result = await shareOrDownloadBlob({
-              blob,
-              fileName,
-              shareTitle: 'Sully Backup',
-              nativeChunked: true,
-          });
-          if (Capacitor.isNativePlatform() && result !== 'downloaded') await releaseBackupBlob(blob);
-          if (result === 'cancelled') return;
-          // 分享面板和浏览器下载都无从得知用户是否真的存下了文件，交出文件就算备份过。
-          recordBackupOnce();
+          try {
+              const result = await shareOrDownloadBlob({
+                  blob, fileName, shareTitle: 'Sully Backup', nativeChunked: true, systemBackup: true,
+              });
+              if (result !== 'cancelled') recordBackupOnce();
+          } finally {
+              if (Capacitor.isNativePlatform()) await releaseBackupBlob(blob).catch(error => console.warn('[backup] 临时文件清理失败', error));
+          }
       } catch (e: any) {
           if (e?.name === 'AbortError') { addToast('已取消导出', 'info'); return; }
           // 只报导出档位，错误文案是动态串不能进属性
@@ -2220,6 +2244,19 @@ const Settings: React.FC = () => {
       variant: 'warning',
   });
 
+  const confirmLegacyEmotionApi = () => requestConfirm({
+      title: '情绪 API 需要重新配置',
+      message: (
+          <div className="space-y-2">
+              <p>这份备份导出自旧版本，角色各自的情绪 API 恢复后不再生效。</p>
+              <p>情绪 API 现为全局设置，恢复后可在聊天的日程面板里重新配置「情绪 / 意识流 API」；未配置时使用主对话 API。</p>
+          </div>
+      ),
+      confirmText: '继续恢复',
+      cancelText: '取消',
+      variant: 'warning',
+  });
+
   const handleImport = async (e: React.ChangeEvent<HTMLInputElement>, asNewUsers = false) => {
       const file = e.target.files?.[0];
       if (importInputRef.current) importInputRef.current.value = '';
@@ -2239,7 +2276,7 @@ const Settings: React.FC = () => {
       // Pass the File object directly to importSystem
       try {
           backupClockStart.current = performance.now();
-          try { await importSystem(file, { asNewUsers, confirmBackendRestore, confirmCanaryRestore }); }
+          try { await importSystem(file, { asNewUsers, confirmBackendRestore, confirmCanaryRestore, confirmLegacyEmotionApi }); }
           finally { backupClockStart.current = 0; }
       } catch (err: any) {
           if (isBackupImportCancelled(err)) return;
@@ -2263,7 +2300,7 @@ const Settings: React.FC = () => {
 
   const deliverStandaloneBackup = async (blob: Blob, fileName: string, shareTitle: string) => {
       setExportMissingAssets([]);
-      backupRecordPendingRef.current = false; // 模型备份不算系统备份
+      recordManualBackupRef.current = null; // 模型备份不算系统备份
       if (!Capacitor.isNativePlatform()) {
           if (downloadUrlRef.current) URL.revokeObjectURL(downloadUrlRef.current);
           const url = URL.createObjectURL(blob);
@@ -2302,6 +2339,7 @@ const Settings: React.FC = () => {
       let restored = 0;
       let skipped = 0;
       let restoredBytes = 0;
+      const restoredModels = new Map<string, Pick<CharacterProfile, 'videoAvatar' | 'videoAvatarWardrobe'>>();
       try {
           for (let fileIndex = 0; fileIndex < files.length; fileIndex++) {
               const file = files[fileIndex];
@@ -2310,13 +2348,12 @@ const Settings: React.FC = () => {
                       ...progress,
                       label: files.length > 1 ? `[${fileIndex + 1}/${files.length}] ${progress.label}` : progress.label,
                   });
+              }, (character, model) => {
+                  restored++;
+                  restoredBytes += model.byteLength;
+                  restoredModels.set(character.id, { videoAvatar: character.videoAvatar, videoAvatarWardrobe: character.videoAvatarWardrobe });
               });
-              restored += result.restored;
               skipped += result.skipped;
-              restoredBytes += result.restoredBytes;
-              for (const model of result.models) {
-                  updateCharacter(model.characterId, { videoAvatar: model.config });
-              }
           }
           await refreshAvatarModelInventory();
           addToast(
@@ -2330,6 +2367,7 @@ const Settings: React.FC = () => {
           showError('模型备份导入失败', details);
           addToast(restored > 0 ? `已恢复 ${restored} 个模型后中断` : '模型备份导入失败', 'error');
       } finally {
+          for (const [id, models] of restoredModels) updateCharacter(id, models);
           setAvatarModelBackupBusy(false);
           setAvatarModelBackupProgress(null);
           if (avatarModelBackupInputRef.current) avatarModelBackupInputRef.current.value = '';
@@ -2473,7 +2511,7 @@ const Settings: React.FC = () => {
       if (!ok) return;
       setShowCloudRestoreModal(false);
       try {
-          await cloudRestoreFromWebDAV(file, { confirmBackendRestore, confirmCanaryRestore });
+          await cloudRestoreFromWebDAV(file, { confirmBackendRestore, confirmCanaryRestore, confirmLegacyEmotionApi });
       } catch (err: any) {
           if (isBackupImportCancelled(err)) return;
           // 只区分「下载阶段」还是「导入阶段」，报错原文只进 showError / console
@@ -2881,7 +2919,7 @@ const Settings: React.FC = () => {
       )}
 
       {/* Header */}
-      {!floating && <div className="bg-[#fffefe] border-b border-slate-200 shrink-0 z-10 sticky top-0" style={{ paddingTop: 'var(--chrome-top)' }} {...(showSupport || amsgPage || showRealtimeModal ? { inert: '' } : {})} aria-hidden={Boolean(showSupport || amsgPage || showRealtimeModal) || undefined}>
+      {!floating && <div className="bg-[#fffefe] border-b border-slate-200 shrink-0 z-10 sticky top-0" style={{ paddingTop: 'var(--chrome-top)' }} {...(showSupport || amsgPage || showRealtimeModal || showUsage ? { inert: '' } : {})} aria-hidden={Boolean(showSupport || amsgPage || showRealtimeModal || showUsage) || undefined}>
         <div className="flex items-center px-4 py-3">
         <div className="flex items-center gap-2 w-full">
             <BackButton onClick={closeApp} className="text-slate-600" />
@@ -2890,7 +2928,7 @@ const Settings: React.FC = () => {
         </div>
       </div>}
 
-      <div className={floating ? 'flex-1 overflow-y-auto overscroll-contain p-2' : 'flex-1 overflow-y-auto p-5 space-y-6 no-scrollbar pb-20'} {...(showSupport || amsgPage || showRealtimeModal ? { inert: '' } : {})} aria-hidden={Boolean(showSupport || amsgPage || showRealtimeModal) || undefined}>
+      <div className={floating ? 'flex-1 overflow-y-auto overscroll-contain p-2' : 'flex-1 overflow-y-auto p-5 space-y-6 no-scrollbar pb-20'} {...(showSupport || amsgPage || showRealtimeModal || showUsage ? { inert: '' } : {})} aria-hidden={Boolean(showSupport || amsgPage || showRealtimeModal || showUsage) || undefined}>
 
         {!floating && <NavigationBallSettings characters={characters} loadWorlds={() => DB.getWorlds()} />}
         {/* 外观救急入口统一放在设置顶部，无需进入已被错误 CSS 遮住的聊天或日记。 */}
@@ -2948,9 +2986,16 @@ const Settings: React.FC = () => {
             <SettingsTabs prefix="settings-backup" label="备份方式" selected={backupTab} onSelect={setBackupTab}
                 tabs={[{ id: 'local', label: '本地文件' }, { id: 'cloud', label: '云端' }]}>
             {backupTab === 'local' ? <>
+            {/* 自动备份目前只有 iOS 安装包有，见 docs/auto-backup.md */}
+            {isAutoBackupSupported() && <AutoBackupSettings />}
             {listUserSpaces().length > 1 && <fieldset className="mb-4 p-3 bg-white border border-slate-200 rounded-xl"><legend className="text-xs font-bold">先选择导出范围</legend><div role="radiogroup" aria-label="导出范围" className="mt-2 flex bg-slate-50 border border-slate-200 rounded-xl p-1 gap-1">{(['current', 'all'] as const).map(scope => <button key={scope} type="button" role="radio" aria-checked={exportUserScope === scope} onClick={() => setExportUserScope(scope)} className={`flex-1 py-1.5 rounded-lg text-xs font-semibold transition-all ${exportUserScope === scope ? 'bg-primary text-white shadow-sm' : 'text-slate-600 active:bg-white/60'}`}>{scope === 'current' ? '当前用户' : '所有用户'}</button>)}</div><p className="text-xs text-slate-400 mt-2">再选择下面的导出样式。共享素材只打包一次。</p></fieldset>}
             <BackupMissingAssetsNotice items={exportMissingAssets} />
 
+            <div className="mb-3 flex items-center gap-3 rounded-xl border border-slate-200 bg-white p-3">
+                <span className="min-w-0 flex-1 text-[11px] font-bold leading-relaxed text-slate-600">导出文件包含 API 密钥</span>
+                <Switch size="sm" aria-label="导出文件包含 API 密钥" checked={exportApiKeys}
+                    onChange={next => setExportApiKeys(updateBackupPreferences({ includeApiKeys: next }).includeApiKeys)} />
+            </div>
             <div className="mb-3 flex items-start gap-3 rounded-xl border border-slate-200 bg-white p-3">
                 <span className="min-w-0 flex-1 text-[11px] leading-relaxed text-slate-600">
                     <span className="font-bold">导出文件包含主动消息 2.0 的后端连接</span>
@@ -3258,11 +3303,11 @@ const Settings: React.FC = () => {
             </p>
             </>}
             </SettingsTabs>
-            {/* 以下本地、云端共用：存储占用、网页缓存、提醒与维护 */}
-            <StorageUsagePanel onManageFonts={() => {
-                appShortcutLaunch.request({ appId: AppID.Appearance, entryId: 'fonts' });
-                openApp(AppID.Appearance);
-            }} />
+            {/* 以下本地、云端共用：存储用量入口、网页缓存、提醒与维护。存储用量面板在「使用情况」页，悬浮球浮窗里也从这一行打开 */}
+            <button type="button" onClick={() => openUsage('备份与恢复')} className="mb-4 w-full p-3.5 bg-white border border-slate-200 rounded-xl flex items-center justify-between gap-2 text-left">
+                <span className="text-xs font-bold text-slate-600">存储用量</span>
+                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="w-4 h-4 text-slate-400 shrink-0" aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" d="m9 6 6 6-6 6" /></svg>
+            </button>
             <WebCacheControl />
             {/* 备份提醒频率：糯米机数据只在本机，隔 N 天没导出会弹一次提醒 */}
             <div className="mb-4 p-3.5 bg-white border border-slate-200 rounded-xl">
@@ -3516,7 +3561,7 @@ const Settings: React.FC = () => {
             onFocusRequest={detail => setApiTab(detail === 'logs' ? 'logs' : 'chat')}
         >
             <SettingsTabs prefix="settings-api" label="API 类型" selected={apiTab} onSelect={setApiTab}
-                tabs={[{ id: 'chat', label: '对话' }, { id: 'vision', label: '识图' }, { id: 'audio', label: '音频' }, { id: 'video', label: '视频' }, { id: 'logs', label: '调用记录' }]}>
+                tabs={[{ id: 'chat', label: '对话' }, { id: 'vision', label: '识图' }, { id: 'audio', label: '音频' }, { id: 'video', label: '视频' }, { id: 'decision', label: '决策模型' }, { id: 'logs', label: '调用记录' }]}>
             {apiTab === 'chat' ? (
               <div className="api-connection-compact">
             {/* ─── 站点视图（新版）：站点 + 模型双下拉，即选即生效 ─── */}
@@ -3667,7 +3712,7 @@ const Settings: React.FC = () => {
                 )}
             </div>
             ) : apiTab === 'video' ? <div data-companion-video><CompanionVideoSettings key={videoFocus} initialProvider={videoFocus} api={apiConfig}
-              saveVideoApi={config => updateApiConfig(videoProfilePatch(apiConfig, config))}/></div> : apiTab === 'logs' ? <ApiCallLogModal embedded isOpen onClose={() => setApiTab('chat')} /> : (
+              saveVideoApi={config => updateApiConfig(videoProfilePatch(apiConfig, config))}/></div> : apiTab === 'decision' ? <DecisionModelSettings /> : apiTab === 'logs' ? <ApiCallLogModal embedded isOpen onClose={() => setApiTab('chat')} /> : (
               <div data-vision-settings className="api-connection-compact">
                 <div className="rounded-2xl border border-slate-100 bg-white/60 p-3.5 space-y-2">
                     <label htmlFor="chat-image-quality" className="block text-xs font-bold text-slate-600">聊天图片画质</label>
@@ -3947,18 +3992,32 @@ const Settings: React.FC = () => {
                                 onChange={(e) => selectFishModel(e.target.value)}
                                 className="w-full bg-white/50 border border-slate-200/60 rounded-xl px-3 py-2.5 text-sm focus:bg-white transition-all"
                             >
-                                <option value="s2.1-pro-free">s2.1-pro-free —— 免费（同款模型 $0，测试/个人首选）</option>
-                                <option value="s2.1-pro">s2.1-pro —— 付费，质量/延迟更优，生产推荐</option>
+                                <option value="s3-pro-free">s3-pro-free —— 免费（同款模型 $0，测试/个人首选）</option>
+                                <option value="s3-pro">s3-pro —— 付费，最新一代，延迟更低</option>
+                                <option value="s2.1-pro">s2.1-pro —— 上一代付费版</option>
                                 <option value="s2-pro">s2-pro —— 上一代，多说话人 / 自然语言控制</option>
                                 <option value="s1">s1 —— 旧版，(圆括号) 情绪标签</option>
                             </select>
                             <p className="text-[11px] text-slate-400 mt-1 pl-1">
-                                {localFishModel === 's2.1-pro-free'
-                                    ? '免费版：和 s2.1-pro 同一个模型、$0，但首字延迟和并发稳定性不作保证，适合自用测试。选了立即生效。'
+                                {localFishModel.endsWith('-free')
+                                    ? '免费版：和付费版同一个模型、$0，但首字延迟和并发稳定性不作保证，适合自用测试。选了立即生效。'
                                     : '切换立即生效。角色也可在「角色 → 语音」单独覆盖模型（留空则用这里的全局默认）。'}
                             </p>
+                            {isFishS3Model(localFishModel) && (
+                                <div className="mt-3 flex items-center justify-between gap-3 pl-1">
+                                    <div>
+                                        <div className="text-sm font-medium text-slate-700">S3 表演指引</div>
+                                        <p className="text-[11px] text-slate-400 mt-0.5">角色改用自由描述的语气指示和局部语气标签，合成时原样保留</p>
+                                    </div>
+                                    <Switch aria-label="S3 表演指引" checked={apiConfig.fishS3Directions !== false} onChange={next => {
+                                        updateApiConfig(buildOtherApiConfig({ fishS3Directions: next }));
+                                        trackEvent('切换鱼声S3表演指引', { 状态: next ? '开' : '关' });
+                                    }} />
+                                </div>
+                            )}
                             <div className="mt-3">{renderVoicePrompt('fishaudio', '鱼声语音提示词', '聊天和电话使用鱼声时的语音表演指南。',
-                                localVoicePromptFish, setLocalVoicePromptFish, FISH_VOICE_ACTING_GUIDE)}</div>
+                                localVoicePromptFish, setLocalVoicePromptFish,
+                                fishS3DirectionsActive({ ...apiConfig, fishAudioModel: localFishModel }) ? FISH_S3_VOICE_ACTING_GUIDE : FISH_VOICE_ACTING_GUIDE)}</div>
                         </div>
                     ),
                     minimax: (
@@ -4516,6 +4575,11 @@ const Settings: React.FC = () => {
             </div>
         </SettingsSection>
         )}
+        <button type="button" className="amsg-settings-entry" onClick={() => openUsage('设置')}>
+            <span className="amsg-entry-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" d="M10.5 6a7.5 7.5 0 1 0 7.5 7.5h-7.5V6Z" /><path strokeLinecap="round" strokeLinejoin="round" d="M13.5 10.5H21A7.5 7.5 0 0 0 13.5 3v7.5Z" /></svg></span>
+            <span className="min-w-0 flex-1 text-left text-sm font-semibold text-slate-600 tracking-wider">使用情况</span>
+            <svg className="amsg-entry-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" d="m9 6 6 6-6 6" /></svg>
+        </button>
 
         <ActiveMsgSettingsEntry onOpen={openAmsgPage} connected={Boolean(amsgGlobalConfig?.initializedAt && amsgGlobalConfig.workerUrl?.trim())} enabled={amsgGlobalConfig?.workerUrl?.trim() ? isAmsg2GloballyEnabled(amsgGlobalConfig) : undefined} cronPaused={amsgCloudCronPaused} toggling={amsgGlobalToggling} onToggle={next => void handleToggleAmsg2Global(next)} />
 
@@ -5296,9 +5360,16 @@ const Settings: React.FC = () => {
               <p className="text-sm font-bold text-slate-700">备份文件已生成！</p>
               <div className="text-left"><BackupMissingAssetsNotice items={exportMissingAssets} /></div>
               <p className="text-xs text-slate-500">{IS_IOS_PACKAGE ? '如果没有自动保存，请点击下方链接。' : '如果浏览器没有自动下载，请点击下方链接。'}</p>
-              {downloadUrl && <a href={downloadUrl} download={downloadFileName} onClick={recordBackupOnce} className="text-primary text-sm underline block py-2">点击手动下载 .zip</a>}
+              {downloadUrl && <a href={downloadUrl} download={downloadFileName} onClick={() => recordManualBackupRef.current?.()} className="text-primary text-sm underline block py-2">点击手动下载 .zip</a>}
           </div>
       </Modal>
+
+      {/* 使用情况：浮窗模式下也挂在这里，从「备份与恢复」的存储用量一行打开时盖住浮窗内容 */}
+      <SettingsDetailPage isOpen={showUsage} title="使用情况" onClose={() => setShowUsage(false)}>
+          <React.Suspense fallback={<UsageLoading text="正在打开" />}>
+              <UsageStatsPage initialTab={usageTab} onManageFonts={manageFonts} />
+          </React.Suspense>
+      </SettingsDetailPage>
 
       {/* 实时感知全屏设置 */}
       <SettingsDetailPage className="realtime-design" sectionLabel="实时感知"

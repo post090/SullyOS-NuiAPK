@@ -1,7 +1,10 @@
 import { defineConfig } from 'vitest/config';
+import { customAppSandboxPlugin } from './scripts/custom-app-sandbox-plugin';
+
 import { fileURLToPath } from 'node:url';
 
 export default defineConfig({
+  plugins: [customAppSandboxPlugin()],
   resolve: {
     alias: {
       'cloudflare:workers': fileURLToPath(new URL('./test/stubs/cloudflare-workers.ts', import.meta.url)),

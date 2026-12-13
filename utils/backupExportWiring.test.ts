@@ -56,6 +56,34 @@ describe('single-space export store list', () => {
         expect(dbSource).toContain('clearAndAdd(STORE_XHS_OWNED_POSTS, data.xhsOwnedPosts');
     });
 
+    it('exports custom apps under the fields the importer restores; only the package row goes through image handling', () => {
+        expect(fieldByStore.custom_apps).toBe('customApps');
+        expect(fieldByStore.custom_app_data).toBe('customAppData');
+        expect(dbSource).toContain('const rows = await loaded(data.customApps)');
+        expect(dbSource).toContain("clearAndAdd(STORE_CUSTOM_APPS, apps, '自定义 App', true)");
+        expect(dbSource).toContain('const rows = await loaded(data.customAppData)');
+        expect(dbSource).toContain('clearAndAdd(STORE_CUSTOM_APP_DATA,');
+        const noImageStores = ((findVariable('noImageStores') as ts.NewExpression).arguments![0] as ts.ArrayLiteralExpression).elements
+            .filter(ts.isStringLiteral).map(element => element.text);
+        expect(noImageStores).toContain('custom_app_data');
+        expect(noImageStores).not.toContain('custom_apps');
+    });
+
+    it('media-only exports carry only custom app icons, under the field the importer patches onto installed apps', () => {
+        let mediaStores: string[] | undefined;
+        const visit = (node: ts.Node) => {
+            if (ts.isBinaryExpression(node) && node.left.getText(sourceFile) === 'storesToProcess' && ts.isArrayLiteralExpression(node.right)) {
+                mediaStores = node.right.elements.filter(ts.isStringLiteral).map(element => element.text);
+            }
+            ts.forEachChild(node, visit);
+        };
+        visit(findVariable('exportSystem'));
+        expect(mediaStores).toContain('custom_apps');
+        expect(mediaStores).not.toContain('custom_app_data');
+        expect(osContextSource).toContain("storeName === 'custom_apps' && mode === 'media_only' ? 'customAppIcons'");
+        expect(dbSource).toContain('loaded(data.customAppIcons)');
+    });
+
     it('only maps stores that are actually exported', () => {
         for (const store of Object.keys(fieldByStore)) expect(allStores, store).toContain(store);
     });
@@ -74,6 +102,7 @@ describe('last backup time', () => {
         };
         visit(cloud);
         expect(marks[0].getStart()).toBeGreaterThan(okCheck!.getEnd());
+        expect(marks[0].getEnd()).toBeLessThan(callsIn(cloud, 'releaseBackupBlob')[0].getStart());
         for (let parent = marks[0].parent; parent !== cloud; parent = parent.parent) expect(ts.isCatchClause(parent)).toBe(false);
     });
 });
@@ -262,12 +291,16 @@ vi.mock('../components/settings/PushVapidSettingsModal', () => ({ PushVapidSetti
 vi.mock('../components/settings/ApiCallLogModal', () => ({ default: () => null }));
 vi.mock('./avatarModelBackup', () => ({ getAvatarModelBackupInventory: async () => ({ models: [], totalBytes: 0 }) }));
 vi.mock('./shareExport', () => ({ shareOrDownloadBlob: share }));
-vi.mock('./backupReminder', async importOriginal => ({ ...await importOriginal<typeof import('./backupReminder')>(), markBackupDone: vi.fn() }));
+vi.mock('./backupReminder', async importOriginal => {
+    const actual = await importOriginal<typeof import('./backupReminder')>();
+    return { ...actual, markBackupDone: vi.fn(actual.markBackupDone) };
+});
 
 describe('local export', () => {
     let host: HTMLDivElement, root: Root;
     beforeEach(() => {
         vi.clearAllMocks();
+        localStorage.clear();
         vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
         vi.stubGlobal('URL', class extends URL {
             static createObjectURL = () => 'blob:backup';
@@ -300,8 +333,19 @@ describe('local export', () => {
 
     it.each(['downloaded', 'shared'] as const)('records the backup once the file is handed over (%s)', async outcome => {
         share.mockResolvedValue(outcome);
+        const { getBackupReminderState, setBackupReminderIntervalDays, shouldShowBackupReminder } = await import('./backupReminder');
+        const tenDaysAgo = Date.now() - 10 * 86400000;
+        setBackupReminderIntervalDays(1, tenDaysAgo);
+        markBackupDone(tenDaysAgo);
+        vi.mocked(markBackupDone).mockClear();
+        expect(shouldShowBackupReminder()).toBe(true);
         await exportFull();
+        expect(share).toHaveBeenCalledWith(expect.objectContaining({ systemBackup: true }));
         expect(markBackupDone).toHaveBeenCalledOnce();
+        expect(host.textContent).toContain('上次备份是在 0 天前');
+        const completedAt = getBackupReminderState().lastBackupAt;
+        expect(shouldShowBackupReminder(completedAt + 86400000 - 1)).toBe(false);
+        expect(shouldShowBackupReminder(completedAt + 86400000)).toBe(true);
     });
 
     it('does not record a cancelled save or a failed save', async () => {

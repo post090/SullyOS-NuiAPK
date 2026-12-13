@@ -2,6 +2,7 @@ import { getRestorableActiveApp, getRestorableActiveCharacterId, getRestorableSu
 import { recoverNativeChatJobs } from '../utils/runtime/recovery';
 import { getNativeLaunchRoute, getPersistentNativeRuntimeUserEnabled, isNativeRuntimePlatform, startPersistentNativeRuntime } from '../utils/runtime/nativeRuntime';
 import { notifyRoleEvent } from '../utils/runtime/roleEventNotification';
+import { bankMediaRow } from '../utils/bank/cafeBackupMedia';
 import { isPlainBackupMessage } from '../utils/backupMessageRows';
 import { formatUnknownError, requestErrorAdvice, textErrorAdvice, type ErrorAdvice } from '../utils/errorSelfCheck';
 import { migrateFreeWeatherPreference } from '../utils/weatherSources';
@@ -36,9 +37,11 @@ import { initializeFirstUseGuide } from '../utils/firstUseGuide';
 import { startBeautyUsage, stopBeautyUsage, stopBeautyForThemeChange } from '../utils/beautyUsage';
 import { FEEDBACK_INVITATION_KEY, hasPriorFeedbackInstallEvidence, initializeFeedbackInvitation, suppressFeedbackInvitation } from '../utils/feedbackInvitation';
 import { decorationSelection } from '../utils/decorationPriority';
-import { resetLayoutsForLegacyOrder } from '../utils/launcherLayout';
+import { resetLayoutsForLegacyOrder, withoutCustomAppEntries } from '../utils/launcherLayout';
+import type { CustomAppPackage } from '../utils/customApps/types';
 import { needsSquareImageMigration, squareImageMigrationPatch } from '../utils/launcherSquareImageMigration';
 import { isDevDebugAvailable } from '../utils/devDebug';
+import { saveCompanionCustomAction, type CompanionCustomAction } from '../utils/companionWardrobe';
 import React, { createContext, useContext, useEffect, useState, useRef, useCallback, useMemo } from 'react';
 import { generateAvatar } from '../utils/defaultAvatar';
 import { DEFAULT_CHARACTER_NAME, DEFAULT_USER_NAME, avatarAfterRename, upgradeLegacyDefaultUser } from '../utils/defaultProfiles';
@@ -69,7 +72,8 @@ import { isBlobRef, getBlobForRef, restoreBlobRef, migrateDataUrlToRef, migrateA
 import { resolveBlobRefsInRequestBody } from '../utils/apiBlobRefs';
 import { createRestoreImageCache, collectBlobRefs, writeBlobsToZip, readBlobsIndex, restoreBlobsFromZip, restoreAssetFilesInPlace } from '../utils/backupBlobs';
 import { missingBackupAssetsSummary, writeMissingBackupAssets, type BackupExportOptions, type BackupMissingAsset } from '../utils/backupMissingAssets';
-import { readBackupPreferences } from '../utils/backupPreferences';
+import { resolveBackupInclude } from '../utils/backupPreferences';
+import { captureLocalSecrets, restoreLocalSecrets, stripSingleBackupSettings, stripStoreRow, type SecretSnapshot, type SecretTarget } from '../utils/backupSecrets';
 import { mergeAppliedTheme, selectBeautyShareContents, type BeautyShareSelection } from '../utils/beautyShareContents';
 import { initPwaIcon, clearPwaIcon } from '../utils/appIcon';
 import { LEGACY_DEFAULT_WALLPAPER, isLegacyDefaultWallpaper, shouldPreserveLegacyDefaultWallpaper } from '../utils/wallpaperCompat';
@@ -85,6 +89,7 @@ import { ensureCompanionVoiceAssetIdsForBackup, isCompanionVoiceAssetId } from '
 import { collectCharacterCompanionVoiceAssetIds } from '../utils/companionPresets';
 import { invalidateVectorCompactScan } from '../utils/memoryPalace/db';
 import { createBackupArchive, releaseBackupBlob } from '../utils/backupArchive';
+import type { NativeBackupFile, NativeBackupFileTarget } from '../utils/backupArchiveWriter';
 import { streamBackupArrayStore, streamBackupVectors } from '../utils/backupStoreStreaming';
 import { ProactiveChat, getMissCount, incrementMissCount, resetMissCount, MISS_THRESHOLD, getNoResponseCount, incrementNoResponseCount } from '../utils/proactiveChat';
 import { replacePromptPlaceholders } from '../components/chat/ChatConstants';
@@ -120,14 +125,15 @@ import {
   describeReachabilityProbe,
   parseTargetUrl,
   probeOriginReachability,
+  isExpectedAmsgHttpReply,
   shouldLogHttpStatusError,
   shouldProbeReachability,
   type ReceivedResponseHeadersInfo,
 } from '../utils/networkFailureDiagnosis';
 import { captureCallerHint, extractCallerHint, formatDiagnosticTimestamp, identifyNetworkRequestSource, readCompactBuildString, redactRelayTokensInText, sanitizeUrlForLog, setDiagnosticAmsgWorkerUrl } from '../utils/networkRequestSource';
 import { collectStartupTraceReports } from '../utils/taskTraceReport';
-import { startStepTrace, type StepTraceWriter } from '../utils/taskTrace';
-import { INSTALLED_APPS, HIDDEN_APP_NAMES, DOCK_APPS, DEV_ONLY_APP_IDS } from '../constants';
+import { DISCARD_TRACE_STORAGE, startStepTrace, type StepTraceWriter } from '../utils/taskTrace';
+import { INSTALLED_APPS, HIDDEN_APP_NAMES, DOCK_APPS, DEV_ONLY_APP_IDS, isAppInPackage } from '../constants';
 import { isAnalyticsRequestUrl, trackDiaryEvent, trackEvent, shouldReportSnapshot, trackDataScaleOnce, trackCurrentAppearanceOnce, trackContractSettingsOnce, trackCurrentCharSettingsOnce, trackCurrentFeaturesOnce, trackCurrentSARFeaturesOnce } from '../utils/analytics';
 import { loadChatInputPreferences, saveChatInputPreferences } from '../utils/chatInputPreferences';
 import { isUsageReminderEnabled, setUsageReminderEnabled } from '../utils/usageReminder';
@@ -135,7 +141,7 @@ import { collectContractAppearance, collectAppearance, collectCharSettings, coll
 import { parseSparkRetention, readSparkRetention, saveSparkRetention, SPARK_RETENTION_KEY } from '../utils/sparkRetention';
 import { mergeApiConfigUpdate, normalizeApiBaseUrl, normalizeApiConfig, normalizeApiCredential, normalizeApiModel, normalizeApiPreset, normalizeDialogueSlot } from '../utils/apiConfigNormalize';
 import { autoBindUniquePreset, bumpApiConfigVersion, slotFromPreset } from '../utils/apiSlots';
-import { autoBindLegacyStorageSlotsOnce, isSlotActivelyBoundToPreset, pickMigratedGlobalEmotionApi, refreshPresetSnapshotsEverywhere } from '../utils/apiSlotSync';
+import { autoBindLegacyStorageSlotsOnce, claimEmotionApiMigration, isSlotActivelyBoundToPreset, refreshPresetSnapshotsEverywhere } from '../utils/apiSlotSync';
 import { fetchLlm } from '../utils/anthropicApi';
 import { androidModelHttp, useAndroidModelHttp } from '../utils/androidModelHttp';
 import { demoModelFetch, isDemoModelUrl } from '../utils/demoModel';
@@ -178,7 +184,8 @@ import { CONTRACT_APPOINTMENTS_CHANGED } from '../utils/contractAppointments';
 import { markAmsgStateDirty, markAmsgStateDirtyForAll, resumePendingAmsgStateSync, scheduleAmsgLlmCredentialSync, syncAmsgLlmCredentials, syncAmsgToolConfig, syncAmsgToolConfigAndPrompts, wipeAmsgCloudDataForReset } from '../utils/amsgStateSync';
 import { setCharNameRegistry } from '../utils/charNameRegistry';
 import { setMinimaxRegion } from '../utils/minimaxEndpoint';
-import { setElevenLabsModel, setTtsProvider, setVoicePromptOverrides } from '../utils/ttsProvider';
+import { setElevenLabsModel, setFishS3Directions, setTtsProvider, setVoicePromptOverrides } from '../utils/ttsProvider';
+import { fishS3DirectionsActive } from '../utils/fishAudioTts';
 import { DEFAULT_ELEVENLABS_MODEL } from '../utils/elevenLabsModels';
 import { LocalNotifications } from '@capacitor/local-notifications';
 import { Capacitor } from '@capacitor/core';
@@ -204,12 +211,15 @@ import { exportHome3DLocal } from '../utils/home3DBackup';
 import { exportDesktopSkinLocal } from '../utils/desktopSkinBackup';
 import {
   assertSupportedSullyBackup,
+  BackupImportCancelledError,
+  backupHasLegacyEmotionApi,
   buildBackupChannelMeta,
   createImportProgressMarker,
   enforceCanaryBackupGate,
   IMPORT_IN_PROGRESS_KEY,
   isBackupImportCancelled,
   saveRestoreDamagedAssets,
+  spaceArchiveHasLegacyEmotionApi,
 } from '../utils/backupImportPolicy';
 import { createBuiltinSullyLive2DConfig, isBuiltinSullyLive2D, upgradeBuiltinSullyLive2DDefaults } from '../utils/builtinSullyLive2D';
 import { normalizeCharacterRoomAssetsInPlace } from '../utils/roomTemplateAssets';
@@ -418,6 +428,8 @@ export interface ImportSystemOptions {
   confirmBackendRestore?: (workerUrl: string) => boolean | Promise<boolean>;
   /** 正式版遇到 canary 导出的备份包时，在写第一行数据库前请求用户二次确认。 */
   confirmCanaryRestore?: () => boolean | Promise<boolean>;
+  /** 备份导出自全局情绪 API 之前、角色各自带着情绪 API 时，在写库前提醒恢复后要重新配置。 */
+  confirmLegacyEmotionApi?: () => boolean | Promise<boolean>;
 }
 
 export type ResetSystemResult =
@@ -445,6 +457,7 @@ interface OSContextType {
   activeCharacterId: string;
   addCharacter: () => Promise<CharacterProfile>;
   updateCharacter: (id: string, updates: Partial<CharacterProfile> | ((prev: CharacterProfile) => Partial<CharacterProfile>)) => void;
+  saveLive2DAction: (charId: string, assetId: string, action: CompanionCustomAction) => Promise<void>;
   /**
    * 删角色。名下有 amsg2 任务的角色会先 await 云端任务取消 + client_state 清理，
    * 清不掉返回 cloud-cleanup-failed 且**不删本地**（调用方弹「重试 / 仍然删除」，
@@ -509,9 +522,6 @@ interface OSContextType {
   memoryPalaceConfig: MemoryPalaceGlobalConfig;
   updateMemoryPalaceConfig: (updates: Partial<MemoryPalaceGlobalConfig>) => void;
 
-  // 情绪 API（所有角色同步；是否启用仍各自独立）
-  syncEmotionApiToAllCharacters: (api: { baseUrl: string; apiKey: string; model: string } | undefined) => void;
-
   // 远程向量存储配置 (Supabase pgvector)
   remoteVectorConfig: import('../utils/memoryPalace/types').RemoteVectorConfig;
   updateRemoteVectorConfig: (updates: Partial<import('../utils/memoryPalace/types').RemoteVectorConfig>) => void;
@@ -562,7 +572,10 @@ interface OSContextType {
   listCloudBackups: () => Promise<CloudBackupFile[]>;
 
   // System
-  exportSystem: (mode: 'text_only' | 'media_only' | 'full', options?: BackupExportOptions) => Promise<Blob>;
+  exportSystem: {
+    (mode: 'text_only' | 'media_only' | 'full', options: BackupExportOptions & { nativeFile: NativeBackupFileTarget }): Promise<NativeBackupFile>;
+    (mode: 'text_only' | 'media_only' | 'full', options?: BackupExportOptions): Promise<Blob>;
+  };
   importSystem: (fileOrJson: File | string, options?: ImportSystemOptions) => Promise<void>; // Accept File or String
   resetSystem: (options?: { force?: boolean }) => Promise<ResetSystemResult>;
   sysOperation: { status: 'idle' | 'processing', message: string, progress: number }; // Progress state
@@ -599,6 +612,16 @@ interface OSContextType {
   callAutoStart: CallAutoStartConfig | null;
   openCallWithChar: (cfg: CallAutoStartConfig) => void;
   consumeCallAutoStart: () => void;
+  // 自定义 App（docs/custom-apps.md）：运行页按这个标识取包；不是自定义 App 时为 null 或上一次打开的那个
+  activeCustomAppId: string | null;
+  openCustomApp: (id: string) => void;
+  // 带参数打开应用管理：传自定义 App 的标识就直接停在它的详情页，应用管理挂载时取走
+  appManagerFocusId: string | null;
+  openAppManager: (customAppId?: string) => void;
+  // 带着待安装的包打开应用管理（协同工作做的 App），应用管理挂载时取走、直接进安装页
+  appManagerInstallPackage: CustomAppPackage | null;
+  openAppManagerToInstall: (pkg: CustomAppPackage) => void;
+  consumeAppManagerFocus: () => void;
 }
 
 const PREVIOUS_DEFAULT_WALLPAPER = [
@@ -801,7 +824,7 @@ const defaultApiConfig: APIConfig = {
   minimaxGroupId: '',
   minimaxRegion: 'domestic',
   ttsProvider: 'minimax',
-  fishAudioModel: 's2.1-pro',
+  fishAudioModel: 's3-pro',
   elevenLabsApiKey: '',
   elevenLabsModel: DEFAULT_ELEVENLABS_MODEL,
   elevenLabsStability: 0.5,
@@ -1328,13 +1351,18 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
   const [dateAutoStartCharId, setDateAutoStartCharId] = useState<string | null>(null);
   // 语音面试/场景通话 → CallApp：记录场景配置，CallApp 挂载后消费一次并自动进 in-call
   const [callAutoStart, setCallAutoStart] = useState<CallAutoStartConfig | null>(null);
+  const [activeCustomAppId, setActiveCustomAppId] = useState<string | null>(null);
+  const [appManagerFocusId, setAppManagerFocusId] = useState<string | null>(null);
+  const [appManagerInstallPackage, setAppManagerInstallPackage] = useState<CustomAppPackage | null>(null);
 
   // 同一条主动消息可能同时经 'proactive-message-sent' 与 'active-msg-received'
   // 两条事件链路到达这里，各发一次就是用户看到的「重复两条通知」。
   // 双保险：短窗口去重（10s 内同 key 直接跳过）+ 确定性 id（窗口失守时同 id 覆盖不叠加）。
   const recentProactiveNotifKeys = useRef<Map<string, number>>(new Map());
   const sendProactiveNativeNotification = useCallback(async (charId: string, charName: string, body: string) => {
-      if (!Capacitor.isNativePlatform()) return;
+      // iOS 包的消息通知全由推送弹（系统推送或第三方推送），这里收到的是打开 App 后补收的同一条，
+      // 再排本机通知就会重复；App 退到后台后网页代码不跑，本机通知也补不上漏掉的。见 docs/ios-native-push.md。
+      if (!Capacitor.isNativePlatform() || IS_IOS_PACKAGE) return;
       try {
           const key = `${charId}|${body}`;
           const now = Date.now();
@@ -1890,6 +1918,10 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                           if (!relayErrorCode && isCompletedAmsgCancellation(identity, method, response.status, text)) return response;
                           // 旧版 Supabase memory_vectors 云表缺少扩展列时返回 400 42703 / PGRST204，由调用方自动降级兼容列，不误报红条
                           if (identity.category === 'vector-db' && response.status === 400 && /"(?:42703|PGRST204)"/.test(text)) {
+                              return response;
+                          }
+                          // 主动消息 2.0 的补图握手、任务已发完这类正常回复不报红
+                          if (isExpectedAmsgHttpReply({ status: response.status, identity, responseText: text })) {
                               return response;
                           }
                           const routeAdvice = requestErrorAdvice(
@@ -2737,17 +2769,15 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
         }
 
         if (finalChars.length > 0) {
-          // 存量升级：若全局尚未存 emotionApi，从存量角色中收敛出现频次最高的非空情绪副 API（保留角色旧字段兼容正式版）
+          // 存量升级：情绪 API 原先按角色各存一份，收敛进全局设置（每台设备只跑一次）
           try {
             const currentRawApi = localStorage.getItem('os_api_config');
             const parsedRawApi: APIConfig = currentRawApi ? JSON.parse(currentRawApi) : defaultApiConfig;
-            if (!parsedRawApi.emotionApi) {
-              const migratedEmotion = pickMigratedGlobalEmotionApi(finalChars, loadedPresetsForInit);
-              if (migratedEmotion) {
-                const upgradedApi = normalizeApiConfig({ ...defaultApiConfig, ...parsedRawApi, emotionApi: migratedEmotion });
-                setApiConfig(upgradedApi);
-                localStorage.setItem('os_api_config', JSON.stringify(upgradedApi));
-              }
+            const migratedEmotion = claimEmotionApiMigration(localStorage, parsedRawApi.emotionApi, finalChars, loadedPresetsForInit);
+            if (migratedEmotion) {
+              const upgradedApi = normalizeApiConfig({ ...defaultApiConfig, ...parsedRawApi, emotionApi: migratedEmotion });
+              setApiConfig(upgradedApi);
+              localStorage.setItem('os_api_config', JSON.stringify(upgradedApi));
             }
           } catch { /* ignore */ }
 
@@ -3346,6 +3376,10 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
   useEffect(() => {
     setElevenLabsModel(apiConfig.elevenLabsModel);
   }, [apiConfig.elevenLabsModel]);
+  // 鱼声 S3 表演指引同理：聊天 / 电话拼提示词时靠单例知道该给哪份指南。
+  useEffect(() => {
+    setFishS3Directions(fishS3DirectionsActive(apiConfig));
+  }, [apiConfig.fishAudioModel, apiConfig.fishS3Directions]);
   // 同步用户自定义语音表演指南（同上：chatPrompts 拿不到 apiConfig，靠单例读最新值）。
   useEffect(() => {
     setVoicePromptOverrides(apiConfig.voicePrompts);
@@ -4560,9 +4594,6 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
     setApiConfig(newConfig);
     localStorage.setItem('os_api_config', JSON.stringify(newConfig));
     bumpApiConfigVersion();
-    if ('emotionApi' in updates) {
-      syncEmotionApiToAllCharacters(newConfig.emotionApi);
-    }
     if (touchedMainConn || 'presetId' in updates || 'emotionApi' in updates || 'stream' in updates || 'temperature' in updates || 'maxTokens' in updates) {
       scheduleAmsgLlmCredentialSync(newConfig);
     }
@@ -4591,21 +4622,21 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
       try {
           setSysOperation({ status: 'processing', message: '正在打包备份数据...', progress: 0 });
           // 个人云备份用于换机恢复，必须保留原后台身份和密钥。不能被文件分享的脱敏偏好剥掉。
-          const blob = await exportSystem(mode, { userScope: 'all', includeBackendConnection: true });
+          // API 密钥同理：云备份是自己换机用的，不受文件导出那个开关影响。
+          const blob = await exportSystem(mode, { userScope: 'all', includeBackendConnection: true, includeApiKeys: true });
 
           setSysOperation({ status: 'processing', message: '正在上传到云端...', progress: 50 });
           const filename = `Sully_Backup_${mode}_${formatBackupTimestamp()}.zip`;
-          const result = await uploadBackup(cloudBackupConfig, blob, filename, (pct) => {
-              setSysOperation(prev => ({ ...prev, message: `上传中 ${pct}%...`, progress: 50 + pct * 0.45 }));
-          }).finally(() => releaseBackupBlob(blob));
-
-          if (!result.ok) {
-              throw new Error(result.message);
+          try {
+              const result = await uploadBackup(cloudBackupConfig, blob, filename, (pct) => {
+                  setSysOperation(prev => ({ ...prev, message: `上传中 ${pct}%...`, progress: 50 + pct * 0.45 }));
+              });
+              if (!result.ok) throw new Error(result.message);
+              markBackupDone();
+              updateCloudBackupConfig({ lastBackupTime: formatBackupTimestamp(), lastBackupSize: blob.size });
+          } finally {
+              await releaseBackupBlob(blob).catch(error => console.warn('[backup] 临时文件清理失败', error));
           }
-          markBackupDone();
-
-          // Update last backup time
-          updateCloudBackupConfig({ lastBackupTime: Date.now(), lastBackupSize: blob.size });
 
           // Cleanup old backups (keep latest 5)
           await cleanupOldBackups(cloudBackupConfig, 5).catch(() => {});
@@ -4725,26 +4756,6 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
     }
   };
 
-  // 情绪 API 同步到所有角色：API 字段（baseUrl/apiKey/model）所有角色共用，
-  // 各角色自身的 enabled 标志保持不变。
-  // 注意：与记忆宫殿副 API（memoryPalaceConfig.lightLLM）完全独立，两者各管各的。
-  const syncEmotionApiToAllCharacters = (api: { baseUrl: string; apiKey: string; model: string } | undefined) => {
-    // 先在 updater 外算好新数组再落库：DB 写放进 setState updater 会在 StrictMode
-    // 下双跑造成双写，且失败静默、写序不可控。
-    const updated = characters.map(c => {
-      const prevEmotion = c.emotionConfig;
-      const nextEmotion = {
-        enabled: !!prevEmotion?.enabled,
-        ...(api && api.baseUrl ? { api: { baseUrl: api.baseUrl, apiKey: api.apiKey, model: api.model } } : {}),
-      };
-      return normalizeCharacterImpression({ ...c, emotionConfig: nextEmotion });
-    });
-    setCharacters(updated);
-    Promise.allSettled(updated.map(c => DB.saveCharacter(c))).then(rs => {
-      const failed = rs.filter(r => r.status === 'rejected').length;
-      if (failed) console.warn(`[EmotionSync] ${failed} 个角色情绪 API 落库失败`);
-    });
-  };
   const updateRemoteVectorConfig = (updates: Partial<typeof defaultRemoteVectorConfig>) => {
     const newConfig = { ...remoteVectorConfig, ...updates };
     setRemoteVectorConfig(newConfig);
@@ -4797,7 +4808,6 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
     }
     if (prevApi.emotionApi && isSlotActivelyBoundToPreset(prevApi.emotionApi, id)) {
       nextApi = { ...nextApi, emotionApi: freshSlot };
-      syncEmotionApiToAllCharacters(freshSlot);
       apiChanged = true;
     }
     for (const key of ['companionDialogueApi', 'companionQuickApi'] as const) {
@@ -4909,11 +4919,10 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
             }).catch(error=>console.warn('[Home3D] 共享经历快照刷新失败',error));
           }
           // 思考过程展示开关决定定时任务带不带思考参数（冻在远端任务行上），变了也要刷一遍。
-          // 情绪开关和情绪 API 决定定时任务带不带 emotion 引用、那一行凭据是什么，变了同样要刷。
+          // 情绪开关决定定时任务带不带 emotion 引用，变了同样要刷。
           if (JSON.stringify(before?.dialogueApi) !== JSON.stringify(target.dialogueApi)
             || !!before?.showThinkingChain !== !!target.showThinkingChain
-            || !!before?.emotionConfig?.enabled !== !!target.emotionConfig?.enabled
-            || JSON.stringify(before?.emotionConfig?.api) !== JSON.stringify(target.emotionConfig?.api)) {
+            || !!before?.emotionConfig?.enabled !== !!target.emotionConfig?.enabled) {
             // Fresh snapshot also distinguishes consecutive role-only changes during an upload.
             syncAmsgLlmCredentials({ ...apiConfig });
           }
@@ -4931,6 +4940,11 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
       }
       return updated;
     });
+  };
+  const saveLive2DAction = async (charId: string, assetId: string, action: CompanionCustomAction) => {
+    await DB.saveLive2DAction(charId, assetId, action);
+    setCharacters(previous => previous.map(character => character.id === charId
+      ? { ...character, ...saveCompanionCustomAction(character, assetId, action) } : character));
   };
   const deleteCharacter = async (id: string, options?: { force?: boolean }): Promise<DeleteCharacterResult> => {
     const target = characters.find(c => c.id === id);
@@ -5526,7 +5540,9 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
       const pack = { type: 'sully_appearance_preset', version: 1, ...preset };
       // 预设里的壁纸可能是 blobref 令牌（本机 blob_assets），导出到别的设备会失效——
       // 先深拷贝再把令牌解析回 data:image，保证导出文件自包含可移植。
-      const exportPreset = deepCloneForExport(selection ? selectBeautyShareContents(pack, selection) : pack);
+      // 不带勾选的导出（美化投稿、分享面板先取整份再按勾选裁）也去掉自定义 App 的桌面条目：所有往外走的预设都经过这里
+      const exportPreset = deepCloneForExport(selection ? selectBeautyShareContents(pack, selection) : { ...pack, theme: withoutCustomAppEntries(pack.theme) });
+      if (exportPreset.theme) delete exportPreset.theme.chatWhiteboxBackground;
       await resolveBlobRefsDeep(exportPreset);
       // 外观字体在本机只是字体库编号，导出文件要自包含：换回内嵌的字体文件；文件已不在就不带字体。
       const exportTheme = exportPreset.theme;
@@ -5578,31 +5594,40 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
   };
 
   // --- MODIFIED EXPORT SYSTEM WITH SEPARATED ASSETS ZIP ---
-  const exportSystem = async (
+  const exportSystem = (async (
       mode: 'text_only' | 'media_only' | 'full',
       exportOptions: BackupExportOptions = {},
-  ): Promise<Blob> => withScreenAwake(async () => {
+  ): Promise<Blob | NativeBackupFile> => {
+    // 写原生文件就是 iOS 自动备份：不出声，不弹进度和提示、不申请常亮、不留中断留痕（docs/auto-backup.md）。
+    const quiet = !!exportOptions.nativeFile;
+    const setOp: typeof setSysOperation = quiet ? () => undefined : setSysOperation;
+    const toast: typeof addToast = quiet ? () => undefined : addToast;
+    const run = async (): Promise<Blob | NativeBackupFile> => {
       // 单用户导出的中断留痕：正常结束、报错结束都在 finally 删掉，只有闪退、被系统杀掉时留下（utils/taskTrace.ts）。
       let exportTrace: StepTraceWriter | undefined;
       let archive: ReturnType<typeof createBackupArchive> | undefined;
       let graphSnapshot: ReturnType<typeof openBackupReadSnapshot> | undefined;
       try {
-          setSysOperation({ status: 'processing', message: '正在初始化打包引擎...', progress: 0 });
-          // 文件导出由用户选择是否带连接；个人云备份显式要求完整恢复配置。
-          const includeBackendConnection = exportOptions.includeBackendConnection ?? readBackupPreferences().includeBackendConnection;
+          setOp({ status: 'processing', message: '正在初始化打包引擎...', progress: 0 });
+          // 文件导出（手动、iOS 自动备份）按用户的两个开关；个人云备份显式要求两样都带。
+          const include = resolveBackupInclude(exportOptions);
+          const { includeBackendConnection, includeApiKeys } = include;
 
           if (listUserSpaces().length > 1) {
-              const { exportUserSpaces } = await import('../utils/userSpaceBackup');
-              const result = await exportUserSpaces(mode, exportOptions.userScope || 'current', (message, progress) => setSysOperation({ status: 'processing', message: `${message}\n总进度约 ${Math.floor(progress)}%`, progress }), includeBackendConnection, items => {
+              const { exportUserSpaces, exportUserSpacesToFile } = await import('../utils/userSpaceBackup');
+              if (exportOptions.nativeFile) {
+                  return await exportUserSpacesToFile(mode, exportOptions.userScope || 'current', include, exportOptions.nativeFile, exportOptions.onMissingAssets, exportOptions.signal);
+              }
+              const result = await exportUserSpaces(mode, exportOptions.userScope || 'current', (message, progress) => setOp({ status: 'processing', message: `${message}\n总进度约 ${Math.floor(progress)}%`, progress }), include, items => {
                   exportOptions.onMissingAssets?.(items);
-                  if (items.length) addToast(missingBackupAssetsSummary(items), 'info');
+                  if (items.length) toast(missingBackupAssetsSummary(items), 'info');
               }, exportOptions.signal);
-              setSysOperation({ status: 'idle', message: '', progress: 0 });
+              setOp({ status: 'idle', message: '', progress: 0 });
               return result;
           }
-          exportTrace = startStepTrace('singleExport', { 导出样式: ({ full: '整合备份', text_only: '纯文字备份', media_only: '媒体与美化素材' } as const)[mode] ?? mode });
+          exportTrace = startStepTrace('singleExport', { 导出样式: ({ full: '整合备份', text_only: '纯文字备份', media_only: '媒体与美化素材' } as const)[mode] ?? mode }, quiet ? DISCARD_TRACE_STORAGE : undefined);
           exportTrace.step('读取外观与设置');
-          const zip = archive = createBackupArchive(exportOptions.signal);
+          const zip = archive = createBackupArchive(exportOptions.signal, exportOptions.nativeFile);
           const assetsFolder = zip.folder("assets");
           let assetCount = 0;
           let malformedImageCount = 0;
@@ -5766,7 +5791,9 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
               'job_sessions', 'job_positions', 'job_notes', 'job_resumes', 'job_profile',
               // 角色小红书主页存档（xhs_owned_posts）——角色发过的帖子原文，
               // 导入端有「角色小红书主页」恢复段，不在清单则备份不含
-              'xhs_owned_posts'
+              'xhs_owned_posts',
+              // 自定义 App 的包和数据随整合 / 文字包走；媒体包只带图标（docs/custom-apps.md「数据」）
+              'custom_apps', 'custom_app_data'
           ];
 
           if (mode === 'full') {
@@ -5776,7 +5803,8 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           } else if (mode === 'media_only') {
               // media_only now includes themes/assets for complete media backup
               storesToProcess = ['gallery', 'emojis', 'emoji_categories', 'journal_stickers', 'user_profile', 'characters', 'messages', 'themes', 'assets', 'bank_data',
-                  'pixel_home_assets', 'pixel_home_layouts', 'daily_schedule', 'cc_custom_parts'];
+                  'pixel_home_assets', 'pixel_home_layouts', 'daily_schedule', 'cc_custom_parts',
+                  'custom_apps'];
           }
 
           // Fetch Social App & Room Assets (Optional, depends on mode)
@@ -6035,6 +6063,12 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
               }
           }
 
+          // 关了「导出文件包含 API 密钥」：设置字段在这里去掉，表数据在下面逐行打包时去掉（utils/backupSecrets.ts）。
+          if (!includeApiKeys) {
+              stripSingleBackupSettings(backupData as Record<string, any>);
+              backupData.apiKeysStripped = true;
+          }
+
           const counts = await Promise.all(storesToProcess.map(name => DB.countStoreRows(name)));
           const recordBudget = counts.reduce((sum, count) => sum + Math.max(1, count), 0) || 1;
           const tableNames: Record<string, string> = {
@@ -6110,7 +6144,9 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
               'xhs_owned_posts',
               'character_groups',
               'story_theaters', 'story_theater_presets',
-              'med_plans', 'life_record_settings'
+              'med_plans', 'life_record_settings',
+              // App 数据的 value 是 App 写的 JSON 文本，原样带走，不剥图也不抽图
+              'custom_app_data'
           ]);
 
           // Array stores share a cursor path in all export modes. Only singleton
@@ -6188,6 +6224,8 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
               job_resumes: 'jobResumes',
               job_profile: 'jobProfiles',
               workout_routines: 'workoutRoutines',
+              custom_apps: 'customApps',
+              custom_app_data: 'customAppData',
           };
           const prewrittenStores: BackupManifest['stores'] = {};
           const stickerLinks = legacyStickerLinks(await DB.getEmojis());
@@ -6208,7 +6246,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
               const reportRows = (done: number) => {
                   const progress = 80 * (startWeight + Math.min(done, expected)) / recordBudget;
                   const countsText = done <= expected ? `${done.toLocaleString()} / ${expected.toLocaleString()} 条` : `已读 ${done.toLocaleString()} 条`;
-                  setSysOperation({ status: 'processing', progress,
+                  setOp({ status: 'processing', progress,
                       message: `正在打包${tableNames[storeName] ?? storeName}\n${countsText} · 总进度约 ${Math.floor(progress)}%` });
                   lastReport = performance.now();
               };
@@ -6226,6 +6264,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
               const arrayField = backupArrayFieldByStore[storeName];
               if (arrayField) {
                   const field = storeName === 'characters' && mode === 'media_only' ? 'mediaAssets'
+                      : storeName === 'custom_apps' && mode === 'media_only' ? 'customAppIcons'
                       : storeName === 'assets' && mode === 'text_only' ? 'activityTextAssets' : arrayField;
                   prewrittenStores[field] = await streamBackupArrayStore(zip, storeName, field, {
                       scan: graphSnapshot?.scan,
@@ -6236,6 +6275,8 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                               exportTrace?.step(traceStep, index + 1, expected, '条');
                           }
                           item = portableEmojiRow(storeName, item, stickerLinks);
+                          if (mode === 'media_only' && storeName === 'bank_data') item = bankMediaRow(item);
+                          if (!includeApiKeys) item = stripStoreRow(storeName, item);
                           if (storeName === 'characters') {
                               normalizeCharacterRoomAssetsInPlace(item);
                               if (mode !== 'text_only') {
@@ -6295,6 +6336,11 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                               };
                               return processObject(extracted, `characters[${index}](id=${String(c.id).slice(0, 80)})`);
                           }
+                          // 媒体包只带自定义 App 的图标，恢复时补到本机已装的同一个 App 上；代码和数据跟文字包走。
+                          if (mode === 'media_only' && storeName === 'custom_apps') {
+                              // 用户换过图标的再带上包里原图标的留底（packageIcon），没换过的没有这个字段。
+                              return item.icon ? processObject({ id: item.id, icon: item.icon, packageIcon: item.packageIcon }, `custom_apps[${index}](id=${String(item.id).slice(0, 80)})`) : undefined;
+                          }
                           if (noImageStores.has(storeName) || (storeName === 'messages' && isPlainBackupMessage(item, mode === 'text_only'))) return item;
                           if (mode === 'text_only') return stripTextOnlyMedia(item);
                           return processObject(item, `${storeName}[${index}]`);
@@ -6314,7 +6360,9 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
               }
 
               // Singleton stores keep their original restore semantics.
-              const rawData = await DB.getRawStoreData(storeName);
+              const storedData = await DB.getRawStoreData(storeName);
+              const rawData = includeApiKeys ? storedData
+                  : Array.isArray(storedData) ? storedData.map(row => stripStoreRow(storeName, row)) : stripStoreRow(storeName, storedData);
               const processedData = mode === 'text_only'
                   ? stripTextOnlyMedia(rawData) : processObject(rawData, storeName);
               switch (storeName) {
@@ -6336,7 +6384,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
               await new Promise(resolve => setTimeout(resolve, 10));
           }
 
-          setSysOperation({ status: 'processing', message: '正在写备份目录 · 总进度约 80%', progress: 80 });
+          setOp({ status: 'processing', message: '正在写备份目录 · 总进度约 80%', progress: 80 });
           exportTrace.step('写出分片');
 
           // --- v2 分片序列化（替代老的单根 data.json）---
@@ -6365,7 +6413,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           // base64），附 blobs/index.json。图已丢的令牌跳过——死令牌留在 JSON 里，
           // 恢复端渲染为空，与 v2 置空串的用户可见结果等价。
           if (collectSerialized && referencedBlobTokens.size > 0) {
-              setSysOperation({ status: 'processing', message: '正在打包图片和附件 · 总进度约 80%', progress: 80 });
+              setOp({ status: 'processing', message: '正在打包图片和附件 · 总进度约 80%', progress: 80 });
               exportTrace.step('打包图片二进制', 0, referencedBlobTokens.size, '张');
               let lastBlobReport = 0;
               let lastBlobYield = performance.now();
@@ -6383,7 +6431,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                           if (performance.now() - lastBlobReport < 250 && done < total) return;
                           lastBlobReport = performance.now();
                           const progress = 80 + 10 * done / total;
-                          setSysOperation({ status: 'processing', progress, message: `正在打包图片和附件\n${done.toLocaleString()} / ${total.toLocaleString()} 项 · 总进度约 ${Math.floor(progress)}%` });
+                          setOp({ status: 'processing', progress, message: `正在打包图片和附件\n${done.toLocaleString()} / ${total.toLocaleString()} 项 · 总进度约 ${Math.floor(progress)}%` });
                       },
                   },
               );
@@ -6409,47 +6457,46 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           // 进度提示：每 ~5% 更新一次（避免高频 React 重渲染），同时让进度
           // 条按尾段待写字节推进。
           let lastReportedPercent = -10;
-          const content = await zip.generateBlob(
-              (metadata) => {
-                  const p = metadata.percent;
-                  exportTrace?.step('压缩', Math.floor(p), 100, '%');
-                  if (p - lastReportedPercent >= 5 || (p >= 99 && lastReportedPercent < 99)) {
-                      lastReportedPercent = p;
-                      setSysOperation({
-                          status: 'processing',
-                          message: `正在写出 ZIP · 总进度约 ${90 + Math.floor(p * 0.09)}%`,
-                          progress: 90 + Math.floor(p * 0.09),
-                      });
-                  }
+          const onZipProgress = (metadata: { percent: number }) => {
+              const p = metadata.percent;
+              exportTrace?.step('压缩', Math.floor(p), 100, '%');
+              if (p - lastReportedPercent >= 5 || (p >= 99 && lastReportedPercent < 99)) {
+                  lastReportedPercent = p;
+                  setOp({
+                      status: 'processing',
+                      message: `正在写出 ZIP · 总进度约 ${90 + Math.floor(p * 0.09)}%`,
+                      progress: 90 + Math.floor(p * 0.09),
+                  });
               }
-          );
+          };
+          const content = exportOptions.nativeFile ? await zip.generateFile(onZipProgress) : await zip.generateBlob(onZipProgress);
 
-          setSysOperation({ status: 'idle', message: '', progress: 100 });
+          setOp({ status: 'idle', message: '', progress: 100 });
           exportOptions.onMissingAssets?.(missingAssets);
-          if (missingAssets.length) addToast(missingBackupAssetsSummary(missingAssets), 'info');
+          if (missingAssets.length) toast(missingBackupAssetsSummary(missingAssets), 'info');
           if (malformedImageCount > 0) {
               console.warn(`[Backup] 备份已完成，已从导出副本跳过 ${malformedImageCount} 处损坏图片`, malformedImageDiagnostics);
-              addToast(`备份已生成，已跳过 ${malformedImageCount} 处无法恢复的损坏图片；其他数据已正常保存`, 'info');
+              toast(`备份已生成，已跳过 ${malformedImageCount} 处无法恢复的损坏图片；其他数据已正常保存`, 'info');
           }
           return content;
 
       } catch (e: any) {
           const errMsg = e == null ? 'IndexedDB transaction aborted' : formatUnknownError(e, '未知错误');
           if (exportOptions.signal?.aborted) {
-              setSysOperation({ status: 'idle', message: '', progress: 0 });
+              setOp({ status: 'idle', message: '', progress: 0 });
               throw exportOptions.signal.reason;
           }
           console.error("Export Failed", e ?? errMsg);
-          setSysOperation({ status: 'idle', message: '', progress: 0 });
-          // e.message 可能是对象（Capacitor FilesystemException 等），String() 兜底
-          const reason = (e && (e.message || String(e))) || '未知错误';
-          throw new Error("导出失败: " + (typeof reason === 'string' ? reason : String(reason)));
+          setOp({ status: 'idle', message: '', progress: 0 });
+          throw new Error("导出失败: " + errMsg, e != null ? { cause: e } : undefined);
       } finally {
           await graphSnapshot?.close().catch(() => undefined);
           await archive?.abort();
           exportTrace?.clear();
       }
-  });
+    };
+    return quiet ? run() : withScreenAwake(run);
+  }) as OSContextType['exportSystem'];
 
   const importSystem = (
       fileOrJson: File | string,
@@ -6578,6 +6625,9 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                       const { importUserSpaces } = await import('../utils/userSpaceBackup');
                       const spaceManifest = JSON.parse(await loadedZip.file('user-spaces.json')!.async('string'));
                       await enforceCanaryBackupGate(spaceManifest, { confirmCanaryRestore: importOptions.confirmCanaryRestore });
+                      if (importOptions.confirmLegacyEmotionApi
+                          && await spaceArchiveHasLegacyEmotionApi(spaceManifest, path => loadedZip.file(path)?.async('string') ?? Promise.resolve(null))
+                          && !await importOptions.confirmLegacyEmotionApi()) throw new BackupImportCancelledError();
                       const allowBackend = !importOptions.asNewUsers && backupHasBackendConnection(spaceManifest.backend) && importOptions.confirmBackendRestore
                           ? await importOptions.confirmBackendRestore(String(spaceManifest.backend.workerUrl).trim()) : false;
                       const imported = await importUserSpaces(loadedZip, allowBackend, { ...userSpaceWriteHooks, asNewUsers: importOptions.asNewUsers });
@@ -6633,6 +6683,8 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           // 备份一旦命中特征就整包拒绝，不能出现“导入了一半才报错”的状态。
           assertSupportedSullyBackup(data);
           await enforceCanaryBackupGate(data as any, { confirmCanaryRestore: importOptions.confirmCanaryRestore });
+          if (importOptions.confirmLegacyEmotionApi && await backupHasLegacyEmotionApi(data)
+              && !await importOptions.confirmLegacyEmotionApi()) throw new BackupImportCancelledError();
           if (importOptions.asNewUsers) {
               showImportProgress('database', '正在迁入独立用户...', 30, { current: '整理聊天、记忆与素材关联' });
               const { importLegacyAsIndependentUser } = await import('../utils/legacyIndependentUserImport');
@@ -6701,6 +6753,14 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
 
           if (data.characters && listUserSpaces().length > 1) {
               await (await import('../utils/userSpaceData')).assertUniqueSpaceCharacters(new Map([[SESSION_SPACE_ID, await readBackupField(data.characters)]]));
+          }
+          // 不含 API 密钥的备份：写库前把本机现有的密钥抄一份，恢复完填回仍为空的位置（utils/backupSecrets.ts）。
+          let secretTarget: SecretTarget | undefined;
+          let keptSecrets: SecretSnapshot | undefined;
+          if (data.apiKeysStripped === true) {
+              const { openCollaborationSpace } = await import('../features/collaboration/store');
+              secretTarget = { storage: localStorage, db: await openDB(), collab: await openCollaborationSpace(SESSION_SPACE_ID) };
+              keptSecrets = await captureLocalSecrets(secretTarget);
           }
           // 只读校验到此全部通过，下面第一次写库（先图片库、后各表），从这里起中断才需要提示重新导入。
           importMarker.beginWrite();
@@ -6979,6 +7039,13 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
               await DB.saveAsset('room_custom_assets_list', JSON.stringify(migratedAssets));
           }
 
+          // 设置和表都写完了，在读回角色、跟云端对账之前把本机的密钥填回去，上传的凭据才是完整的。
+          if (secretTarget && keptSecrets) {
+              await restoreLocalSecrets(secretTarget, keptSecrets);
+              // 主 API 的凭据同步到点时读的是本地设置，已经填回；实时感知的凭据下面直接拿 data 上传，换成填回后的。
+              if (data.realtimeConfig) data.realtimeConfig = JSON.parse(localStorage.getItem('os_realtime_config') || 'null') ?? data.realtimeConfig;
+          }
+
           const restoredChars = await DB.getAllCharacters();
           const groupsList = await DB.getGroups();
           const themes = await DB.getThemes();
@@ -7164,8 +7231,8 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
     }
   };
   const openApp = (appId: AppID) => {
-    // iOS 包不带小红书（docs/ios-package.md）：快捷入口或旧代码直接打开也不进去。
-    if ((appId === AppID.XhsFreeRoam || appId === AppID.XhsStock) && !packageHas('xiaohongshu')) return;
+    // iOS 包不带小红书和自定义 App（docs/ios-package.md）：快捷入口或旧代码直接打开也不进去。
+    if (!isAppInPackage(appId)) return;
     // 有挂起的见面时，不管从哪个入口打开见面都回到它：当前角色和见面一起切回去，
     // 同一次渲染里生效，DateApp 挂载第一帧就是那个角色。
     if (appId === AppID.Date && suspendedDateRef.current) setActiveCharacterId(suspendedDateRef.current.charId);
@@ -7188,6 +7255,23 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
     setActiveApp(AppID.Call);
   };
   const consumeCallAutoStart = () => setCallAutoStart(null);
+  const openCustomApp = (id: string) => {
+    if (!packageHas('customApps')) return;
+    setActiveCustomAppId(id);
+    openApp(AppID.CustomApp);
+  };
+  // 从运行页菜单跳进应用管理：带上这个自定义 App，应用管理挂载时直接停在它的详情页
+  const openAppManager = (customAppId?: string) => {
+    if (!packageHas('customApps')) return;
+    setAppManagerFocusId(customAppId ?? null);
+    openApp(AppID.AppManager);
+  };
+  const openAppManagerToInstall = (pkg: CustomAppPackage) => {
+    if (!packageHas('customApps')) return;
+    setAppManagerInstallPackage(pkg);
+    openApp(AppID.AppManager);
+  };
+  const consumeAppManagerFocus = () => { setAppManagerFocusId(null); setAppManagerInstallPackage(null); };
   const unlock = () => setIsLocked(false);
 
   const suspendCall = (info: { charId: string; charName: string; charAvatar?: string; startedAt: number; bubbles?: any[]; sessionId?: string; elapsedSeconds?: number; voiceLang?: string; pendingAvatarTouches?: AvatarTouchRecord[] }) => {
@@ -7255,6 +7339,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
     activeCharacterId,
     addCharacter,
     updateCharacter,
+    saveLive2DAction,
     deleteCharacter,
     setActiveCharacterId,
     characterGroups,
@@ -7293,7 +7378,6 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
     updateRealtimeConfig,
     memoryPalaceConfig,
     updateMemoryPalaceConfig,
-    syncEmotionApiToAllCharacters,
     remoteVectorConfig,
     updateRemoteVectorConfig,
     customThemes,
@@ -7346,7 +7430,14 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
     consumeDateAutoStart,
     callAutoStart,
     openCallWithChar,
-    consumeCallAutoStart
+    consumeCallAutoStart,
+    activeCustomAppId,
+    openCustomApp,
+    appManagerFocusId,
+    openAppManager,
+    appManagerInstallPackage,
+    openAppManagerToInstall,
+    consumeAppManagerFocus,
   };
 
   return (

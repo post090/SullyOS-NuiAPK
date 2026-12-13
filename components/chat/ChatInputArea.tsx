@@ -1,5 +1,5 @@
 import { disableCredentialAutofill } from '../../utils/credentialAutofill';
-import PhotoSendDialog from './PhotoSendDialog';
+import AlbumPhotoPicker from './AlbumPhotoPicker';
 import EmojiExportDialog from './EmojiExportDialog';
 import EmojiHealthDialog from './EmojiHealthDialog';
 import EmojiImage from './EmojiImage';
@@ -39,6 +39,7 @@ interface ChatInputAreaProps {
     showPanel: 'none' | 'actions' | 'emojis' | 'chars' | 'voice';
     voiceConfig?: APIConfig;
     onToggleVoice?: () => void;
+    voiceInMenuOnly?: boolean;
     onSendVoice?: (text: string, recording?: Blob) => Promise<void>;
     setShowPanel: (v: 'none' | 'actions' | 'emojis' | 'chars') => void;
     onSend: () => void;
@@ -78,7 +79,7 @@ interface ChatInputAreaProps {
     onPanelAction: (type: string, payload?: any) => void;
     /** 发本地音频；不传则不显示「音频」入口。 */
     onAudioSelect?: (file: File) => void;
-    onImageSelect: (file: File, original?: boolean) => void;
+    onImageSelect: (file: File, original?: boolean) => void | Promise<void>;
     defaultOriginalPhoto?: boolean;
     isSummarizing: boolean;
     // Categories Support
@@ -110,7 +111,7 @@ interface ChatInputAreaProps {
 const ChatInputArea: React.FC<ChatInputAreaProps> = ({
     input, setInput, isTyping, selectionMode, compactHome=false, awayMessageOn=false,
     showPanel, setShowPanel, onSend, onDeleteSelected, onForwardSelected, onFavoriteSelected, favoriteSelectedCount = 0, selectedCount,
-    sendButtonGenerates = false, enterToSend = true, onGenerate, voiceConfig, onToggleVoice, onSendVoice,
+    sendButtonGenerates = false, enterToSend = true, onGenerate, voiceConfig, onToggleVoice, voiceInMenuOnly = false, onSendVoice,
     autoReplyEnabled = false, autoReplySeconds = null, onCancelAutoReply, onInputFocusChange,
     emojis, characters = [], activeCharacterId = '', onCharSelect = () => {},
     emojiSuggestionsEnabled = false, suggestionEmojis = emojis, onManageEmojis, fullEmojiLibrary, onRemoveInvalidEmojis,
@@ -143,6 +144,7 @@ const ChatInputArea: React.FC<ChatInputAreaProps> = ({
     useEffect(() => setCameraOpen(false), [activeCharacterId]);
     const textareaRef = useRef<HTMLTextAreaElement>(null);
     const inputBarRef = useRef<HTMLDivElement>(null);
+    const actionsButtonRef = useRef<HTMLButtonElement>(null);
     const sendButtonRef = useRef<HTMLButtonElement>(null);
     const suggestionsRef = useRef<HTMLDivElement>(null);
     const [isInputFocused, setIsInputFocused] = useState(false);
@@ -237,15 +239,6 @@ const ChatInputArea: React.FC<ChatInputAreaProps> = ({
         if (enterToSend && e.key === 'Enter' && !e.shiftKey) {
             e.preventDefault();
             onSend();
-        }
-    };
-
-    const [pendingPhoto, setPendingPhoto] = useState<File | null>(null);
-    const handleImageChange = (e: React.ChangeEvent<HTMLInputElement>, type: 'chat' | 'bg') => {
-        const file = e.target.files?.[0];
-        if (e.target) e.target.value = '';
-        if (file) {
-            setPendingPhoto(file);
         }
     };
 
@@ -773,6 +766,21 @@ const ChatInputArea: React.FC<ChatInputAreaProps> = ({
           <span className="text-xs font-bold">聊天记录管理</span>
         </button>
     ].filter(tile=>!compactHome||['transfer','poke','image','reroll','memory-link','favorites'].includes(String(tile.key)));
+    if (onToggleVoice && !compactHome) {
+        actionTiles.push(
+            <button key="send-voice" type="button" aria-haspopup="dialog" onClick={() => {
+                // The menu tile unmounts when the dialog opens. Restore focus to the persistent plus button on close.
+                actionsButtonRef.current?.focus({ preventScroll: true });
+                onToggleVoice();
+            }}
+                className={`sully-chat-action-voice flex flex-col items-center gap-2 active:scale-95 transition-transform ${acnh ? 'text-[#725d42]' : isDiscordStyle ? 'text-slate-200' : 'text-slate-600'}`}>
+                <span className={`w-14 h-14 rounded-2xl grid place-items-center shadow-sm border ${acnh ? 'bg-white/70 border-[#e6dab4] text-[#8f674a]' : isDiscordStyle ? 'bg-slate-800 text-sky-300 border-sky-400/20' : 'bg-sky-50 text-sky-500 border-sky-100'}`}>
+                    <Microphone aria-hidden className="w-6 h-6" weight="bold" />
+                </span>
+                <span className="text-xs font-bold">发语音</span>
+            </button>
+        );
+    }
     const actionPageCount = Math.max(1, Math.ceil(actionTiles.length / ACTION_PAGE_SIZE));
     useEffect(() => setActionsPage(page => Math.min(page, actionPageCount - 1)), [actionPageCount]);
 
@@ -787,8 +795,8 @@ const ChatInputArea: React.FC<ChatInputAreaProps> = ({
         {exportEmojis && <EmojiExportDialog emojis={exportEmojis} groups={categories} onClose={() => setExportEmojis(null)} />}
         {scanItems && onRemoveInvalidEmojis && <EmojiHealthDialog emojis={scanItems} onRemove={onRemoveInvalidEmojis}
             onClose={() => setScanItems(null)} onRefreshed={refreshThumbnails} />}
-        {/* 选图/音频 input 常驻在输入栏外：面板收起时不会随条件分支卸载而丢失点击或回传事件，也不改变 .sully-chat-inputbar 子节点序号。 */}
-        <input type="file" ref={chatImageInputRef} className="hidden" accept="image/*" onChange={(e) => handleImageChange(e, 'chat')} />
+        {/* 选图 input 常驻在输入栏外：面板收起时不会随条件分支卸载而丢失点击或回传事件，也不改变 .sully-chat-inputbar 子节点序号。 */}
+        <AlbumPhotoPicker defaultOriginal={defaultOriginalPhoto} inputRef={chatImageInputRef} onImageSelect={onImageSelect} />
         {onAudioSelect && (
             <input type="file" ref={chatAudioInputRef} className="hidden" accept={AUDIO_PICKER_ACCEPT} aria-label="选择本地音频" onChange={(e) => {
                 const file = e.target.files?.[0];
@@ -796,7 +804,6 @@ const ChatInputArea: React.FC<ChatInputAreaProps> = ({
                 e.target.value = '';
             }} />
         )}
-        {pendingPhoto && <PhotoSendDialog file={pendingPhoto} defaultOriginal={defaultOriginalPhoto} onClose={() => setPendingPhoto(null)} onSend={original => { const file = pendingPhoto; setPendingPhoto(null); onImageSelect(file, original); }} />}
         {cameraOpen && <ChatCamera character={characters.find(c => c.id === activeCharacterId)} onClose={() => setCameraOpen(false)} onCapture={onImageSelect} onGallery={() => { chatImageInputRef.current?.click(); setCameraOpen(false); }} />}
         {/* 辅助提示保持在输入栏外，避免改变社区 CSS 的 > div:first-child / nth-child 目标。 */}
             {suggestedEmojis.length > 0 && (
@@ -812,7 +819,8 @@ const ChatInputArea: React.FC<ChatInputAreaProps> = ({
                             <button key={emoji.name} type="button" aria-label={`发送表情：${emoji.name}`} title={emoji.name}
                                 onMouseDown={event => event.preventDefault()}
                                 onClick={() => {
-                                    setDismissedSuggestionInput(input);
+                                    // 只有整段输入都是关键词时才有候选，发完就清掉这几个字。
+                                    setInput('');
                                     onPanelAction('send-emoji', emoji);
                                     textareaRef.current?.focus({ preventScroll: true });
                                 }}
@@ -857,7 +865,7 @@ const ChatInputArea: React.FC<ChatInputAreaProps> = ({
                 </div>
             ) : (
                 <div className="sully-chat-composer p-3 px-4 flex gap-3 items-end relative">
-                    <button aria-label="聊天功能" aria-expanded={showPanel === 'actions'} onClick={() => setShowPanel(showPanel === 'actions' ? 'none' : 'actions')} className={`sully-chat-actions-button ${actionButtonClass}`}>
+                    <button ref={actionsButtonRef} aria-label="聊天功能" aria-expanded={showPanel === 'actions'} onClick={() => setShowPanel(showPanel === 'actions' ? 'none' : 'actions')} className={`sully-chat-actions-button ${actionButtonClass}`}>
                         <Plus className="w-6 h-6" weight="bold" />
                     </button>
                     <div className={`sully-chat-input-wrap flex-1 min-w-0 flex items-center px-1 transition-all ${useIOSStandaloneInputFix ? 'overflow-visible' : 'overflow-hidden'} ${inputWrapClass} ${isPixelStyle ? 'focus-within:bg-[#fff7ed]' : isDiscordStyle ? 'focus-within:bg-slate-800 focus-within:border-white/20' : 'border border-transparent focus-within:bg-white focus-within:border-primary/30'}`}>
@@ -881,11 +889,11 @@ const ChatInputArea: React.FC<ChatInputAreaProps> = ({
                             placeholder={IS_IOS_PACKAGE ? '回复由 AI 生成' : '发消息'}
                             style={{ height: 'auto' }}
                         />
-                        {!compactHome && onToggleVoice && <button type="button" aria-label="语音输入" aria-haspopup="dialog" aria-expanded={showPanel === 'voice'} onClick={onToggleVoice}
-                            className={`shrink-0 grid place-items-center w-9 h-11 rounded-full ${showPanel === 'voice' ? 'text-primary' : isPixelStyle ? 'text-[#8f674a]' : 'text-slate-400 hover:text-primary'}`}>
+                        {!compactHome && onToggleVoice && !voiceInMenuOnly && <button type="button" aria-label="语音输入" aria-haspopup="dialog" aria-expanded={showPanel === 'voice'} onClick={onToggleVoice}
+                            className={`sully-chat-voice-button shrink-0 grid place-items-center w-9 h-9 rounded-full ${showPanel === 'voice' ? 'text-primary' : isPixelStyle ? 'text-[#8f674a]' : 'text-slate-400 hover:text-primary'}`}>
                             <Microphone aria-hidden size={22} weight="regular" />
                         </button>}
-                        <button hidden={compactHome} aria-label="表情包面板" onClick={() => setShowPanel(showPanel === 'emojis' ? 'none' : 'emojis')} className={`p-2 shrink-0 ${isDiscordStyle ? 'text-slate-400 hover:text-sky-300' : isPixelStyle ? 'text-[#8f674a] hover:text-[#a16207]' : 'text-slate-400 hover:text-primary'}`}>
+                        <button hidden={compactHome} aria-label="表情包面板" onClick={() => setShowPanel(showPanel === 'emojis' ? 'none' : 'emojis')} className={`sully-chat-emoji-button p-2 shrink-0 ${isDiscordStyle ? 'text-slate-400 hover:text-sky-300' : isPixelStyle ? 'text-[#8f674a] hover:text-[#a16207]' : 'text-slate-400 hover:text-primary'}`}>
                             <Smiley className="w-6 h-6" weight="regular" />
                         </button>
                     </div>

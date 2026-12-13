@@ -1,5 +1,5 @@
 .home-photo-mode{--photo-bg:#0b0c10;--photo-panel:rgba(20,21,28,.9);--photo-line:rgba(255,255,255,.1);--photo-muted:#a9a5b2;--photo-accent:#f0d9ff;position:absolute;inset:0;z-index:100;overflow:hidden;isolation:isolate;background:radial-gradient(ellipse at 50% 20%,#22202c 0%,#101117 46%,#090a0e 100%);color:#faf7fd;font-family:system-ui,-apple-system,sans-serif;color-scheme:dark}
-.photo-shell{position:absolute;inset:0;z-index:100;overflow:hidden;background:#0b0c10}
+.photo-shell{max-height:var(--visual-viewport-height,100%);position:absolute;inset:0;z-index:100;overflow:hidden;background:#0b0c10}
 .home-photo-mode *{box-sizing:border-box}
 .home-photo-mode{--photo-safe-top:var(--safe-top,env(safe-area-inset-top,0px));--photo-safe-left:env(safe-area-inset-left,0px);--photo-safe-right:env(safe-area-inset-right,0px)}
 .home-photo-mode[data-sideways=true]{--photo-safe-top:env(safe-area-inset-right,0px);--photo-safe-left:var(--safe-top,env(safe-area-inset-top,0px));--photo-safe-right:var(--safe-bottom,env(safe-area-inset-bottom,0px))}

@@ -110,6 +110,33 @@ it.each<PhotoFrame>(['screen','portrait','tall','landscape','cinema','square','p
   }
  }finally{style.remove();}
 });
+it('keeps portrait controls above the keyboard and follows a real rotation while editing paper text',async()=>{
+ let resizeShell!:()=>void;
+ vi.stubGlobal('ResizeObserver',class{
+  constructor(private measure:()=>void){}
+  observe(element:HTMLElement){if(element.classList.contains('photo-shell'))resizeShell=this.measure;}
+  disconnect(){}
+ });
+ const resize=(width:number,height:number)=>{
+  vi.spyOn(HTMLElement.prototype,'clientWidth','get').mockReturnValue(width);
+  vi.spyOn(HTMLElement.prototype,'clientHeight','get').mockReturnValue(height);
+  act(resizeShell);
+ };
+ await setup();await click('奶油拍立得');
+ const input=host.querySelector<HTMLInputElement>('[aria-label="相纸主文案"]')!;
+ input.closest('details')!.open=true;input.focus();
+ const mode=host.querySelector<HTMLElement>('.home-photo-mode')!;
+ resize(390,360);
+ expect(mode.dataset.wide).toBe('false');expect(mode.dataset.short).toBe('true');
+ expect(document.activeElement).toBe(input);expect(host.textContent).toContain('横屏取景');
+ resize(700,950);resize(700,440);
+ expect(mode.dataset.wide).toBe('false');
+ resize(844,390);
+ expect(mode.dataset.wide).toBe('true');expect(host.textContent).not.toContain('横屏取景');
+ resize(390,844);
+ expect(mode.dataset.wide).toBe('false');expect(mode.dataset.short).toBe('false');
+ expect(input.value).toBe('a little moment');
+});
 it('requests real negative space through camera pan and preserves the existing exit path',async()=>{
  const {editor,close}=await setup();await click('镜头');await click('左侧留白');expect(editor.setPhotoCamera).toHaveBeenLastCalledWith(expect.objectContaining({pan:-2,zoom:.78}));expect(host.querySelector('.photo-format-label')?.textContent).toBe('全屏');await click('退出拍照');expect(close).toHaveBeenCalledOnce();
 });

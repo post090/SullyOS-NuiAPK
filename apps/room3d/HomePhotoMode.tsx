@@ -28,7 +28,7 @@ export default function HomePhotoMode({editor,onClose}:{editor:HomeEditor;onClos
  const [tab,setTab]=useState<PhotoTab>('镜头'),[look,setLook]=useState<PhotoLook>({...photoLooks.daylight}),[camera,setCamera]=useState({yaw:0,pitch:4,zoom:DEFAULT_PHOTO_ZOOM,height:1.2,pan:0,roll:0});
  const [gap,setGap]=useState(.85),[poses,setPoses]=useState<Record<string,{motion:string;time:number;turn:number}>>({}),[revision,refresh]=useState(0),[shot,setShot]=useState(''),[error,setError]=useState(''),[saving,setSaving]=useState(false),[hidden,setHidden]=useState(false);
  const [compactActions,setCompactActions]=useState(false),[panelOpen,setPanelOpen]=useState(false),[advanced,setAdvanced]=useState(false);
- const shell=useRef<HTMLDivElement>(null),[bounds,setBounds]=useState({w:0,h:0}),[sideways,setSideways]=useState(false);
+ const shell=useRef<HTMLDivElement>(null),[bounds,setBounds]=useState({w:0,h:0,portrait:true}),[sideways,setSideways]=useState(false);
  const [format,setFormat]=useState<PhotoFrame>('screen'),[shotLabel,setShotLabel]=useState(photoFrames.screen.label),[shotAspect,setShotAspect]=useState(3/4),[grid,setGrid]=useState(false),[moving,setMoving]=useState(false),[shooting,setShooting]=useState(false);
  const [letteringLibrary,setLetteringLibrary]=useState(readPhotoLettering);
  const lettering=letteringLibrary[format]||defaultPhotoLettering(format);
@@ -36,7 +36,7 @@ export default function HomePhotoMode({editor,onClose}:{editor:HomeEditor;onClos
  const applyLook=(value:PhotoLook)=>{setLook(value);setOriginal(false);};
  const previewSource=useRef<HTMLCanvasElement>();
  const settle=useRef<ReturnType<typeof setTimeout>>();
- const rotated=sideways&&bounds.h>bounds.w,viewW=rotated?bounds.h:bounds.w,viewH=rotated?bounds.w:bounds.h,frameView=photoFrameView(format,viewW,viewH),aspect=frameView.aspect;
+ const rotated=sideways&&bounds.portrait,viewW=rotated?bounds.h:bounds.w,viewH=rotated?bounds.w:bounds.h,frameView=photoFrameView(format,viewW,viewH),aspect=frameView.aspect;
  const sidePanel=viewW>=800||viewW>viewH;
  // Controls overlay a fixed viewfinder; opening a panel must never reframe the photo.
  const frameW=Math.max(1,Math.min(viewW,viewH*aspect)),frameH=frameW/aspect;
@@ -71,7 +71,12 @@ export default function HomePhotoMode({editor,onClose}:{editor:HomeEditor;onClos
  useLocalBackHandler(()=>{handleBack();return true;},60);
  useEffect(()=>{alive.current=true;const a=editor.beginPhotoMode();setActors(a);setActor(a[0]?.id||'');setFocusActor(a[0]?.id||'');setLampChoice('');setPhotoTime(null);editor.setPhotoCamera(camera);refresh(n=>n+1);return()=>{alive.current=false;shotRequest.current++;editor.endPhotoMode();if(shotRef.current)URL.revokeObjectURL(shotRef.current);};},[editor]);
  useEffect(()=>editor.subscribePhoto?.(()=>refresh(n=>n+1)),[editor]);
- useLayoutEffect(()=>{const element=shell.current!;const measure=()=>setBounds({w:element.clientWidth,h:element.clientHeight});measure();const observer=new ResizeObserver(measure);observer.observe(element);return()=>{observer.disconnect();clearTimeout(settle.current);};},[]);
+ useLayoutEffect(()=>{const element=shell.current!;const measure=()=>{
+  const w=element.clientWidth,h=element.clientHeight;
+  const field=element.querySelector<HTMLElement>('input[type=text]:focus, input:not([type]):focus, textarea:focus');
+  setBounds(previous=>({w,h,portrait:h>w||Boolean(field&&previous.w===w&&previous.portrait)}));
+  field?.scrollIntoView({block:'nearest',inline:'nearest'});
+ };measure();const observer=new ResizeObserver(measure);observer.observe(element);return()=>{observer.disconnect();clearTimeout(settle.current);};},[]);
  useEffect(()=>{if(shot||hidden)pointers.current.clear();},[shot,hidden]);
  useEffect(()=>{const frame=requestAnimationFrame(()=>{if(canvas.current)try{
   const source=previewSource.current ||= document.createElement('canvas'),quality=moving?'moving':'preview';
@@ -178,7 +183,7 @@ export default function HomePhotoMode({editor,onClose}:{editor:HomeEditor;onClos
   <footer hidden={!!shot||hidden}>
    <div className="photo-drag-switch" role="group" aria-label="拖动模式"><button aria-pressed={dragMode==='orbit'} onClick={()=>setDragMode('orbit')}>旋转</button><button aria-pressed={dragMode==='pan'} onClick={()=>setDragMode('pan')}>平移</button></div>
    <button className="photo-shutter" disabled={shooting} aria-busy={shooting} aria-label="拍下合影" onClick={shoot}>{shooting?<span className="photo-shutter-spinner"/>:<Camera size={27}/>}</button>
-   <div className="photo-footer-actions">{bounds.h>bounds.w&&<button className="photo-orientation" aria-pressed={rotated} onClick={()=>{pointers.current.clear();setSideways(!sideways);}}>{rotated?'竖屏':'横屏'}</button>}<button className="photo-clean" aria-label="纯净" onClick={toggleHidden}><Eye size={16}/><span>纯净</span></button></div>
+   <div className="photo-footer-actions">{bounds.portrait&&<button className="photo-orientation" aria-pressed={rotated} onClick={()=>{pointers.current.clear();setSideways(!sideways);}}>{rotated?'竖屏':'横屏'}</button>}<button className="photo-clean" aria-label="纯净" onClick={toggleHidden}><Eye size={16}/><span>纯净</span></button></div>
   </footer>
   {error&&<p role="alert" className="photo-error"><span>{error}</span><button aria-label="关闭错误提示" onClick={()=>setError('')}>×</button></p>}
  </section></div>;

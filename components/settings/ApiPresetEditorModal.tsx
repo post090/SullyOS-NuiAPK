@@ -392,7 +392,11 @@ export default function ApiPresetEditorModal({
     onClose();
   };
 
-  const datalistId = `api-preset-groups-${preset?.id || 'new'}`;
+  const groupFieldId = React.useId();
+  const updateGroup = (next: string) => {
+    setGroup(next);
+    markEditDirty({ group: next });
+  };
 
   return (
     <>
@@ -502,30 +506,41 @@ export default function ApiPresetEditorModal({
                 className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800"
               />
             </label>
-            <label className="api-field-row">
-              <span>分组</span>
-              <ApiInput
-                aria-label="预设分组"
-                type="text"
-                list={datalistId}
-                value={group}
-                onChange={(e) => {
-                  const next = e.target.value;
-                  setGroup(next);
-                  markEditDirty({ group: next });
-                }}
-                onBlur={() => flushEditCommit()}
-                placeholder="选填，例如：主力对话"
-                className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800"
-              />
-              {existingGroups.length > 0 && (
-                <datalist id={datalistId}>
-                  {existingGroups.map((g) => (
-                    <option key={g} value={g} />
-                  ))}
-                </datalist>
-              )}
-            </label>
+            <div className="api-field-row">
+              <label htmlFor={groupFieldId}>分组</label>
+              <div className="api-group-field" onBlur={event => {
+                if (!event.currentTarget.contains(event.relatedTarget as Node)) flushEditCommit();
+              }}>
+                <ApiInput
+                  id={groupFieldId}
+                  aria-label="预设分组"
+                  type="text"
+                  value={group}
+                  onChange={event => updateGroup(event.target.value)}
+                  placeholder="选填，例如：主力对话"
+                  className="min-w-0 flex-1 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800"
+                />
+                {existingGroups.length > 0 && (
+                  <div className="api-group-picker">
+                    <select
+                      aria-label="选择已有分组"
+                      value={existingGroups.includes(group) ? group : ''}
+                      onChange={event => {
+                        const next = event.currentTarget.value;
+                        updateGroup(next);
+                        flushEditCommit({ group: next });
+                      }}
+                    >
+                      <option value="" disabled>选择已有分组</option>
+                      {existingGroups.map(name => <option key={name} value={name}>{name}</option>)}
+                    </select>
+                    <svg aria-hidden="true" viewBox="0 0 20 20" fill="none">
+                      <path d="m6 8 4 4 4-4" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+                    </svg>
+                  </div>
+                )}
+              </div>
+            </div>
           </div>
 
           </>}
