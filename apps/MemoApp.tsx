@@ -24,6 +24,7 @@ import {
 } from '@phosphor-icons/react';
 import { CharacterProfile, CharacterMemo } from '../types';
 import {
+    activeMemos,
     MEMO_MAX_COUNT,
     MEMO_MAX_CONTENT_LEN,
     MEMO_MAX_TAGS,
@@ -166,8 +167,8 @@ const MemoApp: React.FC = () => {
 
     const openNewEditor = () => {
         if (!selectedChar) return;
-        if ((selectedChar.memos || []).length >= MEMO_MAX_COUNT) {
-            addToast(`备忘录已满 ${MEMO_MAX_COUNT} 条上限，先删一条再新建`, 'info');
+        if (activeMemos(selectedChar.memos).length >= MEMO_MAX_COUNT) {
+            addToast(`备忘录已满 ${MEMO_MAX_COUNT} 条上限，请先完成或删除一条`, 'info');
             return;
         }
         setEditor(emptyEditor());
@@ -177,6 +178,12 @@ const MemoApp: React.FC = () => {
     const openEditEditor = (m: CharacterMemo) => {
         setEditor(editorFromMemo(m));
         setEditorOpen(true);
+    };
+
+    const canRestore = (m: CharacterMemo) => {
+        if (m.status !== 'done' || activeMemos(selectedChar?.memos).length < MEMO_MAX_COUNT) return true;
+        addToast('备忘录已满，请先完成或删除一条', 'info');
+        return false;
     };
 
     const handleSaveEditor = async () => {
@@ -189,6 +196,9 @@ const MemoApp: React.FC = () => {
         const tags = parseTagsInput(editor.tagsInput);
 
         if (editor.id) {
+            const current = selectedChar.memos?.find(m=>m.id===editor.id);
+            if (!current) { addToast('这条备忘录已被删除','info'); return; }
+            if ((editor.type!=='todo' || editor.status==='active') && !canRestore(current)) return;
             updateCharacter(selectedChar.id, prev => ({
                 memos: userEditMemo(prev, editor.id!, {content,type:editor.type,status:editor.type==='todo' ? editor.status : 'active',tags}),
             }));
@@ -210,6 +220,7 @@ const MemoApp: React.FC = () => {
 
     const handleToggleDone = (m: CharacterMemo) => {
         if (!selectedChar) return;
+        if (!canRestore(m)) return;
         const status=m.status==='done' ? 'active' : 'done';
         updateCharacter(selectedChar.id, prev => ({ memos:userEditMemo(prev,m.id,{status}) }));
         addToast(status==='done' ? '已完成' : '已恢复待办','success');
@@ -269,14 +280,14 @@ const MemoApp: React.FC = () => {
                                     <div className="flex items-center gap-2">
                                         <span className="font-bold text-stone-800 truncate">{c.name}</span>
                                         <span className="shrink-0 text-[11px] font-mono text-stone-500 bg-stone-200/70 rounded-full px-2 py-0.5">
-                                            {memos.length}/{MEMO_MAX_COUNT}
+                                            {activeMemos(memos).length}/{MEMO_MAX_COUNT}
                                         </span>
                                     </div>
                                     <div className="text-xs text-stone-500 mt-0.5 truncate">
                                         {memos.length === 0
                                             ? '还没有备忘录'
                                             : pendingTodo > 0
-                                                ? `${pendingTodo} 个待办未完成 · 最后修改 ${fmtRelative(lastUpdate)}`
+                                                ? `${pendingTodo} 个待办未完成　最后修改 ${fmtRelative(lastUpdate)}`
                                                 : `最后修改 ${fmtRelative(lastUpdate)}`}
                                     </div>
                                 </div>
@@ -290,9 +301,6 @@ const MemoApp: React.FC = () => {
                     );
                 })}
             </div>
-            <div className="px-4 pb-6 text-center text-[11px] text-stone-400">
-                每个角色独立备忘录 · 上限 {MEMO_MAX_COUNT} 条 · AI 在单聊里可读写
-            </div>
         </div>
     );
 
@@ -300,7 +308,8 @@ const MemoApp: React.FC = () => {
     const renderDetail = () => {
         if (!selectedChar) return null;
         const memos = (selectedChar.memos || []).slice().sort((a, b) => Number(a.status==='done')-Number(b.status==='done') || b.updatedAt-a.updatedAt);
-        const isFull = memos.length >= MEMO_MAX_COUNT;
+        const activeCount = activeMemos(memos).length;
+        const isFull = activeCount >= MEMO_MAX_COUNT;
 
         return (
             <div className="flex-1 overflow-y-auto">
@@ -321,8 +330,8 @@ const MemoApp: React.FC = () => {
                         <div className="flex-1 min-w-0">
                             <div className="font-bold text-stone-800">{selectedChar.name} 的备忘录</div>
                             <div className="text-xs text-stone-500">
-                                {memos.length}/{MEMO_MAX_COUNT} 条
-                                {isFull && <span className="text-amber-600 ml-1">· 已满</span>}
+                                使用中 {activeCount}/{MEMO_MAX_COUNT}
+                                {isFull && <span className="text-amber-600 ml-1">已满</span>}
                             </div>
                         </div>
                         <button
@@ -397,7 +406,7 @@ const MemoApp: React.FC = () => {
                                         <Clock size={10} />
                                         <span>创建 {fmtTime(m.createdAt)}</span>
                                         {m.updatedAt !== m.createdAt && (
-                                            <span className="ml-1">· 修改 {fmtRelative(m.updatedAt)}</span>
+                                            <span className="ml-1">修改 {fmtRelative(m.updatedAt)}</span>
                                         )}
                                     </div>
                                 </div>
@@ -591,7 +600,7 @@ const MemoApp: React.FC = () => {
                     )}
                     <h1 className="text-xl font-bold tracking-wide text-stone-800 flex items-center gap-2">
                         <Notebook size={22} weight="fill" className="text-yellow-500" />
-                        {mode === 'detail' && selectedChar ? `${selectedChar.name} · 备忘录` : '备忘录'}
+                        {mode === 'detail' && selectedChar ? `${selectedChar.name} 的备忘录` : '备忘录'}
                     </h1>
                 </div>
             </div>

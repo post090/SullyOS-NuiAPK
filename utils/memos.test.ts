@@ -2,7 +2,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { applyAssistantPostProcessing, type PostProcessCtx, type XhsCaches } from './applyAssistantPostProcessing';
 import { DB } from './db';
-import { mergeMemoDirectives, parseMemoDirectives, stripMemoTags } from './memos';
+import { activeMemos, applyMemoDirectives, userAddMemo, userEditMemo, renderMemosForPrompt, mergeMemoDirectives, parseMemoDirectives, stripMemoTags } from './memos';
 import type { CharacterProfile } from '../types';
 
 const makeCtx = (char: CharacterProfile): PostProcessCtx => {
@@ -69,4 +69,20 @@ describe('角色改备忘录落库', () => {
         expect(events[0].charId).toBe(id);
         expect(events[0].memos.find((m: any) => m.id === 'm1').content).toBe('第一条（已改）');
     }, 20000);
+});
+
+it('同一轮完成与编辑按原编号，完成不删除、不占名额、不进入提示词，可恢复',()=>{
+    const before=Array.from({length:10},(_,i)=>memo(String(i),'项目'+i,10-i));
+    const result=applyMemoDirectives(before,parseMemoDirectives('[[MEMO_EDIT:1|status:done]] [[MEMO_EDIT:2|content:改好了]]'));
+    expect(result).toMatchObject({edited:2,deleted:0,rejected:[]});
+    expect(before[0].status).toBe('active');
+    expect(result.newMemos[1].content).toBe('改好了');
+    expect(renderMemosForPrompt(result.newMemos,'chat')).not.toContain('项目0');
+    const char={memos:result.newMemos} as CharacterProfile;
+    expect(userAddMemo(char,'新的').added).toBeTruthy();
+    expect(applyMemoDirectives(char.memos,parseMemoDirectives('[[MEMO_ADD:新的]]')).added).toBe(1);
+    const restored=userEditMemo(char,'0',{status:'active'});
+    expect(activeMemos(restored)).toHaveLength(10);
+    expect(renderMemosForPrompt(restored,'chat')).toContain('项目0');
+    expect(userAddMemo({...char,memos:restored},'已满').added).toBeNull();
 });

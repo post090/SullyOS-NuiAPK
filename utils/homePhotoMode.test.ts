@@ -130,11 +130,11 @@ it('keeps portrait controls above the keyboard and follows a real rotation while
  resize(390,360);
  expect(input.scrollIntoView).toHaveBeenCalledWith({block:'nearest',inline:'nearest'});
  expect(mode.dataset.wide).toBe('false');expect(mode.dataset.short).toBe('true');
- expect(document.activeElement).toBe(input);expect(host.textContent).toContain('横屏取景');
+ expect(document.activeElement).toBe(input);expect(mode.querySelector('.photo-orientation')?.textContent).toBe('横屏');
  resize(700,950);resize(700,440);
  expect(mode.dataset.wide).toBe('false');
  resize(844,390);
- expect(mode.dataset.wide).toBe('true');expect(host.textContent).not.toContain('横屏取景');
+ expect(mode.dataset.wide).toBe('true');expect(mode.querySelector('.photo-orientation')).toBeNull();
  resize(390,844);
  expect(mode.dataset.wide).toBe('false');expect(mode.dataset.short).toBe('false');
  expect(input.value).toBe('a little moment');

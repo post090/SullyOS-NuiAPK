@@ -2,7 +2,7 @@
  * 角色备忘录工具集 —— AI 自己的随手记 / 待办。
  *
  * 数据随角色走（CharacterProfile.memos），IndexedDB 通过 saveCharacter 落库，不单独建 store。
- * 上限 10 条，超限时 [[MEMO_ADD]] 会被拒绝（提示词里说清楚上限，AI 自己整理）。
+ * 未完成上限 10 条，超限时 [[MEMO_ADD]] 会被拒绝（提示词里说清楚上限，AI 自己整理）。
  *
  * 三类消费者：
  *   1. chatPrompts.ts     → 把 memos 渲染成 prompt 段落注入 system prompt
@@ -12,8 +12,9 @@
 
 import type { CharacterMemo, CharacterProfile } from '../types';
 
-/** 备忘录上限。超限时新增会被拒绝（仅单聊场景才允许新增）。 */
+/** 使用中的备忘录上限。超限时新增会被拒绝（仅单聊场景才允许新增）。 */
 export const MEMO_MAX_COUNT = 10;
+export const activeMemos = (memos: CharacterMemo[] = []) => memos.filter(m => m.status !== 'done');
 
 /** 单条备忘内容上限（字符数）。超长会被截断。用户要求放宽到 5000：AI 想记长内容（会议纪要式/长篇约定）不该被铡。 */
 export const MEMO_MAX_CONTENT_LEN = 5000;
@@ -50,7 +51,7 @@ export function renderMemosForPrompt(
     scene: MemoScene,
 ): string {
     // 已划掉的不再喂给角色（用户在 MemoApp 里划掉的条目仅自己可见）
-    const visible = (memos || []).filter(m => m.status !== 'done');
+    const visible = activeMemos(memos);
     if (visible.length === 0) {
         // 单聊场景即便没备忘录也要告诉 AI 怎么用标签（这样 AI 知道这个能力存在）
         if (scene === 'chat') {
@@ -99,7 +100,7 @@ function renderMemoInstructions(): string {
     return [
         '你可以用以下标签管理自己的备忘录（用户不可见，标签会被自动剥离）：',
         `- 新建：[[MEMO_ADD:内容|type:note或todo|tags:标签1,标签2]] —— 上限 ${MEMO_MAX_COUNT} 条，满了会被拒绝；type 可省略默认 note；tags 可省略`,
-        `- 编辑：[[MEMO_EDIT:编号|content:新内容|status:active或done|type:note或todo|tags:新标签]] —— 任意字段组合，编号就是上面的序号；status=done 表示划掉，划掉即完成，会直接从备忘录里删除`,
+        `- 编辑：[[MEMO_EDIT:编号|content:新内容|status:active或done|type:note或todo|tags:新标签]] —— 任意字段组合，编号就是上面的序号；status=done 表示完成，完成后从你能看到的列表移出，用户可恢复`,
         `- 删除：[[MEMO_DEL:编号]]`,
         '编号是上面列表里的序号（从 1 开始）。备忘录随手记短句、要记长内容也可以，单条上限 5000 字。',
         '只有写出标签才会真的改动；嘴上说「改好了」却不写标签，备忘录不会有任何变化。',
@@ -264,7 +265,7 @@ function sanitizeTags(raw: string): string[] {
  * 调用方负责把新数组塞回 character.memos 并 saveCharacter 落库。
  *
  * - 序号基于当前 memos 的 updatedAt 倒序排列且过滤掉已划掉条目（跟 renderMemosForPrompt 一致）
- * - EDIT status=done 视为划掉即完成，直接删除该条（不再留尸体持续喂给角色）
+ * - EDIT status=done 保留完成项，后续提示词不再显示
  * - ADD 超过上限会被拒绝并记入 report.rejected
  * - EDIT 序号越界会被拒绝
  * - DEL 序号越界会被拒绝
@@ -283,15 +284,15 @@ export function applyMemoDirectives(
 } {
     const rejected: { directive: MemoDirective; reason: string }[] = [];
     // 工作副本（renderMemosForPrompt 按 updatedAt 倒序展示且过滤已划掉，所以序号也基于同一个可见视图）
-    const sorted = [...(memos || [])].sort((a, b) => b.updatedAt - a.updatedAt);
-    // AI 看到的可见视图（已划掉的不在其中），每次变更后重算保持序号语义一致
-    const visibleView = () => sorted.filter(m => m.status !== 'done');
+    const sorted = (memos || []).map(m=>({...m})).sort((a, b) => b.updatedAt - a.updatedAt);
+    // 同一条回复中的编号都指向角色读到的那份列表。
+    const numbered = activeMemos(sorted);
     let added = 0, edited = 0, deleted = 0;
     const changedItems: { op: 'add' | 'edit' | 'del'; content: string; status?: string }[] = [];
 
     for (const d of directives) {
         if (d.kind === 'add') {
-            if (sorted.length >= MEMO_MAX_COUNT) {
+            if (activeMemos(sorted).length >= MEMO_MAX_COUNT) {
                 rejected.push({ directive: d, reason: `备忘录已满 ${MEMO_MAX_COUNT} 条上限，请先删除或编辑已有条目` });
                 continue;
             }
@@ -308,28 +309,22 @@ export function applyMemoDirectives(
             added++;
             changedItems.push({ op: 'add', content: d.content, status: 'active' });
         } else if (d.kind === 'edit') {
-            const target = visibleView()[d.index - 1];
-            if (!target) {
+            const target = numbered[d.index - 1];
+            if (!target || !sorted.includes(target) || target.status==='done') {
                 rejected.push({ directive: d, reason: `序号 ${d.index} 不存在` });
                 continue;
             }
-            if (d.status === 'done') {
-                // 划掉即完成：直接删除，不留尸体持续喂给角色
-                sorted.splice(sorted.indexOf(target), 1);
-                deleted++;
-                changedItems.push({ op: 'del', content: target.content, status: 'done' });
-                continue;
-            }
             if (d.content !== undefined) target.content = d.content;
-            if (d.status !== undefined) target.status = d.status;
             if (d.type !== undefined) target.type = d.type;
+            if (d.status !== undefined) target.status = d.status;
+            if (target.status === 'done') target.type = 'todo';
             if (d.tags !== undefined) target.tags = d.tags;
             target.updatedAt = Date.now();
             edited++;
             changedItems.push({ op: 'edit', content: target.content, status: target.status });
         } else if (d.kind === 'del') {
-            const target = visibleView()[d.index - 1];
-            if (!target) {
+            const target = numbered[d.index - 1];
+            if (!target || !sorted.includes(target) || target.status==='done') {
                 rejected.push({ directive: d, reason: `序号 ${d.index} 不存在` });
                 continue;
             }
@@ -375,7 +370,7 @@ export function userAddMemo(
     tags: string[] = [],
 ): { newMemos: CharacterMemo[]; added: CharacterMemo } | { newMemos: CharacterMemo[]; added: null } {
     const list = [...(character.memos || [])];
-    if (list.length >= MEMO_MAX_COUNT) return { newMemos: list, added: null };
+    if (activeMemos(list).length >= MEMO_MAX_COUNT) return { newMemos: list, added: null };
     const now = Date.now();
     const memo: CharacterMemo = {
         id: genId(),

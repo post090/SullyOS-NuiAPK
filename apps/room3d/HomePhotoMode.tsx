@@ -37,7 +37,7 @@ export default function HomePhotoMode({editor,onClose}:{editor:HomeEditor;onClos
  const previewSource=useRef<HTMLCanvasElement>();
  const settle=useRef<ReturnType<typeof setTimeout>>();
  const rotated=sideways&&bounds.portrait,viewW=rotated?bounds.h:bounds.w,viewH=rotated?bounds.w:bounds.h,frameView=photoFrameView(format,viewW,viewH),aspect=frameView.aspect;
- const sidePanel=viewW>=800||viewW>viewH;
+ const sidePanel=viewW>=800||rotated||!bounds.portrait;
  // Controls overlay a fixed viewfinder; opening a panel must never reframe the photo.
  const frameW=Math.max(1,Math.min(viewW,viewH*aspect)),frameH=frameW/aspect;
  const frameStyle={width:frameW,height:frameH};
