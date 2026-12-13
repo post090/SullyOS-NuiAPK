@@ -290,6 +290,11 @@ export function clearStaleMemoryMirror(transaction: IDBTransaction, charId: stri
     };
 }
 
+function matchesDiaryCard(msg: Message, entry: DiaryEntry) {
+    return msg.charId === entry.charId && msg.type === 'score_card' && msg.metadata?.source === 'journal-exchange'
+        && msg.metadata.scoreCard?.type === 'diary_card' && msg.metadata.scoreCard.date === entry.date;
+}
+
 /** 一个自定义 App 在 custom_app_data 里的那一段。数组键排在字符串之后，所以 [appId, []] 是这一段的上界。 */
 export const customAppDataRange = (appId: string) => IDBKeyRange.bound([appId], [appId, []]);
 
@@ -304,11 +309,6 @@ const transactionDone = (tx: IDBTransaction, label: string) => new Promise<void>
     tx.onerror = () => reject(tx.error);
     tx.onabort = () => reject(tx.error || new Error(`${label} aborted`));
 });
-
-function matchesDiaryCard(msg: Message, entry: DiaryEntry) {
-    return msg.charId === entry.charId && msg.type === 'score_card' && msg.metadata?.source === 'journal-exchange'
-        && msg.metadata.scoreCard?.type === 'diary_card' && msg.metadata.scoreCard.date === entry.date;
-}
 
 function makeSpaceOpener(DB_NAME: string) {
  let dbPromise: Promise<IDBDatabase> | null = null;
