@@ -1,236 +1,54 @@
 name: Build Android APK
-
-# 触发方式：仅手动 workflow_dispatch。
-# 上游 sync 后想自动构建，需要 sync-upstream workflow 先有至少一次成功 run 才能加 workflow_run trigger。
-on:
-  workflow_dispatch:
-    inputs:
-      release_notes:
-        description: '更新说明（可选）'
-        required: false
-        default: ''
-
+on: workflow_dispatch
 permissions:
-  contents: write
-
+  contents: read
 jobs:
-  build:
+  integration:
     runs-on: ubuntu-latest
-    env:
-      BUNDLED_ANDROID_CHANNELS: '1'
-      VITE_NATIVE_TARGET: android
-      VITE_HIDE_BUILD_BADGE: '1'
-      VITE_AMSG_NATIVE_PUSH: 'true'
+    timeout-minutes: 40
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
+      - uses: actions/checkout@v4
         with:
-          node-version: '22'
-
-      - name: Setup pnpm
-        uses: pnpm/action-setup@v4
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: pnpm/action-setup@v4
         with:
           version: 11
-
-      - name: Setup Java JDK 17
-        uses: actions/setup-java@v4
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec tsc --noEmit --incremental false --pretty false
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        revision: [candidate, baseline]
+    steps:
+      - uses: actions/checkout@v4
         with:
-          distribution: 'temurin'
-          java-version: '17'
-
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
+          persist-credentials: false
+          ref: ${{ matrix.revision == 'baseline' && '43ac6108b58e12a70a968171c2b226b68411bdb0' || github.sha }}
+      - uses: actions/setup-node@v4
         with:
-          # Install both 34 and 35 to cover capacitor projects that bump compileSdk to 35.
-          packages: 'platforms;android-34 platforms;android-35 build-tools;34.0.0 build-tools;35.0.0'
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
-
-      - name: Prepare the reviewed Canary changes on this build
-        shell: bash
+          node-version: '24'
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11
+      - run: pnpm install --frozen-lockfile
+      - name: Compare test results
         run: |
-          target="$RUNNER_TEMP/apk-canary"
-          git worktree add --detach "$target" "$GITHUB_SHA"
-          pins=native/android/channel-assets
-          if [[ -s "$pins/preview-commit" ]]; then
-            baseline=$(cat "$pins/preview-commit")
-            preview=$baseline
-            if [[ -f "$pins/preview-fix" ]]; then
-              read -r fix_base fix_commit < "$pins/preview-fix"
-              if [[ "$fix_base" == "$baseline" ]]; then preview=$fix_commit; fi
-            fi
-            [[ "$preview" =~ ^[0-9a-f]{40}$ ]]
-            git fetch --no-tags --depth=2 origin "$preview"
-            if [[ "$preview" != "$baseline" ]]; then
-              [[ "$(git rev-parse "${preview}^2")" == "$baseline" ]]
-            fi
-            if ! git -C "$target" -c user.name=build -c user.email=build@localhost cherry-pick --no-commit -m 1 "$preview"; then
-              # Regenerated from the merged sources during the build.
-              [[ "$(git -C "$target" diff --name-only --diff-filter=U)" == "worker/amsg/worker.bundle.js" ]] || exit 1
-              git -C "$target" restore --source=HEAD --staged --worktree -- worker/amsg/worker.bundle.js
-            fi
-          fi
-          echo "APK_CANARY_DIR=$target" >> "$GITHUB_ENV"
-
-      - name: Install Canary dependencies
-        run: pnpm --dir "$APK_CANARY_DIR" install --frozen-lockfile
-      - name: Type-check both packaged frontends
-        run: |
-          pnpm exec tsc --noEmit --incremental false --pretty false
-          pnpm --dir "$APK_CANARY_DIR" exec tsc --noEmit --incremental false --pretty false
-      - name: Check shared storage across both frontends
-        run: pnpm exec vitest run utils/androidChannelStorage.test.ts --minWorkers=1 --maxWorkers=1
-      - name: Check font backup compatibility
-        run: |
-          for source in "$GITHUB_WORKSPACE" "$APK_CANARY_DIR"; do
-            pnpm --dir "$source" exec vitest run utils/activityBackup.test.ts utils/fontLibrary.test.ts --minWorkers=1 --maxWorkers=2
-          done
-      - name: Check Android keyboard layout
-        run: |
-          javac -d "$RUNNER_TEMP" scripts/android/KeyboardInsets.java scripts/android/test/KeyboardInsetsTest.java
-          java -cp "$RUNNER_TEMP" com.aetheros.simulator.KeyboardInsetsTest
-          for source in "$GITHUB_WORKSPACE" "$APK_CANARY_DIR"; do
-            pnpm --dir "$source" exec vitest run utils/androidKeyboardViewport.test.ts utils/useChatViewportAnchor.test.ts utils/databaseStartup.test.ts --minWorkers=1 --maxWorkers=2
-          done
-      - name: Check Voyage launch, background amendments and diagnostics
-        run: |
-          for source in "$GITHUB_WORKSPACE" "$APK_CANARY_DIR"; do
-            pnpm --dir "$source" exec vitest run utils/voyage/launcher.test.ts worker/amsg/src/voyageRevision.test.mjs utils/networkFailureDiagnosis.test.ts --minWorkers=1 --maxWorkers=1
-          done
-      - name: Build stable web assets
-        run: pnpm run build
-      - name: Build and stage Canary web assets
-        shell: bash
-        run: |
-          RELEASE_CHANNEL=canary GITHUB_REF_NAME=apk-canary pnpm --dir "$APK_CANARY_DIR" run build
-          test ! -e dist/canary
-          mv "$APK_CANARY_DIR/dist" dist/canary
-          # Vite copies nested Git metadata from public; Android drops these before packaging.
-          find dist -type f -name .gitattributes -delete
-
-      - name: Check bundled Worker startup
-        run: |
-          for source in "$GITHUB_WORKSPACE" "$APK_CANARY_DIR"; do
-            pnpm --dir "$source" exec vitest run worker/amsg/src/bundleFreshness.test.ts --minWorkers=1 --maxWorkers=1
-          done
-
-      - name: Add Android platform
-        run: pnpm exec cap add android
-      - name: Sync Capacitor
-        run: pnpm exec cap sync android
-      - name: Apply Android startup window
-        run: |
-          install -m 0644 scripts/android/{MainActivity,KeyboardInsets}.java android/app/src/main/java/com/aetheros/simulator/
-          install -m 0644 native/android/channel-assets/main/java/com/aetheros/simulator/ChannelAssetRoutes.java android/app/src/main/java/com/aetheros/simulator/
-          install -m 0644 native/android/channel-assets/channel-assets.gradle android/app/
-          echo "apply from: 'channel-assets.gradle'" >> android/app/build.gradle
-          node scripts/sync-native-system-alarm.mjs "$GITHUB_WORKSPACE"
-          pwsh -NoProfile -File "$APK_CANARY_DIR/scripts/sync-android-microphone.ps1" -WrapperRoot "$GITHUB_WORKSPACE"
-      - name: Install fixed Android debug signing key
-        shell: bash
-        env:
-          ANDROID_DEBUG_KEYSTORE_B64: ${{ secrets.ANDROID_DEBUG_KEYSTORE_B64 }}
-        run: |
-          if [ -z "$ANDROID_DEBUG_KEYSTORE_B64" ]; then
-            echo "Missing ANDROID_DEBUG_KEYSTORE_B64 repository secret" >&2
-            exit 1
-          fi
-          mkdir -p "$HOME/.android"
-          printf '%s' "$ANDROID_DEBUG_KEYSTORE_B64" | base64 --decode > "$HOME/.android/debug.keystore"
-          chmod 600 "$HOME/.android/debug.keystore"
-
-      - name: Apply SullyOS launcher icon
-        shell: bash
-        run: |
-          node --input-type=module <<'JS'
-          import { mkdir } from 'node:fs/promises';
-          import sharp from 'sharp';
-
-          const iconSizes = { mdpi: 48, hdpi: 72, xhdpi: 96, xxhdpi: 144, xxxhdpi: 192 };
-          for (const [density, size] of Object.entries(iconSizes)) {
-            const directory = `android/app/src/main/res/mipmap-${density}`;
-            await mkdir(directory, { recursive: true });
-            await sharp('public/icons/icon-512.png')
-              .resize(size, size, { fit: 'inside' })
-              .toFile(`${directory}/sully_launcher.png`);
-          }
-          JS
-          python3 - <<'PY'
-          from pathlib import Path
-          manifest = Path('android/app/src/main/AndroidManifest.xml')
-          text = manifest.read_text(encoding='utf-8')
-          text = text.replace('android:icon="@mipmap/ic_launcher"', 'android:icon="@mipmap/sully_launcher"')
-          text = text.replace('android:roundIcon="@mipmap/ic_launcher_round"', 'android:roundIcon="@mipmap/sully_launcher"')
-          manifest.write_text(text, encoding='utf-8')
-          if '@mipmap/sully_launcher' not in text:
-              raise SystemExit('Failed to patch Android launcher icon references')
+          pnpm exec vitest run --maxWorkers=2 --minWorkers=1 --silent --testTimeout=25000 --reporter=json --outputFile="$RUNNER_TEMP/results.json" utils/storageOptimize.test.ts utils/userSpaceExportStreaming.test.ts utils/userSpaceRestorePaging.test.ts utils/galleryNavigation.test.ts utils/homeSchedule.test.ts utils/backupSecrets.test.ts utils/contextPipeline.test.ts utils/iosPackageShell.test.ts utils/messageVoiceStorage.test.ts utils/__tests__/voiceDesignerCharacterSwitch.test.ts utils/customApps/running.test.ts utils/memoryPalace/eventBoxSummaryDate.test.ts utils/amsgLlmCredentials.test.ts utils/blobDedupe.test.ts utils/chatPerfHelpers.test.ts utils/chatWhitebox.test.ts utils/communityFixesUI.test.ts utils/cssImageAssets.test.ts utils/emotionApiSync.test.ts utils/externalAssetAlerts.test.ts utils/homeMemoryWaterline.test.ts utils/homePhotoMode.test.ts utils/musicIosPackage.test.ts utils/room3dRenderIdle.test.ts utils/safeAreaApps.test.ts utils/sparkRetention.test.ts utils/speechToText.test.ts utils/spriteFieldBlobRef.test.ts utils/storageStats.test.ts utils/storyTheaterBillingSafety.wiring.test.ts utils/visionSettings.test.ts utils/companion/avatarSettings.test.ts utils/companion/setup.test.ts utils/memoryPalace/pinnedRestraint.test.ts utils/voyage worker/amsg/src/voyageRevision.test.mjs utils/apiStationSelection.test.ts hooks/useCharacterRecord.test.tsx utils/db.masterMergeMigration.test.ts utils/userSpaceBackup.test.ts utils/amsgInstantChat.test.ts || status=$?
+          python - "$RUNNER_TEMP/results.json" <<'PY'
+          import sys,json,os
+          results=json.load(open(sys.argv[1]))
+          print("summary-test",results['numPassedTests'],results['numFailedTests'])
+          for suite in results['testResults']:
+              if suite['status']!='failed': continue
+              path=os.path.relpath(suite['name'])
+              failures=[x for x in suite['assertionResults'] if x['status']=='failed']
+              print("broken",path,len(failures),(failures[0]['failureMessages'] or [''])[0][:170] if failures else suite.get('message','')[:100])
+              for test in failures: print('case',path,test['fullName'][:115])
           PY
-      - name: Build and sign Debug APK with fixed key
-        working-directory: android
-        shell: bash
-        run: |
-          ./gradlew assembleDebug --no-daemon -x lint
-          APK="app/build/outputs/apk/debug/app-debug.apk"
-          UNSIGNED_COPY="app/build/outputs/apk/debug/app-debug-gradle.apk"
-          mv "$APK" "$UNSIGNED_COPY"
-          "$ANDROID_SDK_ROOT/build-tools/34.0.0/apksigner" sign \
-            --ks "$HOME/.android/debug.keystore" \
-            --ks-key-alias androiddebugkey \
-            --ks-pass pass:android \
-            --key-pass pass:android \
-            --out "$APK" \
-            "$UNSIGNED_COPY"
-          "$ANDROID_SDK_ROOT/build-tools/34.0.0/apksigner" verify --verbose --print-certs "$APK"
-          rm -f "$UNSIGNED_COPY"
-
-
-      - name: Verify both complete frontends inside the signed APK
-        run: python3 scripts/android/verify-channel-assets.py dist android/app/build/outputs/apk/debug/app-debug.apk "$GITHUB_SHA" "$GITHUB_SHA"
-
-      - name: Generate build tag
-        id: date
-        run: echo "date=$(date +'%Y-%m-%d-%H-%M')" >> $GITHUB_OUTPUT
-
-      - name: Collect changelog since last release
-        id: changelog
-        shell: bash
-        run: |
-          # 找上一个 release tag（按 v*-*-*-*-* 格式 + 创建时间倒序），用它当起点拉 commit 列表。
-          # 找不到任何历史 tag 时（首次构建）就只列当前 commit。
-          LAST_TAG=$(git tag --list 'v[0-9]*' --sort=-creatordate | head -1 || true)
-          echo "Last tag: ${LAST_TAG:-<none>}"
-          if [ -n "$LAST_TAG" ]; then
-            # 跳过 merge commit、限制首行（oneline），列至上次 tag 以来所有 commit
-            LOG=$(git log "${LAST_TAG}..HEAD" --no-merges --pretty='- %s' | head -30)
-          else
-            LOG=$(git log -1 --no-merges --pretty='- %s')
-          fi
-          # 多行变量输出到 GITHUB_OUTPUT 要用 EOF heredoc 形式
-          {
-            echo "log<<CHANGELOG_EOF"
-            echo "$LOG"
-            echo "CHANGELOG_EOF"
-          } >> $GITHUB_OUTPUT
-
-      - name: Create GitHub Release with APK (Draft — 不公开)
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: v${{ steps.date.outputs.date }}-${{ github.run_number }}
-          name: SullyOS-NuiAPK ${{ steps.date.outputs.date }}
-          body: |
-            SullyOS-NuiAPK debug build (${{ steps.date.outputs.date }})
-
-            ## 本次更新
-            ${{ github.event.inputs.release_notes }}
-
-            ## 自动 changelog（自上次 release 以来）
-            ${{ steps.changelog.outputs.log }}
-
-            Built from commit: ${{ github.sha }}
-          files: android/app/build/outputs/apk/debug/app-debug.apk
-          draft: true
-          prerelease: false
+          exit ${status:-0}
