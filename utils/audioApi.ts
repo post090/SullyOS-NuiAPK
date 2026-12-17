@@ -369,7 +369,7 @@ export async function materializeAudioDescriptions(messages: Message[], config?:
   if (!isAudioApiReady(config)) return messages;
   const prepared: Message[] = [];
   for (const message of messages) {
-    if (message.type !== 'audio' || readAudioDescription(message)) { prepared.push(message); continue; }
+    if (message.type !== 'audio' || (message.metadata?.fileSize ?? 0) > MAX_AUDIO_BYTES || readAudioDescription(message)) { prepared.push(message); continue; }
     const ref = typeof message.content === 'string' ? message.content : '';
     if (!isBlobRef(ref)) { prepared.push(message); continue; }
     let pending = inFlightAudio.get(ref);

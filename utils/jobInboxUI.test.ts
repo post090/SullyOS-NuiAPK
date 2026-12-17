@@ -33,6 +33,22 @@ afterEach(async()=>{
     document.body.replaceChildren();
     vi.unstubAllGlobals();
 });
+it('电脑转入的文件只读取一次，未授权不读取，确认前不发送',async()=>{
+    const files=[new File(['原文'],'1.txt'),new File(['原文'],'2.pdf')];
+    const show=(enabled:boolean)=>act(async()=>{root.render(React.createElement(JobInbox,{
+        files,positions:[],plan:'main',role:'c',send:enabled?mock.send:undefined,onDraft:mock.draft
+    }));});
+    mock.read.mockResolvedValueOnce({rawText:'第一份资料'}).mockResolvedValueOnce({rawText:'第二份资料'});
+    await show(false);
+    expect(mock.read).not.toHaveBeenCalled();
+    await show(true);
+    await show(true);
+    expect(mock.read.mock.calls.map(c=>c[0])).toEqual(files);
+    expect(mock.send).not.toHaveBeenCalled();
+    expect([...document.querySelectorAll('textarea')].map(t=>t.value)).toEqual(['第一份资料','第二份资料']);
+    await click('只发送正文 2');
+    expect(mock.send).toHaveBeenCalledTimes(2);
+});
 it('旧失败件、新资料和等待人工核对的内容分开，按批或单件整理',async()=>{
     rows=[row(6),{...row(5),review:'review5'},row(4,'缺页'),{...row(3),blocked:'missing'},row(2),{...row(1),duplicateOf:6}];
     await mount();

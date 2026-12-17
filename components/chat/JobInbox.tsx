@@ -16,6 +16,7 @@ import {jobMaterialSections} from '../../utils/jobSections';
 type Draft = {name: string; text: string; error?: string; sent?: boolean; sentParts?:number; parts?:string[]; pages?:number; failed?:number[]; missing?: number[]};
 type Props = {
     plan: string;
+    files?: File[];
     role?: string;
     salaryOk?: boolean;
     related?:string;
@@ -51,7 +52,7 @@ function ArchivedEvidence({row}:{row:JobSource}){
     </section>;
 }
 
-export default function JobInbox({plan, role, positions, send, jump, messages, retry, refresh, onDraft, generating, salaryOk=false, related}: Props) {
+export default function JobInbox({plan, role, positions, files, send, jump, messages, retry, refresh, onDraft, generating, salaryOk=false, related}: Props) {
     const {requestConfirm,confirmDialog} = useConfirmDialog({portal:true});
     const {queue:current}=useJobQueueState(role);
     const queue=current?.plan===plan?current:undefined;
@@ -92,6 +93,12 @@ export default function JobInbox({plan, role, positions, send, jump, messages, r
         setDrafts(prev => [...prev,...next]);
         setBusy(false);
     };
+    const receivedFiles = React.useRef<File[]>();
+    useEffect(() => {
+        if (!send || !files || receivedFiles.current === files) return;
+        receivedFiles.current = files;
+        void handleFiles(files);
+    }, [files, !!send]);
     const ready = drafts.filter(d => d.text.trim() && !d.sent && !d.missing);
     const incomplete = drafts.some(d=>!d.sent && (!d.text.trim() || d.missing));
     const dirty = drafts.some(d=>!d.sent && !!d.text) || !!chosen?.length;

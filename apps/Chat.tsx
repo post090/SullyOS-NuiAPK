@@ -40,7 +40,7 @@ import { chatCharacterDisplayName } from '../utils/characterRemark';
 import { useChatViewportAnchor } from '../utils/useChatViewportAnchor';
 import { AppID, Message, MessageType, MemoryFragment, Emoji, EmojiCategory, DailySchedule, ScheduleSlot, TaskV2 } from '../types';
 import { processImageToBlob } from '../utils/file';
-import { prepareChatImage } from '../utils/chatImageQuality';
+import { sendChatFiles, storeChatImage, storeChatAudio, type DesktopFiles } from '../utils/chatFiles';
 import { safeResponseJson, extractContent } from '../utils/safeApi';
 import { resilientFetch } from '../utils/resilientFetch';
 import { isOutputLimitReason, outputLimitShortMessage, readFinishReason } from '../utils/outputLimit';
@@ -59,8 +59,8 @@ import { XhsMcpClient, extractNotesFromMcpData, normalizeXhsLiteDetail } from '.
 import { extractWebpageContent, detectFirstUrl, detectXhsShortUrl, extractXhsShareTitle, isXhsUrl, extractXhsNoteLink, expandShortUrl, type ExtractedWebpage } from '../utils/webpageExtractor';
 import { isVideoShareUrl, parseVideoShareUrl } from '../utils/videoParser';
 import { isDevDebugAvailable } from '../utils/devDebug';
-import { isImageValue, migrateDataUrlToRef, putImageBlob, putImageBlobDeduped, useBlobRefUrl } from '../utils/blobRef';
-import { audioMimeFromName, ensureAudioBlob, isAudioApiReady, MAX_AUDIO_BYTES, readAudioDuration } from '../utils/audioApi';
+import { isImageValue, migrateDataUrlToRef, putImageBlob, useBlobRefUrl } from '../utils/blobRef';
+import { audioMimeFromName, isAudioApiReady, MAX_AUDIO_BYTES } from '../utils/audioApi';
 import { buildReplySnapshotContent } from '../utils/applyAssistantPostProcessing';
 import { mergeLifeRecordReview, resolveLifeRecordCard } from '../utils/lifeRecords';
 import { createTask } from '../utils/taskSettlement';
@@ -397,7 +397,9 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
         }, () => { if (live) addToast('无法读取求职委托', 'error'); });
         return () => { live = false; };
     }, [showPanel, char?.id, char?.jobHuntEnabled, homePhone]);
-    const [jobHuntPanelOpen, setJobHuntPanelOpen] = useState(false);
+    const [jobPanel, setJobPanel] = useState<{role:string; drop?:JobDelivery & {files:File[]}}>();
+    const jobHuntPanelOpen = !!jobPanel && jobPanel.role === char?.id;
+    useEffect(() => { if (!jobHuntPanelOpen) setJobPanel(undefined); }, [jobHuntPanelOpen]);
     // 点求职聚合卡 → 跳上岸计划（MessageItem 是 memo 组件，回调必须稳定）
     const handleOpenJobHunt = useCallback(() => openApp(AppID.JobHunt), [openApp]);
 
@@ -424,7 +426,6 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
     useBackGuard([
         [showChatSearch, () => setShowChatSearch(false)],
         [showApiHubModal, () => setShowApiHubModal(false)],
-        [jobHuntPanelOpen, () => setJobHuntPanelOpen(false)],
         [showProactiveModal, () => setShowProactiveModal(false)],
         [showThinkingChainModal, () => setShowThinkingChainModal(false)],
         [!!selectedMessage, () => setSelectedMessage(null)],
@@ -1683,7 +1684,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
 
     // --- Actions ---
 
-    const sendText = async (customContent?: string, customType?: MessageType, metadata?: any, recording?: Blob) => {
+    const sendText = async (customContent?: string, customType?: MessageType, metadata?: any, recording?: Blob, batch?: {first: boolean}) => {
         if (!char || (!input.trim() && !customContent)) return;
         // 只累加内存里的计数，这里不发任何请求；页面切走时才按区间报一次。见 utils/analytics.ts
         noteMessageSent();
@@ -1759,7 +1760,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
 
         const msgPayload: any = { charId: char.id, role: 'user', type, content: storedContent, metadata };
         
-        if (replyTarget) {
+        if (replyTarget && (!batch || batch.first)) {
             msgPayload.replyTo = {
                 // 引用图片 / 表情时快照存 '[图片]' 之类的占位符，不把令牌原样带进这条消息
                 // （跟角色侧的引用快照同一个函数，口径一致）
@@ -1790,7 +1791,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
                     savedDate: localDateKey,
                     chatContext: imageChatContext || undefined,
                 });
-                addToast('图片已保存至相册', 'info');
+                if (!batch) addToast('图片已保存至相册', 'info');
             } catch (err) {
                 console.warn('[Chat] 图片存相册失败，消息照常发送', err);
                 addToast('图片没能存进相册，消息照常发送', 'error');
@@ -1935,10 +1936,11 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
             }
         }
 
-        await reloadMessages(visibleCountRef.current);
-        // 自动回复模式下允许连续挑表情，用户主动收起加号等面板后才计时。
-        if (!inputPreferences.autoReply) setShowPanel('none');
-
+        if (!batch) {
+            // 自动回复模式下允许连续挑表情，用户主动收起加号等面板后才计时。
+            await reloadMessages(visibleCountRef.current);
+            if (!inputPreferences.autoReply) setShowPanel('none');
+        }
         return true;
     };
 
@@ -2160,11 +2162,41 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
         } finally { release(); }
     };
 
+    const desktopFiles: DesktopFiles | undefined = import.meta.env.VITE_NATIVE_TARGET === 'windows' && !homePhone && !liveTrial && char ? {
+        reviewing: jobHuntPanelOpen,
+        audioReady: isAudioApiReady(apiConfig.audioApi),
+        send: async (items, current, settle) => {
+            const finish = autoReply.beginSend(char.id);
+            let hasImage = false;
+            try {
+                const {images, count} = await sendChatFiles(items, current, settle, apiConfig.visionApi, async (item, first) => {
+                    await sendText(item.content, item.type, item.type === 'audio' ? item.metadata : undefined, undefined, {first});
+                });
+                hasImage = images.length > 0;
+                if (!count || !current()) return;
+                if (!inputPreferences.autoReply) setShowPanel('none');
+                await reloadMessages(visibleCountRef.current);
+                if (hasImage && current()) {
+                    const added = images.map(content => ({role: 'user', type: 'image', content} as const));
+                    if (await claimLargeImageRoundNotice([...messages, ...added]) && current()) void requestConfirm(LARGE_IMAGE_ROUND_NOTICE);
+                }
+            } finally {
+                finish(hasImage);
+            }
+        },
+        jobs: async (files, current) => {
+            const plan = activePlan(await DB.getJobPlans());
+            if (!current()) return;
+            const grant = plan.roles[char.id];
+            if (!char.jobHuntEnabled || !grant?.enabled || !grant.collect) throw new Error('请先在上岸计划为该角色开启本轮委托和连续收件');
+            setJobPanel({role: char.id, drop: {files, plan: plan.id, role: char.id, revision: grant.revision ?? 0}});
+        },
+    } : undefined;
+
     const handleImageSelect = async (file: File, original?: boolean) => {
         const finishImage = autoReply.beginSend(char?.id || null);
         try {
-            const blob = await prepareChatImage(file, apiConfig.visionApi, original);
-            const { token } = await putImageBlobDeduped(blob);
+            const { content: token } = await storeChatImage(file, apiConfig.visionApi, original);
             if (!inputPreferences.autoReply) setShowPanel('none');
             await handleSendText(token, 'image');
             // 不 await 弹窗：等用户点掉期间不该一直挂着发送暂停。
@@ -2192,17 +2224,9 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
             addToast('还没接入音频识别 API，角色暂时听不到声音（设置 → 音频识别 API）', 'info');
         }
         try {
-            // 推不出 MIME 的文件按扩展名补上正确音频类型，保证气泡里能播、时长能读、
-            // 识别 API 能拿到正确格式；已是音频 MIME 的原样通过，不复制。
-            const audioBlob = ensureAudioBlob(file);
-            const [ref, duration] = await Promise.all([putImageBlob(audioBlob), readAudioDuration(audioBlob)]);
+            const {content, metadata} = await storeChatAudio(file);
             if (!inputPreferences.autoReply) setShowPanel('none');
-            await handleSendText(ref, 'audio', {
-                fileName: file.name,
-                mimeType: audioBlob.type || 'audio/mpeg',
-                fileSize: file.size,
-                ...(duration ? { duration } : {}),
-            });
+            await handleSendText(content, 'audio', metadata);
         } catch (err: any) {
             addToast(err?.message || '音频发送失败', 'error');
         }
@@ -2287,7 +2311,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
                 break;
             case 'jobhunt-panel':
                 setShowPanel('none');
-                setJobHuntPanelOpen(true);
+                setJobPanel({role:char.id});
                 break;
             case 'html-mode-toggle': {
                 if (!char) break;
@@ -4790,6 +4814,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
                     onImageSelect={handleImageSelect}
                     defaultOriginalPhoto={!apiConfig.visionApi?.imageQuality || apiConfig.visionApi.imageQuality === 'original'}
                     onAudioSelect={handleAudioSelect}
+                    desktopFiles={desktopFiles}
                     isSummarizing={isSummarizing}
                     categories={visibleCategories}
                     activeCategory={activeCategory}
@@ -5280,11 +5305,12 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
             )}
 
             {/* 上岸计划求职快捷面板 — 加号菜单第 2 页「上岸计划」 */}
-            {char && (
+            {char && jobHuntPanelOpen && (
                 <JobHuntPanelModal
                     messages={messages}
-                    isOpen={jobHuntPanelOpen}
-                    onClose={() => setJobHuntPanelOpen(false)}
+                    isOpen
+                    drop={jobPanel.drop}
+                    onClose={() => setJobPanel(undefined)}
                     char={char}
                     onToggleJobHunt={(enabled) => {
                         setDelegatedRole(enabled ? char.id : '');
@@ -5327,7 +5353,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
                         if (activeCharIdRef.current !== task.role) return;
                         resetNoResponseCount(char.id);
                         setMessages(recent);
-                        setJobHuntPanelOpen(false);
+                        setJobPanel(undefined);
                         setShowPanel('none');
                         if(task.kind==='retry')startJobQueue(task,commandId,dispatch!);
                         else void triggerAI(recent,undefined,{jobTask:{...task,commandId}});

@@ -13,6 +13,7 @@ import {
   isAudioApiReady,
   lrcToPlainLyrics,
   materializeAudioDescriptions,
+  MAX_AUDIO_BYTES,
   songListenReviewMode,
 } from './audioApi';
 import {
@@ -44,6 +45,15 @@ afterEach(() => {
 });
 
 describe('audio API config', () => {
+  it('超出识别上限的原件不反复载入，也不会提交模型', async () => {
+    const read = vi.spyOn(blobRef, 'getBlobForRef');
+    const request = vi.fn();
+    vi.stubGlobal('fetch', request);
+    const row = { id: 54, charId: 'c', type: 'audio', content: 'blobref:original', role:'user', timestamp:1, metadata:{fileSize: MAX_AUDIO_BYTES+1} } as Message;
+    expect(await materializeAudioDescriptions([row], config)).toEqual([row]);
+    expect(read).not.toHaveBeenCalled();
+    expect(request).not.toHaveBeenCalled();
+  });
   it('requires every field and the switch', () => {
     expect(isAudioApiReady(config)).toBe(true);
     expect(isAudioApiReady({ ...config, enabled: false })).toBe(false);

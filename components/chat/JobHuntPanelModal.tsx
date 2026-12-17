@@ -29,6 +29,7 @@ const NOTE_KIND_LABEL: Record<string, string> = {
 };
 
 interface JobHuntPanelModalProps {
+    drop?: JobDelivery & {files: File[]};
     isOpen: boolean;
     onClose: () => void;
     char: CharacterProfile;
@@ -47,7 +48,7 @@ interface JobHuntPanelModalProps {
 }
 
 const JobHuntPanelModal: React.FC<JobHuntPanelModalProps> = ({
-    isOpen, onClose, char, onToggleJobHunt, onSendResume, onOpenApp, onSendMaterial, onJump, messages, onTask, onRefresh, generating,
+    isOpen, onClose, char, drop, onToggleJobHunt, onSendResume, onOpenApp, onSendMaterial, onJump, messages, onTask, onRefresh, generating,
 }) => {
     const [positions, setPositions] = useState<JobPosition[]>([]);
     const [notes, setNotes] = useState<JobNote[]>([]);
@@ -119,6 +120,7 @@ const JobHuntPanelModal: React.FC<JobHuntPanelModalProps> = ({
     if (!plan || !access) return <Modal isOpen onClose={onClose} title="上岸计划"><p className="text-sm text-slate-500">{error || '读取中…'}</p></Modal>;
     const { enabled, inject, aiPerms } = access;
     const scope = {plan:plan.id,role:char.id,revision:access.revision ?? 0};
+    const staleDrop = drop && (!enabled || !access.collect || drop.plan !== plan.id || drop.role !== char.id || drop.revision !== scope.revision);
     const practice = async (p:JobPosition) => {
         setBusy(true);
         try { await onTask({...scope,kind:'practice',position:p.id}, '针对「'+maskJobText(p.code+' '+p.title,positions,aiPerms.posSalary)+'」陪我练一道面试题，等我回答再点评。'); }
@@ -146,6 +148,7 @@ const JobHuntPanelModal: React.FC<JobHuntPanelModalProps> = ({
         <Modal isOpen={isOpen} onClose={()=>leave()} title="上岸计划">
             {confirmDialog}
              {error && <p role="alert" className="mb-2 text-xs text-rose-600">{error}</p>}
+            {staleDrop && <p role="alert" className="mb-2 text-xs text-rose-600">计划或授权已变更，请核对后重新拖入</p>}
             <fieldset className="space-y-4 min-w-0 disabled:opacity-60" disabled={busy}>
                 {/* 求职模式开关 */}
                 <div className={`rounded-2xl border p-4 transition-colors ${enabled ? 'bg-sky-50/80 border-sky-200' : 'bg-slate-50 border-slate-200'}`}>
@@ -176,7 +179,7 @@ const JobHuntPanelModal: React.FC<JobHuntPanelModalProps> = ({
                                     </button>
                                 </div>}
                             </div>}
-                            <JobInbox salaryOk={aiPerms.posSalary} key={plan.id + '/' + char.id} messages={messages} plan={plan.id} role={char.id} positions={positions}
+                            <JobInbox files={staleDrop ? undefined : drop?.files} salaryOk={aiPerms.posSalary} key={plan.id + '/' + char.id + (staleDrop ? '/stale' : '')} messages={messages} plan={plan.id} role={char.id} positions={positions}
                                 send={access.collect ? text=>onSendMaterial(text,scope) : undefined}
                                 retry={access.collect && inject.positions && aiPerms.posProgress && aiPerms.posFields
                                     ? ids => onTask({...scope,kind:'retry',messages:ids},'请只整理这 '+ids.length+' 份求职资料，告诉我缺了什么和下一步。') : undefined}

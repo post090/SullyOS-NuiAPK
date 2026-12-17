@@ -28,6 +28,7 @@ const EMOJI_PAGE_SIZE = 40;
 const ACTION_PAGE_SIZE = 8;
 
 interface ChatInputAreaProps {
+    desktopFiles?: import('../../utils/chatFiles').DesktopFiles;
     compactHome?: boolean;
     actionMenu?: MenuBinding;
     /** 这个角色开着离开后消息：菜单项上亮一个点。 */
@@ -125,7 +126,7 @@ const ChatInputArea: React.FC<ChatInputAreaProps> = ({
     customThemes = [], onUpdateTheme = () => {}, onRemoveTheme = () => {}, activeThemeId = '',
     actionsContent,
     previewActionsPage=0,
-    onPanelAction, onImageSelect, onAudioSelect, defaultOriginalPhoto, isSummarizing,
+    onPanelAction, onImageSelect, onAudioSelect, desktopFiles, defaultOriginalPhoto, isSummarizing,
     categories = [], activeCategory = 'default',
     onReroll, canReroll,
     mcdConfigured = false,
@@ -804,9 +805,9 @@ const ChatInputArea: React.FC<ChatInputAreaProps> = ({
             onClose={() => setScanItems(null)} onRefreshed={refreshThumbnails} />}
         {/* 选图 input 常驻在输入栏外：面板收起时不会随条件分支卸载而丢失点击或回传事件，也不改变 .sully-chat-inputbar 子节点序号。 */}
         <AlbumPhotoPicker defaultOriginal={defaultOriginalPhoto} inputRef={chatImageInputRef} onImageSelect={onImageSelect} />
-        {DesktopDrop && !compactHome && !actionsContent && !selectionMode && activeCharacterId &&
+        {DesktopDrop && desktopFiles && !compactHome && !actionsContent && !selectionMode && activeCharacterId &&
             <React.Suspense fallback={null}><DesktopDrop key={activeCharacterId} char={activeCharacterId}
-                image={onImageSelect} audio={onAudioSelect} original={defaultOriginalPhoto}/></React.Suspense>}
+                {...desktopFiles} original={defaultOriginalPhoto}/></React.Suspense>}
         {onAudioSelect && (
             <input type="file" ref={chatAudioInputRef} className="hidden" accept={AUDIO_PICKER_ACCEPT} aria-label="选择本地音频" onChange={(e) => {
                 const file = e.target.files?.[0];
