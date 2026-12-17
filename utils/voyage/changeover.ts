@@ -27,6 +27,8 @@ function inspect(child:TravelInvitation, letters:TravelInvitation[]) {
     if (!origin || !parent?.journey || parent.journey.detached || child.journey?.detached || child.id === parent.id
         || !stationWish(parent.journey,origin.stopIndex))
         throw new Error('这份心愿与原来的旅行记录不符，请重新打开原手帐。');
+    if (!parent.continuedBy && (parent.journey.status==='cancelled' || parent.journey.cancellationRequested))
+        throw new Error('原行程已收起，无法接续。');
     if (!child.approvedPlan || !child.approvedPlan.travelDates || child.reply?.decision !== 'accept')
         throw new Error('这段新行程需要旅行者先确认路线和日期。');
     if (!parent.continuedBy && parent.approvedPlan?.content.itinerary && child.approvedPlan.content.itinerary) {
@@ -102,7 +104,7 @@ export async function arrangeAmendment(child:TravelInvitation,actor:CharacterPro
             if (fresh.proposal) checkAmendmentFunding(fresh,parent,await DB.getWalletProfile(actor.id),overlaps);
             await writeLetter(parent.id,actor.id,current => {
                 if (!current?.journey || current.journey.jobId !== parent.journey!.jobId || current.journey.detached
-                    || current.journey.experiences.length!==parent.journey!.experiences.length || current.journey.cancellationRequested
+                    || current.journey.experiences.length!==parent.journey!.experiences.length || current.journey.cancellationRequested || current.journey.status==='cancelled'
                     || current.approvedPlan?.digest !== fresh.amendmentOrigin?.digest) throw new Error('原行程已变更，请重新查看。');
                 if (current.continuedBy && (current.continuedBy.letterId !== fresh.id || current.continuedBy.digest !== fresh.approvedPlan!.digest))
                     throw new Error('已经确认了另一份后续行程。');

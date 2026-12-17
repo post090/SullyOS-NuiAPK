@@ -28,6 +28,7 @@ export async function openTravelWish(parent:TravelInvitation, entry:VoyageExperi
     const latest = await readJournalLetter(parent.id);
     if (!latest || latest.charId !== parent.charId || latest.approvedPlan?.digest !== parent.approvedPlan?.digest)
         throw new Error('原来的旅行记录有变，请重新打开手帐。');
+    if (parent.sendTravelWishes && !latest.sendTravelWishes) throw new Error('自动寄送已关闭，心愿留在手帐里。');
     parent = latest;
     const index=entry===BEFORE_DEPARTURE ? BEFORE_DEPARTURE : entry.stopIndex;
     const journal=parent.journey;
@@ -45,12 +46,20 @@ export async function openTravelWish(parent:TravelInvitation, entry:VoyageExperi
     const expected = await plannerRequestId({id,charId:parent.charId,amendmentOrigin:origin});
     const proposal = parent.proposal && remainingVoyageBudget(parent,await DB.getWalletProfile(parent.charId),true);
     const existing = await readPlan(c,expected,AbortSignal.timeout(20000));
+    const checkSource = async () => {
+        const current = await readJournalLetter(parent.id);
+        return current && current.charId === parent.charId && current.approvedPlan?.digest === origin.digest &&
+            current.journey && current.journey.jobId === journal.jobId && !current.journey.detached &&
+            !current.journey.cancellationRequested && current.journey.status !== 'cancelled' &&
+            !current.continuedBy && (!parent.sendTravelWishes || current.sendTravelWishes) &&
+            stationWish(current.journey,index) === wish;
+    };
+    if (!await checkSource()) throw new Error('寄送设置或旅程已变化，心愿未寄出。');
     // A second device may already have proposed a different change at this stop. Compare on the server.
     if ((!existing || laterNote) && await postTravelWish(c,parent,index,wish,proposal) !== expected) throw new Error('收到的策划回执与这页手帐不符。');
     const journeyReviewsAmendment = !!parent.sendTravelWishes && !!parent.journey &&
-        await ActiveMsgClient.supportsVoyageExecution({characterRevisions:true});
+        await ActiveMsgClient.supportsVoyageExecution({characterRevisions:true}) && !!await checkSource();
     if (journeyReviewsAmendment && parent.journey) {
-        await setTravelWishes(parent,true);
         if (laterNote) await ActiveMsgClient.writeClientStateValue(voyageRunNamespace(parent.charId,parent.journey.jobId),'wish-note:'+index,JSON.stringify(laterNote));
         await ActiveMsgClient.queueVoyageReview(parent.charId,parent.journey.jobId,index);
     }

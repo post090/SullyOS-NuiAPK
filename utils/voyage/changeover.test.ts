@@ -49,6 +49,14 @@ it('requires explicit confirmation to free the original dates, retaining the ori
     await arrangeAmendment(child,actor,user,config,false);
     expect(registerJourney).toHaveBeenCalledTimes(2); expect(cancelJourney).toHaveBeenCalledOnce();
 });
+it.each(['closing','closed'])('主动收起原行程后不再接续已批准的改稿 %s',async state=>{
+    if (state==='closing') parent.journey!.cancellationRequested=true;
+    else parent.journey!.status='cancelled';
+    await expect(arrangeAmendment(child,actor,user,config,true)).rejects.toThrow('已收起');
+    expect(parent.continuedBy).toBeUndefined();
+    expect(prepareJourney).not.toHaveBeenCalled();
+    expect(registerJourney).not.toHaveBeenCalled();
+});
 it('rejects past starts, a stale original and a wrong traveler before cancelling any remaining stops',async()=>{
     const old = child.approvedPlan!, dates=old.travelDates!;
     child.approvedPlan={...old,travelDates:{...dates,startDate:'2000-12-02',endDate:'2000-12-03'}};

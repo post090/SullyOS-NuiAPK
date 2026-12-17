@@ -1,4 +1,4 @@
-import {addVoyageEvent} from './events';
+import {addVoyageEvent,recordLetterEvents} from './events';
 import {voyageRouteIndexes,voyageStationByIndex,voyageStationCount,voyageSelections} from './route';
 import type { CharacterProfile, CharHomeProfile, CharWalletProfile, WalletTransaction } from '../../types';
 import { enqueueWalletOp } from '../walletOps';
@@ -133,7 +133,11 @@ export async function applyVoyageResult(raw: unknown): Promise<boolean> {
         if (purchase && !stop?.offers?.some(p => p.kind === purchase.kind && p.currency === purchase.currency
             && p.amount === purchase.amount && p.label === purchase.label)) throw new Error('本站消费没有可核对的定价。');
         const paid = purchase && settleVoyageOffer(letter,purchase,wallet,event.timestamp);
-        delete journal.registrationPending;
+        if (journal.registrationPending) {
+            const before={...letter,journey:{...journal}};
+            delete journal.registrationPending;
+            recordLetterEvents(tx,before,letter);
+        }
         if (event.action === 'return') {
             if (journal.status !== 'cancelled') journal.status = 'completed';
             journal.completedAt = event.timestamp;

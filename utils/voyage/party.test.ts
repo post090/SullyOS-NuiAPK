@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { webcrypto } from 'node:crypto';
 import type { CharacterProfile } from '../../types';
 import { ContextBuilder } from '../context';
-import { openDB } from '../db';
+import { DB, openDB } from '../db';
 import { createIndependentUserRemap } from '../independentUserRemap';
 import { safeFetchJson } from '../safeApi';
 import { listInvitations, writeLetter } from './invitations';
@@ -55,6 +55,10 @@ it('confirms identical dates with both people using separate profiles and only p
     expect(child.approvedPlan?.digest).toBe(digest); expect(child.approvedPlan?.travelDates).toEqual(parent.approvedPlan?.travelDates);
     expect(child.approvedPlan?.characterFeedback).toBe('这些日期都可以。'); expect(child.journey).toBeUndefined();
     expect(publicVoyageCompanions(parent,rows)).toEqual([guest.name]); expect(publicVoyageCompanions(child,rows)).toEqual([host.name]);
+    for (const recipient of [parent,child]) {
+        const cards=(await DB.getMessagesByCharId(recipient.charId)).filter(m=>m.metadata?.voyageEvent?.kind==='party');
+        expect(cards.map(m=>m.metadata?.voyageEvent?.letterId)).toEqual([recipient.id]);
+    }
     expect(JSON.stringify(parent)).not.toContain('这些日期都可以。');
     const remap = createIndependentUserRemap(new Map());
     remap.noteCharacter(host.id); remap.noteCharacter(guest.id); remap.finish();

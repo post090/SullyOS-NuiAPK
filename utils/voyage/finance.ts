@@ -115,6 +115,8 @@ export async function beginSelfFundedJourney(letter: TravelInvitation, jobId:str
             const [row, wallet] = await Promise.all([result(store.get(key)),result<CharWalletProfile | undefined>(wallets.get(letter.charId))]);
             const current: TravelInvitation | undefined = row && JSON.parse(row.data);
             if (!current || !current.proposal || current.approvedPlan?.digest !== letter.approvedPlan?.digest || current.charId !== letter.charId
+                || (letter.journeyConsent && !current.journeyConsent) || current.journey?.cancellationRequested
+                || current.journeyUseVision!==letter.journeyUseVision || current.sendTravelWishes!==letter.sendTravelWishes
                 || current.journey && (current.journey.jobId !== jobId || current.journey.detached || current.journey.status === 'cancelled')) throw new Error('这封旅行申请已更新。');
             if (!current.journey) {
                 const self = planSelfFunding(current);

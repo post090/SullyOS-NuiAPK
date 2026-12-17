@@ -1,6 +1,11 @@
 import {webcrypto} from 'node:crypto';
 import {afterEach,beforeEach,expect,it,vi} from 'vitest';
 import {DB} from '../db';
+import {ActiveMsgClient} from '../activeMsgClient';
+import {recoverJourney} from './catchUp';
+import {updateVoyageStopAdjustment} from './invitations';
+import {voyageRunNamespace} from './execution';
+import {checkRevision,remainingStops} from './revisionStops';
 import {VOYAGE_INVITE_PREFIX,type TravelInvitation} from './letter';
 import {projectVoyageDay} from './life';
 import {applyVoyageResult,readJournalLetter} from './journal';
@@ -34,7 +39,7 @@ beforeEach(async()=>{
     await beginSelfFundedJourney(letter,jobId);
     letter=(await readJournalLetter(id))!;
 });
-afterEach(()=>vi.unstubAllGlobals());
+afterEach(()=>{vi.restoreAllMocks();vi.unstubAllGlobals();});
 function receipt(index:number,fields:Record<string,unknown>={}) {
     return {v:1,resultKind:'voyage-experience',charId,letterId:id,jobId,planDigest:letter.approvedPlan!.digest,stopIndex:index,
         experienceId:jobId+':'+index,scheduledAt:Date.parse(dates.startDate+'T09:00Z')+index*3600000,timestamp:Date.parse(dates.startDate+'T09:01Z')+index*3600000,
@@ -76,4 +81,53 @@ it('回到手机时保留旧回信和账目，把剩余预留款交给角色选�
     expect((await readJournalLetter(id))?.continuedBy?.letterId).toBe(first.id);
     expect((await readJournalLetter(first.id))?.journey?.jobId).toBe(ids.jobId);
     expect((await DB.getWalletProfile(charId))?.accounts.map(a=>a.balance)).toEqual([78,18]);
+});
+
+it('首日下午改道后补收交接，重新读库仍保留次日同名站、第三天和顺延时间',async()=>{
+    const travelDates={...dates,endDate:'2080-12-04'};
+    const tomorrow={...station('码头','09:00',2),day:2,reviewLabel:'早班船',flexibleMinutes:30};
+    const last={...station('花园','11:00',2),day:3,reviewLabel:'花园'};
+    const original=readItinerary({timeZone:'UTC',stops:[station('画廊','09:00',4),station('码头','14:00',2),tomorrow,last]},1);
+    const source={...letter.approvedPlan!.content,itinerary:original};
+    const planDigest=await plannerHash(JSON.stringify(source));
+    const parentId='three-days',parentJob='b'.repeat(64);
+    const parent:TravelInvitation={...letter,id:parentId,proposal:undefined,
+        approvedPlan:{version:1,content:source,digest:planDigest,travelDates},
+        journey:{jobId:parentJob,registeredAt:1,status:'scheduled',registrationPending:true,experiences:[]}};
+    await DB.saveAsset(VOYAGE_INVITE_PREFIX+parentId,JSON.stringify(parent));
+    const arrival={...receipt(0),letterId:parentId,jobId:parentJob,experienceId:parentJob+':0',planDigest,changeRequest:'下午去灯塔。'};
+    const remaining=remainingStops(original,0,[arrival]);
+    const itinerary=readItinerary({timeZone:'UTC',stops:[station('灯塔','14:00',2),tomorrow,last]},1);
+    expect(checkRevision(remaining,itinerary.stops)).toContain('第2天 09:00 早班船 → 第2天 09:00 早班船');
+    expect(()=>checkRevision(remaining,itinerary.stops.slice(1))).toThrow('遗漏');
+    expect(checkRevision(remaining,itinerary.stops.slice(1),[{stopIndex:1,to:null,reason:'停航'}])).toContain('取消，停航');
+    const content={destination:'海湾',outline:'下午去灯塔',weather:'晴',alternatives:'休息',revisionBrief:'改乘电车',sources:source.sources,itinerary};
+    const digest=await plannerHash(JSON.stringify(content));
+    const ids=await continuationIds(charId,parentId,parentJob,planDigest,0,digest);
+    const requestId=await plannerRequestId({id:ids.letterId,charId,amendmentOrigin:{id:parentId,stopIndex:0,digest:planDigest}});
+    const handoff=JSON.stringify({...ids,requestId,stopIndex:0,at:arrival.timestamp+1,feedback:'好',roleText:content.outline,
+        draft:{version:2,digest,content,travelDates}});
+    const entries=[{key:'experience:0',value:JSON.stringify(arrival)},{key:'handoff:1',value:handoff}];
+    const scheduledAt=Date.parse('2080-12-03T09:30Z');
+    vi.spyOn(ActiveMsgClient,'readClientStateEntries').mockImplementation(async ns=>
+        ns===voyageRunNamespace(charId,parentJob) ? entries : [{key:'adjust:1',value:JSON.stringify({planDigest:digest,scheduledAt})}]);
+    const queue=vi.spyOn(ActiveMsgClient,'queueAdjustedVoyageStop').mockResolvedValue(undefined);
+    await expect(recoverJourney(parent)).rejects.toThrow('等待策划确认');
+    expect((await readJournalLetter(parentId))?.continuedBy).toBeUndefined();
+    entries.push({key:'handoff-sent',value:ids.jobId});
+    await recoverJourney((await readJournalLetter(parentId))!);
+    await recoverJourney(parent);
+    const previous=(await readJournalLetter(parentId))!;
+    expect(previous.journey?.experiences).toHaveLength(1);
+    const resumed=(await readJournalLetter(previous.continuedBy!.letterId))!;
+    expect(resumed.approvedPlan?.content.itinerary?.stops.map(s=>s.place)).toEqual(['灯塔','码头','花园']);
+    expect(projectVoyageDay(resumed,new Date('2080-12-03T08:00Z'))?.slots[1]).toMatchObject({location:'早班船',startTime:'09:30'});
+    expect(projectVoyageDay(resumed,new Date('2080-12-04T08:00Z'))?.slots[1].location).toBe('花园');
+    expect(queue).toHaveBeenCalledOnce();
+    const cards=(await DB.getMessagesByCharId(charId)).map(m=>m.metadata?.voyageEvent);
+    expect(cards.filter(e=>e?.letterId===parentId).map(e=>e.kind).sort()).toEqual(['arrival','departure']);
+    expect(cards.filter(e=>e?.letterId===resumed.id).map(e=>e.kind).sort()).toEqual(['adjustment','departure','revision','wish']);
+    await updateVoyageStopAdjustment(resumed.id,charId,ids.jobId,1,{skip:true});
+    await updateVoyageStopAdjustment(resumed.id,charId,ids.jobId,1,{scheduledAt});
+    expect((await readJournalLetter(resumed.id))?.journey?.adjustments?.[1]).toEqual({skip:true});
 });

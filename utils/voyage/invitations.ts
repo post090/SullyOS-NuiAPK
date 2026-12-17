@@ -152,6 +152,8 @@ export function updateVoyageStopAdjustment(id: string, charId: string, jobId: st
         const journey = current?.journey;
         if (!current || !journey || journey.jobId !== jobId || journey.detached || !['scheduled','traveling'].includes(journey.status)
             || journey.experiences.some(item => item.stopIndex === stopIndex)) throw new Error('最新的旅程已有变化，请刷新。');
+        const previous=journey.adjustments?.[stopIndex];
+        if (previous?.skip || ('scheduledAt' in adjustment && previous?.scheduledAt!==undefined && adjustment.scheduledAt<=previous.scheduledAt)) return;
         return { letter: { ...current, journey: { ...journey, adjustments: { ...journey.adjustments, [stopIndex]: adjustment } } } };
     });
 }

@@ -22,7 +22,11 @@ export function useVoyageContext(actor: Actor) {
         setChoice(null);
         setError('');
         lastEdit.current++;
-        readContextChoice(actor.id,[...books.keys()]).then(value => { if (active) setChoice(value); })
+        const read = () => readContextChoice(actor.id,[...books.keys()]);
+        read().catch(error => {
+            if (!active) throw error;
+            return read();
+        }).then(value => { if (active) setChoice(value); })
             .catch(() => { if (active) setError('未能读取此角色的资料选择。'); });
         return () => { active = false; };
     }, [actor.id, attempt]);

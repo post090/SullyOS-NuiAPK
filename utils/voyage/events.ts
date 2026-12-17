@@ -38,11 +38,11 @@ export function recordLetterEvents(tx:IDBTransaction, old:TravelInvitation|undef
         addVoyageEvent(tx,letter,'party',party.digest,names,at);
         addVoyageEvent(tx,party,'party',letter.id,names,at);
     }
-    if (!journey || !plan || journey.detached || journey.status==='cancelled') return;
+    if (letter.amendmentOrigin && plan && old?.approvedPlan?.digest!==plan.digest)
+        addVoyageEvent(tx,letter,'revision',plan.digest,plan.content.destination+' 的改稿已定稿。',at);
+    if (!journey || !plan || journey.detached || journey.status==='cancelled' || journey.cancellationRequested) return;
     if (!journey.registrationPending && (!old?.journey || old.journey.registrationPending)) {
-        if (letter.amendmentOrigin) addVoyageEvent(tx,letter,'revision',plan.digest,
-            '新路线已接续，目的地是'+plan.content.destination+'。',at);
-        else addVoyageEvent(tx,letter,'departure',journey.jobId,
+        addVoyageEvent(tx,letter,'departure',journey.jobId,
             plan.content.destination+' 的行程已登记。'+(plan.travelDates?.startDate ?? ''),at);
     }
     for (const [index,update] of Object.entries(journey.adjustments ?? {})) {

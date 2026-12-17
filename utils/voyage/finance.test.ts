@@ -48,6 +48,21 @@ beforeEach(async()=>{
 afterEach(()=>vi.restoreAllMocks());
 
 describe('self-funded journeys settle in the actual wallet',()=>{
+    it('查到策划进度前关闭自动寄送，旧请求不能发信或把开关打开',async()=>{
+        await beginSelfFundedJourney(letter(),jobId);
+        await applyVoyageResult({...receipt(0,offer),changeRequest:'再找一家美术馆。'});
+        const parent={...(await next())!,sendTravelWishes:true};
+        await save(parent);
+        vi.spyOn(planner,'readConnection').mockReturnValue({origin:'https://example.org',token:'device'});
+        vi.spyOn(planner,'readPlan').mockImplementation(async()=>{
+            await save({...parent,sendTravelWishes:false});
+            return null;
+        });
+        const post=vi.spyOn(planner,'postTravelWish');
+        await expect(openTravelWish(parent,parent.journey!.experiences[0])).rejects.toThrow('未寄出');
+        expect(post).not.toHaveBeenCalled();
+        expect((await next())?.sendTravelWishes).toBe(false);
+    });
     it('quotes only spendable money when opening a wish and rechecks the frozen original ledger when departing',async()=>{
         await beginSelfFundedJourney(letter(),jobId);
         await applyVoyageResult({...receipt(0,offer),changeRequest:'再找一家美术馆。'});
@@ -134,6 +149,13 @@ describe('self-funded journeys settle in the actual wallet',()=>{
         expect(await cash()).toBe(20);
         expect((await next())?.journey).toBeUndefined();
     });
+    it('登记准备期间撤回授权不会重新扣留旅费',async()=>{
+        const pending={...letter(),journeyConsent:true};
+        await save({...pending,journeyConsent:false});
+        await expect(beginSelfFundedJourney(pending,jobId)).rejects.toThrow('已更新');
+        expect(await holds()).toHaveLength(0);
+        expect((await next())?.journey).toBeUndefined();
+    });
     it('a cancelled journey refunds its remaining hold once, after receipts have been applied',async()=>{
         await beginSelfFundedJourney(letter(),jobId);
         await applyVoyageResult(receipt(0,offer));
@@ -142,6 +164,7 @@ describe('self-funded journeys settle in the actual wallet',()=>{
         expect(await cash()).toBe(70);
         expect(await holds()).toHaveLength(0);
         expect((await next())?.journey?.status).toBe('cancelled');
+        expect((await DB.getMessagesByCharId(actor)).filter(m=>m.metadata?.voyageEvent?.kind==='purchase')).toHaveLength(1);
     });
     it('role proposals reuse their source identity and do not create a wallet or spend an estimate',async()=>{
         const a = await proposeSelfFundedTravel(actor,80,'想去赶集。','chat-round',1);

@@ -69,6 +69,7 @@ export function registerJourney(letter: TravelInvitation, actor: CharacterProfil
         const draft = saved?.approvedPlan;
         const itinerary = draft?.content.itinerary;
         if (!saved || actor.id !== letter.charId || saved.reply?.decision !== 'accept' || !draft?.travelDates || !itinerary
+            || (letter.journeyConsent && !saved.journeyConsent) || saved.journey?.cancellationRequested
             || draft.digest !== letter.approvedPlan?.digest || !(await matchesTripDigest(draft)))
             throw new Error('请先取得双方确认的完整行程与出发日期。');
         const jobId = await plannerHash(JSON.stringify([SESSION_SPACE_ID, actor.id, saved.id, draft.digest]));
@@ -82,8 +83,8 @@ export function registerJourney(letter: TravelInvitation, actor: CharacterProfil
             throw new Error('出发安排已更新，请重新同步。');
         if (self) await beginSelfFundedJourney(saved,jobId);
         else await writeLetter(saved.id, actor.id, current => {
-            if (!current || current.approvedPlan?.digest !== draft.digest || current.journey?.status === 'cancelled'
-                || (saved.journeyConsent && !current.journeyConsent) || current.journeyUseVision !== saved.journeyUseVision)
+            if (!current || current.approvedPlan?.digest !== draft.digest || current.journey?.status === 'cancelled' || current.journey?.cancellationRequested
+                || (saved.journeyConsent && !current.journeyConsent) || current.journeyUseVision !== saved.journeyUseVision || current.sendTravelWishes!==saved.sendTravelWishes)
                 throw new Error('这封邀请已更新，请重新查看。');
             if (current.journey) return undefined;
             return {letter:{ ...current, journeyConsent:true, journey:{ jobId, status:'scheduled', registrationPending:true, registeredAt:Date.now(), experiences:[] } }};

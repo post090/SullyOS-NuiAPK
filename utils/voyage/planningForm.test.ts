@@ -186,6 +186,26 @@ it('keeps notes with their recipient and sends exactly the preview only on submi
         await vi.waitFor(() => expect(submissions).toHaveLength(2));
         expect(JSON.parse(submissions[1])).toEqual({ brief: letter.reply!.text + '\n\n' + companionBrief(), referenceText: withoutBook, reviewMode: 'chat', requireCharacterReview:true });
         expect(JSON.parse(settings.get(VOYAGE_CONTEXT_PREFIX + one.id)!).worldbookIds).toEqual([]);
+        rememberConnection(null);
+        const direct = { ...letter, id:'pair-and-submit' };
+        await storeAcceptedLetter(direct);
+        const assetRead = vi.mocked(DB.getAsset);
+        assetRead.mockRejectedValueOnce(new Error('store temporarily busy'));
+        await render(React.createElement(VoyagePlanning, { key:direct.id, letter:direct, actor:current }));
+        for (const [selector, value] of [['url', connection.origin], ['password', connection.token]]) {
+            const field = host.querySelector<HTMLInputElement>(`input[type=${selector}]`)!;
+            await act(async () => {
+                inputValue.call(field, value);
+                field.dispatchEvent(new Event('input', { bubbles:true }));
+            });
+        }
+        await vi.waitFor(() => expect(button('连接并发给 Dot')?.disabled).toBe(false));
+        expect(submissions).toHaveLength(2);
+        await act(async () => button('连接并发给 Dot')!.click());
+        await vi.waitFor(() => expect(submissions).toHaveLength(3));
+        expect(JSON.parse(submissions[2])).toEqual(JSON.parse(submissions[1]));
+        await vi.waitFor(() => expect(host.textContent).toContain('已发送的角色资料'));
+        expect(button('发给 Dot')).toBeUndefined();
     } finally {
         await act(async () => root.unmount());
         rememberConnection(null);

@@ -41,6 +41,12 @@ export function checkRevision(remaining:Remaining[], next:VoyageStop[], changes:
         if (row.to!==null) used.add(row.to);
         byId.set(row.stopIndex,row);
     }
+    // In an unmapped replacement, reserve the new first stop before matching later visits to the same place.
+    if (!changes.length && next.length && next.length===remaining.length && !remaining.some(s=>s.place===next[0].place)) {
+        const {stopIndex}=remaining[0];
+        byId.set(stopIndex,{stopIndex,to:0});
+        used.add(0);
+    }
     const missing:Remaining[]=[];
     for (const stop of remaining) {
         if (byId.has(stop.stopIndex)) continue;
@@ -51,10 +57,7 @@ export function checkRevision(remaining:Remaining[], next:VoyageStop[], changes:
             byId.set(stop.stopIndex,{stopIndex:stop.stopIndex,to});
         }
     }
-    // An existing single-stop amendment can replace the very next visit without a map.
-    if (!changes.length && missing.length===1 && missing[0]===remaining[0] && !used.has(0) && next.length===used.size+1) {
-        byId.set(missing[0].stopIndex,{stopIndex:missing[0].stopIndex,to:0});
-    } else if (missing.length) {
+    if (missing.length) {
         throw new Error('补稿遗漏了'+missing.map(s=>'第'+s.day+'天的'+(s.reviewLabel || s.place)).join('、')+'。请保留这些站，替换或取消请在 revisionStops 逐站注明。');
     }
     return remaining.map(s=>{
