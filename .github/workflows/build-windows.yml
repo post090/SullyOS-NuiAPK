@@ -18,9 +18,14 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: '24.15.0'
-      - uses: pnpm/action-setup@v6
-        with:
-          version: 11
+      - name: Activate pnpm
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $PSNativeCommandUseErrorActionPreference=$true
+          corepack.cmd enable pnpm
+          corepack.cmd install --global pnpm@11.25.0
+          if ((pnpm.cmd --version) -ne '11.25.0') { throw 'Unexpected pnpm version' }
       - name: Check Rust and MSVC environment
         shell: pwsh
         run: |
