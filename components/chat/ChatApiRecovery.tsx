@@ -20,7 +20,10 @@ export default function ChatApiRecovery({ failure, character, busy, onRetry }: {
     const source = roleApi ? `${character.name}的独立 API` : failure.scope === 'override' ? '本轮指定的 API' : '全局 API';
     return <section aria-label="回复失败处理" className="mx-3 my-2 rounded-2xl border border-amber-200 bg-amber-50 px-3 py-3 text-xs text-slate-700">
         <p role="alert" className="font-semibold">{failure.message}</p>
-        <p className="mt-1 text-slate-500 break-words">当前使用{source}{failure.scope !== 'override' && ` · ${describeDialogueApi(api)}`}</p>
+        <p className="mt-1 flex flex-wrap gap-x-2 text-slate-500 break-words">
+            <span>当前使用{source}</span>
+            {failure.scope !== 'override' && <span className="min-w-0">{describeDialogueApi(api)}</span>}
+        </p>
         {!failure.canRetry && <p className="mt-1 text-slate-500">本轮已经收到部分回复或执行了工具，请先查看已有结果，再决定是否重新生成。</p>}
         <div className="mt-2 flex flex-wrap gap-2">
             {failure.scope !== 'override' && <button type="button" disabled={busy} onClick={() => setEditing(true)} className="rounded-xl bg-white border border-amber-200 px-3 py-2 font-semibold disabled:opacity-40">修正 API</button>}

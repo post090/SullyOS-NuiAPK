@@ -2545,25 +2545,25 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
         await reloadMessages(visibleCountRef.current);
     }, [char, reloadMessages]);
 
-    const saveSchedule = async (updated: DailySchedule) => {
+    const saveSchedule = async (updated: DailySchedule, change: 'slots' | 'cover') => {
         if (activeCharIdRef.current !== updated.charId) throw new Error('角色已切换，请重新打开日程');
         await DB.saveDailySchedule(updated, scheduleData!);
-        markAmsgStateDirty({ char, userProfile, groups, realtimeConfig });
+        if (change === 'slots') markAmsgStateDirty({ char, userProfile, groups, realtimeConfig });
     };
 
     const handleScheduleEdit = async (index: number, slot: ScheduleSlot) => {
         if (!scheduleData) return;
         const updated = editDailyScheduleSlot(scheduleData, index, slot);
-        if (updated !== scheduleData) await saveSchedule(updated);
+        if (updated !== scheduleData) await saveSchedule(updated, 'slots');
     };
 
     const handleScheduleDelete = async (index: number) => {
         if (!scheduleData || scheduleData.slots[index]?.contractSourceId) return;
-        await saveSchedule({ ...scheduleData, slots: scheduleData.slots.filter((_, i) => i !== index) });
+        await saveSchedule({ ...scheduleData, slots: scheduleData.slots.filter((_, i) => i !== index) }, 'slots');
     };
 
     const handleScheduleCoverChange = async (coverImage: string) => {
-        if (scheduleData) await saveSchedule({ ...scheduleData, coverImage });
+        if (scheduleData) await saveSchedule({ ...scheduleData, coverImage }, 'cover');
     };
 
     // 小剧场：点某个时段的播放按钮。有缓存直接放；没有则先生成再放（forceRegenerate=重演）。

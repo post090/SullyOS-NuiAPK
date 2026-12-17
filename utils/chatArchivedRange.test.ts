@@ -18,7 +18,7 @@ function Probe({ char }: { char: CharacterProfile }) {
     current = useChatAI({
         worldbookScene: 'chat.private',
         char, userProfile: { name: '用户' } as any,
-        apiConfig: { baseUrl: 'https://example.test/v1' }, groups: [], emojis: [], categories: [],
+        apiConfig: { baseUrl: 'https://example.test/v1', model: 'archive-test', apiKey: 'test' }, groups: [], emojis: [], categories: [],
         realtimeConfig: {} as any, addToast: vi.fn(), setMessages: vi.fn(), updateCharacter: vi.fn(), updateUserProfile: vi.fn(),
     });
     return null;

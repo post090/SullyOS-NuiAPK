@@ -124,7 +124,8 @@ describe('chat API recovery through the real reply hook', () => {
     it('offers setup for a missing API and keeps a different character free of the previous failure', async () => {
         os.apiConfig = { ...os.apiConfig, baseUrl: '' };
         await render(); await send();
-        expect(host.textContent).toContain('还没有配置聊天 API');
+        expect(host.textContent).toContain('请先填写有效的接口地址和模型');
+        expect(host.textContent).toContain('修正 API');
         expect(safeFetchJson).not.toHaveBeenCalled();
         os.character = { ...os.character, id: 'another-character' };
         await render();

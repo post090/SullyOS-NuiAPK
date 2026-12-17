@@ -24,7 +24,7 @@ function Probe({ charId = 'reply-test', character }: { charId?: string; characte
         worldbookScene: 'chat.private',
         char: character ?? { id: charId, name: '甲' } as CharacterProfile, userProfile: { name: '用户' } as any,
         memoryPalaceConfig: character ? { embedding: { ...llm, dimensions: 3 }, lightLLM: llm } : undefined,
-        apiConfig: { baseUrl: 'https://example.test/v1' }, groups: [], emojis: [], categories: [],
+        apiConfig: llm, groups: [], emojis: [], categories: [],
         realtimeConfig: {} as any, addToast: vi.fn(), setMessages: vi.fn(), updateCharacter: vi.fn(), updateUserProfile: vi.fn(),
     });
     return null;

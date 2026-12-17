@@ -355,9 +355,10 @@ describe.skipIf(!sqlite)('定时任务细账（真 SQLite）', () => {
 
     it('配了共享密钥就必须带对：不带 401，带错 401，带对才回细账', async () => {
       const d1 = await createSchemaDb();
+      const occurrence = new Date(Date.now() - 40 * 60_000).toISOString();
       await insertTask(d1, {
-        nextSendAt: new Date(Date.now() - 40 * 60_000).toISOString(),
-        lastError: { at: new Date().toISOString(), occurrence: new Date(Date.now() - 40 * 60_000).toISOString(), reason: '模型不存在' },
+        nextSendAt: occurrence,
+        lastError: { at: new Date().toISOString(), occurrence, reason: '模型不存在' },
       });
       const env = envWith(d1);
 

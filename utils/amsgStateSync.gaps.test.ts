@@ -181,8 +181,9 @@ describe('其余打脏入口接线', () => {
   it('Chat：日程编辑 / 删除 / 跨天重新生成 + 生活记录否决都打脏', () => {
     const src = read('../apps/Chat.tsx');
     for (const [start, end, expected] of [
-      ['const handleScheduleEdit', 'const handleScheduleDelete', 'markAmsgStateDirty('],
-      ['const handleScheduleDelete', 'const handleScheduleCoverChange', 'markAmsgStateDirty('],
+      ['const saveSchedule = async', 'const handleScheduleEdit', "if (change === 'slots') markAmsgStateDirty("],
+      ['const handleScheduleEdit', 'const handleScheduleDelete', "saveSchedule(updated, 'slots')"],
+      ['const handleScheduleDelete', 'const handleScheduleCoverChange', "}, 'slots')"],
       ['const generateDailySchedule', 'const handleScheduleStyleChange', 'markAmsgStateDirty('],
       // 生活记录注入所有开了开关的角色 → ForAll
       ['const handleResolveLifeRecord', 'const handleManualTrigger', 'markAmsgStateDirtyForAll('],
@@ -190,8 +191,9 @@ describe('其余打脏入口接线', () => {
       expect(sliceBetween(src, start, end), `${start} 里少了打脏调用`).toContain(expected);
     }
     // 封面图不进包、小剧场缓存不进 scene —— 这两处不该顺手加
-    expect(sliceBetween(src, 'const handleScheduleCoverChange', 'const runTheater'))
-      .not.toContain('markAmsgStateDirty');
+    const cover = sliceBetween(src, 'const handleScheduleCoverChange', 'const runTheater');
+    expect(cover).toContain("}, 'cover')");
+    expect(cover).not.toContain('markAmsgStateDirty');
   });
 
   it('LifeRecordPanel：写库后打脏，首次进面板（只读）不打', () => {
