@@ -19,7 +19,7 @@ struct Pulse {
     at:u64,
 }
 fn encode(source:Input,salt:&str,at:u64)->Option<Pulse>{
-    if source.session_id.is_empty() || source.agent_id.is_some(){return None;}
+    if source.session_id.trim().is_empty() || source.agent_id.is_some(){return None;}
     let event=match source.hook_event_name.as_str(){
         "UserPromptSubmit"=>"start",
         "PermissionRequest"=>"permission",
@@ -33,7 +33,8 @@ fn encode(source:Input,salt:&str,at:u64)->Option<Pulse>{
         hash.update(value.as_bytes());
         format!("{:x}",hash.finalize())[..24].to_string()
     };
-    Some(Pulse{event,session:pseudonym(&source.session_id),turn:source.turn_id.as_deref().map(pseudonym),at})
+    let turn=source.turn_id.as_deref().filter(|id|!id.trim().is_empty()).map(pseudonym);
+    Some(Pulse{event,session:pseudonym(&source.session_id),turn,at})
 }
 fn deliver()->Option<()>{
     let file=PathBuf::from(env::var_os("LOCALAPPDATA")?).join(env!("SULLY_DESKTOP_ID")).join("listen");
@@ -56,6 +57,16 @@ fn main(){let _=deliver();}
 #[cfg(test)]
 mod tests{
     use super::*;
+    #[test]
+    fn keeps_only_supported_main_turn_events(){
+        for (name,event) in [("UserPromptSubmit","start"),("PermissionRequest","permission"),("Stop","stop"),("Interrupt","cancel")]{
+            let input=|agent|Input{hook_event_name:name.into(),session_id:"a".into(),turn_id:Some(" ".into()),agent_id:agent};
+            let pulse=encode(input(None),"salt",1).unwrap();
+            assert_eq!(pulse.event,event);
+            assert!(pulse.turn.is_none());
+            assert!(encode(input(Some("other".into())),"salt",1).is_none());
+        }
+    }
     #[test]
     fn only_pseudonymous_events(){
         let line=r#"{"hook_event_name":"Stop","session_id":"real-session","turn_id":"real-turn",

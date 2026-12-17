@@ -28,7 +28,8 @@ function Phone(){
     const [panel,setPanel]=useState(false);
     const [feedback,display]=useState('');
     const [locked,setLocked]=useState(true);
-    const [state,setState]=useState({label:'',active:0,recent:false});
+    const [state,setState]=useState({label:'',summary:'等待事件'});
+    const mutedUntil=useRef(0);
     const [preview,showPreview]=useState('');
     const frame=useRef<HTMLIFrameElement>(null);
     const stage=useRef<HTMLDivElement>(null);
@@ -103,35 +104,38 @@ function Phone(){
     useEffect(()=>{action('top',{value:prefs.pinned||pet});},[prefs.pinned,pet]);
     useEffect(()=>{if(pet)post('quiet',prefs.quiet);},[pet,prefs.quiet]);
     useEffect(()=>{
+        mutedUntil.current=Date.now();
+        setState(old=>old.label?{...old,label:''}:old);
+    },[prefs.quiet,locked]);
+    useEffect(()=>{
         let alive=true,running=false;
         const signals=new Signals();
+        setState({label:'',summary:'等待事件'});
         const listen=async(enable?:boolean)=>{
             if(running)return;
             running=true;
             try {
-                const pulses=await control<Pulse[]>('status_events',{enable});
-                if(!alive)return;
-                const now=Date.now();
-                let notice='';
-                for(const item of pulses){
-                    if(signals.accept(item,now)&&(item.event==='stop'||item.event==='permission')) notice=item.event;
+                const {pulses,lost}=await control<{pulses:Pulse[],lost:boolean}>('status_events',{enable});
+                if(!alive||!current.current.prefs.listen)return;
+                const muted=current.current.prefs.quiet||current.current.locked;
+                const {view,notify}=signals.poll(pulses,Date.now(),muted,lost,mutedUntil.current);
+                if(notify&&current.current.pet)post(notify);
+                if((notify==='stop'||notify==='permission')&&!document.hasFocus()){
+                    void control('native_notice',{kind:notify}).catch(()=>flash('系统通知未送达'));
                 }
-                const {quiet}=current.current.prefs;
-                if(notice&&!quiet&&!current.current.locked){
-                    if(current.current.pet)post('greet');
-                    if(!document.hasFocus())void control('native_notice',{kind:notice}).catch(()=>flash('系统通知未送达'));
-                }
-                const next=signals.read(now);
-                setState(old=>old.active===next.active&&old.label===next.label&&old.recent===next.recent?old:next);
+                setState(old=>old.label===view.label&&old.summary===view.summary?old:view);
             }catch{
-                if(alive){flash('本机状态连接不可用');update({listen:false});}
+                if(!alive)return;
+                window.clearInterval(id);
+                setState({label:'',summary:'连接出错，状态待确认'});
+                if(!prefs.listen)flash('本机状态关闭失败');
             }finally{running=false;}
         };
-        void listen(prefs.listen);
         const id=prefs.listen?window.setInterval(()=>void listen(),3000):undefined;
+        void listen(prefs.listen);
         return ()=>{alive=false;window.clearInterval(id);};
     },[prefs.listen]);
-    const summary=!prefs.listen?'已关闭':!state.recent?'未连接':state.active?'近期活跃 '+state.active+' 段':'近期已连接';
+    const summary=!prefs.listen?'已关闭':locked?'已锁定':state.summary;
     const hint=feedback||(!prefs.quiet&&prefs.listen&&!locked&&state.label);
     const toggle=()=>setPanel(v=>!v);
     const icon=(title:string,child:React.ReactNode,click:()=>void,pressed?:boolean)=><button type="button" title={title} aria-label={title} aria-pressed={pressed} onClick={click}>{child}</button>;

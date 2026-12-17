@@ -3,7 +3,7 @@ import React,{useEffect,useState} from 'react';
 import {createRoot} from 'react-dom/client';
 import {DB} from '../../../utils/db';
 import {readActivePets} from '../../../utils/desktopPet/petSubscription';
-import {stagePet,type PetState} from '../../../utils/desktopPet/state';
+import {stagePet,type Motion,type PetState} from '../../../utils/desktopPet/state';
 import {usePetLooks} from '../../../utils/desktopPet/usePetLooks';
 import type {CharacterProfile} from '../../../types';
 import PetFigure from '../../../components/desktopPet/PetFigure';
@@ -25,13 +25,19 @@ async function selection():Promise<Selected|undefined>{
 }
 function Cast({state,people}:Selected){
     const {characters}=usePetLooks(people);
-    const [motion,setMotion]=useState(0);
-    const [quiet,setQuiet]=useState(false);
+    const [pose,setPose]=useState<{motion:Motion,seq:number}>({motion:'idle',seq:0});
+    const [quiet,setQuiet]=useState(true);
+    const play=(motion:Motion)=>setPose(old=>({motion,seq:old.seq+1}));
     useEffect(()=>{
         const receive=(event:MessageEvent)=>{
             if(event.origin!==location.origin||event.source!==parent)return;
-            if(event.data?.kind==='quiet')setQuiet(!!event.data.enabled);
-            if(event.data?.kind==='greet')setMotion(n=>n+1);
+            switch(event.data?.kind){
+                case 'quiet':setQuiet(!!event.data.enabled);play('idle');break;
+                case 'start':play('observe');break;
+                case 'permission':play('tilt');break;
+                case 'stop':play('wave');break;
+                case 'cancel':play('sigh');break;
+            }
         };
         window.addEventListener('message',receive);
         signal('pet-ready');
@@ -39,8 +45,8 @@ function Cast({state,people}:Selected){
     },[]);
     return <div className="pet-cast">
         {characters.map(char=><button key={char.id} type="button" className="pet-actor" aria-label={char.name}
-            onClick={()=>setMotion(n=>n+1)} onDoubleClick={()=>signal('home')}>
-            <PetFigure char={stagePet(char,state)} animate={!quiet} showEffects={!quiet} motion={motion?'happy':'idle'} motionSeq={motion}/>
+            onClick={()=>{if(!quiet)play('happy');}} onDoubleClick={()=>signal('home')}>
+            <PetFigure char={stagePet(char,state)} animate={!quiet} showEffects={!quiet} motion={pose.motion} motionSeq={pose.seq}/>
         </button>)}
     </div>;
 }
