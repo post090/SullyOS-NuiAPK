@@ -20,8 +20,8 @@ import { DB } from '../utils/db';
 import { CharHomeProfile, HomeItemKind, HomeLifeEventType, HomeRoom, HomeSupplyLevel } from '../types';
 import { generateHomeProfile } from '../utils/assetGen';
 import { trackEvent } from '../utils/analytics';
-import { dailySupply, homeToday } from '../utils/homeDaily';
-import { recordHomeLifeEvent, replaceHome } from '../utils/homeOps';
+import { dailySupply, homeToday, recordedInventory } from '../utils/homeDaily';
+import { recordHomeLifeEvent, replaceHome, restoreRemovedItem } from '../utils/homeOps';
 import {
     ArrowLeft, Lightbulb, ArrowsClockwise, Sparkle, CaretDown, CaretUp, Warning, Timer, Plus,
 } from '@phosphor-icons/react';
@@ -171,6 +171,17 @@ const SmartHomeApp: React.FC = () => {
 
     // 需要关注的事：过期/临期物品 + 见底补给（放顶部当"今日提醒"）
     const status = useMemo(() => profile && selChar ? homeToday(profile, selChar) : null, [profile, selChar]);
+    const kept = confirmReroll && profile ? recordedInventory(profile) : null;
+    const [showHistory,setShowHistory] = useState(false);
+    const restore = async (id:string) => {
+        setSavingEvent(true);
+        try {
+            const result = await restoreRemovedItem(selId!,id);
+            if (result) addToast(result.summary,'success');
+            await reload();
+        } catch (e) { addToast((e as Error).message,'error'); }
+        finally { setSavingEvent(false); }
+    };
     const petLife = selChar?.home3D?.petLife;
     const sameName = (v: string) => v.replace(/\s/g,'').toLowerCase() === editorName.replace(/\s/g,'').toLowerCase();
     const candidates = profile && editorAction !== 'buy' ? [
@@ -398,14 +409,18 @@ const SmartHomeApp: React.FC = () => {
                             <div className="rounded-2xl p-4" style={CARD}>
                                 <div className="text-[10px] font-bold uppercase tracking-[0.2em] text-slate-400 mb-2">最近更新</div>
                                 <div className="space-y-2.5">
-                                    {profile.recentEvents.slice(0, 3).map(event => (
+                                    {profile.recentEvents.slice(0, showHistory ? 20 : 3).map(event => (
                                         <div key={event.id} className="text-[11px] leading-relaxed">
-                                            <div className="font-semibold text-slate-600">{event.summary}</div>
+                                            <div className="flex items-center gap-2 font-semibold text-slate-600">
+                                                <span className="flex-1">{event.summary}</span>
+                                                {event.removed && <button disabled={savingEvent || !!event.restoredAt} onClick={()=>restore(event.id)} className="rounded-xl bg-teal-50 px-3 py-2 text-teal-700 hover:bg-teal-100 focus-visible:ring-2 focus-visible:ring-teal-400 disabled:opacity-50">{event.restoredAt ? '已恢复' : '恢复物品'}</button>}
+                                            </div>
                                             <div className="text-[9px] text-slate-400 mt-0.5">
                                                 {event.source === 'chat' ? '聊天自动记录' : event.source === 'voyage' ? '旅迹' : '手动修正'} {new Date(event.timestamp).toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })}
                                             </div>
                                         </div>
                                     ))}
+                                    {profile.recentEvents.length > 3 && <button onClick={()=>setShowHistory(!showHistory)} className="w-full py-2 rounded-xl bg-slate-50 text-xs text-slate-600 hover:bg-teal-50 focus-visible:ring-2 focus-visible:ring-teal-400">{showHistory?'收起':'更多记录'}</button>}
                                 </div>
                             </div>
                         )}
@@ -496,7 +511,15 @@ const SmartHomeApp: React.FC = () => {
                     <div className="absolute inset-0 bg-black/30" onClick={() => setConfirmReroll(false)} />
                     <div className="relative w-full rounded-3xl p-6 bg-white shadow-2xl border border-slate-100">
                         <div className="text-sm font-black text-slate-700">重置 {selChar?.name} 的住所档案？</div>
-                        <div className="text-[11px] text-slate-400 mt-2 leading-relaxed">保留旅迹纪念品，其他物品、补给和生活记录将被替换。</div>
+                        {kept && <div className="text-xs text-slate-600 mt-3 space-y-2">
+                            <div>重新生成房间和未核对的物品、补给</div>
+                            <div className="rounded-xl bg-teal-50 text-teal-800 p-3 max-h-48 overflow-y-auto no-scrollbar space-y-1">
+                                <div className="font-semibold">保留生活记录和以下物品</div>
+                                {kept.rooms.map(room=><div key={room.id}>{room.name}　{room.items.map(i=>i.name).join('、')}</div>)}
+                                {!!kept.supplies.length && <div>补给　{kept.supplies.map(s=>s.name).join('、')}</div>}
+                                {!kept.rooms.length && !kept.supplies.length && <div>暂无已记录物品</div>}
+                            </div>
+                        </div>}
                         <div className="flex gap-2 mt-5">
                             <button onClick={() => setConfirmReroll(false)} className="flex-1 py-2.5 rounded-xl text-xs font-bold bg-slate-100 text-slate-500 active:scale-95 transition-all">算了</button>
                             <button onClick={() => handleGenerate(true)} disabled={generating} className="flex-1 py-2.5 rounded-xl text-xs font-bold text-white bg-teal-500 hover:bg-teal-400 active:scale-95 transition-all disabled:opacity-50">

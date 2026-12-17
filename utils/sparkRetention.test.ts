@@ -3,7 +3,6 @@
  * Spark 帖子保留（docs/spark-retention.md）：挑帖子的规则、默认值判定、改严时的删除条数、清理执行与备份归属。
  */
 import { beforeEach, describe, expect, it } from 'vitest';
-import JSZip from 'jszip';
 import type { SocialPost } from '../types';
 import { DB, openSpaceDB } from './db';
 import { isSharedSpaceKey, readSpaceLocal, saveUserSpaces } from './userSpaces';
@@ -157,7 +156,9 @@ describe('备份归属', () => {
     it('多用户备份恢复后设置写回；没有这一项的旧备份恢复时清掉本机的设置，下次按库重定', async () => {
         saveSparkRetention({ maxPosts: 1000, keepDays: 90 });
         const blob = await exportUserSpaces('text_only', 'all');
-        const manifest = JSON.parse(await (await JSZip.loadAsync(await blob.arrayBuffer())).file('user-spaces.json')!.async('string'));
+        const archive = await openBackupZip(blob);
+        const manifest = JSON.parse(await archive.file('user-spaces.json')!.async('string'));
+        await archive.close();
         expect(JSON.parse(manifest.spaces[0].local[SPARK_RETENTION_KEY])).toEqual({ maxPosts: 1000, keepDays: 90 });
         saveSparkRetention({ maxPosts: 100, keepDays: 7 });
         let zip = await openBackupZip(blob);

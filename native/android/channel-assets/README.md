@@ -2,7 +2,7 @@
 
 双通道 APK 的两个 Vite 产物分别放在壳工程的 `app/src/main/assets/public/` 和 `public/canary/`。每次发布都从干净的两份构建产物准备输入。
 
-两通道共用一个原生清单。自定义打包流程在 Gradle 构建前运行 `scripts/sync-android-microphone.ps1 -WrapperRoot <安卓壳目录>`，为 WebView 录音声明 `RECORD_AUDIO` 和 `MODIFY_AUDIO_SETTINGS`。
+两通道共用一个原生清单。自定义打包流程在 Gradle 构建前运行 `scripts/sync-android-microphone.ps1 -WrapperRoot <安卓壳目录>`，为 WebView 声音和视频声明 `RECORD_AUDIO`、`MODIFY_AUDIO_SETTINGS` 和 `CAMERA`，摄像头硬件可选。同步安装 `scripts/android/CallAudioRoutePlugin.java` 与 `MainActivity.java`，供 Android 12 起的通话选择输出设备。
 
 双通道共用原生沉浸模式。自定义打包在编译前执行 `node scripts/sync-native-immersive.mjs <安卓壳目录>`。安装后检查启动、返回相机或文件选择器、边缘滑动临时唤出系统栏，以及输入法弹出和收起。
 

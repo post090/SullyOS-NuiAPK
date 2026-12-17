@@ -17,8 +17,8 @@
       "launchShowDuration": 0
     },
     "Keyboard": {
-      "resize": "body",
-      "style": "dark",
+      "resize": "native",
+      "style": "light",
       "resizeOnFullScreen": false
     }
   }

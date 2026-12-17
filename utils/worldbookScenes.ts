@@ -71,6 +71,7 @@ export const WORLDBOOK_SCENE_CATEGORIES = [
             { id: 'apps.dream', label: '梦境' },
             { id: 'apps.schedule', label: '日程' },
             { id: 'apps.scheduleTheater', label: '日程小剧场' },
+            { id: 'apps.jobHunt', label: '上岸计划' },
             { id: 'apps.timeContract', label: '时光契约' },
             { id: 'apps.voyage', label: '旅迹' },
             { id: 'apps.music', label: '听歌' },

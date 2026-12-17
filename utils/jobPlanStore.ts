@@ -1,4 +1,4 @@
-import { fileSources } from './jobInbox';
+import type { JobSession } from '../types';
 import { activePlan, initialPlans, type JobAccess, type JobPlans } from './jobPlans';
 
 const catalog = 'job_profile';
@@ -15,15 +15,24 @@ export function readPlans(db: IDBDatabase): Promise<JobPlans> {
     });
 }
 
-type PlanEdit = { create: string } | { activate: string } | { role: string; access: JobAccess; legacyEnabled?: boolean } | { rename: string };
+type PlanEdit = { create: string; resume?: string } | { activate: string } | { role: string; access: JobAccess; legacyEnabled?: boolean } | { rename: string };
 export function changePlan(db: IDBDatabase, expected: string, edit: PlanEdit): Promise<JobPlans> {
-    const tx = db.transaction(catalog, 'readwrite');
+    const resume = 'create' in edit ? edit.resume : undefined;
+    const tx = db.transaction(resume ? [catalog,'job_resumes'] : catalog, 'readwrite');
     return new Promise((resolve, reject) => {
         tx.onabort = () => reject(tx.error || new Error('计划已切换，请刷新后重试'));
         getPlans(tx, plans => {
             if (plans.active !== expected) return tx.abort();
             if ('create' in edit) {
                 plans.active = crypto.randomUUID();
+                if (resume) {
+                    const resumes = tx.objectStore('job_resumes');
+                    const read = resumes.get(resume);
+                    read.onsuccess = () => {
+                        if (!read.result || (read.result.planId ?? 'main') !== expected) return tx.abort();
+                        resumes.add({...read.result, id:crypto.randomUUID(), planId:plans.active});
+                    };
+                }
                 plans.entries.unshift({ id: plans.active, title: edit.create.trim(), roles: {} });
             } else if ('activate' in edit) {
                 if (!plans.entries.some(p => p.id === edit.activate)) return tx.abort();
@@ -71,24 +80,48 @@ export function listPlanItems<T extends PlanItem>(db: IDBDatabase, name: string,
     });
 }
 
-export function writePlanItem(db: IDBDatabase, name: string, row: PlanItem, remove = false, accessCheck?: { role: string; revision: number; sources?: number[]; expectedUpdatedAt?: number }): Promise<void> {
-    const tx = db.transaction(accessCheck?.sources?.length ? [catalog, name, 'messages'] : [catalog, name], 'readwrite');
+export function writePlanItem(db: IDBDatabase, name: string, row: PlanItem, remove = false, accessCheck?: { role: string; revision: number; expectedUpdatedAt?: number } | { expectedUpdatedAt: number }): Promise<void> {
+    const tx = db.transaction([catalog, name], 'readwrite');
     return new Promise((resolve, reject) => {
         tx.onabort = () => reject(tx.error || new Error('计划或授权已变更，请刷新后重试'));
         tx.oncomplete = () => resolve();
         getPlans(tx, plans => {
             if (row.planId && row.planId !== plans.active) return tx.abort();
-            if (accessCheck && (activePlan(plans).roles[accessCheck.role]?.revision ?? 0) !== accessCheck.revision) return tx.abort();
+            if (accessCheck && 'role' in accessCheck && (activePlan(plans).roles[accessCheck.role]?.revision ?? 0) !== accessCheck.revision) return tx.abort();
             const store = tx.objectStore(name);
             const id = name === catalog ? plans.active : row.id;
             const existing = store.get(id);
             existing.onsuccess = () => {
                 if (existing.result && (existing.result.planId ?? 'main') !== plans.active) return tx.abort();
                 if (accessCheck?.expectedUpdatedAt !== undefined && existing.result?.updatedAt !== accessCheck.expectedUpdatedAt) return tx.abort();
-                if (accessCheck?.sources?.length && !activePlan(plans).roles[accessCheck.role]?.collect) return tx.abort();
-                if (accessCheck?.sources?.length) fileSources(tx, accessCheck.sources, plans.active, accessCheck.role, id);
                 if (remove) store.delete(id);
                 else store.put({...row, id, planId: plans.active});
+            };
+        });
+    });
+}
+
+export function commitJobReview(db: IDBDatabase, id: string): Promise<void> {
+    const tx = db.transaction([catalog,'job_sessions','job_notes'],'readwrite');
+    return new Promise((resolve,reject) => {
+        tx.oncomplete = () => resolve();
+        tx.onabort = () => reject(tx.error ?? new Error('练习或计划已变化，请重新打开'));
+        const sessions = tx.objectStore('job_sessions');
+        const notes = tx.objectStore('job_notes');
+        getPlans(tx, plans => {
+            const read = sessions.get(id);
+            read.onsuccess = () => {
+                const session: JobSession = read.result;
+                if (!session || (session.planId ?? 'main') !== plans.active) return tx.abort();
+                const review = session.pendingReview;
+                if (!review) return;
+                const existing = notes.get(review.id);
+                existing.onsuccess = () => {
+                    if (existing.result && existing.result.sessionId !== id) return tx.abort();
+                    if (!existing.result) notes.add({...review,sessionId:id,planId:plans.active});
+                    delete session.pendingReview;
+                    sessions.put(session);
+                };
             };
         });
     });

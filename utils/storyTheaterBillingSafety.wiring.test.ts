@@ -37,7 +37,8 @@ describe('story theater billing safety wiring', () => {
 
         expect(interceptorSource.match(/await originalFetch\(/g) || []).toHaveLength(3);
         expect(interceptorSource.match(/await fetchLlm\(/g) || []).toHaveLength(1);
-        expect(interceptorSource).toContain('await fetchLlm(sendArgs[0], sendArgs[1], originalFetch, true)');
+        expect(interceptorSource).toContain('await fetchLlm(sendArgs[0], sendArgs[1], modelTransport, true)');
+        expect(interceptorSource).toContain('? androidModelHttp : originalFetch;');
         expect(interceptorSource).toContain('await originalFetch(...sendArgs)');
         // fork 有采样参数自愈 + stream 升级回退，这些是有日志的显式重试，不是 billing safety 问题
     });

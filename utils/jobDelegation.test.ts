@@ -1,3 +1,4 @@
+import {jobCalendar} from './jobActions';
 import {classifyLLMOutput} from '../worker/amsg/src/classifier';
 import JSZip from 'jszip';
 import type {FullBackupData} from '../types';
@@ -133,4 +134,92 @@ it('新一轮首次委托不会自动开放历史计划，旧面板不能覆盖�
     await expect(DB.changeJobPlan(plans.active,next)).rejects.toThrow();
     await DB.changeJobPlan(plans.active,{activate:'main'});
     expect(await buildJobHuntPromptBlock(next.role)).toBeUndefined();
+});
+
+it('跨资料多岗按来源成批提交和撤销，独立材料互不影响，重复发回不重复建岗',async () => {
+    const a = await receive(role), b = await receive(role), c = await receive(role);
+    const batch = '[[JOB_UPDATE:A|title:测试|source:'+a+']][[JOB_UPDATE:B|title:运营|source:'+b+']][[JOB_UPDATE:C|title:策划|source:'+a+','+b+']]';
+    expect((await apply(batch)).cards).toHaveLength(3);
+    expect((await apply(batch)).cards).toHaveLength(0);
+    const receipts = await DB.getJobInbox('main');
+    const rows = await DB.getJobPositions();
+    expect(rows).toHaveLength(3);
+    expect(receipts[1].additional).toEqual([rows.find(p=>p.code==='C')!.id]);
+    expect(receipts[2].batch).toBe(receipts[1].batch);
+    await DB.undoJobBatch(receipts[1]);
+    expect(await DB.getJobPositions()).toHaveLength(0);
+    const bad = await apply(batch.replace('title:运营','interview:日期不详')+'[[JOB_UPDATE:D|title:美术|source:'+c+']]');
+    expect(bad.cards).toHaveLength(1);
+    expect((await DB.getJobPositions()).map(p=>p.code)).toEqual(['D']);
+    expect((await buildJobHuntPromptBlock(role))!.sourceIds).toEqual(new Set([a,b]));
+});
+it('撤销还原原岗位，后来的人工作业、其他资料和笔记受保护', async () => {
+    await apply('[[JOB_UPDATE:Z|title:测试|next:等待]]');
+    const [p] = await DB.getJobPositions();
+    const id = await receive(role);
+    const cmd = '[[JOB_UPDATE:@'+p.id+'|stage:面试|next:交作品|source:'+id+']][[JOB_UPDATE:B|title:运营|source:'+id+']]';
+    await apply(cmd);
+    const [source] = await DB.getJobInbox('main');
+    await DB.undoJobBatch(source);
+    expect(await DB.getJobPositions()).toEqual([p]);
+    await apply(cmd);
+    const [again] = await DB.getJobInbox('main');
+    await expect(DB.undoJobBatch(source)).rejects.toThrow();
+    const second = await receive(role);
+    const [later] = await DB.getJobInbox('main');
+    const created = again.additional![0];
+    await DB.assignJobSource(later,[p.id,created]);
+    await expect(DB.undoJobBatch(again)).rejects.toThrow();
+    await DB.assignJobSource((await DB.getJobInbox('main'))[0],p.id);
+    await DB.saveJobNote({id:'keep',positionIds:[created]} as any);
+    await expect(DB.undoJobBatch(again)).rejects.toThrow();
+    await DB.deleteJobNote('keep');
+    const edited = {...p,updatedAt:p.updatedAt+2000,title:'人工修订'};
+    await DB.saveJobPosition(edited);
+    await expect(DB.undoJobBatch(again)).rejects.toThrow();
+    expect(await DB.getJobPositions()).toContainEqual(edited);
+    expect((await DB.getMessageById(second))?.content).toBe('岗位说明');
+});
+
+it('表达复盘补存只读已保存结果，换轮拒绝，重复补存不改人工内容',async () => {
+    const id='practice';
+    const note={id:'review1',kind:'analysis',sessionId:id,content:'已计算复盘',charId:role};
+    await DB.saveJobSession({id,charId:role,topic:'interview',pendingReview:note} as any);
+    const plans=await DB.changeJobPlan('main',{create:'春招'});
+    await expect(DB.commitJobReview(id)).rejects.toThrow();
+    await DB.changeJobPlan(plans.active,{activate:'main'});
+    await Promise.all([DB.commitJobReview(id), DB.commitJobReview(id)]);
+    expect(await DB.getJobNotes()).toEqual([{...note,planId:'main'}]);
+    expect((await DB.getJobSessions())[0].pendingReview).toBeUndefined();
+    await DB.saveJobNote({...note,content:'人工修订'} as any);
+    await DB.commitJobReview(id);
+    expect((await DB.getJobNotes())[0].content).toBe('人工修订');
+});
+
+it('建议不排期，明示截止需来源，改期不重复，已提交只保留面试，月历不含岗位详情', async () => {
+    expect((await apply('[[JOB_UPDATE:X|title:策划|deadline:2027-01-01 10:00]]')).cards).toHaveLength(0);
+    const id = await receive(role,'面试 2 月 20 日，招聘截止 1 月 15 日');
+    const result = await apply('[[JOB_UPDATE:私人代号|title:系统策划|next:明天改简历|source:'+id+'|deadline:2027-01-15 17:00|interview:2027-02-20 13:00]]');
+    expect(result.rejected).toEqual([]);
+    const [p] = await DB.getJobPositions();
+    const events = jobCalendar([p]);
+    expect(events.map(e=>e.date).sort()).toEqual(['2027-01-15','2027-02-20']);
+    expect(JSON.stringify(events)).not.toMatch(/私人代号|系统策划|简历/);
+    const revised = {...p,submittedAt:1,interviewAt:new Date(2027,1,22,15).getTime()};
+    expect(jobCalendar([revised]).map(e=>e.date)).toEqual(['2027-02-22']);
+    expect(jobCalendar([{...revised,stage:'rejected'}])).toEqual([]);
+});
+
+it('新一轮只带选中的简历副本，删除副本不改原件，错误来源整轮回滚',async () => {
+    const r={id:crypto.randomUUID(),name:'设计版',rawText:'测试',createdAt:1,sourceFormat:'txt' as const};
+    await DB.saveJobResume(r);
+    const next=await DB.changeJobPlan('main',{create:'新计划',resume:r.id});
+    const [copy]=await DB.getJobResumes();
+    expect(copy.id).not.toBe(r.id);
+    expect(copy.rawText).toBe(r.rawText);
+    expect(next.entries[0].roles).toEqual({});
+    await DB.deleteJobResume(copy.id);
+    await expect(DB.changeJobPlan(next.active,{create:'不可见',resume:r.id})).rejects.toThrow();
+    expect((await DB.getJobPlans()).active).toBe(next.active);
+    expect(await DB.getJobResumes('main')).toContainEqual({...r,planId:'main'});
 });

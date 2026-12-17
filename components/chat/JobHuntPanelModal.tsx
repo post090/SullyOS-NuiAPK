@@ -58,7 +58,7 @@ const JobHuntPanelModal: React.FC<JobHuntPanelModalProps> = ({
         setPlan(undefined);
         setPreview(undefined);
         setError('');
-        (async () => {
+        const refresh = async () => {
             const current = activePlan(await DB.getJobPlans());
             const [p,n,r] = await Promise.all([DB.getJobPositions(current.id), DB.getJobNotes(current.id), DB.getJobResumes(current.id)]);
             if (!live) return;
@@ -67,8 +67,11 @@ const JobHuntPanelModal: React.FC<JobHuntPanelModalProps> = ({
             setResumes(r);
             setAccess(accessFor(current, char.id, !!char.jobHuntEnabled, loadJhSettings()));
             setPlan(current);
-        })().catch(e => { if (live) setError(e.message); });
-        return () => { live = false; };
+        };
+        const load = () => refresh().catch(e => { if (live) setError(e.message); });
+        load();
+        window.addEventListener('sully-job-updated',load);
+        return () => { live = false; window.removeEventListener('sully-job-updated',load); };
     }, [isOpen, char.id]);
 
     const advanceStage = useCallback(async (pos: JobPosition, stage: JobStage) => {

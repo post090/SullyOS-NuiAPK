@@ -10,7 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const flags = vi.hoisted(() => ({ netease: false }));
 vi.mock('./iosPackage', () => ({ IS_IOS_PACKAGE: true, packageHas: () => flags.netease }));
-const os = { characters: [], userProfile: {}, addToast: vi.fn(), closeApp: vi.fn() };
+const os = { registerBackHandler: vi.fn(() => () => {}), characters: [], userProfile: {}, addToast: vi.fn(), closeApp: vi.fn() };
 vi.mock('../context/OSContext', () => ({ useOS: () => os }));
 
 import MusicApp from '../apps/MusicApp';

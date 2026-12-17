@@ -11,7 +11,7 @@ it('returns visual failures to their callers without alerting or probing, and st
     const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
         const url = input instanceof Request ? input.url : String(input);
         requests.push(url);
-        if (url.endsWith('.woff2') || url.endsWith('/v1/models')) throw networkError;
+        if (url.endsWith('/audio/speech') || url.endsWith('.woff2') || url.endsWith('/v1/models')) throw networkError;
         if (url.startsWith(cdn)) return new Response(null, { status: 404 });
         return Response.json({});
     });
@@ -38,6 +38,11 @@ it('returns visual failures to their callers without alerting or probing, and st
             await expect(window.fetch('https://models.example.test/v1/models')).rejects.toBe(networkError);
         });
         expect(host.textContent).toContain('拉取模型列表');
+        const billable = 'https://models.example.test/v1/audio/speech';
+        await act(async () => {
+            await expect(window.fetch(billable, { method:'POST',body:'{}' })).rejects.toBe(networkError);
+        });
+        expect(requests.filter(url => url === billable)).toHaveLength(1);
     } finally {
         act(() => root.unmount());
         console.error = originalConsole;

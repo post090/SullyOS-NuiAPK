@@ -31,37 +31,7 @@ import {
 
 type Collaborator = Pick<CharacterProfile, 'name' | 'avatar'>;
 
-/**
- * 挂载时读一次，窗口回到前台、或收到 events 里的任一事件时再读。key 变了重读，返回值带着 key，换 key 那一瞬间不闪旧值；
- * trigger 变了也重读，但期间照旧显示上一次的结果。返回 undefined = 还在读。
- */
-function useRefreshingRead<T>(key: string | null, read: () => Promise<T>, events: readonly string[] = [], trigger?: unknown): T | undefined {
-    const { isDataLoaded } = useOS();
-    const [loaded, setLoaded] = useState<{ key: string; value: T } | null>(null);
-    const eventsKey = events.join('|');
-    useEffect(() => {
-        if (key === null || !isDataLoaded) return;
-        let cancelled = false;
-        const refresh = () => {
-            read().then(value => { if (!cancelled) setLoaded({ key, value }); })
-                .catch(error => console.warn('Widget data could not load', error));
-        };
-        const onVisible = () => { if (document.visibilityState === 'visible') refresh(); };
-        refresh();
-        window.addEventListener('focus', refresh);
-        document.addEventListener('visibilitychange', onVisible);
-        for (const name of events) window.addEventListener(name, refresh);
-        return () => {
-            cancelled = true;
-            window.removeEventListener('focus', refresh);
-            document.removeEventListener('visibilitychange', onVisible);
-            for (const name of events) window.removeEventListener(name, refresh);
-        };
-        // read 每次渲染都是新函数，读什么完全由 key 决定
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [key, isDataLoaded, eventsKey, trigger]);
-    return loaded && key !== null && loaded.key === key ? loaded.value : undefined;
-}
+import { useWidgetRead } from './useWidgetRead';
 
 export interface WidgetNovel { title: string; excerpt: string; collaborators: Collaborator[] }
 
@@ -124,14 +94,14 @@ export function useVRRecent(char: CharacterProfile | null, staticPreview: boolea
     const automatic = allowsAutomaticVR(char?.vrState);
     const charId = char?.id;
     const readKey = !staticPreview && enabled && charId ? charId : null;
-    const loaded = useRefreshingRead<{ card: WidgetVRCard | null; schedule: VRLoginSchedule }>(readKey, async () => {
+    const loaded = useWidgetRead<{ card: WidgetVRCard | null; schedule: VRLoginSchedule }>(readKey, async () => {
         const [message] = await DB.getVRCardsByCharId(charId!, 1);
         const meta = message?.metadata;
         const card = meta?.room
             ? { room: VR_ROOMS.find(room => room.id === meta.room)?.name || '彼方', activity: String(meta.activity || ''), at: message.timestamp }
             : null;
         return { card, schedule: readVRLoginSchedule(charId!) };
-    }, ['vr-session-done'], lastMsgTimestamp);
+    }, { events: ['vr-session-done'], trigger: lastMsgTimestamp });
 
     const [running, setRunning] = useState<string | null>(null);
     useEffect(() => {
@@ -167,18 +137,18 @@ export interface WidgetMusicRoom { title: string; artists: string; by: string; v
 
 /** 听歌房在放的歌。返回 undefined = 还在读，null = 没在放。 */
 export function useVRMusicRoom(staticPreview: boolean): WidgetMusicRoom | null | undefined {
-    const value = useRefreshingRead<WidgetMusicRoom | null>(staticPreview ? null : 'music', async () => {
+    const value = useWidgetRead<WidgetMusicRoom | null>(staticPreview ? null : 'music', async () => {
         const playing = (await DB.getVRMusicRoom())?.nowPlaying;
         if (!playing?.song) return null;
         return { title: playing.song.name || '', artists: playing.song.artists || '', by: playing.charName || '', vibe: playing.vibe?.trim() || '' };
-    }, ['vr-session-done']);
+    }, { events: ['vr-session-done'] });
     return staticPreview ? PREVIEW_MUSIC_ROOM : value;
 }
 
 /** 留言簿最新的 count 条（新的在前），只把这几条留在 state。返回 undefined = 还在读。 */
 export function useVRGuestbook(count: number, staticPreview: boolean): WidgetGuestbookEntry[] | undefined {
-    const value = useRefreshingRead(staticPreview ? null : `guestbook|${count}`, async () =>
-        latestGuestbookEntries((await DB.getVRGuestbook())?.messages, count), ['vr-guestbook-updated']);
+    const value = useWidgetRead(staticPreview ? null : `guestbook|${count}`, async () =>
+        latestGuestbookEntries((await DB.getVRGuestbook())?.messages, count), { events: ['vr-guestbook-updated'] });
     return staticPreview ? PREVIEW_GUESTBOOK.slice(0, count) : value;
 }
 
@@ -187,7 +157,7 @@ export function useVRGuestbook(count: number, staticPreview: boolean): WidgetGue
  * 返回 undefined = 还在读，null = 这台设备读不到。
  */
 export function useStorageView(staticPreview: boolean): WidgetStorageView | null | undefined {
-    const value = useRefreshingRead(staticPreview ? null : 'storage', async () => storageView(await readStorageOverview()));
+    const value = useWidgetRead(staticPreview ? null : 'storage', async () => storageView(await readStorageOverview()));
     return staticPreview ? PREVIEW_STORAGE : value;
 }
 

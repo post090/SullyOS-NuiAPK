@@ -27,7 +27,7 @@ describe('room idle drawing',()=>{
   expect(tick.match(/idleResidentsLive\(/g)).toHaveLength(2);
  });
  it('releases the WebGL context when the room is disposed',()=>{
-  expect(editor).toMatch(/renderer\.dispose\(\);[^;]*renderer\.forceContextLoss\(\);/);
+  expect(editor).toMatch(/renderer\.forceContextLoss\(\);renderer\.dispose\(\);/);
   expect(editor).toContain('function renderScene(){if(destroyed)return;');
  });
 });

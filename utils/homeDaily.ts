@@ -35,14 +35,28 @@ export function homeToday(profile: CharHomeProfile, char: CharacterProfile, now 
     return {daysUntil, estimates};
 }
 
-export function preserveSouvenirs(next: CharHomeProfile, previous: CharHomeProfile) {
+const sameName = (a: string, b: string) => a.replace(/\s/g,'').toLowerCase() === b.replace(/\s/g,'').toLowerCase();
+
+// 生成器只给档案写时间，条目时间来自之后的实物记录和核对。
+export function recordedInventory(home: CharHomeProfile) {
+    return {
+        rooms: home.rooms.map(room => ({...room, items: room.items.filter(item =>
+            item.id.startsWith('voyage/') || item.updatedAt !== undefined)})).filter(room => room.items.length),
+        supplies: home.supplies.filter(s => s.updatedAt !== undefined || s.baselineAt !== undefined),
+    };
+}
+
+export function preserveHomeRecords(next: CharHomeProfile, previous: CharHomeProfile) {
     const rooms = next.rooms.slice();
-    for (const room of previous.rooms) {
-        const items = room.items.filter(item => item.id.startsWith('voyage/'));
-        if (!items.length) continue;
-        const index = rooms.findIndex(r => r.name === room.name);
-        if (index < 0) rooms.push({...room, items});
-        else rooms[index] = {...rooms[index], items: [...rooms[index].items, ...items]};
+    const kept = recordedInventory(previous);
+    for (const room of kept.rooms) {
+        const index = rooms.findIndex(r => sameName(r.name,room.name));
+        if (index < 0) rooms.push(room);
+        else {
+            const generated = rooms[index].items.filter(i => !room.items.some(old => sameName(old.name,i.name)));
+            rooms[index] = {...rooms[index], items: [...generated, ...room.items]};
+        }
     }
-    return {...next, rooms, recordedIds: previous.recordedIds};
+    const supplies = next.supplies.filter(s => !kept.supplies.some(old => sameName(old.name,s.name)));
+    return {...next, rooms, supplies:[...supplies,...kept.supplies], recordedIds: previous.recordedIds, recentEvents:previous.recentEvents};
 }

@@ -1,11 +1,11 @@
-import { includeSources, receiveSource, readInbox, assignSource, type JobSource } from './jobInbox';
-import { readPlans, changePlan, listPlanItems, writePlanItem } from './jobPlanStore';
+import { includeSources, receiveSource, readInbox, assignSource, fileBatch, undoBatch, type JobSource, type JobWrite } from './jobInbox';
+import { readPlans, changePlan, listPlanItems, writePlanItem, commitJobReview } from './jobPlanStore';
 type JobWriteCheck = Parameters<typeof writePlanItem>[4];
 import { saveCompanionCustomAction, type CompanionCustomAction } from './companionWardrobe';
 import { syncContractNote, appointmentIndex, readContractRecords, writeCalendarRecord } from './contractCalendarStore';
 import { stripContractSlots } from './contractAppointments';
 import { notifyDailyScheduleSaved } from './scheduleEvents';
-import { putMessageVoice, readMessageVoice, deleteMessageVoice, type TtsAudioSource, type StoredMessageVoice } from './messageVoiceStorage';
+import { isPlayableCacheBlob, putMessageVoice, readMessageVoice, deleteMessageVoice, type TtsAudioSource, type StoredMessageVoice } from './messageVoiceStorage';
 import { spaceDatabaseName, SESSION_SPACE_ID, DEFAULT_SPACE_ID, createSpaceStorage, rawSpaceStorage, listUserSpaces, assertUserSpaceAvailable } from './userSpaces';
 import { VOYAGE_CONTEXT_PREFIX, VOYAGE_EDITION_PREFIX, VOYAGE_INVITE_PREFIX } from './voyage/letter';
 import { clearEmojiOriginals } from './emojiOriginals';
@@ -2291,6 +2291,21 @@ export const DB = {
 
   // Other callers can synthesize the same request concurrently with a chat.
   // Keep the first durable take stable for every message that references it.
+  discardInvalidTts: async (id: string): Promise<void> => {
+    const db = await openDB();
+    return new Promise((resolve,reject) => {
+      const tx = db.transaction(STORE_ASSETS, 'readwrite');
+      const store = tx.objectStore(STORE_ASSETS);
+      const read = store.get(id);
+      read.onsuccess = () => {
+        const blob = read.result?.data?.blob;
+        if (blob instanceof Blob && !isPlayableCacheBlob(blob)) store.delete(id);
+      };
+      tx.oncomplete = () => resolve();
+      tx.onabort = () => reject(tx.error);
+    });
+  },
+
   cacheTtsIfMissing: async (id: string, data: { blob: Blob; createdAt: number }): Promise<void> => {
     const db = await openDB();
     return new Promise((resolve, reject) => {
@@ -3143,11 +3158,14 @@ export const DB = {
   // --- 上岸计划 ---
   includeJobSources: async (plan: string, role: string, messages: number[]) => includeSources(await openDB(), plan, role, messages),
   getJobInbox: async (plan: string, role?: string) => readInbox(await openDB(), plan, role),
-  assignJobSource: async (source: JobSource, dest?: string, skip?: boolean) => assignSource(await openDB(), source, dest, skip),
+  assignJobSource: async (source: JobSource, dest?: string | string[], skip?: boolean) => assignSource(await openDB(), source, dest, skip),
+  fileJobBatch: async (plan: string, role: string, revision: number, writes: JobWrite[]) => fileBatch(await openDB(), plan, role, revision, writes),
+  undoJobBatch: async (source: JobSource) => undoBatch(await openDB(), source),
   getJobPlans: async () => readPlans(await openDB()),
   changeJobPlan: async (expected: string, edit: Parameters<typeof changePlan>[2]) =>
       changePlan(await openDB(), expected, edit),
 
+  commitJobReview: async (id: string) => commitJobReview(await openDB(), id),
   getJobSessions: async (planId?: string) =>
       (await listPlanItems<JobSession>(await openDB(), STORE_JOB_SESSIONS, planId)).sort((a, b) => b.updatedAt - a.updatedAt),
   saveJobSession: async (row: JobSession, check?: JobWriteCheck) =>

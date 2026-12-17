@@ -1646,8 +1646,6 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           // 透明流式升级状态（utils/streamUpgrade.ts）：请求侧改写 → 响应侧拼回 JSON
           let streamUpgraded = false;
           let bodyBeforeStreamUpgrade: string | null = null;
-          // 冷启动/回前台通用补枪标志：只补一枪，防循环
-          let genericRetried = false;
           if (urlStr.includes('/chat/completions')) {
               const rawBody = (config as RequestInit | undefined)?.body;
               if (typeof rawBody === 'string') {
@@ -2013,14 +2011,10 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                   updateApiRequestCaptureUsage({ captureId: apiRequestCaptureId, ok: false });
                   throw err;
               }
-              // 通用冷启动/回前台补枪：APK 大退重开或切回前台的头几秒，WebView 网络栈尚未就绪，
-              // 任何裸 fetch 第一枪都可能招 TypeError（Failed to fetch）——音乐/新闻/天气这些旁路
-              // 没有 safeFetchJson 的重试，一炸就直接报错给用户。fetch 本身抛 TypeError 意味着请求
-              // 根本没到服务器（非幂等写也重发安全），短延迟后补一枪跨过就绪窗口。不接管 chat
-              // （它有专属的 native fallback + safeFetchJson 重试），只接测其它裸 fetch。
+              if (identifyFailure().category === 'external-media') throw err;
+              // 网络断开时无法判断服务端是否已经执行了写操作。
               const isNetworkErr0 = err?.name === 'TypeError' || /Failed to fetch|Load failed|NetworkError/i.test(err?.message || '');
-              if (isNetworkErr0 && !genericRetried && !urlStr.includes('/chat/completions')) {
-                  genericRetried = true;
+              if (isNetworkErr0 && !requestSignal?.aborted && (method === 'GET' || method === 'HEAD') && !isChatCompletion) {
                   console.warn('🔁 [ColdStartRetry] 裸 fetch 网络失败，短延迟后补一枪', { url: urlStr.slice(0, 80), error: err?.message });
                   await new Promise(r => setTimeout(r, 1200));
                   try {
@@ -2079,7 +2073,6 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
               }
               if (!isAnalyticsRequestUrl(urlStr) && !shouldSkipFailure(undefined)) {
                   const identity = identifyFailure();
-                  if (identity.category === 'external-media') throw err;
                   // 把具体功能来源、配置归属、方法、耗时、前后台切换线索、Resource Timing 一并记齐，
                   // 再异步做一次 no-cors 连通性复检并回填结论（详见 utils/networkFailureDiagnosis.ts）。
                   const visibilityAtEnd = typeof document !== 'undefined' ? document.visibilityState : undefined;

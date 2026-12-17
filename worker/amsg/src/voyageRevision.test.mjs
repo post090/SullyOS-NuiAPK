@@ -267,10 +267,36 @@ it.each([[],[park]])('漏站的补稿被退回，原路线仍然可走 %j',async
 it('只换下一站时保留后两天，签收的路线有三站',async()=>{
     const r=await trip(false,false,threeDays);
     await r.propose({...amended,itinerary:{...amended.itinerary,stops:[...amended.itinerary.stops,museum,park]}});
-    await (await r.check(1)).reply({...approved,endDate:'2026-12-03'});
+    r.booking.mockImplementationOnce(()=>{throw new Error('登记时断网');});
+    await expect((await r.check(1)).reply({...approved,endDate:'2026-12-03'})).rejects.toThrow('登记时断网');
+    expect(r.parent.has('handoff-sent')).toBe(false);
+    await r.check(2);
+    expect((await r.check(3)).skip).toBe(true);
     const id=r.parent.get('handoff-sent');
     const child=JSON.parse(await unpackStateValue(r.states.get(voyageRunNamespace(charId,id)).get('plan')));
     expect(child.stops.map(s=>s.place)).toEqual(['山间图书馆','博物馆','河畔公园']);
+    const booked=voyageRegistrationStops(child);
+    const jobs=[...r.jobs.values()];
+    expect(jobs.filter(j=>j.metadata.amsgKind==='voyage-bookings')).toHaveLength(1);
+    for (const [cursor,station] of booked.entries()) {
+        const task=[...r.jobs.values()].find(j=>j.metadata.amsgKind==='voyage-bookings' && j.metadata.cursor===cursor);
+        await r.fire(voyageBookingHandler,task.metadata);
+        await r.fire(voyageBookingHandler,task.metadata);
+        expect(r.jobs.get(station.uuid).metadata.amsgJobId).toBe(id);
+    }
+    const state=r.states.get(voyageRunNamespace(charId,id));
+    for (const [i,s] of child.stops.entries()) {
+        vi.setSystemTime(new Date('2026-12-0'+s.day+'T'+s.startLocal+':00+08:00'));
+        const meta=r.jobs.get(booked.find(x=>x.stopIndex===i).uuid).metadata;
+        const turn=await r.fire(voyageHandler,meta);
+        expect(JSON.stringify(turn.messages)).toContain(s.place);
+        await turn.reply({action:'visit',reply:'我到了'+s.place});
+        const first=state.get('experience:'+i);
+        expect(first).toBeDefined();
+        expect((await r.fire(voyageHandler,meta)).skip).toBe(true);
+        expect(state.get('experience:'+i)).toBe(first);
+    }
+    expect(r.network.filter(body=>body.applied)).toHaveLength(1);
 });
 it('新排程登记失败不冻结原行程，再次收信只接续一次',async()=>{
     const r=await trip();

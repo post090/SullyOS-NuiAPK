@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
-import { homeToday, preserveSouvenirs } from './homeDaily';
+import { homeToday, preserveHomeRecords } from './homeDaily';
 import { DB } from './db';
-import { applyHomeLifeEvent, recordHomeLifeEvent, replaceHome } from './homeOps';
+import { applyHomeLifeEvent, recordHomeLifeEvent, replaceHome, restoreRemovedItem } from './homeOps';
 import { replaceVoyageRegistrations } from './voyage/lifeClock';
 import { classifyLLMOutput } from '../worker/amsg/src/classifier';
 import type { CharHomeProfile, CharacterProfile } from '../types';
@@ -39,7 +39,7 @@ it('同名物品需选定，明确用完直接清零，旧事件重放不重复�
 });
 it('重置保留纪念品，后台只含动作时也保留', () => {
     const next = applyHomeLifeEvent(home,{type:'buy',name:'挂件'},{source:'voyage',eventId:'voyage/one'}).profile;
-    expect(preserveSouvenirs(home,next).rooms[0].items[0].id).toBe('voyage/one');
+    expect(preserveHomeRecords(home,next).rooms[0].items[0].id).toBe('voyage/one');
     const result = classifyLLMOutput('[[ACTION:HOME:CONSUME|抽纸]]');
     expect('directives' in result && result.directives).toContainEqual({type:'home_event',action:'CONSUME',fields:'抽纸'});
 });
@@ -55,4 +55,24 @@ it('重置时新到的纪念品会阻止旧快照覆盖，重新读取后重置�
     const restored = await DB.getHomeProfile(start.charId);
     expect(restored?.rooms.flatMap(r => r.items).map(i => i.id)).toEqual(['voyage/gift']);
     expect(restored?.generatedAt).toBe(later+1);
+});
+
+it('手动添置、核对和补货跨重置保留，同名生成项让位，撤销只恢复一次',async () => {
+    const charId='home-reset';
+    await DB.saveHomeProfile({...home,charId});
+    await recordHomeLifeEvent(charId,{type:'buy',name:'灯',roomName:'卧室'},{source:'manual',now});
+    await recordHomeLifeEvent(charId,{type:'restock',name:'抽纸'},{source:'manual',level:'low',cycleDays:7,now});
+    const saved = (await DB.getHomeProfile(charId))!;
+    await replaceHome(saved,{...home,charId,generatedAt:later,rooms:[{id:'new',name:'卧室',items:[{id:'fake',name:'灯'}]}]});
+    const fresh = (await DB.getHomeProfile(charId))!;
+    expect(fresh.supplies).toEqual(saved.supplies);
+    expect(fresh.rooms[0].items).toEqual(saved.rooms[0].items);
+    expect(fresh.recentEvents).toEqual(saved.recentEvents);
+    const removed = await recordHomeLifeEvent(charId,{type:'discard',name:'灯'},{source:'manual',now:later+1,eventId:'remove'});
+    expect(removed!.profile.rooms[0].items).toHaveLength(0);
+    const late = await recordHomeLifeEvent(charId,{type:'buy',name:'灯',roomName:'卧室'},{source:'chat',now:later});
+    expect(late!.changed).toBe(false);
+    await restoreRemovedItem(charId,'remove');
+    await expect(restoreRemovedItem(charId,'remove')).rejects.toThrow();
+    expect((await DB.getHomeProfile(charId))!.rooms[0].items.map(i=>i.id)).toEqual([saved.rooms[0].items[0].id]);
 });

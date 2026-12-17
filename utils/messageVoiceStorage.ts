@@ -1,3 +1,7 @@
+export function isPlayableCacheBlob(blob: Blob): boolean {
+    return blob.size >= 32 && (!blob.type || /^(?:audio\/|application\/octet-stream)/i.test(blob.type));
+}
+
 import type { StreamedVoice } from './elevenLabsStream';
 
 /** A synthesis request may race a second take of the same line. Only link to

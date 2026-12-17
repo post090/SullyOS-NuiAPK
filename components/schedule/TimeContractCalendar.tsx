@@ -16,6 +16,7 @@ interface Props {
     openApp: (id: AppID) => void;
     anniversaries: Anniversary[];
     tasks: Task[];
+    jobs?: ReturnType<typeof import('../../utils/jobActions').jobCalendar>;
     characters: CharacterProfile[];
     mode: TimeContractTheme;
     acnh?: boolean;
@@ -27,12 +28,15 @@ interface Props {
  * 桌面上的时光契约日历组件，填满桌面给它的格子区域（竖屏 4×6、横屏 4×4）。
  * 只有事件列表自己滚动；切换月份或日期时列表回到第一页、滚动归零。
  */
-export default function TimeContractCalendar({ contentColor, openApp, anniversaries, tasks, characters, mode, acnh, paper, dark, contractsOnly, scopeLabel }: Props) {
+export default function TimeContractCalendar({ contentColor, openApp, anniversaries, tasks, jobs, characters, mode, acnh, paper, dark, contractsOnly, scopeLabel }: Props) {
     const today = useLocalDateKey();
     const [month, setMonth] = useState(() => today.slice(0, 7));
     const [selectedDate, setSelectedDate] = useState<string | null>(null);
     const [page, setPage] = useState(0);
-    const monthEntries = useMemo(() => calendarEntries(anniversaries, tasks, month), [anniversaries, tasks, month]);
+    const monthEntries = useMemo(() => [
+        ...calendarEntries(anniversaries, tasks, month),
+        ...(jobs ?? []).filter(e => e.date.startsWith(month)),
+    ].sort((a,b)=>a.date.localeCompare(b.date)), [anniversaries, tasks, jobs, month]);
     const [filter,setFilter] = useState<'all' | 'contract' | 'personal'>('all');
     const visibleEntries = monthEntries.filter(e => (!selectedDate || e.date === selectedDate)
         && (contractsOnly || filter === 'all' || !!e.personal === (filter === 'personal')));
@@ -69,16 +73,17 @@ export default function TimeContractCalendar({ contentColor, openApp, anniversar
                     if (day < 1 || day > days) return <span key={index} className="contract-day h-7" />;
                     const date = `${month}-${String(day).padStart(2, '0')}`;
                     const anniversary = monthEntries.some(e => e.date === date && e.kind === 'anniversary');
+                    const job = monthEntries.some(e => e.date === date && e.kind === 'job');
                     const task = monthEntries.some(e => e.date === date && e.kind === 'task');
-                    return <button key={index} aria-label={`${date}${anniversary ? ' 纪念日' : ''}${task ? ' 待办' : ''}`} aria-pressed={selectedDate === date}
+                    return <button key={index} aria-label={`${date}${anniversary ? ' 纪念日' : ''}${task ? ' 待办' : ''}${job ? ' 求职' : ''}`} aria-pressed={selectedDate === date}
                         onClick={() => { setSelectedDate(selectedDate === date ? null : date); setPage(0); trackDiaryEvent('浏览时光契约日历', { action: 'select_day' }); }}
                         aria-current={today === date ? 'date' : undefined}
                         className={`contract-day relative ${anniversary ? 'has-anniversary' : ''}`}>
-                        <span className="contract-day-number">{day}</span>{task && <span aria-hidden className="contract-task-dot" />}
+                        <span className="contract-day-number">{day}</span>{task && <span aria-hidden className="contract-task-dot" />}{job && <span aria-hidden className="contract-task-dot contract-job-dot" />}
                     </button>;
                 })}
             </div>
-            <div className="contract-key flex justify-between"><span>○ 纪念日　· 约定{!contractsOnly && ' / 待办'}</span><button onClick={() => { setMonth(today.slice(0, 7)); setSelectedDate(today); setPage(0); }}>今天</button></div>
+            <div className="contract-key flex justify-between"><span>○ 纪念日　约定{!contractsOnly && ' / 待办'}</span><button onClick={() => { setMonth(today.slice(0, 7)); setSelectedDate(today); setPage(0); }}>今天</button></div>
         </div>
         <div className="contract-agenda flex flex-col flex-1 min-h-0 overflow-hidden">
             <div className="contract-agenda-heading flex items-center gap-2 shrink-0">
@@ -89,9 +94,9 @@ export default function TimeContractCalendar({ contentColor, openApp, anniversar
                 {selectedDate && <button className="text-[11px] py-2" onClick={() => { setSelectedDate(null); setPage(0); }}>整月</button>}
             </div>
             <div key={`${month}-${selectedDate}-${filter}-${safePage}`} data-calendar-list className="flex-1 min-h-0 overflow-y-auto overscroll-y-contain no-scrollbar">
-                {visibleEntries.slice(safePage * 50, safePage * 50 + 50).map(entry => <button key={`${entry.kind}-${entry.id}`} onClick={() => openEntry(!!entry.personal,entry.kind === 'anniversary',entry.id,entry.characterId)} className="contract-record flex gap-3 w-full py-3 text-left">
+                {visibleEntries.slice(safePage * 50, safePage * 50 + 50).map(entry => <button key={`${entry.kind}-${entry.id}`} onClick={() => entry.kind === 'job' ? openApp(AppID.JobHunt) : openEntry(!!entry.personal,entry.kind === 'anniversary',entry.id,entry.characterId)} className="contract-record flex gap-3 w-full py-3 text-left">
                     <span className="contract-entry-date shrink-0">{entry.date.slice(5).replace('-', '/')}</span>
-                    <span className="min-w-0"><span className="block text-sm font-medium break-words">{entry.title}</span><span className="block text-[10px] mt-1 opacity-70">{entry.kind === 'anniversary' ? '纪念日' : entry.personal ? '待办' : '约定'}{characters.find(c => c.id === entry.characterId)?.name ? ` · ${characters.find(c => c.id === entry.characterId)?.name}` : ''}</span></span>
+                    <span className="min-w-0"><span className="block text-sm font-medium break-words">{entry.title}</span><span className="block text-[10px] mt-1 opacity-70">{entry.kind === 'job' ? '上岸计划' : entry.kind === 'anniversary' ? '纪念日' : entry.personal ? '待办' : '约定'}{characters.find(c => c.id === entry.characterId)?.name ? `　${characters.find(c => c.id === entry.characterId)?.name}` : ''}</span></span>
                 </button>)}
                 {!visibleEntries.length && <p className="text-xs opacity-70 py-5 text-center">{selectedDate ? '这一天没有安排' : '这个月没有安排'}</p>}
             </div>

@@ -14,6 +14,7 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onCreate(Bundle savedInstanceState) {
         bridgeBuilder.setRouteProcessor(new ChannelAssetRoutes(getAssets()));
+        registerPlugin(CallAudioRoutePlugin.class);
         super.onCreate(savedInstanceState);
     }
 

@@ -102,10 +102,10 @@ beforeEach(async () => {
 });
 afterEach(() => { vi.restoreAllMocks(); });
 
-// 9500 行的夹具单独跑约 2 秒，和几十个测试文件并行时会超过默认的 5 秒。
+// 19500 行的夹具单独跑约 2 秒，和几十个测试文件并行时会超过默认的 5 秒。
 it('holds at most one records page between reading it from the database and the writer finishing it', { timeout: 30000 }, async () => {
     const db = await openSpaceDB('default');
-    await commitSpaceRows(db, { messages: messages(9500) });
+    await commitSpaceRows(db, { messages: messages(19500) });
     // 读一页 = 在主库的 messages 上开一个游标（协同库也有一张 messages；开读前取总条数不算读页）；写完一页 = 写入器写完这页的条目。
     let read = 0, written = 0, maxHeld = 0;
     const openCursor = IDBObjectStore.prototype.openCursor;
@@ -124,18 +124,14 @@ it('holds at most one records page between reading it from the database and the 
 
 it('reports rows read out of the table total, and lists the slow table in the export summary', async () => {
     const db = await openSpaceDB('default');
-    await commitSpaceRows(db, { messages: messages(2500) });
+    await commitSpaceRows(db, { messages: messages(4500) });
     // 每次取时间前进 60ms，让每张表都过 50ms 门槛。
     let clock = 0;
     vi.spyOn(performance, 'now').mockImplementation(() => clock += 60);
     const progress: string[] = [];
     await exportUserSpaces('full', 'current', text => progress.push(text));
-    expect(progress.filter(text => text.includes(' · messages'))).toEqual([
-        '正在读取 小明 · messages（1000 / 2500 条）',
-        '正在读取 小明 · messages（2000 / 2500 条）',
-        '正在读取 小明 · messages（2500 / 2500 条）',
-    ]);
-    expect(lastUserSpaceExport()?.tables.find(t => t.store === 'messages')).toMatchObject({ space: '小明', pages: 3, rows: 2500 });
+    expect(progress.filter(text => text.includes(' · messages'))).toEqual([2048,4096,4500].map(n => `正在读取 小明 · messages（${n.toLocaleString()} / ${(4500).toLocaleString()} 条）`));
+    expect(lastUserSpaceExport()?.tables.find(t => t.store === 'messages')).toMatchObject({ space: '小明', pages: 3, rows: 4500 });
 });
 
 it('seals pages by bytes, and a record larger than the budget gets a page of its own', async () => {
@@ -169,7 +165,7 @@ it('restores a streamed archive written to disk row for row, multi-page tables, 
     temp.supported = true;
     const db = await openSpaceDB('default');
     const rows = {
-        messages: messages(2500),
+        messages: messages(4500),
         gallery: [{ id: 'g1', charId: 'c', blob: new Blob(['picture-bytes'], { type: 'image/png' }), timestamp: 1 }],
         memory_vectors: [{ memoryId: 'm', charId: 'c', vector: new Float32Array([0.25, 0.5]) }],
         memory_links: [{ id: 'l1', sourceId: 'm1', targetId: 'm2', strength: 0.5, type: 'related' }],
@@ -195,13 +191,13 @@ it('restores a streamed archive written to disk row for row, multi-page tables, 
     expect(await snapshot(db, Object.keys(rows))).toEqual(before);
 });
 
-it('truncates memory link strength to five decimals and keeps every other field', async () => {
+it('preserves the exact memory link strength and every other field', async () => {
     const db = await openSpaceDB('default');
     const link = { id: 'l1', sourceId: 'm1', targetId: 'm2', strength: 0.123456789, type: 'related', legacy: { note: '旧字段' } };
     await commitSpaceRows(db, { memory_links: [link] });
     const zip = await exportCurrent();
     const [path] = (await manifestOf(zip)).spaces[0].stores.memory_links;
-    expect(JSON.parse(await zip.file(path)!.async('string'))).toEqual([{ ...link, strength: 0.12346 }]);
+    expect(JSON.parse(await zip.file(path)!.async('string'))).toEqual([link]);
 });
 
 it.each([
@@ -223,7 +219,7 @@ it.each([
 ] as const)('a failure in %s aborts the archive, leaves no temp file and rethrows the original error', async (_name, breakIt) => {
     temp.supported = true;
     const db = await openSpaceDB('default');
-    await commitSpaceRows(db, { messages: messages(2500) });
+    await commitSpaceRows(db, { messages: messages(4500) });
     const error = breakIt(db);
     await expect(exportUserSpaces('full', 'current')).rejects.toBe(error);
     expect(writer.aborts).toBe(1);
@@ -262,7 +258,7 @@ const disableTraceThrottle = () => { let clock = 0; vi.spyOn(performance, 'now')
 
 it('writes the trace before every page of a table is read, pointing at that table and the rows read so far', async () => {
     const db = await openSpaceDB('default');
-    await commitSpaceRows(db, { messages: messages(2500) });
+    await commitSpaceRows(db, { messages: messages(4500) });
     disableTraceThrottle();
     const seen: Array<Pick<ExportTrace, 'stage'> & { store?: string; rowsRead?: number; total?: number }> = [];
     const openCursor = IDBObjectStore.prototype.openCursor;
@@ -274,13 +270,13 @@ it('writes the trace before every page of a table is read, pointing at that tabl
         return (openCursor as any).apply(this, args);
     });
     await exportUserSpaces('full', 'current');
-    expect(seen).toEqual([0, 1000, 2000].map(rowsRead => ({ stage: 'read', store: 'messages', rowsRead, total: 2500 })));
+    expect(seen).toEqual([0, 2048, 4096].map(rowsRead => ({ stage: 'read', store: 'messages', rowsRead, total: 4500 })));
     expect(localStorage.getItem(EXPORT_TRACE_KEY)).toBeNull();
 });
 
 it('removes the trace when the export ends with an error', async () => {
     const db = await openSpaceDB('default');
-    await commitSpaceRows(db, { messages: messages(2500) });
+    await commitSpaceRows(db, { messages: messages(4500) });
     const error = new Error('写入器坏了');
     writer.failOn = name => (name.endsWith('/messages.1.json') ? error : undefined);
     let traceAtFailure: ExportTrace | null = null;
@@ -293,7 +289,7 @@ it('removes the trace when the export ends with an error', async () => {
 it('leaves a readable trace behind when the export disappears midway without reaching its cleanup', async () => {
     temp.supported = true;
     const db = await openSpaceDB('default');
-    await commitSpaceRows(db, { messages: messages(2500), memory_vectors: [{ memoryId: 'm1', charId: 'c', vector: new Float32Array(600_000) }] });
+    await commitSpaceRows(db, { messages: messages(4500), memory_batches: [{ id: 'm1', charId: 'c', content: 'x'.repeat(2400000) }] });
     disableTraceThrottle();
     let reached!: () => void, release!: (error: Error) => void;
     const stuck = new Promise<void>(resolve => { reached = resolve; });
@@ -303,12 +299,11 @@ it('leaves a readable trace behind when the export disappears midway without rea
 
     const trace = readTrace()!;
     expect(trace).toMatchObject({ version: 1, mode: 'full', scope: 'current', stage: 'pack', onDisk: true });
-    expect(trace.current).toMatchObject({ space: '小明', store: 'messages', rowsRead: 2000, total: 2500, pages: 2 });
+    expect(trace.current).toMatchObject({ space: '小明', store: 'messages', rowsRead: 4096, total: 4500, pages: 2 });
     expect(trace.current!.pageBytes).toBeGreaterThan(0);
     expect(trace.current!.maxRowBytes).toBeGreaterThan(0);
     expect(trace.current!.maxRowKey).toMatch(/^\d+$/);
-    // 表按名字顺序导出，memory_vectors 紧挨在 messages 前面，是「前一张表」，最大的一条就是那条约 2.4MB 的向量。
-    expect(trace.previous).toMatchObject({ store: 'memory_vectors', rowsRead: 1, total: 1, pages: 1, maxRowKey: 'm1' });
+    expect(trace.previous).toMatchObject({ store: 'memory_batches', rowsRead: 1, total: 1, pages: 1, maxRowKey: 'm1' });
     expect(trace.previous!.maxRowBytes).toBeGreaterThan(2 * 1024 * 1024);
     expect(trace.writtenBytes).toBeGreaterThan(0);
 
@@ -378,19 +373,19 @@ it.each([
             // 无视「从上一页之后接着读」的范围，每页都从头读起：翻页永远走不到头。
             return (openCursor as any).apply(this, this.transaction.db === db && this.name === 'messages' ? [] : args);
         });
-        return /导出备份时读取「小明 · messages」的顺序出错：第 2 页没有接在上一页之后（已读 2000 条）。请刷新页面后重试/;
+        return /导出备份时读取「小明 · messages」的顺序出错：第 2 页没有接在上一页之后（已读 4096 条）。请刷新页面后重试/;
     }],
     ['far more rows come back than the table had', (db: IDBDatabase) => {
         const count = IDBObjectStore.prototype.count;
         vi.spyOn(IDBObjectStore.prototype, 'count').mockImplementation(function (this: IDBObjectStore, ...args: any[]) {
             return (count as any).apply(this, this.transaction.db === db && this.name === 'messages' ? [IDBKeyRange.only(-1)] : args);
         });
-        return /导出备份时读取「小明 · messages」没能结束：已读 2000 条，表里只有 0 条。请刷新页面后重试/;
+        return /导出备份时读取「小明 · messages」没能结束：已读 2048 条，表里只有 0 条。请刷新页面后重试/;
     }],
 ] as const)('stops with a clear error when %s, cleaning up the temp file and the trace', async (_name, breakIt) => {
     temp.supported = true;
     const db = await openSpaceDB('default');
-    await commitSpaceRows(db, { messages: messages(2500) });
+    await commitSpaceRows(db, { messages: messages(4500) });
     const message = breakIt(db);
     await expect(exportUserSpaces('full', 'current')).rejects.toThrow(message);
     expect(temp.files).toHaveLength(1);

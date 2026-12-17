@@ -171,9 +171,12 @@ it('switches provider drafts without carrying keys and accepts an explicitly con
     if (field.matches('[data-api-secret]')) applyApiSecret(field, value);
     else editApiText(field, value);
   };
-  const select = async (value: string) => act(async () => {
-    host.querySelector<HTMLInputElement>(`.call-choice input[value="${value}"]`)!.click();
-  });
+  const select = async (value: string) => {
+    await act(async () => host.querySelector<HTMLButtonElement>('button[aria-label="视频服务商"]')!.click());
+    const label = value === 'minimax' ? 'MiniMax' : '自配接口';
+    const item = [...host.querySelectorAll<HTMLElement>('[role="option"]')].find(el => el.textContent?.startsWith(label));
+    await act(async () => item!.click());
+  };
   const submit = async () => act(async () => { host.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })); });
   try {
     await act(async () => root.render(React.createElement(CompanionVideoSettings, { api, saveVideoApi })));

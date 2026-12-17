@@ -1,9 +1,10 @@
+import { useWidgetRead } from './widgetData/useWidgetRead';
 /**
  * 桌面信息组件的取数 Hook。桌面是热路径（docs/performance.md）：每个 Hook 只读自己要的那一点，
  * effect 只依赖角色 id 这类原始值，不依赖整个角色数组，别的角色改个字段不会触发重查。
  * staticPreview（美化分享预览，renderToStaticMarkup）时不跑 effect，直接同步返回示例数据。
  */
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useMemo } from 'react';
 import { useOS } from '../../context/OSContext';
 import { AppID, type CharacterProfile } from '../../types';
 import { DB } from '../../utils/db';
@@ -65,22 +66,14 @@ export type WidgetLastMessage = { text: string; timestamp: number };
  * 返回 undefined = 还在读，null = 没有消息。新消息的信号是 lastMsgTimestamp。
  */
 export function useLastChatMessage(charId: string | undefined, staticPreview: boolean): WidgetLastMessage | null | undefined {
-    const { lastMsgTimestamp, isDataLoaded } = useOS();
-    // 结果带上是哪个角色的，换角色那一瞬间不会先闪一下上一个角色的消息
-    const [loaded, setLoaded] = useState<{ charId: string; value: WidgetLastMessage | null } | null>(null);
-    useEffect(() => {
-        if (staticPreview || !charId || !isDataLoaded) return;
-        let cancelled = false;
-        DB.getRecentMessagesWithCount(charId, 1, isChatPreviewMessage).then(({ messages }) => {
-            if (cancelled) return;
-            const last = messages[0];
-            setLoaded({ charId, value: last ? { text: chatPreviewText(last), timestamp: last.timestamp } : null });
-        }).catch(error => console.warn('Widget last message could not load', error));
-        return () => { cancelled = true; };
-    }, [charId, lastMsgTimestamp, isDataLoaded, staticPreview]);
+    const { lastMsgTimestamp } = useOS();
+    const value = useWidgetRead(staticPreview || !charId ? null : charId, async () => {
+        const { messages } = await DB.getRecentMessagesWithCount(charId!, 1, isChatPreviewMessage);
+        const last = messages[0];
+        return last ? { text: chatPreviewText(last), timestamp: last.timestamp } : null;
+    }, { trigger: lastMsgTimestamp });
     const preview = useMemo(() => staticPreview ? previewMessage() : null, [staticPreview]);
-    if (staticPreview) return preview;
-    return loaded && loaded.charId === charId ? loaded.value : undefined;
+    return staticPreview ? preview : value;
 }
 
 export type WidgetScheduleState =
@@ -120,53 +113,18 @@ export function useCharMood(char: CharacterProfile | null, staticPreview: boolea
  * enabled 为 false 时不读。返回 undefined = 还在读。
  */
 export function useMonthLedger(staticPreview: boolean, enabled = true): WidgetMonthLedger | undefined {
-    const { isDataLoaded } = useOS();
     const monthKey = useLocalDateKey().slice(0, 7);
-    const [loaded, setLoaded] = useState<{ month: string; value: WidgetMonthLedger } | null>(null);
-    useEffect(() => {
-        if (staticPreview || !enabled || !isDataLoaded) return;
-        let cancelled = false;
-        const refresh = async () => {
-            try {
-                // 流水表没有按日期的索引，只能整表读
-                const [transactions, bank] = await Promise.all([DB.getAllTransactions(), DB.getBankState()]);
-                if (cancelled) return;
-                setLoaded({ month: monthKey, value: { currency: bank?.config?.currencySymbol || '¥', ...monthLedgerTotals(transactions, monthKey) } });
-            } catch (error) { console.warn('Widget ledger could not load', error); }
-        };
-        void refresh();
-        window.addEventListener('focus', refresh);
-        return () => { cancelled = true; window.removeEventListener('focus', refresh); };
-    }, [monthKey, enabled, isDataLoaded, staticPreview]);
-    if (staticPreview) return PREVIEW_LEDGER;
-    return loaded && loaded.month === monthKey ? loaded.value : undefined;
+    const ledger = useWidgetRead(staticPreview || !enabled ? null : monthKey, async () => {
+        const [transactions, bank] = await Promise.all([DB.getAllTransactions(), DB.getBankState()]);
+        return { currency: bank?.config?.currencySymbol || '¥', ...monthLedgerTotals(transactions, monthKey) };
+    });
+    return staticPreview ? PREVIEW_LEDGER : ledger;
 }
 
 /** 组件与设置面板共用；指定了 ID 时只从 IndexedDB 读那一条。 */
 export function useWidgetAnniversaryList(enabled: boolean, pinnedId?: string): Anniversary[] | undefined {
-    const { isDataLoaded } = useOS();
-    const [loaded, setLoaded] = useState<{ pinnedId?: string; events: Anniversary[] }>();
-    useEffect(() => {
-        if (!enabled || !isDataLoaded) return;
-        let cancelled = false;
-        let generation = 0;
-        const refresh = async () => {
-            const request = ++generation;
-            try {
-                const events = await DB.getAllAnniversaries(pinnedId);
-                if (!cancelled && request === generation) setLoaded({ pinnedId, events });
-            } catch (error) { console.warn('Widget anniversaries could not load', error); }
-        };
-        void refresh();
-        window.addEventListener('time-contract-changed', refresh);
-        window.addEventListener('focus', refresh);
-        return () => {
-            cancelled = true;
-            window.removeEventListener('time-contract-changed', refresh);
-            window.removeEventListener('focus', refresh);
-        };
-    }, [enabled, isDataLoaded, pinnedId]);
-    return enabled && isDataLoaded && loaded && loaded.pinnedId === pinnedId ? loaded.events : undefined;
+    return useWidgetRead(enabled ? 'anniversary|' + (pinnedId ?? '') : null,
+        () => DB.getAllAnniversaries(pinnedId), { events: ['time-contract-changed'] });
 }
 
 export function useWidgetAnniversary(staticPreview: boolean, enabled = true, pinnedId?: string): AnniversaryPick | null | undefined {

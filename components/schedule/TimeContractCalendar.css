@@ -177,6 +177,11 @@
     font-weight: 600;
 }
 
+.contract-task-dot.contract-job-dot {
+    background: #f59e0b;
+    left: calc(50% + 4px);
+    opacity: 1;
+}
 .contract-task-dot {
     position: absolute;
     bottom: 2px;

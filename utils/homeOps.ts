@@ -8,7 +8,7 @@
 
 import { CharHomeProfile, HomeItem, HomeLifeEventRecord, HomeSupplyLevel } from '../types';
 import { buildHomeIntuition, normalizeHomeExpiryDate } from './assetGen';
-import { preserveSouvenirs } from './homeDaily';
+import { preserveHomeRecords } from './homeDaily';
 import { openDB } from './db';
 
 export type HomeLifeEventInput =
@@ -70,6 +70,9 @@ export function applyHomeLifeEvent(
 
     const next = cloneProfile(profile);
     let summary = '';
+    let removed: HomeLifeEventRecord['removed'];
+    if (options.source === 'chat' && (now < profile.generatedAt || profile.recentEvents?.some(e =>
+        matchKey(e.name) === matchKey(name) && (e.restoredAt ?? e.timestamp) > now))) return unchanged('已有更新的记录');
     const selected = (row: {name: string; id: string}) =>
         (!options.targetId || row.id === options.targetId) && matchKey(row.name) === matchKey(name);
     const matches = next.rooms.flatMap(room =>
@@ -94,6 +97,7 @@ export function applyHomeLifeEvent(
         const existing = souvenirId ? room.items.find(item => item.id === souvenirId)
             : kind === 'durable' ? room.items.find(item => !item.id.startsWith('voyage/') && !isConsumable(item) && selected(item)) : undefined;
         if (existing) {
+            if (options.source === 'chat' && (existing.updatedAt ?? 0) > now) return unchanged('已有更新的记录');
             existing.kind = kind;
             existing.expiryDate = expiryDate;
             existing.note = '刚买的';
@@ -145,7 +149,8 @@ export function applyHomeLifeEvent(
         const room = matches[0]?.room;
         if (room) {
             const index = room.items.indexOf(matches[0].item);
-            room.items.splice(index, 1);
+            const [item] = room.items.splice(index, 1);
+            removed = {room:{id:room.id,name:room.name,icon:room.icon},item};
             summary = input.type === 'consume' ? `${name}已经吃完/用完，从住所移除` : `丢弃了${name}`;
         } else {
             const supply = supplies[0];
@@ -170,11 +175,11 @@ export function applyHomeLifeEvent(
     }
 
     const record: HomeLifeEventRecord = {
-        id: eventId, type: input.type, name, summary, timestamp: now, source: options.source,
+        id: eventId, type: input.type, name, summary, timestamp: now, source: options.source, ...(removed && {removed}),
     };
     if (options.eventId) next.recordedIds = [eventId, ...(profile.recordedIds ?? (profile.recentEvents ?? []).map(e => e.id))].slice(0, 512);
     next.recentEvents = [record, ...(next.recentEvents || [])].slice(0, 20);
-    next.updatedAt = now;
+    next.updatedAt = Math.max(profile.updatedAt ?? 0,now);
     next.intuition = buildHomeIntuition(next);
     return { profile: next, changed: true, summary };
 }
@@ -187,13 +192,35 @@ export function recordHomeLifeEvent(
     return changeHome(charId, home => applyHomeLifeEvent(home, input, options));
 }
 
+export function restoreRemovedItem(charId: string, eventId: string) {
+    return changeHome(charId, home => {
+        const event = home.recentEvents?.find(e => e.id === eventId);
+        if (!event?.removed || event.restoredAt) throw new Error('这条记录已经变化，请重新读取');
+        const {item,room} = event.removed;
+        const next = cloneProfile(home);
+        const target = next.rooms.find(r => r.id === room.id || matchKey(r.name) === matchKey(room.name));
+        if (next.rooms.some(r => r.items.some(i => i.id === item.id)) ||
+            target?.items.some(i => matchKey(i.name) === matchKey(item.name) && (i.updatedAt ?? 0) > event.timestamp)) {
+            throw new Error('已有同名新记录，未重复恢复');
+        }
+        const restoredAt = Date.now();
+        const restored = {...item,updatedAt:restoredAt};
+        if (target) target.items.push(restored);
+        else next.rooms.push({...room,items:[restored]});
+        next.recentEvents = next.recentEvents!.map(e=>e.id === eventId ? {...e,restoredAt} : e);
+        next.updatedAt = restoredAt;
+        next.intuition = buildHomeIntuition(next);
+        return {profile:next,changed:true,summary: '已恢复'+item.name};
+    });
+}
+
 export async function replaceHome(expected: CharHomeProfile, next: CharHomeProfile) {
     const result = await changeHome(expected.charId, current => {
         if (current.generatedAt !== expected.generatedAt || current.updatedAt !== expected.updatedAt ||
             current.recentEvents?.[0]?.id !== expected.recentEvents?.[0]?.id) {
             throw new Error('住所已有新变化，请重新读取');
         }
-        const profile = preserveSouvenirs(next, current);
+        const profile = preserveHomeRecords(next, current);
         profile.intuition = buildHomeIntuition(profile);
         return {profile, changed: true, summary: '已重新生成住所档案'};
     });

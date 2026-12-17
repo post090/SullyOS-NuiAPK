@@ -1,3 +1,4 @@
+import { CallAudioOutput } from '../components/call/CallAudioOutput';
 import { RoleCameraSelect, useRoleCamera } from '../components/call/RoleCameraSelect';
 import { RolePlacementLayer, RolePlacementSettings } from '../components/call/RolePlacement';
 import { normalizePlacement, patchCallPlacement } from '../utils/callRolePlacement';
@@ -677,6 +678,7 @@ const CallApp: React.FC = () => {
   // starts private/off. Only the still-image token is remembered locally.
   const [userCameraMode, setUserCameraMode] = useState<UserCameraMode>('off');
   const [showUserCameraModePicker, setShowUserCameraModePicker] = useState(false);
+  const [reopenCamera,setReopenCamera] = useState<'emotion'|'snapshot'>();
   const [userCameraLoading, setUserCameraLoading] = useState(false);
   const [fakeUserCameraRef, setFakeUserCameraRef] = useState<string>(() => {
     try { return localStorage.getItem(FAKE_USER_CAMERA_IMAGE_KEY) || ''; }
@@ -734,6 +736,7 @@ const CallApp: React.FC = () => {
     }, 2600);
   };
   const stopUserCamera = () => {
+    setReopenCamera(undefined);
     userCameraRequestRef.current += 1;
     userCameraStreamRef.current?.getTracks().forEach(track => track.stop());
     userCameraStreamRef.current = null;
@@ -769,12 +772,15 @@ const CallApp: React.FC = () => {
       const track = stream.getVideoTracks()[0];
       if (!track) throw new Error('没有可用的视频轨道');
       track.addEventListener('ended', () => {
-        if (userCameraStreamRef.current === stream) stopUserCamera();
+        if (userCameraStreamRef.current !== stream) return;
+        stopUserCamera();
+        setReopenCamera(nextMode);
       }, { once: true });
       userCameraStreamRef.current = stream;
       const actualFacing = track.getSettings().facingMode;
       setUserCameraFacing(actualFacing === 'user' || actualFacing === 'environment' ? actualFacing : facing);
       setUserCameraMode(nextMode);
+      setReopenCamera(undefined);
       setShowUserCameraModePicker(false);
       if (nextMode === 'emotion') {
         void preloadUserCameraEmotionDetector().catch(error => {
@@ -791,6 +797,7 @@ const CallApp: React.FC = () => {
       const denied = error?.name === 'NotAllowedError' || error?.name === 'PermissionDeniedError';
       addToast(denied ? '没有获得摄像头权限' : (error?.message || '摄像头开启失败'), 'error');
       stopUserCamera();
+      setReopenCamera(nextMode);
     } finally {
       if (requestId === userCameraRequestRef.current) setUserCameraLoading(false);
     }
@@ -911,11 +918,22 @@ const CallApp: React.FC = () => {
     const stream = userCameraStreamRef.current;
     if (!video || !userCameraEnabled || !stream) return;
     video.srcObject = stream;
-    void video.play().catch(() => { /* muted inline preview can retry after the next user gesture */ });
+    const play = () => {
+      if (document.visibilityState === 'hidden' || stream !== userCameraStreamRef.current) return;
+      const track=stream.getVideoTracks()[0];
+      if (track?.readyState === 'live' && !track.muted) {
+        void video.play().catch(() => {
+          if (stream === userCameraStreamRef.current && document.visibilityState !== 'hidden' && video.paused) setReopenCamera(userCameraMode);
+        });
+      } else setReopenCamera(userCameraMode);
+    };
+    play();
+    document.addEventListener('visibilitychange',play);
+    return ()=>document.removeEventListener('visibilitychange',play);
   }, [userCameraEnabled, userCameraMode, userCameraLoading]);
   useEffect(() => {
     if (viewMode === 'in-call' && callMode === 'video') return;
-    if (userCameraMode !== 'off' || userCameraLoading) stopUserCamera();
+    stopUserCamera();
     setShowUserCameraModePicker(false);
   }, [viewMode, callMode]);
   useEffect(() => () => {
@@ -1851,6 +1869,36 @@ const CallApp: React.FC = () => {
     let practiceSaved = false;
     let analysisFailed = false;
     try {
+      let review: JobNote | undefined;
+      if (activeScene && analysisResultsRef.current.length >= 2 && selectedChar?.id) {
+        const rs = analysisResultsRef.current;
+        const avg = (arr: number[]) => Math.round((arr.reduce((a, b) => a + b, 0) / arr.length) * 10) / 10;
+        const fast = rs.filter(r => r.pace === 'fast').length;
+        const slow = rs.filter(r => r.pace === 'slow').length;
+        const paceSummary = fast > slow && fast >= rs.length / 2 ? '整体偏快' : slow > fast && slow >= rs.length / 2 ? '整体偏慢' : '语速基本适中';
+        const lines = [
+          `> ${activeScene.sceneLabel || '模拟面试'}  ${rs.length} 段回答`,
+          '',
+          `- 平均清晰度：${avg(rs.map(r => r.clarity))}/5`,
+          `- 平均自信度：${avg(rs.map(r => r.confidence))}/5`,
+          `- 语速：${paceSummary}`,
+          '',
+          '**逐段点评**',
+          ...rs.map((r, i) => `${i + 1}. 清晰${r.clarity}/自信${r.confidence}  ${paceLabel(r.pace)}——${r.note}`),
+        ];
+        review = {
+          id: `jnote-calleval-${currentSessionId}`,
+          planId: activeScene.practice?.planId,
+          positionId: activeScene.practice?.target.positionId,
+          sessionId: activeScene.practice ? `jses-voice-${currentSessionId}` : undefined,
+          kind: 'analysis',
+          title: `面试表达复盘 ${new Date().toLocaleDateString('zh-CN')}`,
+          content: lines.join('\u000a'),
+          charId: selectedChar.id,
+          createdAt: Date.now(),
+          updatedAt: Date.now(),
+        };
+      }
       if (activeScene?.practice && selectedChar?.id) {
         try {
           const msgs: JobChatMessage[] = bubbles
@@ -1866,6 +1914,7 @@ const CallApp: React.FC = () => {
               planId: activeScene.practice.planId,
               positionId: activeScene.practice.target.positionId,
               practiceTarget: activeScene.practice.target,
+              pendingReview: review,
               title: activeScene.practice.title,
               messages: msgs,
               interview: { questions: [], currentIndex: msgs.length, finished: true },
@@ -1874,7 +1923,7 @@ const CallApp: React.FC = () => {
               updatedAt: Date.now(),
             };
             await DB.saveJobSession(session);
-          practiceSaved = true;
+            practiceSaved = true;
           }
         } catch {
           addToast('练习未保存，请留在通话中重试', 'error');
@@ -1917,38 +1966,10 @@ const CallApp: React.FC = () => {
         markCallTurnDirty();
         runCallMemoryPalaceHook(selectedChar);
       }
-      // 面试音频分析：≥2 轮 → 汇总「面试表达复盘」落笔记本（此时场景尚未清）
-      if (activeScene && analysisResultsRef.current.length >= 2 && selectedChar?.id) {
+      if (review && (!activeScene?.practice || practiceSaved)) {
         try {
-          const rs = analysisResultsRef.current;
-          const avg = (arr: number[]) => Math.round((arr.reduce((a, b) => a + b, 0) / arr.length) * 10) / 10;
-          const fast = rs.filter(r => r.pace === 'fast').length;
-          const slow = rs.filter(r => r.pace === 'slow').length;
-          const paceSummary = fast > slow && fast >= rs.length / 2 ? '整体偏快' : slow > fast && slow >= rs.length / 2 ? '整体偏慢' : '语速基本适中';
-          const lines = [
-            `> ${activeScene.sceneLabel || '模拟面试'}  ${rs.length} 段回答`,
-            '',
-            `- 平均清晰度：${avg(rs.map(r => r.clarity))}/5`,
-            `- 平均自信度：${avg(rs.map(r => r.confidence))}/5`,
-            `- 语速：${paceSummary}`,
-            '',
-            '**逐段点评**',
-            ...rs.map((r, i) => `${i + 1}. 清晰${r.clarity}/自信${r.confidence}  ${paceLabel(r.pace)}——${r.note}`),
-          ];
-          const note: JobNote = {
-            id: `jnote-calleval-${currentSessionId}`,
-            planId: activeScene.practice?.planId,
-            positionId: activeScene.practice?.target.positionId,
-            sessionId: practiceSaved ? `jses-voice-${currentSessionId}` : undefined,
-            kind: 'analysis',
-            title: `面试表达复盘 ${new Date().toLocaleDateString('zh-CN')}`,
-            content: lines.join('\u000a'),
-            charId: selectedChar.id,
-            createdAt: Date.now(),
-            updatedAt: Date.now(),
-          };
-          await DB.saveJobNote(note);
-          addToast('面试表达复盘已存到上岸计划笔记本', 'success');
+          if (review.sessionId) await DB.commitJobReview(review.sessionId);
+          else await DB.saveJobNote(review);
         } catch { analysisFailed = true; }
       }
       // 上岸计划语音模拟练习：挂断时把这场练习补一条 interview 记录进「练习记录」（有说过话才记）。
@@ -1956,7 +1977,7 @@ const CallApp: React.FC = () => {
       resetCurrentCall();
       setViewMode('history');
       setShowHangupConfirm(false);
-      if (analysisFailed) addToast('通话已保存，表达复盘未保存', 'error');
+      if (analysisFailed) addToast(practiceSaved ? '练习已保存，可到练习记录补存复盘' : '通话已保存，表达复盘未保存', 'error');
       else addToast(practiceSaved ? '通话和面试练习已保存' : '通话记录已保存', 'success');
     } catch {
       addToast('通话未保存，请重试', 'error');
@@ -4448,6 +4469,11 @@ ${sentencePlan}`;
         </div>
       )}
       <div className={`shrink-0 ${callMode === 'video' ? 'px-3 pb-2 pt-0.5' : 'px-7 pb-2 pt-1.5'}`} data-testid={callMode === 'video' ? 'video-call-compact-controls' : undefined}>
+        <CallAudioOutput key={currentSessionId} />
+        {callMode === 'video' && reopenCamera && <div className="mb-2 flex justify-center gap-2">
+          <button disabled={userCameraLoading} onClick={()=>startUserCamera(reopenCamera)} className="rounded-xl bg-black/60 text-white text-xs font-semibold px-3 py-2 hover:bg-black/75 focus-visible:ring-2 focus-visible:ring-white disabled:opacity-50">{userCameraLoading?'开启中…':'重新打开镜头'}</button>
+          <button onClick={stopUserCamera} className="rounded-xl bg-black/40 text-white text-xs px-3 py-2 hover:bg-black/60 focus-visible:ring-2 focus-visible:ring-white">关闭镜头</button>
+        </div>}
         <div
           className={`${callMode === 'video' ? 'grid grid-cols-5 items-center gap-1 rounded-[1.35rem] border border-white/12 bg-black/30 px-1.5 py-1.5 backdrop-blur-xl' : 'flex items-start justify-between'}`}
           style={callMode === 'video' ? { boxShadow: `inset 0 1px 0 ${accentColor}32, 0 14px 32px rgba(0,0,0,.2)` } : undefined}
@@ -4497,7 +4523,7 @@ ${sentencePlan}`;
               if (!next && isAudioPlaying) pauseAudio();
               if (next) primeCallAudioFromGesture(true);
             }}
-            title={isSpeakerOn ? '外放开启' : '外放关闭'}
+            aria-pressed={isSpeakerOn} title={isSpeakerOn ? '播放声音' : '静音'}
             className={`flex flex-col items-center transition active:scale-95 ${callMode === 'video' ? 'gap-0.5' : 'gap-1.5'}`}
           >
             <span className={`${callControlSize} rounded-full border flex items-center justify-center backdrop-blur-md transition mx-auto ${isSpeakerOn ? '' : 'bg-white/[0.06] border-white/15'}`}
@@ -4506,7 +4532,7 @@ ${sentencePlan}`;
                 ? <SpeakerHigh size={22} weight="fill" className="text-white/90" />
                 : <SpeakerSlash size={22} weight="fill" className="text-white/50" />}
             </span>
-            <span className="text-[10px] text-white/70">外放</span>
+            <span className="text-[10px] text-white/70">声音</span>
             {callMode !== 'video' && <span className={`text-[8px] tracking-[0.15em] ${isSpeakerOn ? '' : 'text-white/30'}`} style={isSpeakerOn ? { color: accentColor } : undefined}>{isSpeakerOn ? '开' : '关'}</span>}
           </button>
         </div>

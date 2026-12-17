@@ -20,6 +20,7 @@ import { JobNoteKind, JobStage, JobRoundKind, JobRoundStatus } from '../types';
 
 export interface ParsedJobUpdate {
     sources?: number[];
+    deadlineAt?: number;
     interviewAt?: number;
     error?: string;
     code: string;
@@ -265,6 +266,7 @@ export function parseJobHuntCommands(text: string): JobParseResult {
             let stage: JobStage | undefined;
             let sources: number[] | undefined;
             let interviewAt: number | undefined;
+            let deadlineAt: number | undefined;
             let error: string | undefined;
             let nextStep = '';
             for (const seg of segments) {
@@ -272,10 +274,12 @@ export function parseJobHuntCommands(text: string): JobParseResult {
                 if (ci < 0) continue;
                 const rawKey = seg.slice(0, ci).trim().toLowerCase();
                 const val = seg.slice(ci + 1).trim();
-                if (rawKey === 'interview' || rawKey === '面试时间') {
+                const deadline = rawKey === 'deadline' || rawKey === '投递截止';
+                if (deadline || rawKey === 'interview' || rawKey === '面试时间') {
                     const at = /^\d{4}-\d{1,2}-\d{1,2} \d{1,2}:\d{2}$/.test(val) && parseJobTimeText(val);
-                    if (at) interviewAt = at;
-                    else error = '需要完整有效的面试日期与时间';
+                    if (!at) error = deadline ? '需要完整有效的投递截止时间' : '需要完整有效的面试日期与时间';
+                    else if (deadline) deadlineAt = at;
+                    else interviewAt = at;
                     continue;
                 }
                 if (rawKey === 'source') {
@@ -294,7 +298,7 @@ export function parseJobHuntCommands(text: string): JobParseResult {
                     fields[field] = val;
                 }
             }
-            updates.push({ code: c, sources, stage, nextStep, interviewAt, error, fields: Object.keys(fields).length > 0 ? fields : undefined });
+            updates.push({ code: c, sources, stage, nextStep, interviewAt, deadlineAt, error, fields: Object.keys(fields).length > 0 ? fields : undefined });
         } else {
             // 老三段式：代号|阶段|下一步
             const stage = normalizeJobStage(segments[0] || '');

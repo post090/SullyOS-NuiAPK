@@ -7,19 +7,40 @@ import { synthesizeSpeechDetailed } from './ttsRouter';
 import { streamElevenLabsSpeech } from './elevenLabsStream';
 import type { APIConfig, CharacterProfile } from '../types';
 
+function wav() {
+    const bytes = new Uint8Array(1644);
+    bytes.set(new TextEncoder().encode('RIFF    WAVEfmt '));
+    bytes.set(new TextEncoder().encode('data'),36);
+    const header = new DataView(bytes.buffer);
+    for (const [offset,value] of [[4,1636],[16,16],[24,8000],[28,16000],[40,1600]]) header.setUint32(offset,value,true);
+    for (const [offset,value] of [[20,1],[22,1],[32,2],[34,16]]) header.setUint16(offset,value,true);
+    return new Blob([bytes],{type:'audio/wav'});
+}
+
 async function message(charId: string) {
     const id = await DB.saveMessage({ charId, role: 'assistant', type: 'text', content: '你好', timestamp: 1 });
     return (await DB.getMessageById(id))!;
 }
 
 describe('message recording storage', () => {
+    it('rejects JSON and tiny cache entries without deleting a later good recording', async () => {
+        const key = hashTtsParams('poison');
+        for (const blob of [new Blob(['short']),new Blob(['x'.repeat(64)],{type:'application/json'})]) {
+            await DB.saveAssetRaw(key,{blob,createdAt:1});
+            expect(await getCachedTts(key)).toBeNull();
+            expect(await DB.getAssetRaw(key)).toBeNull();
+        }
+        await saveCachedTts(key,wav());
+        await DB.discardInvalidTts(key);
+        expect(await (await getCachedTts(key))?.arrayBuffer()).toEqual(await wav().arrayBuffer());
+    });
     it('reads a legacy cache 24 times without a write transaction', async () => {
         const key = hashTtsParams('legacy');
-        const blob = new Blob(['legacy']);
+        const blob = wav();
         await DB.saveAssetRaw(key, { blob, createdAt: 1, lastUsedAt: 2 });
         const transactions = vi.spyOn(IDBDatabase.prototype, 'transaction');
         try {
-            for (let i = 0; i < 24; i++) expect(await (await getCachedTts(key))?.text()).toBe('legacy');
+            for (let i = 0; i < 24; i++) expect(await (await getCachedTts(key))?.text()).toBe(await wav().text());
             expect(transactions.mock.calls.every(([, mode]) => mode === 'readonly')).toBe(true);
         } finally { transactions.mockRestore(); }
     });
@@ -77,14 +98,14 @@ describe('message recording storage', () => {
 
     it('preserves the original cross-app cache after the message is gone', async () => {
         const key = hashTtsParams('other-app'), msg = await message('voice-shared');
-        await saveCachedTts(key, new Blob(['original']));
+        await saveCachedTts(key, wav());
         let source!: TtsAudioSource;
         const blob = (await getCachedTts(key, result => { source = result; }))!;
         await DB.saveMessageVoiceIfCurrent(msg, { blob, originalText: '字幕' }, source);
         await saveCachedTts(key, new Blob(['competing take']));
-        expect(await (await DB.getMessageVoice(msg.id))?.blob?.text()).toBe('original');
+        expect(await (await DB.getMessageVoice(msg.id))?.blob?.text()).toBe(await wav().text());
         await DB.clearMessages(msg.charId);
-        expect(await (await getCachedTts(key))?.text()).toBe('original');
+        expect(await (await getCachedTts(key))?.text()).toBe(await wav().text());
     });
 
     it('retains distinct concurrent takes and discards a result delivered after an edit', async () => {

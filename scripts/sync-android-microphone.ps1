@@ -11,7 +11,7 @@ if ($xml.DocumentElement.Name -ne 'manifest') { throw 'Expected an Android manif
 $android = 'http://schemas.android.com/apk/res/android'
 $declared = @($xml.SelectNodes('/manifest/uses-permission') | ForEach-Object { $_.GetAttribute('name', $android) })
 $changed = $false
-foreach ($permission in 'android.permission.RECORD_AUDIO', 'android.permission.MODIFY_AUDIO_SETTINGS') {
+foreach ($permission in 'android.permission.RECORD_AUDIO', 'android.permission.MODIFY_AUDIO_SETTINGS', 'android.permission.CAMERA') {
   if ($permission -in $declared) { continue }
   $node = $xml.CreateElement('uses-permission')
   $attr = $xml.CreateAttribute('android', 'name', $android)
@@ -19,6 +19,13 @@ foreach ($permission in 'android.permission.RECORD_AUDIO', 'android.permission.M
   $null = $node.Attributes.Append($attr)
   $null = $xml.DocumentElement.PrependChild($node)
   $null = $xml.DocumentElement.PrependChild($xml.CreateWhitespace("`n    "))
+  $changed = $true
+}
+if (!$xml.SelectSingleNode("/manifest/uses-feature[@*[local-name()='name']='android.hardware.camera']")) {
+  $camera = $xml.CreateElement('uses-feature')
+  $camera.SetAttribute('name', $android, 'android.hardware.camera')
+  $camera.SetAttribute('required', $android, 'false')
+  $null = $xml.DocumentElement.PrependChild($camera)
   $changed = $true
 }
 if ($changed) { $xml.Save($manifest) }

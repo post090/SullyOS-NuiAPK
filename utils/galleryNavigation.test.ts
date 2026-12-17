@@ -9,6 +9,7 @@ import * as favorites from './contentFavorites';
 import { DB } from './db';
 
 const os = vi.hoisted(() => ({
+    theme: { darkMode: false },
     characters: [{ id: 'a', name: '角色甲', avatar: '/a.png' }, { id: 'b', name: '角色乙', avatar: '/b.png' }],
     apiConfig: { apiKey: 'fixture', model: 'vision', baseUrl: 'https://example.invalid' },
     addToast: vi.fn(), closeApp: vi.fn(),

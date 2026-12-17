@@ -126,9 +126,16 @@ describe('凭据行取值', () => {
     expect(row?.value.apiKey).toBe(API.apiKey);
   });
 
+  it('定时消息的角色槽位全空时沿用整套全局配置', () => {
+    const row = buildCharChatCredRow(
+      { id: 'char-1', dialogueApi: { baseUrl: '', apiKey: '', model: '' } } as any, { enabled: true } as any, API,
+    );
+    expect(row?.value).toEqual(toCredentialValue(API));
+  });
+
   it('定时消息那行：角色 dialogueApi 没填地址 → 整行不算数（凭据原子，不拿全局的地址来凑）', () => {
     const row = buildCharChatCredRow(
-      { id: 'char-1', dialogueApi: { baseUrl: '', apiKey: '', model: '' } } as any,
+      { id: 'char-1', dialogueApi: { ...DIALOGUE, baseUrl: '' } } as any,
       { enabled: true } as any,
       API,
     );

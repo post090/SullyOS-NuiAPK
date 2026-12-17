@@ -4,7 +4,7 @@
  * 有专门信号的跟信号走（记忆变了、哔哔变了），其余挂载时读一次、窗口回到前台再读一次。
  * staticPreview 时不读库，直接给 utils/launcherWidgetData/archive.ts 里的示例数据。
  */
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import { useOS } from '../../../context/OSContext';
 import type { CharacterProfile } from '../../../types';
 import type { ApiUsageDay } from '../../../utils/db';
@@ -37,32 +37,7 @@ import {
     type TrpgProgressView,
 } from '../../../utils/launcherWidgetData/archive';
 
-const subscribeFocus = (refresh: () => void) => {
-    window.addEventListener('focus', refresh);
-    return () => window.removeEventListener('focus', refresh);
-};
-
-/**
- * 读一次，再按 subscribe 给的信号重读。key 为 null 时不读；key 里编进了 read 依赖的所有原始值，
- * 所以 effect 只认 key。结果带着 key，换角色那一瞬间不会先闪上一个角色的数据。返回 undefined = 还在读。
- */
-function useWidgetRead<T>(key: string | null, read: () => Promise<T>, subscribe: (refresh: () => void) => () => void = subscribeFocus): T | undefined {
-    const { isDataLoaded } = useOS();
-    const [loaded, setLoaded] = useState<{ key: string; value: T } | null>(null);
-    useEffect(() => {
-        if (key === null || !isDataLoaded) return;
-        let cancelled = false;
-        const refresh = () => {
-            read().then(value => { if (!cancelled) setLoaded({ key, value }); })
-                .catch(error => console.warn('Widget data could not load', error));
-        };
-        refresh();
-        const unsubscribe = subscribe(refresh);
-        return () => { cancelled = true; unsubscribe(); };
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [key, isDataLoaded]);
-    return loaded && loaded.key === key ? loaded.value : undefined;
-}
+import { useWidgetRead } from './useWidgetRead';
 
 export type MemoryNoteState =
     | { status: 'noChar' | 'off' | 'loading' | 'empty' }
@@ -81,15 +56,14 @@ export function useMemoryNote(char: CharacterProfile | null, staticPreview: bool
         const now = Date.now();
         const node = await readMemoryNote(charId!, now);
         return node ? memoryNoteView(node, now) : null;
-    }, refresh => {
+    }, { subscribe: refresh => {
         const onChange = (event: Event) => {
             const changed = (event as CustomEvent<{ charId?: string }>).detail?.charId;
             if (!changed || changed === charId) refresh();
         };
         window.addEventListener(MEMORY_NODES_CHANGED, onChange);
-        const offFocus = subscribeFocus(refresh);
-        return () => { window.removeEventListener(MEMORY_NODES_CHANGED, onChange); offFocus(); };
-    });
+        return () => window.removeEventListener(MEMORY_NODES_CHANGED, onChange);
+    }});
     if (staticPreview) return { status: 'ready', note: PREVIEW_MEMORY_NOTE };
     if (!char) return { status: 'noChar' };
     if (!enabled) return { status: 'off' };
@@ -99,7 +73,7 @@ export function useMemoryNote(char: CharacterProfile | null, staticPreview: bool
 
 /** 哔哔的最新动态和未读回复。哔哔写入会派发信号（含别的标签页），窗口回到前台也重读。 */
 export function useFriendFeedDigest(staticPreview: boolean): FriendFeedWidgetDigest | undefined {
-    const digest = useWidgetRead(staticPreview ? null : 'feed', readFriendFeedDigest, subscribeFriendFeed);
+    const digest = useWidgetRead(staticPreview ? null : 'feed', readFriendFeedDigest, { subscribe: subscribeFriendFeed });
     return staticPreview ? PREVIEW_FRIEND_FEED : digest;
 }
 

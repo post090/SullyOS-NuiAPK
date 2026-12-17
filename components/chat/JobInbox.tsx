@@ -1,7 +1,8 @@
 import React, {useEffect, useState} from 'react';
 import {DB} from '../../utils/db';
 import {chatPreviewText} from '../../utils/chatMessageVisibility';
-import {canSubmit} from '../../utils/jobInbox';
+import {useConfirmDialog} from '../../hooks/useConfirmDialog';
+import {canSubmit, targets} from '../../utils/jobInbox';
 import type {JobPosition,Message} from '../../types';
 import type {JobSource} from '../../utils/jobInbox';
 import {redactPrivacy, codifyCompanies} from '../../utils/privacyRedact';
@@ -20,6 +21,7 @@ type Props = {
 const button = 'px-2.5 py-1.5 rounded-xl text-xs font-semibold hover:opacity-80 active:scale-95 disabled:opacity-40 focus-visible:ring-2 focus-visible:ring-sky-500';
 
 export default function JobInbox({plan, role, positions, send, jump, messages}: Props) {
+    const {requestConfirm,confirmDialog} = useConfirmDialog({portal:true});
     const [items,setItems] = useState<JobSource[]>([]);
     const [error,setError] = useState('');
     const [showAll,setShowAll] = useState(false);
@@ -76,12 +78,27 @@ export default function JobInbox({plan, role, positions, send, jump, messages}: 
     const received = new Set(items.map(item => item.message));
     const available = chosen && role ? messages?.filter(m => canSubmit(m,role) && !received.has(m.id)).reverse() : [];
     const byId = new Map(positions.map(p => [p.id,p]));
-    const pending = items.filter(row => !row.skipped && (!row.position || !byId.has(row.position)));
+    const pending = items.filter(row => !row.skipped && (!row.position || targets(row).some(id=>!byId.has(id))));
     const rows = showAll ? items : pending;
-    const assign = async (row: JobSource, dest: string) => {
+    const change = async (row: JobSource, action: 'undo' | 'skip' | string[]) => {
+        const undo = action === 'undo';
+        if (row.batch) {
+            const batch = items.filter(item=>item.batch === row.batch);
+            const names = [...new Set(batch.flatMap(targets))].map(id=>byId.get(id)?.title ?? '已删除岗位');
+            if (!await requestConfirm({
+                title: undo ? '撤销本批整理' : '改动资料归属',
+                message: undo ? `将 ${batch.length} 份资料退回待核对，撤回本批新建和修改的岗位（${names.join('、')}）。` : '保留已写入的岗位内容，改动后不能再整批撤销。',
+                confirmText: undo ? '撤销整理' : '确认改动', variant:'warning'
+            })) return;
+        }
+        setBusy(true);
         setError('');
-        try { await DB.assignJobSource(row,dest === 'skip' ? undefined : dest || undefined,dest === 'skip'); reload(n => n+1); }
-        catch (e: any) { setError(e.message); }
+        try {
+            if (undo) await DB.undoJobBatch(row);
+            else await DB.assignJobSource(row,action === 'skip' ? undefined : action,action === 'skip');
+            window.dispatchEvent(new CustomEvent('sully-job-updated'));
+        } catch (e: any) { setError(e.message); }
+        finally { setBusy(false); }
     };
     if (!items.length && !send && !error) return null;
     return <div className="space-y-2 rounded-2xl border border-slate-200 bg-white p-3 text-xs text-slate-600">
@@ -106,6 +123,7 @@ export default function JobInbox({plan, role, positions, send, jump, messages}: 
             </div>
             <button disabled={busy || !chosen.length} onClick={include} className={button + ' w-full bg-sky-500 text-white'}>加入本轮 {chosen.length} 份</button>
         </div>}
+        {confirmDialog}
         {error && <p role="alert" className="text-rose-600">{error}</p>}
         {send && drafts.map((d,i) => <div key={i} className="space-y-1">
             <div className="flex items-center gap-2"><span className="truncate flex-1">{d.name}</span>
@@ -126,11 +144,27 @@ export default function JobInbox({plan, role, positions, send, jump, messages}: 
                 {row.kind === 'image' ? '图片' : row.kind === 'text' ? '文字' : '附件'} #{row.message}
                 <span className="block text-[10px] text-slate-500">{new Date(row.received).toLocaleDateString()}</span>
             </button>
-            <select aria-label={'资料 '+row.message+' 归属'} className="min-w-0 flex-1 rounded-xl bg-slate-50 px-2 py-2 text-xs font-semibold text-slate-600 outline-none focus:ring-2 focus:ring-sky-300" value={row.skipped ? 'skip' : row.position && byId.has(row.position) ? row.position : ''} onChange={e => assign(row,e.target.value)}>
-                <option value="">待核对</option>
-                {positions.map(p => <option key={p.id} value={p.id}>{p.code} {p.title} {p.location}</option>)}
-                <option value="skip">跳过</option>
-            </select>
+            <div className="min-w-0 flex-1 space-y-1">
+                {targets(row).map(id => {
+                    const p = byId.get(id);
+                    return <div key={id} className="flex items-center gap-1 rounded-xl bg-sky-50 pl-2 text-sky-800">
+                        <span className="min-w-0 flex-1 break-words">{p ? [p.code,p.title,p.location].join(' ') : '岗位已删除'}</span>
+                        <button className={button} disabled={busy} onClick={()=>change(row,targets(row).filter(x=>x!==id))}>移除关联</button>
+                    </div>;
+                })}
+                <div className="flex items-center gap-1">
+                    <select aria-label={'资料 '+row.message+' 归属'} disabled={busy} className="min-w-0 flex-1 rounded-xl bg-slate-50 px-2 py-2 text-xs font-semibold text-slate-600 outline-none hover:bg-slate-100 disabled:opacity-50 focus:ring-2 focus:ring-sky-300" value={row.skipped ? 'skip' : row.position ? 'add' : ''} onChange={e => {
+                        const dest=e.target.value;
+                        change(row,dest==='skip' ? 'skip' : dest ? [...targets(row).filter(id=>byId.has(id)),dest] : []);
+                    }}>
+                        {row.position && <option value="add" disabled>再关联岗位</option>}
+                        <option value="">待核对</option>
+                        {positions.filter(p=>!targets(row).includes(p.id)).map(p => <option key={p.id} value={p.id}>{p.code} {p.title} {p.location}</option>)}
+                        <option value="skip">跳过</option>
+                    </select>
+                    {row.batch && <button className={button+' shrink-0 text-rose-600'} disabled={busy} onClick={()=>change(row,'undo')}>撤销本批</button>}
+                </div>
+            </div>
         </div>)}
         {rows.length > limit && <button className={button+' w-full bg-slate-50'} onClick={() => setLimit(v => v+12)}>更多资料</button>}
     </div>;

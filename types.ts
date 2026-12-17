@@ -3194,6 +3194,8 @@ export interface HomeLifeEventRecord {
     summary: string;
     timestamp: number;
     source: 'chat' | 'manual' | 'voyage';
+    removed?: { room: Pick<HomeRoom, 'id' | 'name' | 'icon'>; item: HomeItem };
+    restoredAt?: number;
 }
 
 export interface CharHomeProfile {
@@ -3224,6 +3226,7 @@ export interface JobChatMessage {
 
 /** 求职会话 — 自由咨询 / 围绕某岗位 / 模拟面试 */
 export interface JobSession {
+    pendingReview?: JobNote;
     planId?: string;
     id: string;                 // keyPath
     charId: string;
@@ -3281,6 +3284,9 @@ export interface JobPosition {
     code: string;               // 代号，如 "A厂"
     title: string;              // 岗位名，如 "前端开发"
     stage: JobStage;
+    deadlineAt?: number;
+    submittedAt?: number;
+    submittedResumeId?: string;
     nextStep?: string;          // 下一步行动，如 "周四二面"
     timeline: { ts: number; stage: JobStage; note?: string }[];
     /** 真实公司名 — 仅本地展示，任何 prompt / 导出给 LLM 的文本都不得包含此字段 */

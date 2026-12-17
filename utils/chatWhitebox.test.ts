@@ -41,7 +41,7 @@ describe('complete whitebox contract',()=>{
   try{const {markup}=renderChatDecorationSample(preset,id);expect(markup).toContain('sully-chat-messages');expect(markup).not.toContain('NaN');expect(fetchSpy).not.toHaveBeenCalled();}finally{fetchSpy.mockRestore();}
  });
  it('includes every message type and expanded psyche and transfer states',()=>{
-  expect(Object.keys(CHAT_TYPE_SAMPLES)).toHaveLength(35);
+  expect(Object.keys(CHAT_TYPE_SAMPLES)).toHaveLength(36);
   const fullConversation=CHAT_PREVIEW_SCENES.find(scene=>scene.id==='all')!;
   expect(new Set(fullConversation.messages.map(message=>message.type))).toEqual(new Set(Object.keys(CHAT_TYPE_SAMPLES)));
   expect(renderChatDecorationSample(preset,'psyche-open').markup).toContain('sully-psyche-body');

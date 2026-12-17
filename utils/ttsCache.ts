@@ -10,7 +10,7 @@
  * Reads never rewrite audio. Chat-only recordings are committed with their
  * message references. Other callers keep a long-lived entry in assets.
  */
-import type { MessageTtsLookup } from './messageVoiceStorage';
+import { isPlayableCacheBlob, type MessageTtsLookup } from './messageVoiceStorage';
 import { DB } from './db';
 
 // cyrb53: fast non-crypto 64-bit hash. Collisions are astronomically unlikely
@@ -55,21 +55,11 @@ export async function getCachedTts(key: string, messageLookup?: MessageTtsLookup
     const entry = (await DB.getAssetRaw(key)) as TtsCacheEntry | null;
     messageLookup?.({ key, version: entry?.version ?? entry?.createdAt });
     if (!entry || !(entry.blob instanceof Blob)) return null;
-    // ⚠️ 关键修复：校验 blob 是真的音频，避免"缓存中毒"。
-    // 历史背景：ElevenLabs / 鱼声在某些 validation 场景返回 200 + JSON 错误体，
-    // 早期代码只检查 blob.size > 0 就当音频存进了 IndexedDB。后续每次同文本命中缓存
-    // 都返回这个坏 blob → <audio>.play() 失败被静默吞 → 用户看到语音条但无声，永久复现。
-    // 这里多一道校验：blob.type 必须是 audio/* 或 octet-stream（兼容 Capacitor base64 解码）；
-    // 否则当成 miss 处理（返回 null 让调用方重合成），并 fire-and-forget 删掉这个坏 entry。
-    const type = (entry.blob.type || '').toLowerCase();
-    const isAudio = type.startsWith('audio/') || type.startsWith('application/octet-stream') || type === '';
-    if (!isAudio || entry.blob.size < 32) {
-      console.warn('[TTS cache] dropping poisoned entry', { key, type, size: entry.blob.size });
-      DB.deleteAsset(key).catch(() => { /* ignore */ });
+    // 部分服务的旧缓存装的是 HTTP 200 的 JSON 错误体。删除前在同一事务重查，避免误删新音频。
+    if (!isPlayableCacheBlob(entry.blob)) {
+      await DB.discardInvalidTts(key);
       return null;
     }
-    // Fire-and-forget touch so future pruning can keep the hot set.
-    DB.saveAssetRaw(key, { ...entry, lastUsedAt: Date.now() }).catch(() => { /* ignore */ });
     return entry.blob;
   } catch {
     messageLookup?.({ key });

@@ -2587,7 +2587,7 @@ export const useChatAI = ({
             } else {
                 await DB.saveMessage({ charId: char.id, role: 'system', type: 'text', content: `[回复处理失败: ${errMsg}]` });
             }
-            setMessages(await DB.getRecentMessagesByCharId(char.id, 200));
+            setMessages(await readRefreshTail());
             await markChatJobConsumed(nativeChatJobId);
         } finally {
             replyRun.signal.removeEventListener('abort', cancelSendProgress);

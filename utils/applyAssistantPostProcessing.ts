@@ -1979,7 +1979,7 @@ export async function applyAssistantPostProcessing(
                 // 刷新消息列表让卡片/结果马上可见
                 if (cards.length > 0 || toolResults.length > 0) {
                     try {
-                        const latest = await DB.getRecentMessagesByCharId(char.id, 200);
+                        const latest = await replyStep(readRefreshTail);
                         setMessages(latest);
                     } catch { /* 刷新失败不影响落库，下次重进聊天可见 */ }
                 }
@@ -1994,7 +1994,7 @@ export async function applyAssistantPostProcessing(
                             content: `⚠️ 工具调用失败：\n${rejectedText}`,
                             metadata: { source: 'job-error', charName: char.name, charAvatar: char.avatar, isJobError: true },
                         });
-                        const latest = await DB.getRecentMessagesByCharId(char.id, 200);
+                        const latest = await replyStep(readRefreshTail);
                         setMessages(latest);
                     } catch (msgErr) {
                         console.warn('💼 [JobHunt] saveMessage for error result failed:', msgErr);
@@ -2014,7 +2014,7 @@ export async function applyAssistantPostProcessing(
                         content: `⚠️ 求职工作台处理失败：${errMsg}`,
                         metadata: { source: 'job-error', charName: char.name, charAvatar: char.avatar, isJobError: true },
                     });
-                    const latest = await DB.getRecentMessagesByCharId(char.id, 200);
+                    const latest = await replyStep(readRefreshTail);
                     setMessages(latest);
                 } catch { /* 落库失败就算了 */ }
                 addToast(`💼 求职指令处理失败`, 'error');

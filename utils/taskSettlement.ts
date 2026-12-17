@@ -60,8 +60,9 @@ async function generateSupervisorReaction(
 ): Promise<string> {
     if (!apiConfig.apiKey) return '';
     try {
-        await injectMemoryPalace(char, undefined, ctx.task.title);
-        const baseContext = await ContextBuilder.buildCoreContext(char, user);
+        const supervisor = { ...char, memoryPalaceInjection: '', roomPlatesInjection: '' };
+        await injectMemoryPalace(supervisor, undefined, ctx.task.title);
+        const baseContext = await ContextBuilder.buildCoreContext(supervisor, user, undefined, undefined, undefined, { worldbookScene: 'apps.timeContract' });
         const userPrompt = buildTaskPrompt(ctx);
         const response = await resilientFetch(`${apiConfig.baseUrl.replace(/\/+$/, '')}/chat/completions`, {
             method: 'POST',
