@@ -1,5 +1,5 @@
 
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useBackGuard } from '../hooks/useBackGuard';
 import { useOS } from '../context/OSContext';
 import { DB } from '../utils/db';
@@ -30,12 +30,18 @@ const XhsStockApp: React.FC = () => {
     useBackGuard([[!!confirmDialog, () => setConfirmDialog(null)], [view === 'add', back]]);
     const [filterTag, setFilterTag] = useState<string | null>(null);
 
-    const loadImages = useCallback(async () => {
-        const imgs = await DB.getXhsStockImages();
-        setImages(imgs.sort((a, b) => b.addedAt - a.addedAt));
-    }, []);
-
-    useEffect(() => { loadImages(); }, [loadImages]);
+    const [loadState, setLoadState] = useState<'loading' | 'ready' | 'error'>('loading');
+    const [attempt, setAttempt] = useState(0);
+    useEffect(() => {
+        let current = true;
+        setLoadState('loading');
+        DB.getXhsStockImages().then(imgs => {
+            if (!current) return;
+            setImages(imgs.sort((a, b) => b.addedAt - a.addedAt));
+            setLoadState('ready');
+        }, () => { if (current) setLoadState('error'); });
+        return () => { current = false; };
+    }, [attempt]);
 
     // All unique tags
     const allTags = Array.from(new Set(images.flatMap(img => img.tags))).sort();
@@ -66,7 +72,8 @@ const XhsStockApp: React.FC = () => {
         try { await DB.saveXhsStockImage(img); }
         catch { addToast('照片未保存，请重试', 'error'); return; }
         finally { lock.current = false; setSaving(false); }
-        setImages(old => [img,...old]);
+        if (loadState === 'ready') setImages(old => [img, ...old]);
+        else setAttempt(n => n + 1);
         setNewUrl('');
         setNewTags('');
         setPreviewOk(null);
@@ -185,7 +192,15 @@ const XhsStockApp: React.FC = () => {
             )}
 
             {/* Image grid */}
-            {filteredImages.length === 0 ? (
+            {loadState !== 'ready' ? (
+                <div role="status" className="flex flex-col items-center py-20 text-sm text-slate-500 gap-3">
+                    {loadState === 'loading' ? '正在读取图库…' : <>
+                        图库读取失败
+                        <button onClick={() => setAttempt(n => n + 1)}
+                            className="rounded-full bg-red-500 px-4 py-2 text-xs font-medium text-white hover:bg-red-600 focus-visible:ring-2 focus-visible:ring-red-300 active:scale-95">重试</button>
+                    </>}
+                </div>
+            ) : filteredImages.length === 0 ? (
                 <div className="flex flex-col items-center justify-center py-20 text-slate-300 gap-3">
                     <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1} stroke="currentColor" className="w-14 h-14 opacity-40">
                         <path strokeLinecap="round" strokeLinejoin="round" d="m2.25 15.75 5.159-5.159a2.25 2.25 0 0 1 3.182 0l5.159 5.159m-1.5-1.5 1.409-1.409a2.25 2.25 0 0 1 3.182 0l2.909 2.909m-18 3.75h16.5a1.5 1.5 0 0 0 1.5-1.5V6a1.5 1.5 0 0 0-1.5-1.5H3.75A1.5 1.5 0 0 0 2.25 6v12a1.5 1.5 0 0 0 1.5 1.5Zm10.5-11.25h.008v.008h-.008V8.25Zm.375 0a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Z" />
@@ -249,7 +264,7 @@ const XhsStockApp: React.FC = () => {
                     <h1 className="text-lg font-semibold text-slate-800 ml-2 tracking-tight">
                         {view === 'add' ? '添加图片' : '小红书图库'}
                     </h1>
-                    {view === 'list' && <span className="text-xs text-slate-400 ml-2 font-mono">{images.length}</span>}
+                    {view === 'list' && loadState === 'ready' && <span className="text-xs text-slate-400 ml-2 font-mono">{images.length}</span>}
                     <div className="flex-1" />
                     {view === 'list' && (
                         <button

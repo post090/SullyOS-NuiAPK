@@ -61,6 +61,7 @@ import { useLocalBackHandler } from '../hooks/useLocalBackHandler';
 import { ActiveMsgSettingsEntry, ActiveMsgSettingsPages, type AmsgSettingsPage } from '../components/settings/ActiveMsgSettings';
 import { loadUserLocationConfig, type UserLocationConfig } from '../utils/userLocationPrivacy';
 import { saveUserLocationConfig } from '../utils/userLocation';
+import { defaultNewsPlatforms, locationSettingsChanged, realtimeSettingsChanged } from '../utils/realtimeSettingsDraft';
 import { consumeHolidaySettings, hasHolidaySettingsRequest, type UserHolidayConfig } from '../utils/userHolidays';
 import { NotionManager, FeishuManager, RealtimeContextManager } from '../utils/realtimeContext';
 import { normalizeFreeWeatherSource } from '../utils/realtimeWorldCore';
@@ -952,6 +953,9 @@ const Settings: React.FC = () => {
   // 实时感知配置的本地状态
   const [rtWeatherEnabled, setRtWeatherEnabled] = useState(realtimeConfig.weatherEnabled);
   const [rtUserLocation, setRtUserLocation] = useState<UserLocationConfig>(() => { try { return loadUserLocationConfig(); } catch { return { enabled: false, regions: [] }; } });
+  // 定位和连接测试可以单独保存。只在对应写入成功后推进基准，避免刷新权限时覆盖其他草稿。
+  const savedLocation = useRef(rtUserLocation);
+  const savedRealtime = useRef(realtimeConfig);
   const [rtUserLocationPage, setRtUserLocationPage] = useState<UserLocationSettingsPage>(holidaySettingsFocus ? 'holidays' : 'location');
   const [rtUserLocationBusy, setRtUserLocationBusy] = useState(false);
   useSettingsFocus('location', () => {
@@ -961,8 +965,9 @@ const Settings: React.FC = () => {
   const primaryAwarenessPage = rtUserLocationPage === 'location' || rtUserLocationPage in awarenessSections;
   const awarenessGroup = awarenessGroups.find(group => group.pages.some(id => id === rtUserLocationPage)) ?? awarenessGroups[0];
   const resetRealtimeDraftFromSaved = () => {
+      const realtimeConfig = savedRealtime.current;
       setRtWeatherEnabled(realtimeConfig.weatherEnabled);
-      setRtUserLocation(() => { try { return loadUserLocationConfig(); } catch { return { enabled: false, regions: [] }; } });
+      setRtUserLocation(savedLocation.current);
       setRtUserHolidays({ ...(realtimeConfig.userHolidays || { enabled: false, countryCode: '' }) });
       setRtWeatherKey(realtimeConfig.weatherApiKey);
       setRtWeatherFreeSource(normalizeFreeWeatherSource(realtimeConfig.weatherFreeSource));
@@ -970,7 +975,12 @@ const Settings: React.FC = () => {
       setRtWeatherCity(realtimeConfig.weatherCity);
       setRtNewsEnabled(realtimeConfig.newsEnabled);
       setRtNewsApiKey(realtimeConfig.newsApiKey || '');
-      setRtNewsPlatforms(realtimeConfig.newsPlatforms || ['weibo', 'zhihu', 'baidu', 'bilibili', 'douyin']);
+      setRtNewsPlatforms(realtimeConfig.newsPlatforms || defaultNewsPlatforms);
+      setRtRssUrls(realtimeConfig.rssUrls || []);
+      setRtRssCustom(realtimeConfig.rssCustom || []);
+      setRtRssEditingIdx(null);
+      setRtRssCustomName('');
+      setRtRssCustomUrl('');
       setRtNotionEnabled(realtimeConfig.notionEnabled);
       setRtNotionKey(realtimeConfig.notionApiKey);
       setRtNotionDbId(realtimeConfig.notionDatabaseId);
@@ -987,19 +997,33 @@ const Settings: React.FC = () => {
       setRtXhsMcpEnabled(realtimeConfig.xhsMcpConfig?.enabled || false);
       setRtXhsMode(isLoc ? 'local' : 'lite');
       setRtXhsLocalUrl(isLoc ? storedUrl : 'http://localhost:18060/mcp');
+      setRtXhsBridgeToken(realtimeConfig.xhsMcpConfig?.bridgeToken || '');
       setRtXhsNickname(realtimeConfig.xhsMcpConfig?.loggedInNickname || '');
       setRtXhsUserId(realtimeConfig.xhsMcpConfig?.loggedInUserId || '');
       setRtXhsCookie(realtimeConfig.xhsMcpConfig?.cookie || '');
       setRtXhsPlatform(realtimeConfig.xhsMcpConfig?.platform);
   };
-  const closeRealtimePage = () => {
+  const leaveRealtimePage = () => {
+      setShowRealtimeModal(false);
+      if (entry === 'location') floating?.close();
+  };
+  const closeRealtimePage = async () => {
       if (rtUserLocationBusy) return;
-      if (!primaryAwarenessPage) setRtUserLocationPage(getUserLocationParentPage(rtUserLocationPage));
-      else {
-          resetRealtimeDraftFromSaved();
-          setShowRealtimeModal(false);
-          if (entry === 'location') floating?.close();
+      if (!primaryAwarenessPage) {
+          setRtUserLocationPage(getUserLocationParentPage(rtUserLocationPage));
+          return;
       }
+      const editing = rtRssEditingIdx === null ? null : rtRssCustom[rtRssEditingIdx];
+      const changed = rtRssCustomName.trim() || rtRssCustomUrl.trim()
+          || (editing && (rtRssEditName !== editing.name || rtRssEditUrl !== editing.url))
+          || locationSettingsChanged(savedLocation.current, rtUserLocation)
+          || realtimeSettingsChanged(savedRealtime.current, getRealtimeUpdates(), XHS_LITE_URL);
+      if (changed && !await requestConfirm({
+          title: '放弃未保存的修改？', message: '已保存的设置会保留。',
+          confirmText: '放弃修改', cancelText: '继续编辑', variant: 'danger',
+      })) return;
+      resetRealtimeDraftFromSaved();
+      leaveRealtimePage();
   };
   const [rtUserHolidays, setRtUserHolidays] = useState<UserHolidayConfig>(() => ({ ...(realtimeConfig.userHolidays || { enabled: false, countryCode: '' }), ...(holidaySettingsFocus ? { enabled: true } : {}) }));
   const [rtWeatherKey, setRtWeatherKey] = useState(realtimeConfig.weatherApiKey);
@@ -1010,7 +1034,7 @@ const Settings: React.FC = () => {
   const [rtNewsApiKey, setRtNewsApiKey] = useState(realtimeConfig.newsApiKey || '');
   const [rtBraveOpen, setRtBraveOpen] = useState(false);
   const [elevenAdvancedOpen, setElevenAdvancedOpen] = useState(false);
-  const [rtNewsPlatforms, setRtNewsPlatforms] = useState<string[]>(realtimeConfig.newsPlatforms || ['weibo', 'zhihu', 'baidu', 'bilibili', 'douyin']);
+  const [rtNewsPlatforms, setRtNewsPlatforms] = useState<string[]>(realtimeConfig.newsPlatforms || defaultNewsPlatforms);
   const [rtRssUrls, setRtRssUrls] = useState<string[]>(realtimeConfig.rssUrls || []);
   const [rtRssCustom, setRtRssCustom] = useState<{ url: string; name: string; enabled?: boolean }[]>(realtimeConfig.rssCustom || []);
   const [rtRssCustomName, setRtRssCustomName] = useState('');
@@ -2678,13 +2702,13 @@ const Settings: React.FC = () => {
 
   // 保存实时感知配置
   const handleSaveUserLocation = () => {
-      try { saveUserLocationConfig(rtUserLocation); return true; }
-      catch (error: any) { addToast(error?.message || '定位配置未保存', 'error'); return false; }
+      try {
+          saveUserLocationConfig(rtUserLocation);
+          savedLocation.current = rtUserLocation;
+          return true;
+      } catch (error: any) { addToast(error?.message || '定位配置未保存', 'error'); return false; }
   };
-  const handleSaveRealtimeConfig = () => {
-      if (rtUserHolidays.enabled && !rtUserHolidays.countryCode) { addToast('请选择生活所在的国家／地区，或关闭节假日感知', 'error'); return; }
-      if (!handleSaveUserLocation()) return;
-      const updates = {
+  const getRealtimeUpdates = () => ({
           weatherEnabled: rtWeatherEnabled,
           userHolidays: { ...rtUserHolidays, introChoice: rtUserHolidays.enabled ? 'configured' as const : 'declined' as const },
           weatherApiKey: rtWeatherKey,
@@ -2720,15 +2744,24 @@ const Settings: React.FC = () => {
               userXsecToken: realtimeConfig.xhsMcpConfig?.userXsecToken,
           }
           } : {}),
-      };
-      updateRealtimeConfig(updates);
+  });
+  const handleSaveRealtimeConfig = () => {
+      if (rtUserHolidays.enabled && !rtUserHolidays.countryCode) { addToast('请选择生活所在的国家／地区，或关闭节假日感知', 'error'); return; }
+      if (!handleSaveUserLocation()) return;
+      const updates = getRealtimeUpdates();
+      try {
+          updateRealtimeConfig(updates);
+      } catch {
+          addToast('实时感知配置未保存，请检查本机存储空间', 'error');
+          return;
+      }
       RealtimeContextManager.clearCache();
       const nextRealtimeConfig = { ...realtimeConfig, ...updates };
+      savedRealtime.current = nextRealtimeConfig;
       // 云端凭据 + 按配置裁剪过的提示词一起刷，否则角色到点会照着旧提示词调已关掉的工具。
       syncAmsgToolConfigAndPrompts(nextRealtimeConfig, { characters, userProfile, groups });
       addToast('实时感知配置已保存', 'success');
-      setShowRealtimeModal(false);
-      if (entry === 'location') floating?.close();
+      leaveRealtimePage();
   };
 
   // 测试Notion连接
@@ -2817,6 +2850,7 @@ const Settings: React.FC = () => {
                   }
               };
               updateRealtimeConfig(xhsUpdates);
+              savedRealtime.current = { ...savedRealtime.current, ...xhsUpdates };
               const nextConfig = { ...realtimeConfig, ...xhsUpdates };
               syncAmsgToolConfigAndPrompts(nextConfig, { characters, userProfile, groups });
           } else {

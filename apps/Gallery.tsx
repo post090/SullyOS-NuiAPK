@@ -151,15 +151,23 @@ const Gallery: React.FC = () => {
 
     // Album image counts
     const [albumCounts, setAlbumCounts] = useState<Record<string, number>>({});
+    const [countFailed, setCountFailed] = useState(false);
+    const [reload, refresh] = useState(0);
+    const [deleting, setDeleting] = useState(false);
+    const longPressed = useRef(false);
+    useEffect(() => () => { if (longPressTimer.current) clearTimeout(longPressTimer.current); }, [activeCharId]);
 
     useEffect(() => {
         if (activeCharId) return;
         let current = true;
+        setCountFailed(false);
         DB.getGalleryImageCounts(characters.map(char => char.id)).then(counts => {
             if (current) setAlbumCounts(counts);
-        }).catch(error => console.warn('[Gallery] album counts unavailable', error));
+        }).catch(() => {
+            if (current) setCountFailed(true);
+        });
         return () => { current = false; };
-    }, [characters, activeCharId]);
+    }, [characters, activeCharId, reload]);
 
     useEffect(() => {
         if (!activeCharId) return;
@@ -172,7 +180,7 @@ const Gallery: React.FC = () => {
             if (current) setAlbum(album => album.charId === activeCharId ? { ...album, status: 'error' } : album);
         });
         return () => { current = false; };
-    }, [activeCharId]);
+    }, [activeCharId, reload]);
 
     const handleCharClick = (id: string) => {
         openAlbum(id);
@@ -202,7 +210,10 @@ const Gallery: React.FC = () => {
 
     // Long-press handlers for album deletion
     const handleAlbumPressStart = useCallback((charId: string) => {
+        if (longPressTimer.current) clearTimeout(longPressTimer.current);
+        longPressed.current = false;
         longPressTimer.current = setTimeout(() => {
+            longPressed.current = true;
             const char = characters.find(c => c.id === charId);
             setConfirmDialog({
                 isOpen: true,
@@ -211,14 +222,10 @@ const Gallery: React.FC = () => {
                 variant: 'danger',
                 confirmText: '删除',
                 onConfirm: async () => {
-                    const imgs = await DB.getGalleryImages(charId);
-                    for (const img of imgs) {
-                        await DB.deleteGalleryImage(img.id);
-                    }
+                    await DB.clearGalleryAlbum(charId);
                     setAlbumCounts(prev => ({ ...prev, [charId]: 0 }));
                     addToast('相册已清空', 'success');
                     trackEvent('清空一个角色的相册');
-                    setConfirmDialog(null);
                 }
             });
         }, 600);
@@ -230,6 +237,21 @@ const Gallery: React.FC = () => {
             longPressTimer.current = null;
         }
     }, []);
+
+    const confirmAction = async () => {
+        if (!confirmDialog || deleting) return;
+        setConfirmDialog(null);
+        if (confirmDialog.variant !== 'danger') return confirmDialog.onConfirm();
+        setDeleting(true);
+        try {
+            await confirmDialog.onConfirm();
+        } catch (error) {
+            addToast(error instanceof Error && error.message.includes('收藏') ? error.message : '照片未删除，请重试', 'error');
+        } finally {
+            refresh(version => version + 1);
+            setDeleting(false);
+        }
+    };
 
     // Delete single image
     const handleDeleteImage = async () => {
@@ -247,7 +269,6 @@ const Gallery: React.FC = () => {
                 setSelectedId(current => current === selectedImage.id ? null : current);
                 addToast('照片已删除', 'success');
                 trackEvent('删除一张照片');
-                setConfirmDialog(null);
             }
         });
     };
@@ -365,19 +386,20 @@ CRITICAL: Stay in character. If there's conversation context, your comment shoul
 
     const renderAlbums = () => (
         <div className="grid grid-cols-2 gap-5 p-5 animate-fade-in">
+            {countFailed && <button className="col-span-2 rounded-xl bg-white py-2 text-xs text-primary hover:bg-primary-light focus-visible:ring-2 focus-visible:ring-primary"
+                onClick={() => refresh(v => v + 1)}>照片数量读取失败，重试</button>}
             {characters.map(char => {
-                const count = albumCounts[char.id] || 0;
+                const count = countFailed ? 0 : albumCounts[char.id] || 0;
                 return (
                     <button
                         key={char.id}
-                        onClick={() => handleCharClick(char.id)}
-                        onTouchStart={() => handleAlbumPressStart(char.id)}
-                        onTouchEnd={handleAlbumPressEnd}
-                        onTouchCancel={handleAlbumPressEnd}
-                        onMouseDown={() => handleAlbumPressStart(char.id)}
-                        onMouseUp={handleAlbumPressEnd}
-                        onMouseLeave={handleAlbumPressEnd}
-                        className="flex flex-col gap-2.5 group active:scale-95 transition-all"
+                        disabled={deleting}
+                        onClick={event => { if (!event.detail || !longPressed.current) handleCharClick(char.id); }}
+                        onPointerDown={() => handleAlbumPressStart(char.id)}
+                        onPointerUp={handleAlbumPressEnd}
+                        onPointerCancel={handleAlbumPressEnd}
+                        onPointerLeave={handleAlbumPressEnd}
+                        className="flex flex-col gap-2.5 group rounded-3xl hover:brightness-95 active:scale-95 transition-all disabled:opacity-50 focus-visible:ring-2 focus-visible:ring-primary"
                     >
                         <AlbumCover key={char.avatar} char={char} count={count} />
                     </button>
@@ -392,18 +414,21 @@ CRITICAL: Stay in character. If there's conversation context, your comment shoul
             {images.length === 0 ? (
                 <div className="h-full flex flex-col items-center justify-center text-slate-300 gap-3 py-20">
                     <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1} stroke="currentColor" className="w-14 h-14 opacity-40"><path strokeLinecap="round" strokeLinejoin="round" d="m2.25 15.75 5.159-5.159a2.25 2.25 0 0 1 3.182 0l5.159 5.159m-1.5-1.5 1.409-1.409a2.25 2.25 0 0 1 3.182 0l2.909 2.909m-18 3.75h16.5a1.5 1.5 0 0 0 1.5-1.5V6a1.5 1.5 0 0 0-1.5-1.5H3.75A1.5 1.5 0 0 0 2.25 6v12a1.5 1.5 0 0 0 1.5 1.5Zm10.5-11.25h.008v.008h-.008V8.25Zm.375 0a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Z" /></svg>
-                    <span className="text-sm" role="status">{album.status === 'loading' ? '正在读取照片…' : album.status === 'error' ? '照片读取失败，请返回后重试' : '还没有照片'}</span>
+                    <span className="text-sm text-slate-500" role="status">{album.status === 'loading' ? '正在读取照片…' : album.status === 'error' ? '照片读取失败' : '还没有照片'}</span>
+                    {album.status === 'error' && <button className="rounded-xl px-4 py-2 bg-primary-light text-primary hover:brightness-95 focus-visible:ring-2 focus-visible:ring-primary"
+                        onClick={()=>{setAlbum(old=>({...old,status:'loading'}));refresh(v=>v+1);}}>重试</button>}
                 </div>
             ) : (
                 <div className="grid grid-cols-3 gap-1">
                     {images.map(img => (
-                        <div key={img.id} onClick={() => handleImageClick(img)} className="aspect-square bg-slate-100 relative cursor-pointer overflow-hidden rounded-sm">
+                        <button key={img.id} type="button" disabled={deleting} aria-label={'查看照片 '+(img.savedDate || '')} onClick={() => handleImageClick(img)}
+                            className="aspect-square bg-slate-100 relative cursor-pointer overflow-hidden rounded-sm hover:brightness-95 focus-visible:ring-2 focus-visible:ring-primary disabled:opacity-50">
                             {/* 相册图存的是 blobref 令牌（见 utils/blobRef.ts），TokenImg 会解析成 objectURL；
                                 旧的 base64 / http 图原样透传，两种都显示得出来 */}
                             <TokenImg value={img.url} className="w-full h-full object-cover hover:scale-105 transition-transform duration-300" loading="lazy" />
                             {img.review && <div className="absolute top-1.5 right-1.5 w-2 h-2 bg-primary rounded-full ring-2 ring-white shadow-sm"></div>}
                             {img.savedDate && <div className="absolute bottom-0 left-0 right-0 bg-gradient-to-t from-black/50 to-transparent px-1.5 pb-1 pt-3"><span className="text-[8px] text-white/80 font-mono">{img.savedDate}</span></div>}
-                        </div>
+                        </button>
                     ))}
                 </div>
             )}
@@ -417,7 +442,7 @@ CRITICAL: Stay in character. If there's conversation context, your comment shoul
                 <BackButton onClick={handleBack} variant="solid" className="pointer-events-auto" />
                 <div className="flex items-center gap-2 pointer-events-auto">
                     <GalleryFavoriteButton key={selectedImage.id} image={selectedImage} charName={characters.find(char => char.id === selectedImage.charId)?.name || '未知角色'} />
-                    <button onClick={handleDeleteImage} className="text-white bg-black/40 backdrop-blur-md p-2 rounded-full active:scale-95 transition-transform hover:bg-red-600/60 border border-white/10">
+                    <button aria-label="删除照片" disabled={deleting || isReviewing} onClick={handleDeleteImage} className="focus-visible:ring-2 focus-visible:ring-primary disabled:opacity-50 text-white bg-black/40 backdrop-blur-md p-2 rounded-full active:scale-95 transition-transform hover:bg-red-600/60 border border-white/10">
                         <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="w-5 h-5"><path strokeLinecap="round" strokeLinejoin="round" d="m14.74 9-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 0 1-2.244 2.077H8.084a2.25 2.25 0 0 1-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 0 0-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 0 1 3.478-.397m7.5 0v-.916c0-1.18-.91-2.164-2.09-2.201a51.964 51.964 0 0 0-3.32 0c-1.18.037-2.09 1.022-2.09 2.201v.916m7.5 0a48.667 48.667 0 0 0-7.5 0" /></svg>
                     </button>
                 </div>
@@ -526,8 +551,11 @@ CRITICAL: Stay in character. If there's conversation context, your comment shoul
 
     return (
         <div className="h-full w-full bg-slate-50 flex flex-col font-light relative">
-            <ConfirmDialog isOpen={!!confirmDialog} title={confirmDialog?.title || ''} message={confirmDialog?.message || ''} variant={confirmDialog?.variant} confirmText={confirmDialog?.confirmText} onConfirm={confirmDialog?.onConfirm || (() => setConfirmDialog(null))} onCancel={() => setConfirmDialog(null)} />
+            <ConfirmDialog isOpen={!!confirmDialog} title={confirmDialog?.title || ''} message={confirmDialog?.message || ''} variant={confirmDialog?.variant} confirmText={confirmDialog?.confirmText} onConfirm={confirmAction} onCancel={() => setConfirmDialog(null)} />
 
+            {deleting && <div role="status" className="absolute bottom-6 inset-x-0 z-[60] text-center pointer-events-none">
+                <span className="rounded-full bg-slate-900/90 px-4 py-2 text-xs text-white">删除中…</span>
+            </div>}
             {/* Header */}
             {view === 'travel' ? (
                 <header className={'voyage-bar voyage-album-bar' + (theme.darkMode ? ' voyage-dark' : '')} data-statusbar-tone={theme.darkMode ? 'light' : undefined}>

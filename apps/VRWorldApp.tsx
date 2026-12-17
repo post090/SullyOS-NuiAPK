@@ -16,6 +16,8 @@ import {
     SpeakerHigh, SpeakerSlash, MagnifyingGlass, ShieldCheck, MagicWand,
 } from '@phosphor-icons/react';
 import TheaterPanel from './theater/TheaterPanel';
+import { useLocalBackHandler } from '../hooks/useLocalBackHandler';
+import { useModalOpenMarker } from '../utils/modalOpenMarker';
 import { SARCaianDialogue, SARClubStage, SARUpdateModal } from './vrWorld/SARClubEvent';
 import { SARGachaOverlay } from './vrWorld/SARGacha';
 import { SARAssemblyCabinetOverlay } from './vrWorld/SARAssemblyCabinet';
@@ -1200,6 +1202,8 @@ const AdminModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
 
 // ============ 玩法说明 ============
 const HelpModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
+    useModalOpenMarker(true);
+    useLocalBackHandler(() => { onClose(); return true; }, 80);
     const Block: React.FC<{ title: string; tone?: string; children: React.ReactNode }> = ({ title, tone = 'rgba(180,180,255,.9)', children }) => (
         <div className="rounded-xl p-3 mb-2.5" style={{ background: 'rgba(255,255,255,.04)', border: '1px solid rgba(255,255,255,.07)' }}>
             <div className="flex items-center gap-1.5 mb-1.5">
@@ -2828,6 +2832,7 @@ const RoomScene: React.FC<{
     const isTheater = roomId === 'theater';
     const isSignal = roomId === 'signal';
     const [detail, setDetail] = useState<CharacterProfile | null>(null);
+    useLocalBackHandler(() => { setDetail(null); return true; }, 40, isTheater && !!detail);
     const [musicState, setMusicState] = useState<VRMusicRoomState | null>(null);
     const [board, setBoard] = useState<VRGuestbookState | null>(null);
     const [postText, setPostText] = useState('');

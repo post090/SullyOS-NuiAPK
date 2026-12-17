@@ -16,7 +16,7 @@ import Checkbox from '../components/os/Checkbox';
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import ApiConnectionPicker from '../components/os/ApiConnectionPicker';
 import { useOS } from '../context/OSContext';
-import { useBackGuard } from '../hooks/useBackGuard';
+import { useModalOpenMarker } from '../utils/modalOpenMarker';
 import {
     Plus, GearSix, Trash, House, UsersThree,
     CaretRight, CaretDown, Sparkle, MapPin, DeviceMobile, X,
@@ -61,6 +61,43 @@ type WHEditTarget =
     | { type: 'npcScene'; round: number }
     | { type: 'summary'; round: number };
 
+const discardChanges = {
+    title: '放弃这次修改？', message: '未保存的内容会丢失。', variant: 'warning',
+    confirmText: '放弃修改', cancelText: '继续编辑',
+} as const;
+
+type WorldTextEdit = { target: WHEditTarget; text: string; title: string; canDelete?: boolean };
+function useWorldTextEdit() {
+    const { addToast } = useOS();
+    const { requestConfirm, confirmDialog } = useConfirmDialog({ portal: true });
+    const [edit, setEdit] = useState<WorldTextEdit | null>(null);
+    const [text, setText] = useState('');
+    const [saving, setSaving] = useState(false);
+    const writing = useRef(false);
+    const open = (item: WorldTextEdit) => { setEdit(item); setText(item.text); };
+    const cancel = async () => {
+        if (writing.current || !edit) return;
+        if (text === edit.text || await requestConfirm(discardChanges)) setEdit(null);
+    };
+    const submit = async (save: (target: WHEditTarget) => Promise<void>) => {
+        if (writing.current || !edit) return;
+        writing.current = true;
+        setSaving(true);
+        try {
+            await save(edit.target);
+            setEdit(null);
+        } catch {
+            addToast('修改失败，请重试', 'error');
+        } finally {
+            writing.current = false;
+            setSaving(false);
+        }
+    };
+    useModalOpenMarker(!!edit);
+    useLocalBackHandler(() => { void cancel(); return true; }, 60, !!edit);
+    return { edit, text, setText, open, cancel, submit, saving, requestConfirm, confirmDialog };
+}
+
 /** 自定义文风的本地收藏 / 家园全局 API 的 localStorage key —— 与备份工具共用同一组，避免漂移。 */
 const CUSTOM_STYLE_KEY = WORLD_CUSTOM_STYLE_KEY;
 const loadSavedStyles = (): string[] => {
@@ -93,6 +130,7 @@ const WorldApiSettings: React.FC<{
     onChoose: (cfg: DialogueApiConfig | null) => void;
     onClose: () => void;
 }> = ({ current, onChoose, onClose }) => {
+    useModalOpenMarker(true);
     useLocalBackHandler(() => {
         onClose();
         return true;
@@ -242,6 +280,9 @@ const ThreadBubbles: React.FC<{
     return <>{els}</>;
 };
 
+// 手机或世界可以在消息事务提交前重新打开，只共享尚未结束的写入。
+const pendingShares = new Map<string, Promise<boolean>>();
+
 const PhoneModal: React.FC<{
     ownerId: string;
     world: WorldProfile;
@@ -254,7 +295,8 @@ const PhoneModal: React.FC<{
     /** 群聊手动改名（传空串 = 回退默认名） */
     onRenameGroup?: (newName: string) => void | Promise<void>;
 }> = ({ ownerId, world, episodes, members, initialTab, onClose, onEditContent, onRenameGroup }) => {
-    const { requestConfirm, confirmDialog } = useConfirmDialog({ portal: true });
+    const { addToast } = useOS();
+    useModalOpenMarker(true);
     const [tab, setTab] = useState<'feed' | 'dm' | 'group' | 'memo'>(initialTab || 'feed');
     const owner = members.find(m => m.id === ownerId);
     const ownerName = owner?.name || '?';
@@ -314,31 +356,64 @@ const PhoneModal: React.FC<{
     }, [tab, dmOpenId, dmExpanded, groupExpanded]);
 
     // 编辑/删除某条生成内容的弹层
-    const [editing, setEditing] = useState<{ target: WHEditTarget; text: string; title: string; canDelete: boolean } | null>(null);
+    const editor = useWorldTextEdit();
+    const { edit: editing, open: setEditing, requestConfirm, confirmDialog } = editor;
     const [confirmDel, setConfirmDel] = useState(false);
     // 群名内联改名（null=非编辑态）
     const [renamingGroup, setRenamingGroup] = useState<string | null>(null);
-    useEffect(() => { setConfirmDel(false); }, [editing]);
-    const submitEdit = async (newText: string | null) => {
-        if (editing && onEditContent) {
-            await onEditContent(editing.target, newText);
-            trackEvent('编辑角色手机里的内容', { action: newText === null ? 'delete' : 'edit' });
-        }
-        setEditing(null);
+    useEffect(() => { setConfirmDel(false); }, [editing, editor.text]);
+    const submitEdit = (newText: string | null) => editor.submit(async target => {
+        await onEditContent!(target, newText);
+        trackEvent('编辑角色手机里的内容', { action: newText === null ? 'delete' : 'edit' });
+    });
+    const cancelRename = async () => {
+        if (renamingGroup === group?.name || await requestConfirm(discardChanges)) setRenamingGroup(null);
     };
+    const closePhone = () => {
+        if (editing) void editor.cancel();
+        else if (renamingGroup !== null) {
+            setTab('group');
+            void cancelRename();
+        } else onClose();
+    };
+    useLocalBackHandler(() => { setConfirmDel(false); return true; }, 65, confirmDel);
+    useLocalBackHandler(() => {
+        if (tab === 'dm' && activeDm) setDmOpenId(null);
+        else closePhone();
+        return true;
+    }, 40);
 
     // 把手机内容（动态）转发到「和 ta 的聊天」里
-    const [sharedKeys, setSharedKeys] = useState<Set<string>>(new Set());
-    const shareToChat = async (key: string, text: string) => {
-        try {
-            await DB.saveMessage({ charId: ownerId, role: 'assistant', type: 'text', content: `【家园 · ${world.name}】${ownerName} 发了条动态：\n${text}` });
-            setSharedKeys(prev => new Set(prev).add(key));
-            trackEvent('转发角色动态到聊天');
-        } catch { /* ignore */ }
+    const [shares, setShares] = useState<Record<string, 'pending' | 'sent' | undefined>>({});
+    const shareKey = (post: typeof feed[number]) => JSON.stringify([world.id, ownerId, post.round, post.idx]);
+    const watchShare = (key: string, result: Promise<boolean>) => {
+        setShares(prev => ({ ...prev, [key]: 'pending' }));
+        result.then(sent => setShares(prev => ({ ...prev, [key]: sent ? 'sent' : undefined })));
+    };
+    useEffect(() => {
+        if (!pendingShares.size) return;
+        for (const post of feed) {
+            const key = shareKey(post);
+            const result = pendingShares.get(key);
+            if (result) watchShare(key, result);
+        }
+    }, [feed]);
+    const shareToChat = (key: string, text: string) => {
+        if (pendingShares.has(key) || shares[key]) return;
+        const result = DB.saveMessage({ charId: ownerId, role: 'assistant', type: 'text', content: `【家园 · ${world.name}】${ownerName} 发了条动态：\n${text}` })
+            .then(() => {
+                trackEvent('转发角色动态到聊天');
+                return true;
+            }, () => {
+                addToast('转发失败，请重试', 'error');
+                return false;
+            }).finally(() => pendingShares.delete(key));
+        pendingShares.set(key, result);
+        watchShare(key, result);
     };
 
     return (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm" data-statusbar-tone="light" onClick={onClose}>
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm" data-statusbar-tone="light" onClick={closePhone}>
             <div className="relative" onClick={e => e.stopPropagation()}>
                 {/* 手机壳 */}
                 <div className="w-[min(360px,92vw)] h-[min(760px,86vh)] rounded-[2.6rem] bg-gradient-to-b from-zinc-800 to-zinc-950 p-[7px] shadow-[0_24px_60px_rgba(0,0,0,.6),inset_0_1px_1px_rgba(255,255,255,.18)]">
@@ -359,7 +434,7 @@ const PhoneModal: React.FC<{
                                 <div className="text-[13px] font-bold text-white truncate">{ownerName} 的手机</div>
                                 <div className="text-[9.5px] text-white/50">{latestBeat ? `${latestBeat.location} · ${latestBeat.mood}` : `${world.name} 居民`}</div>
                             </div>
-                            <button onClick={onClose} className="ml-auto p-1.5 rounded-full bg-white/10 text-white/70 active:scale-90"><X size={13} weight="bold" /></button>
+                            <button onClick={closePhone} className="ml-auto p-1.5 rounded-full bg-white/10 text-white/70 active:scale-90"><X size={13} weight="bold" /></button>
                         </div>
                         {/* Tab */}
                         <div className="px-3 flex gap-1 shrink-0">
@@ -395,7 +470,9 @@ const PhoneModal: React.FC<{
                                                     <p className="text-[11.5px] leading-[1.6] text-slate-700 mt-2 whitespace-pre-wrap">{f.post}</p>
                                                     {(() => {
                                                         const rx = world.feedReactions?.[f.key];
-                                                        const done = sharedKeys.has(f.key);
+                                                        const key = shareKey(f);
+                                                        const done = shares[key] === 'sent';
+                                                        const pending = shares[key] === 'pending';
                                                         return (<>
                                                             <div className="mt-2 pt-1.5 border-t border-slate-100 flex items-center gap-3 text-slate-400">
                                                                 <span className="flex items-center gap-0.5 text-[9px]"><Heart size={11} weight={rx?.likes ? 'fill' : 'regular'} className={rx?.likes ? 'text-rose-400' : ''} /> {rx?.likes || 0}</span>
@@ -406,9 +483,9 @@ const PhoneModal: React.FC<{
                                                                         <NotePencil size={11} />编辑
                                                                     </button>
                                                                 )}
-                                                                <button onClick={() => !done && shareToChat(f.key, f.post)} disabled={done}
+                                                                <button onClick={() => shareToChat(key, f.post)} disabled={done || pending}
                                                                     className={`ml-auto flex items-center gap-0.5 text-[9px] font-bold ${done ? 'text-emerald-500' : 'text-sky-500 active:scale-95'}`}>
-                                                                    <PaperPlaneTilt size={11} weight={done ? 'fill' : 'regular'} />{done ? '已发到聊天' : '发到聊天'}
+                                                                    <PaperPlaneTilt size={11} weight={done ? 'fill' : 'regular'} />{done ? '已发到聊天' : pending ? '发送中…' : '发到聊天'}
                                                                 </button>
                                                             </div>
                                                             {rx && rx.comments.length > 0 && (
@@ -523,7 +600,7 @@ const PhoneModal: React.FC<{
                                                             className="flex-1 max-w-[220px] bg-white/10 border border-white/20 rounded-full px-3 py-1 text-[10px] text-white/90 outline-none placeholder:text-white/30"
                                                         />
                                                         <button onClick={() => { void onRenameGroup(renamingGroup); setRenamingGroup(null); }} className="text-[10px] font-bold text-emerald-300 px-1.5 active:scale-95">保存</button>
-                                                        <button onClick={() => setRenamingGroup(null)} className="text-[10px] font-bold text-white/40 px-1.5 active:scale-95">取消</button>
+                                                        <button onClick={cancelRename} className="text-[10px] font-bold text-white/40 px-1.5 active:scale-95">取消</button>
                                                     </div>
                                                 ) : (
                                                     <div className="text-center text-[9px] text-white/40 font-bold pb-1 flex items-center justify-center gap-1">
@@ -584,15 +661,15 @@ const PhoneModal: React.FC<{
 
                         {/* 编辑/删除生成内容的底部弹层 */}
                         {editing && (
-                            <div className="absolute inset-0 z-30 flex items-end bg-black/40 backdrop-blur-[2px]" onClick={() => setEditing(null)}>
+                            <div className="absolute inset-0 z-30 flex items-end bg-black/40 backdrop-blur-[2px]" onClick={editor.cancel}>
                                 <div className="w-full rounded-t-3xl bg-[#f7f3ea] p-4 shadow-2xl" onClick={e => e.stopPropagation()}>
                                     <div className="flex items-center justify-between mb-2">
                                         <h4 className="text-[13px] font-black text-stone-800">{editing.title}</h4>
-                                        <button onClick={() => setEditing(null)} className="p-1 rounded-full hover:bg-black/5"><X size={15} weight="bold" className="text-stone-400" /></button>
+                                        <button onClick={editor.cancel} disabled={editor.saving} className="p-1 rounded-full hover:bg-black/5 disabled:opacity-40"><X size={15} weight="bold" className="text-stone-400" /></button>
                                     </div>
-                                    <textarea autoFocus value={editing.text} onChange={e => setEditing(ed => ed ? { ...ed, text: e.target.value } : ed)} rows={4}
+                                    <textarea autoFocus value={editor.text} readOnly={editor.saving} onChange={e => editor.setText(e.target.value)} rows={4}
                                         className="w-full px-3 py-2 rounded-xl bg-white border border-stone-200 text-[12.5px] leading-relaxed text-stone-800 focus:outline-none focus:border-amber-400 resize-none" />
-                                    <div className="flex items-center gap-2 mt-3">
+                                    <fieldset disabled={editor.saving} className="flex items-center gap-2 mt-3 disabled:opacity-50">
                                         {editing.canDelete && (
                                             confirmDel ? (
                                                 <button onClick={() => submitEdit(null)} className="flex items-center gap-1 px-3 py-2 rounded-xl bg-rose-500 text-white text-[12px] font-bold active:scale-95 transition-transform">
@@ -604,10 +681,10 @@ const PhoneModal: React.FC<{
                                                 </button>
                                             )
                                         )}
-                                        <button onClick={() => setEditing(null)} className="ml-auto px-3 py-2 rounded-xl bg-white border border-stone-200 text-stone-500 text-[12px] font-bold active:scale-95 transition-transform">取消</button>
-                                        <button onClick={() => submitEdit(editing.text.trim())} disabled={!editing.text.trim()}
+                                        <button onClick={editor.cancel} className="ml-auto px-3 py-2 rounded-xl bg-white border border-stone-200 text-stone-500 text-[12px] font-bold active:scale-95 transition-transform">取消</button>
+                                        <button onClick={() => submitEdit(editor.text.trim())} disabled={!editor.text.trim()}
                                             className="px-4 py-2 rounded-xl bg-stone-900 text-white text-[12px] font-bold disabled:opacity-40 active:scale-95 transition-transform">保存</button>
-                                    </div>
+                                    </fieldset>
                                 </div>
                             </div>
                         )}
@@ -1523,8 +1600,17 @@ const WorldView: React.FC<{
     };
 
     // 纪事正文编辑弹层（beat 叙述/NPC 群像/本轮摘要）+ 整轮纪事删除二次确认
-    const [wvEdit, setWvEdit] = useState<{ target: WHEditTarget; text: string; title: string } | null>(null);
+    const editor = useWorldTextEdit();
+    const { edit: wvEdit, open: setWvEdit } = editor;
     const [pendingDelEp, setPendingDelEp] = useState<WorldEpisode | null>(null);
+    const hasWorldDialog = !!(pendingDelEp || pendingSeed || rerollTarget);
+    useModalOpenMarker(hasWorldDialog);
+    useLocalBackHandler(() => {
+        if (pendingDelEp) setPendingDelEp(null);
+        else if (pendingSeed) setPendingSeed(null);
+        else { setRerollTarget(null); setRerollDir(''); }
+        return true;
+    }, 50, hasWorldDialog);
     const deleteEpisode = async (ep: WorldEpisode) => {
         // 同轮已注入聊天的卡片不回收（已发生的对话不追改）；相邻轮 round 编号不重排
         await DB.deleteWorldEpisode(ep.id);
@@ -1573,21 +1659,22 @@ const WorldView: React.FC<{
                 boxSizing: 'border-box',
             }}
         >
+            {editor.confirmDialog}
             {/* 纪事正文编辑弹层（beat/NPC 群像/摘要） */}
             {wvEdit && (
-                <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/45 backdrop-blur-sm p-5" onClick={() => setWvEdit(null)}>
+                <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/45 backdrop-blur-sm p-5" onClick={editor.cancel}>
                     <div className="w-full max-w-[340px] rounded-2xl bg-[#f7f3ea] shadow-2xl overflow-hidden" onClick={e => e.stopPropagation()}>
                         <div className="px-4 pt-4 pb-3">
                             <div className="text-[14px] font-black text-stone-800 flex items-center gap-1.5"><NotePencil size={15} weight="fill" className="text-violet-500" />{wvEdit.title}</div>
-                            <textarea value={wvEdit.text} onChange={e => setWvEdit({ ...wvEdit, text: e.target.value })} rows={8}
+                            <textarea value={editor.text} readOnly={editor.saving} onChange={e => editor.setText(e.target.value)} rows={8}
                                 className="mt-2.5 w-full px-3 py-2 rounded-xl bg-white border border-stone-200 text-[12px] leading-relaxed text-stone-800 focus:outline-none focus:border-violet-300 resize-none" />
                             <p className="text-[10px] text-stone-400 mt-1">改完直接落库，后续演绎会以改后的内容为准。</p>
                         </div>
-                        <div className="flex border-t border-stone-200">
-                            <button onClick={() => setWvEdit(null)} className="flex-1 py-2.5 text-[13px] font-bold text-stone-500 active:bg-black/5">取消</button>
-                            <button onClick={() => { const txt = wvEdit.text.trim(); if (txt) void applyContentEdit(wvEdit.target, txt); setWvEdit(null); }}
-                                className="flex-1 py-2.5 text-[13px] font-bold text-violet-600 border-l border-stone-200 active:bg-violet-50">保存</button>
-                        </div>
+                        <fieldset disabled={editor.saving} className="flex border-t border-stone-200 disabled:opacity-50">
+                            <button onClick={editor.cancel} className="flex-1 py-2.5 text-[13px] font-bold text-stone-500 active:bg-black/5">取消</button>
+                            <button onClick={() => editor.submit(target => applyContentEdit(target, editor.text.trim()))} disabled={!editor.text.trim()}
+                                className="flex-1 py-2.5 text-[13px] font-bold text-violet-600 border-l border-stone-200 active:bg-violet-50 disabled:opacity-40">保存</button>
+                        </fieldset>
                     </div>
                 </div>
             )}
@@ -2067,6 +2154,7 @@ const WorldView: React.FC<{
             {/* 真手机弹窗 */}
             {phoneView && (
                 <PhoneModal
+                    key={phoneView.ownerId}
                     ownerId={phoneView.ownerId}
                     world={world}
                     episodes={episodes}
@@ -2094,8 +2182,10 @@ const WorldHomeApp: React.FC<{ embedded?: boolean; launchWorldId?: string; onLau
     const { closeApp, characters, addToast, apiConfig, apiPresets } = useOS();
     const { requestConfirm, confirmDialog } = useConfirmDialog({ portal: true });
     const [worlds, setWorlds] = useState<WorldProfile[]>([]);
-    const [worldsLoaded, setWorldsLoaded] = useState(false);
-    const appliedLaunch = useRef(false);
+    const [loadState, setLoadState] = useState<'loading' | 'ready' | 'error'>('loading');
+    const loadSequence = useRef(0);
+    const appliedLaunch = useRef<string | undefined>(undefined);
+    const checkedFocus = useRef(0);
     const [view, setView] = useState<'list' | 'edit' | 'world'>('list');
     const [activeId, setActiveId] = useState<string | null>(null);
     const [draft, setDraft] = useState<WorldProfile | null>(null);
@@ -2109,31 +2199,55 @@ const WorldHomeApp: React.FC<{ embedded?: boolean; launchWorldId?: string; onLau
     }, []);
     const resolvedApi = useMemo(() => resolveAuxiliaryApi(worldApi, apiConfig, apiPresets), [worldApi, apiConfig, apiPresets]);
 
+    const applyWorlds = useCallback((all: WorldProfile[]) => {
+        loadSequence.current++;
+        setWorlds(all);
+        setLoadState('ready');
+    }, []);
     const reload = useCallback(async () => {
-        const all = await DB.getWorlds();
+        const seq = ++loadSequence.current;
+        setLoadState('loading');
+        let all: WorldProfile[];
+        try { all = await DB.getWorlds(); }
+        catch {
+            if (seq === loadSequence.current) setLoadState('error');
+            return;
+        }
+        if (seq !== loadSequence.current) return;
         // 旧存档（一天三段制）→ 四段制（含凌晨）一次性迁移并写回
         for (const w of all) {
             if (migrateWorldDaySegs(w)) await DB.saveWorld(w).catch(() => {});
+            if (seq !== loadSequence.current) return;
         }
-        setWorlds(all);
-        // 通知点进来的直达标记（openRoute 写入）：定位到对应世界
-        try {
-            const focus = localStorage.getItem('sully-world-home-focus');
-            if (focus) {
-                localStorage.removeItem('sully-world-home-focus');
-                if (all.some(w => w.id === focus)) { setActiveId(focus); setView('world'); }
-            }
-        } catch { /* ignore */ }
-        setWorldsLoaded(true);
-    }, []);
-    useEffect(() => { reload(); }, [reload]);
+        applyWorlds(all);
+    }, [applyWorlds]);
     useEffect(() => {
-        if (!worldsLoaded || !launchWorldId || appliedLaunch.current) return;
-        appliedLaunch.current = true;
-        if (worlds.some(world => world.id === launchWorldId)) { setActiveId(launchWorldId); setView('world'); }
-        else addToast('这个家园世界已不存在，请重新设置悬浮球槽位', 'error');
-        onLaunchConsumed?.();
-    }, [worldsLoaded, worlds, launchWorldId, addToast, onLaunchConsumed]);
+        void reload();
+        return () => { loadSequence.current++; };
+    }, [reload]);
+    useEffect(() => {
+        if (loadState !== 'ready' || view === 'edit') return;
+        const shortcut = launchWorldId !== appliedLaunch.current ? launchWorldId : undefined;
+        appliedLaunch.current = launchWorldId;
+        // 通知点进来的直达标记（openRoute 写入）：定位到对应世界
+        let focus: string | null = null;
+        if (checkedFocus.current !== loadSequence.current) {
+            checkedFocus.current = loadSequence.current;
+            try {
+                focus = localStorage.getItem('sully-world-home-focus');
+                if (focus) localStorage.removeItem('sully-world-home-focus');
+            } catch { /* ignore */ }
+        }
+        const target = shortcut || focus;
+        if (!target) return;
+        if (worlds.some(world => world.id === target)) { setActiveId(target); setView('world'); }
+        else if (shortcut) {
+            setActiveId(null);
+            setView('list');
+            addToast('这个家园世界已不存在，请重新设置悬浮球槽位', 'error');
+        }
+        if (shortcut) onLaunchConsumed?.();
+    }, [loadState, worlds, view, launchWorldId, addToast, onLaunchConsumed]);
     // 内嵌进「小小窝」时：开始玩（进世界/编辑）就让外层隐去三栏，回列表恢复
     useEffect(() => { if (embedded) onFullscreen?.(view !== 'list'); }, [embedded, view, onFullscreen]);
 
@@ -2160,7 +2274,7 @@ const WorldHomeApp: React.FC<{ embedded?: boolean; launchWorldId?: string; onLau
         // 调度表对账：所有世界的离线 tick 设置一起重建
         const all = await DB.getWorlds();
         WorldScheduler.reconcile(toTickEntries(all));
-        setWorlds(all);
+        applyWorlds(all);
         setActiveId(w.id);
         setDraft(null);
         setView('world');
@@ -2179,7 +2293,7 @@ const WorldHomeApp: React.FC<{ embedded?: boolean; launchWorldId?: string; onLau
         await DB.deleteWorld(id);
         const all = await DB.getWorlds();
         WorldScheduler.reconcile(toTickEntries(all));
-        setWorlds(all);
+        applyWorlds(all);
         setDraft(null);
         setActiveId(null);
         setView('list');
@@ -2196,11 +2310,7 @@ const WorldHomeApp: React.FC<{ embedded?: boolean; launchWorldId?: string; onLau
         else closeApp();
     };
 
-    // 系统返回手势：先关 API 设置弹窗，再沿 edit→world→list 回退（复用 goBack），最后才关 App
-    useBackGuard([
-        [showApiSettings, () => setShowApiSettings(false)],
-        [view !== 'list', goBack],
-    ]);
+    useLocalBackHandler(() => { goBack(); return true; }, 20, view !== 'list');
 
     // 世界视图的顶栏要压在深色页底上，配色跟着走
     const worldNight = view === 'world' && active ? isNightWorld(active) : false;
@@ -2306,7 +2416,14 @@ const WorldHomeApp: React.FC<{ embedded?: boolean; launchWorldId?: string; onLau
                             </button>
                         );
                     })}
-                    {worlds.length === 0 && (
+                    {loadState !== 'ready' ? (
+                        <div role="status" className="flex flex-col items-center gap-2 py-10 text-stone-500 text-[13px] font-bold">
+                            {loadState === 'loading' ? '正在读取世界…' : <>
+                                世界列表读取失败
+                                <button onClick={reload} className="rounded-2xl bg-white border border-stone-200 px-4 py-2 text-stone-600 shadow-sm hover:bg-stone-50 focus-visible:ring-2 focus-visible:ring-violet-300 active:scale-95">重试</button>
+                            </>}
+                        </div>
+                    ) : worlds.length === 0 && (
                         <button onClick={startCreate} className="w-full rounded-2xl border-2 border-dashed border-stone-300 py-10 text-stone-500 text-[13px] font-bold flex flex-col items-center gap-2 bg-white/40">
                             <Plus size={24} weight="bold" />创建第一个世界
                         </button>
@@ -2328,6 +2445,7 @@ const WorldHomeApp: React.FC<{ embedded?: boolean; launchWorldId?: string; onLau
 
             {view === 'world' && active && (
                 <WorldView
+                    key={active.id}
                     world={active}
                     characters={characters}
                     onEdit={() => { setDraft(active); setView('edit'); }}

@@ -16,6 +16,7 @@ import {useCharacterRecord} from '../hooks/useCharacterRecord';
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { useOS } from '../context/OSContext';
 import { useBackGuard } from '../hooks/useBackGuard';
+import { useModalOpenMarker } from '../utils/modalOpenMarker';
 import { DB } from '../utils/db';
 import { CharWalletProfile, WalletTransaction, WalletProperty } from '../types';
 import { generateWalletProfile } from '../utils/assetGen';
@@ -46,18 +47,22 @@ const WalletApp: React.FC = () => {
     const { closeApp, characters, apiConfig, addToast } = useOS();
     // 两级导航：selId=null → 角色列表页；有值 → 该角色（或"我"）的钱包详情页
     const [selId, setSelId] = useState<string | null>(null);
-    const {data,loading,error,reload}=useCharacterRecord(selId,readWallet);
-    const profile=data?.profile ?? null;
-    const txs=data?.txs ?? [];
+    const isUser = selId === WALLET_USER_ID;
+    const briefs = useCharacterRecord(!selId && characters.length ? 'list' : null, DB.getWalletProfileIds);
+    const wallet = useCharacterRecord<CharWalletProfile | null>(selId, isUser ? getOrCreateUserWallet : DB.getWalletProfile);
+    const { data: profile, loading, reload } = wallet;
     const currencyFormat = useMemo(() => new Intl.NumberFormat('zh-CN',{style:'currency',currency:walletCurrency(profile),minimumFractionDigits:0}),[profile?.currency]);
     const fmt = (n:number) => currencyFormat.format(n);
     const [tab, setTab] = useState<'overview' | 'txs'>('overview');
+    const summaryOnly = !isUser && profile?.visibility === 'summary';
+    const showTabs = !!profile && !summaryOnly;
+    const showTransactions = showTabs && tab === 'txs';
+    const transactions = useCharacterRecord(showTransactions ? selId : null, DB.getWalletTransactions);
+    const { error, reload: retry } = !selId ? briefs : showTransactions ? transactions : wallet;
     const [generating, setGenerating] = useState(false);
     const [confirmReroll, setConfirmReroll] = useState(false);
-    // 列表页角标：已建档角色
-    const [walletBriefs, setWalletBriefs] = useState<Record<string, boolean>>({});
+    useModalOpenMarker(confirmReroll);
 
-    const isUser = selId === WALLET_USER_ID;
     const selChar = useMemo(() => characters.find(c => c.id === selId) || null, [characters, selId]);
 
     // 系统返回手势：先关重Roll弹窗，再退回角色列表页，最后才轮到关 App
@@ -66,31 +71,17 @@ const WalletApp: React.FC = () => {
         [!!selId, () => setSelId(null)],
     ]);
 
-    // 列表页：谁已经建档（轻量探测）
-    useEffect(() => {
-        if (selId) return;
-        let cancelled = false;
-        (async () => {
-            const briefs: Record<string, boolean> = {};
-            for (const c of characters) {
-                try { briefs[c.id] = !!(await DB.getWalletProfile(c.id)); } catch { /* 单个失败不影响列表 */ }
-            }
-            if (!cancelled) setWalletBriefs(briefs);
-        })();
-        return () => { cancelled = true; };
-    }, [selId, characters]);
-
-    useEffect(() => { setTab('overview'); setConfirmReroll(false); }, [reload]);
+    useEffect(() => { setTab('overview'); setConfirmReroll(false); }, [selId, summaryOnly]);
 
     // 净资产：流动(现金+储蓄+投资) + 固定(自有/还贷中估值) − 负债(信用已用+贷款本金)
     const stats = useMemo(() => {
-        if (!profile) return null;
+        if (!profile || summaryOnly || isUser) return null;
         const liquid = profile.accounts.reduce((s, a) => s + (a.type === 'credit' ? 0 : a.balance), 0);
         const fixed = profile.properties.reduce((s, p) => s + ((p.mode !== 'renting' && p.estimatedValue) ? p.estimatedValue : 0), 0);
         const debt = profile.accounts.filter(a => a.type === 'credit').reduce((s, a) => s + a.balance, 0)
             + profile.loans.reduce((s, l) => s + l.principal, 0);
         return { liquid, fixed, debt, net: liquid + fixed - debt };
-    }, [profile]);
+    }, [profile, summaryOnly, isUser]);
 
     const handleGenerate = useCallback(async (isReroll: boolean) => {
         if (!selChar) return;
@@ -121,26 +112,27 @@ const WalletApp: React.FC = () => {
 
     const toggleVisibility = useCallback(async () => {
         if (!profile || isUser) return;
-        await enqueueWalletOp(async () => {
-            const fresh = await DB.getWalletProfile(profile.charId);
-            if (!fresh) return;
-            const next: CharWalletProfile = { ...fresh, visibility: fresh.visibility === 'full' ? 'summary' : 'full' };
-            await DB.saveWalletProfile(next);
-        });
-        await reload();
-    }, [profile, isUser, reload]);
-
-    const summaryOnly = !isUser && profile?.visibility === 'summary';
+        setTab('overview');
+        try {
+            await enqueueWalletOp(async () => {
+                const fresh = await DB.getWalletProfile(profile.charId);
+                if (fresh) await DB.saveWalletProfile({ ...fresh, visibility: summaryOnly ? 'full' : 'summary' });
+            });
+            await reload();
+        } catch {
+            addToast('浏览范围保存失败，请重试', 'error');
+        }
+    }, [profile, isUser, summaryOnly, reload, addToast]);
 
     // 流水按日期分组
     const txGroups = useMemo(() => {
         const map = new Map<string, WalletTransaction[]>();
-        for (const t of txs) {
+        for (const t of transactions.data ?? []) {
             if (!map.has(t.dateStr)) map.set(t.dateStr, []);
             map.get(t.dateStr)!.push(t);
         }
         return [...map.entries()];
-    }, [txs]);
+    }, [transactions.data]);
 
     const renderProperty = (p: WalletProperty) => {
         const modeText = p.mode === 'owned' ? '自有' : p.mode === 'renting' ? '租赁' : '还贷中';
@@ -227,6 +219,12 @@ const WalletApp: React.FC = () => {
                 </div>
             </div>
 
+            {error && (
+                <div role="status" className="text-center text-sm">
+                    <button type="button" onClick={retry} className="my-8 rounded-xl bg-white/90 px-4 py-3 text-sm font-medium text-slate-700 shadow-sm hover:bg-white focus-visible:ring-2 focus-visible:ring-primary">{error}，重试</button>
+                </div>
+            )}
+
             {/* 角色列表页：第一张是"我"，点谁进谁的钱包详情页 */}
             {!selId && (
                 <div className="flex-1 overflow-y-auto no-scrollbar px-5 py-4 z-10">
@@ -246,7 +244,9 @@ const WalletApp: React.FC = () => {
                                     {c.avatar ? <img src={c.avatar} className="w-full h-full object-cover" alt="" loading="lazy" /> : <div className="w-full h-full bg-white/10 flex items-center justify-center text-base font-bold">{c.name[0]}</div>}
                                 </div>
                                 <div className="text-sm font-black text-white/95 truncate mt-3">{c.name}</div>
-                                <div className={`text-[10px] truncate mt-1 ${walletBriefs[c.id] ? 'text-emerald-300' : 'text-white/30'}`}>{walletBriefs[c.id] ? '💰 已建档' : '还没建档'}</div>
+                                <div className={`text-[10px] truncate mt-1 ${briefs.data?.has(c.id) ? 'text-emerald-300' : 'text-white/30'}`}>
+                                    {briefs.data ? (briefs.data.has(c.id) ? '💰 已建档' : '还没建档') : briefs.loading && '加载中…'}
+                                </div>
                             </button>
                         ))}
                     </div>
@@ -255,18 +255,15 @@ const WalletApp: React.FC = () => {
 
             {selId && (<>
             {/* Tab */}
-            <div className="shrink-0 px-5 pt-2 pb-1 z-10">
+            {showTabs && <div className="shrink-0 px-5 pt-2 pb-1 z-10">
                 <div className="flex gap-1 p-1 rounded-xl bg-white/[0.05] border border-white/[0.08]">
                     <button onClick={() => setTab('overview')} className={`flex-1 py-2 rounded-lg text-xs font-bold transition-all ${tab === 'overview' ? 'bg-violet-400/20 text-violet-200' : 'text-white/40'}`}>总览</button>
                     <button onClick={() => setTab('txs')} className={`flex-1 py-2 rounded-lg text-xs font-bold transition-all ${tab === 'txs' ? 'bg-violet-400/20 text-violet-200' : 'text-white/40'}`}>流水</button>
                 </div>
-            </div>
+            </div>}
 
             <div className="flex-1 overflow-y-auto no-scrollbar px-5 py-4 space-y-3 z-10">
-                <div role="status" className="text-center text-sm">
-                    {error && <button type="button" onClick={reload} className="my-8 rounded-xl bg-white/90 px-4 py-3 text-sm font-medium text-slate-700 shadow-sm hover:bg-white focus-visible:ring-2 focus-visible:ring-primary">{error}，重试</button>}
-                </div>
-                {loading && <div className="text-center text-white/35 text-xs py-16">加载中…</div>}
+                {(loading || transactions.loading) && <div className="text-center text-white/35 text-xs py-16">加载中…</div>}
 
                 {/* 空档案引导（仅角色） */}
                 {!loading && !error && !profile && !isUser && (
@@ -282,7 +279,7 @@ const WalletApp: React.FC = () => {
                 )}
 
                 {/* 总览 */}
-                {!loading && profile && tab === 'overview' && (
+                {profile && !showTransactions && (
                     <>
                         {/* 净资产 hero */}
                         <div className="rounded-3xl p-5" style={GLASS_CARD}>
@@ -393,7 +390,7 @@ const WalletApp: React.FC = () => {
                 )}
 
                 {/* 流水 */}
-                {!loading && profile && tab === 'txs' && (
+                {showTransactions && transactions.data && (
                     txGroups.length === 0 ? (
                         <div className="rounded-3xl p-10 text-center" style={GLASS_CARD}>
                             <Receipt size={28} className="text-white/25 mx-auto" />
@@ -442,8 +439,3 @@ const WalletApp: React.FC = () => {
 };
 
 export default WalletApp;
-
-async function readWallet(id:string) {
-    const profile=id===WALLET_USER_ID ? await getOrCreateUserWallet() : await DB.getWalletProfile(id);
-    return {profile,txs:await DB.getWalletTransactions(id)};
-}

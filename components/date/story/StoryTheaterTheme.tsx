@@ -5,6 +5,7 @@ import { createPortal } from 'react-dom';
 import { Moon, Palette, Sparkle, SquaresFour, Sun, X } from '@phosphor-icons/react';
 import { STORY_THEATER_APPEARANCE_STORAGE_KEY } from '../../../utils/storyTheaterBackup';
 import { useOS } from '../../../context/OSContext';
+import { useLocalBackHandler } from '../../../hooks/useLocalBackHandler';
 
 export type StoryColorMode = 'light' | 'dark';
 export type StoryDecorMode = 'plain' | 'cinema';
@@ -21,7 +22,6 @@ interface StoryThemeContextValue {
 }
 
 const STORAGE_KEY = STORY_THEATER_APPEARANCE_STORAGE_KEY;
-const STORY_APPEARANCE_HISTORY_KEY = '__sullyStoryAppearance';
 const DEFAULT_APPEARANCE: StoryAppearance = { color: 'light', decor: 'plain' };
 const StoryThemeContext = createContext<StoryThemeContextValue | null>(null);
 
@@ -202,43 +202,18 @@ export const StoryTheaterThemeProvider: React.FC<React.PropsWithChildren> = ({ c
 
 export const StoryAppearanceButton: React.FC<{ className?: string }> = ({ className = '' }) => {
     const context = useContext(StoryThemeContext);
-    const { registerBackHandler, theme } = useOS();
+    const { theme } = useOS();
     const [open, setOpen] = useState(false);
-    const closePanel = useCallback(() => {
-        setOpen(false);
-        try {
-            if (window.history.state?.[STORY_APPEARANCE_HISTORY_KEY]) window.history.back();
-        } catch { /* history 不可用时仍正常关闭 */ }
-    }, []);
-
+    const closePanel = useCallback(() => setOpen(false), []);
+    useLocalBackHandler(() => { closePanel(); return true; }, 60, open);
     useEffect(() => {
         if (!open) return;
-
-        try {
-            const previous = window.history.state && typeof window.history.state === 'object'
-                ? window.history.state
-                : {};
-            if (!previous[STORY_APPEARANCE_HISTORY_KEY]) {
-                window.history.pushState({ ...previous, [STORY_APPEARANCE_HISTORY_KEY]: true }, '');
-            }
-        } catch { /* 某些内嵌 WebView 禁用 history，保留其它关闭方式 */ }
-
-        const unregister = registerBackHandler(() => {
-            closePanel();
-            return true;
-        });
-        const handlePopState = () => setOpen(false);
         const handleKeyDown = (event: KeyboardEvent) => {
             if (event.key === 'Escape') closePanel();
         };
-        window.addEventListener('popstate', handlePopState);
         window.addEventListener('keydown', handleKeyDown);
-        return () => {
-            unregister();
-            window.removeEventListener('popstate', handlePopState);
-            window.removeEventListener('keydown', handleKeyDown);
-        };
-    }, [closePanel, open, registerBackHandler]);
+        return () => window.removeEventListener('keydown', handleKeyDown);
+    }, [closePanel, open]);
     if (!context) return null;
     const { appearance, setColor, setDecor } = context;
     const reading = meetingAppearance(theme.storyAppearance);

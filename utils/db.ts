@@ -306,7 +306,7 @@ function matchesDiaryCard(msg: Message, entry: DiaryEntry) {
 /** 一个自定义 App 在 custom_app_data 里的那一段。数组键排在字符串之后，所以 [appId, []] 是这一段的上界。 */
 export const customAppDataRange = (appId: string) => IDBKeyRange.bound([appId], [appId, []]);
 
-const requestResult = <T,>(request: IDBRequest<T>) => new Promise<T>((resolve, reject) => {
+export const requestResult = <T,>(request: IDBRequest<T>) => new Promise<T>((resolve, reject) => {
     request.onsuccess = () => resolve(request.result);
     request.onerror = () => reject(request.error);
 });
@@ -2718,16 +2718,13 @@ export const DB = {
   },
 
   deleteGalleryImage: async (id: string): Promise<void> => {
-      const { preserveContentFavoritesBeforeGalleryDeletion } = await import('./contentFavorites');
-      await preserveContentFavoritesBeforeGalleryDeletion({ ids: [id] });
-      const db = await openDB();
-      return new Promise((resolve, reject) => {
-          const transaction = db.transaction(STORE_GALLERY, 'readwrite');
-          transaction.objectStore(STORE_GALLERY).delete(id);
-          transaction.oncomplete = () => resolve();
-          transaction.onerror = () => reject(transaction.error);
-          transaction.onabort = () => reject(transaction.error || new Error('deleteGalleryImage aborted'));
-      });
+      const { deleteGalleryPhotos } = await import('./contentFavorites');
+      await deleteGalleryPhotos(await openDB(), { id });
+  },
+
+  clearGalleryAlbum: async (charId: string): Promise<void> => {
+      const { deleteGalleryPhotos } = await import('./contentFavorites');
+      await deleteGalleryPhotos(await openDB(), { charId });
   },
 
   // --- XHS Stock Images ---
@@ -2998,35 +2995,40 @@ export const DB = {
       const tx = db.transaction(card ? [STORE_DIARIES, STORE_MESSAGES, STORE_ASSETS] : STORE_DIARIES, 'readwrite');
       const entries = tx.objectStore(STORE_DIARIES);
       let saved = diary;
-      if (!card) entries.put(diary);
-      else {
+      const current = entries.get(diary.id);
+      current.onsuccess = () => {
+          const entry: DiaryEntry | undefined = current.result;
+          // 编辑页可能在归档提交前就已打开，普通保存不能撤销已完成的归档。
+          if (entry?.isArchived && entry.charId === diary.charId && entry.date === diary.date) {
+              saved = { ...diary, isArchived: true };
+          }
+          if (!card) {
+              entries.put(saved);
+              return;
+          }
           const messages = tx.objectStore(STORE_MESSAGES);
-          const current = entries.get(diary.id);
-          current.onsuccess = () => {
-              const entry: DiaryEntry | undefined = current.result;
-              if (!entry || entry.charId !== diary.charId || entry.date !== diary.date) return tx.abort();
-              const payload = {content: JSON.stringify(card), metadata: {scoreCard: card, source: 'journal-exchange'}};
-              const create = () => {
-                  const add = messages.add({...payload, charId: diary.charId, role: 'system', type: 'score_card', timestamp: Date.now()});
-                  add.onsuccess = () => {
-                      const id = add.result as number;
-                      clearStaleMemoryMirror(tx, diary.charId, id);
-                      saved = {...diary, chatCardMessageId: id};
-                      entries.put(saved);
-                  };
-              };
-              if (!entry.chatCardMessageId) return create();
-              const old = messages.get(entry.chatCardMessageId);
-              old.onsuccess = () => {
-                  const msg: Message | undefined = old.result;
-                  if (!msg) return create();
-                  if (!matchesDiaryCard(msg, entry)) return tx.abort();
-                  messages.put({...msg, content: payload.content, metadata: {...msg.metadata, ...payload.metadata}});
-                  saved = {...diary, chatCardMessageId: msg.id};
+          if (!entry || entry.charId !== diary.charId || entry.date !== diary.date) return tx.abort();
+          const payload = {content: JSON.stringify(card), metadata: {scoreCard: card, source: 'journal-exchange'}};
+          const create = () => {
+              const add = messages.add({...payload, charId: diary.charId, role: 'system', type: 'score_card', timestamp: Date.now()});
+              add.onsuccess = () => {
+                  const id = add.result as number;
+                  clearStaleMemoryMirror(tx, diary.charId, id);
+                  saved = {...saved, chatCardMessageId: id};
                   entries.put(saved);
               };
           };
-      }
+          if (!entry.chatCardMessageId) return create();
+          const old = messages.get(entry.chatCardMessageId);
+          old.onsuccess = () => {
+              const msg: Message | undefined = old.result;
+              if (!msg) return create();
+              if (!matchesDiaryCard(msg, entry)) return tx.abort();
+              messages.put({...msg, content: payload.content, metadata: {...msg.metadata, ...payload.metadata}});
+              saved = {...saved, chatCardMessageId: msg.id};
+              entries.put(saved);
+          };
+      };
       await transactionDone(tx, '保存交换日记');
       return saved;
   },
@@ -3097,6 +3099,12 @@ export const DB = {
   },
 
   // --- 资产系统（钱包 / 智能家居）---
+  getWalletProfileIds: async () => {
+      const db = await openDB();
+      const store = db.transaction(STORE_CHAR_WALLETS, 'readonly').objectStore(STORE_CHAR_WALLETS);
+      return new Set(await requestResult(store.getAllKeys()));
+  },
+
   getWalletProfile: async (charId: string): Promise<CharWalletProfile | null> => {
       const db = await openDB();
       if (!db.objectStoreNames.contains(STORE_CHAR_WALLETS)) return null;
@@ -4560,19 +4568,22 @@ export const DB = {
   getVRScripts: async (): Promise<VRScript[]> => {
       const db = await openDB();
       if (!db.objectStoreNames.contains(STORE_VR_SCRIPTS)) return [];
-      return new Promise((resolve) => {
-          const request = db.transaction(STORE_VR_SCRIPTS, 'readonly').objectStore(STORE_VR_SCRIPTS).getAll();
-          request.onsuccess = () => resolve((request.result || []).sort((a: VRScript, b: VRScript) => b.createdAt - a.createdAt));
-          request.onerror = () => resolve([]);
-      });
+      const tx = db.transaction(STORE_VR_SCRIPTS, 'readonly');
+      const request = tx.objectStore(STORE_VR_SCRIPTS).getAll();
+      await transactionDone(tx, 'getVRScripts');
+      return request.result.sort((a: VRScript, b: VRScript) => b.createdAt - a.createdAt);
   },
   saveVRScript: async (script: VRScript): Promise<void> => {
       const db = await openDB();
-      db.transaction(STORE_VR_SCRIPTS, 'readwrite').objectStore(STORE_VR_SCRIPTS).put(script);
+      const tx = db.transaction(STORE_VR_SCRIPTS, 'readwrite');
+      tx.objectStore(STORE_VR_SCRIPTS).put(script);
+      return transactionDone(tx, 'saveVRScript');
   },
   deleteVRScript: async (id: string): Promise<void> => {
       const db = await openDB();
-      db.transaction(STORE_VR_SCRIPTS, 'readwrite').objectStore(STORE_VR_SCRIPTS).delete(id);
+      const tx = db.transaction(STORE_VR_SCRIPTS, 'readwrite');
+      tx.objectStore(STORE_VR_SCRIPTS).delete(id);
+      return transactionDone(tx, 'deleteVRScript');
   },
 
   // --- 剧院·历史舞台剧 ---

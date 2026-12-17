@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { GalleryImage, Message } from '../types';
 import { DB, openDB } from './db';
 import JSZip from 'jszip';
@@ -39,6 +39,57 @@ beforeEach(async () => {
 });
 
 describe('content favorites reference index', () => {
+    it('清空只读取目标的键和收藏关联，聊天仍在的照片不另存副本', async () => {
+        const own = {id:'linked',charId:CHAR_ID,url:'blobref:kept-in-chat',timestamp:1};
+        const other = {...own,id:'outside',charId:'other-owner',url:'blobref:outside'};
+        const retained = {...own,id:'last',url:'blobref:last-copy'};
+        const messageId = await DB.saveMessage({role:'user',charId:CHAR_ID,type:'image',content:own.url});
+        await DB.saveGalleryImage({...own,sourceMessageId:messageId});
+        await DB.saveGalleryImage(retained);
+        await DB.saveGalleryImage(other);
+        const attached = await saveGalleryImageContentFavorite({...own,sourceMessageId:messageId},'甲');
+        const lonely = await saveGalleryImageContentFavorite(retained,'甲');
+        await DB.saveGalleryImage({...own,id:'ordinary',url:'blobref:discard'});
+        const values = vi.spyOn(IDBIndex.prototype,'getAll');
+        const read = vi.spyOn(IDBObjectStore.prototype,'get');
+        try {
+            await DB.clearGalleryAlbum(CHAR_ID);
+            expect(values).not.toHaveBeenCalled();
+            expect(read.mock.calls.filter(([key])=>key===CONTENT_FAVORITES_INDEX_ASSET_ID)).toHaveLength(1);
+            expect(read.mock.calls.flat()).not.toContain('ordinary');
+            expect(await DB.getGalleryImageCounts([CHAR_ID,other.charId])).toEqual({[CHAR_ID]:0,[other.charId]:1});
+            expect(await DB.getAssetRaw(favoriteImageAssetId(attached.fingerprint))).toBeNull();
+            expect(await DB.getAssetRaw(favoriteImageAssetId(lonely.fingerprint))).toMatchObject({imageUrl:retained.url});
+            const items = await listContentFavorites();
+            expect(items.find(i=>i.id===attached.id)).toMatchObject({references:[{source:'chat',messageId}]});
+        } finally {
+            values.mockRestore();
+            read.mockRestore();
+            await DB.deleteGalleryImage(other.id);
+        }
+    });
+
+    it('最后一步事务被中止，整册、收藏索引和媒体所有权一起回滚', async () => {
+        const images = ['one','two','three'].map(id=>({id,charId:CHAR_ID,url:'blobref:'+id,timestamp:12}));
+        for (const item of images) await DB.saveGalleryImage(item);
+        const saved = await saveGalleryImageContentFavorite(images[0],'甲');
+        const before = await DB.getAssetRaw(CONTENT_FAVORITES_INDEX_ASSET_ID);
+        const del = IDBObjectStore.prototype.delete;
+        const spy = vi.spyOn(IDBObjectStore.prototype,'delete').mockImplementation(function(this:IDBObjectStore, key) {
+            const result = del.call(this,key);
+            if (this.name === 'gallery' && key === 'two') result.onsuccess=()=>this.transaction.abort();
+            return result;
+        });
+        try {
+            await expect(DB.clearGalleryAlbum(CHAR_ID)).rejects.toThrow();
+        } finally { spy.mockRestore(); }
+        expect(await DB.getGalleryImageCounts([CHAR_ID])).toEqual({[CHAR_ID]:3});
+        expect(await DB.getAssetRaw(CONTENT_FAVORITES_INDEX_ASSET_ID)).toEqual(before);
+        expect(await DB.getAssetRaw(favoriteImageAssetId(saved.fingerprint))).toBeNull();
+        await DB.clearGalleryAlbum(CHAR_ID);
+        expect(await DB.getGalleryImageCounts([CHAR_ID])).toEqual({[CHAR_ID]:0});
+    });
+
     it.each(['full', 'text_only'])('keeps a selected conversation after source deletion and %s ZIP restoration', async mode => {
         const user = message({ id: 901, role: 'user', content: '值得纪念的约定' });
         const reply = message({ id: 902, content: '我会记得', timestamp: 101 });

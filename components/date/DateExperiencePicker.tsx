@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { FilmSlate } from '@phosphor-icons/react';
 import type { CharacterProfile, DateExperienceConfig, DateExperiencePreset } from '../../types';
 import DateSupplementField from './DateSupplementField';
+import Switch from '../os/Switch';
 import { useOS } from '../../context/OSContext';
 import DateStylePicker from './DateStylePicker';
 import DatePresetPicker from './DatePresetPicker';
@@ -63,7 +64,10 @@ export default function DateExperiencePicker({ char, value, presets = [], onChan
         {detailed && !hideExtras && <section className="date-writing__group">
             <h4 className="date-writing__heading">补充要求 · 还有什么偏好</h4>
             <DateSupplementField key={char.id} char={char} className={`${field} resize-y`} />
-            <label className="flex items-center gap-2 text-xs py-3"><input type="checkbox" checked={value.digDeeper !== false} onChange={e => patch({ digDeeper: e.target.checked })} />细节深挖引导</label>
+            <label className="flex items-center gap-2 text-xs py-3">
+                <Switch size="sm" aria-label="细节深挖引导" checked={value.digDeeper !== false} onChange={digDeeper => patch({ digDeeper })} />
+                细节深挖引导
+            </label>
         </section>}
         {children}
         {!hidePreset && presets.length > 0 && <details className="py-3"><summary className="cursor-pointer text-xs">应用我的预设</summary>

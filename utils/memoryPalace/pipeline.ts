@@ -24,7 +24,7 @@ import { loadCharacterContextMessages } from '../chatContextRange';
  */
 
 import type { APIConfig, CharacterAccommodationPolicy, DialogueApiConfig, MemoryPalaceWaterlineConfig, Message } from '../../types';
-import type { EmbeddingConfig, EventBox, MemoryNode, PersonalityStyle, RemoteVectorConfig, ScoredMemory } from './types';
+import type { EmbeddingConfig, EventBox, MemoryNode, MemoryVector, PersonalityStyle, RemoteVectorConfig, ScoredMemory } from './types';
 import { readStoredMainApi, resolveAuxiliaryApi } from '../apiSlots';
 import type { LlmApiType } from '../llmEndpoint';
 import {
@@ -1613,6 +1613,7 @@ export async function ingestDiaryToPalace(
     charDiaryText: string,
     lightLLMConfig: LightLLMConfig | null | undefined,
     userName: string,
+    commit?: (nodes: MemoryNode[], entries: { node: MemoryNode; vector: MemoryVector }[]) => Promise<void>,
 ): Promise<DiaryIngestResult> {
     if (!char.memoryPalaceEnabled) return { status: 'palace_disabled' };
     if (!hasRunnableMemoryPalaceLlm(lightLLMConfig)) {
@@ -1686,7 +1687,8 @@ export async function ingestDiaryToPalace(
     }
 
     const remoteConfig = getRemoteVectorConfig();
-    const result = await vectorizeAndStore(extracted.memories, embeddingConfig, remoteConfig);
+    const result = await vectorizeAndStore(extracted.memories, embeddingConfig, remoteConfig,
+        commit ? { commit: entries => commit(extracted.memories, entries) } : undefined);
     console.log(`🏰 [DiaryIngest] 日记 ${dateStr} 入宫：提取 ${extracted.memories.length} 条，存储 ${result.stored}，去重跳过 ${result.skipped}`);
     return {
         status: 'done',

@@ -1,5 +1,5 @@
 import type { GalleryImage, Message } from '../types';
-import { DB } from './db';
+import { DB, requestResult } from './db';
 import { migrateDataUrlToRef } from './blobRef';
 
 export const CONTENT_FAVORITES_INDEX_ASSET_ID = 'content_favorites_index_v1';
@@ -410,82 +410,93 @@ const resolveImageReference = async (reference: ContentFavoriteReference): Promi
     return message?.charId === reference.charId && message.type === 'image' ? message.content : null;
 };
 
-type DeletionIntent<T> = { ids?: T[]; charId?: string };
-
-const referenceMatchesDeletion = (
-    reference: ContentFavoriteReference,
-    source: 'chat' | 'gallery',
-    intent: DeletionIntent<number | string>,
-): boolean => {
-    if (reference.source !== source) return false;
-    if (intent.charId && reference.charId === intent.charId) return true;
-    if (!intent.ids?.length) return false;
-    return reference.source === 'chat'
-        ? intent.ids.includes(reference.messageId)
-        : intent.ids.includes(reference.galleryImageId);
-};
-
-const preserveImageFavoritesBeforeDeletion = async (
-    source: 'chat' | 'gallery',
-    intent: DeletionIntent<number | string>,
-): Promise<void> => withWriteLock(async () => {
-    const current = await loadIndex();
+async function preserveImages(
+    items: ContentFavorite[],
+    deleting: (ref: ContentFavoriteReference) => boolean,
+    read: typeof resolveImageReference,
+    retain: (id: string, data: FavoriteImageAsset) => void | Promise<void>,
+) {
     let changed = false;
-    const nextItems: ContentFavorite[] = [];
-
-    for (const item of current) {
-        if (item.kind !== 'image') {
-            nextItems.push(item);
-            continue;
-        }
-        const affected = item.references.filter(reference => referenceMatchesDeletion(reference, source, intent));
-        if (!affected.length) {
-            nextItems.push(item);
-            continue;
-        }
-
-        const candidates = item.references.filter(reference => !referenceMatchesDeletion(reference, source, intent));
+    for (const item of items) {
+        if (item.kind !== 'image') continue;
+        const affected = item.references.filter(deleting);
+        if (!affected.length) continue;
         const surviving: ContentFavoriteReference[] = [];
-        for (const reference of candidates) {
-            const url = await resolveImageReference(reference);
-            if (url && makeImageContentFavoriteId(url) === item.id) surviving.push(reference);
+        for (const ref of item.references) {
+            if (deleting(ref)) continue;
+            const url = await read(ref);
+            if (url && makeImageContentFavoriteId(url) === item.id) surviving.push(ref);
         }
-
         if (!surviving.length) {
-            let imageUrl: string | null = null;
-            for (const reference of affected) {
-                imageUrl = await resolveImageReference(reference);
-                if (imageUrl) break;
+            for (const ref of affected) {
+                const imageUrl = await read(ref);
+                if (!imageUrl || makeImageContentFavoriteId(imageUrl) !== item.id) continue;
+                const assetId = favoriteImageAssetId(item.fingerprint);
+                await retain(assetId, { version: 1, imageUrl, savedAt: Date.now() });
+                surviving.push({ source: 'favorite_asset', assetId });
+                break;
             }
-            if (!imageUrl) throw new Error('无法保留已收藏图片，已取消删除原图');
-            const assetId = favoriteImageAssetId(item.fingerprint);
-            await DB.saveAssetRaw(assetId, {
-                version: 1,
-                imageUrl,
-                savedAt: Date.now(),
-            } satisfies FavoriteImageAsset);
-            surviving.push({ source: 'favorite_asset', assetId });
+            if (!surviving.length) throw new Error('无法保留已收藏图片，已取消删除原图');
         }
-
+        item.references = surviving;
         changed = true;
-        nextItems.push({ ...item, references: surviving });
     }
+    return changed;
+}
 
+export const preserveContentFavoritesBeforeMessageDeletion = (
+    intent: { ids?: number[]; charId?: string },
+): Promise<void> => withWriteLock(async () => {
+    const ids = new Set(intent.ids);
+    const items = await loadIndex();
+    const changed = await preserveImages(items,
+        ref => ref.source === 'chat' && (ref.charId === intent.charId || ids.has(ref.messageId)),
+        resolveImageReference, DB.saveAssetRaw);
     if (changed) {
-        await saveIndex(nextItems);
+        await saveIndex(items);
         notifyChanged();
     }
 });
 
-/** Called by DB deletion paths before removing original chat rows. */
-export const preserveContentFavoritesBeforeMessageDeletion = async (
-    intent: { ids?: number[]; charId?: string },
-): Promise<void> => preserveImageFavoritesBeforeDeletion('chat', intent);
-
-/** Called by DB deletion paths before removing original gallery rows. */
-export const preserveContentFavoritesBeforeGalleryDeletion = async (
-    intent: { ids?: string[]; charId?: string },
-): Promise<void> => preserveImageFavoritesBeforeDeletion('gallery', intent);
+export const deleteGalleryPhotos = (db: IDBDatabase, target: {id: string} | {charId: string}) => withWriteLock(async () => {
+    const tx = db.transaction(['gallery', 'assets', 'messages'], 'readwrite');
+    const gallery = tx.objectStore('gallery');
+    const assets = tx.objectStore('assets');
+    const read = async (ref: ContentFavoriteReference) => {
+        if (ref.source === 'favorite_asset') {
+            const data = (await requestResult(assets.get(ref.assetId)))?.data;
+            return typeof data === 'string' ? data : data?.imageUrl;
+        }
+        if (ref.source === 'gallery') {
+            const image = await requestResult(gallery.get(ref.galleryImageId));
+            return image?.charId === ref.charId ? image.url : null;
+        }
+        const msg = await requestResult(tx.objectStore('messages').get(ref.messageId));
+        return msg?.charId === ref.charId && msg.type === 'image' ? msg.content : null;
+    };
+    let failure: unknown;
+    const apply = async () => {
+        const keys = new Set<IDBValidKey>('id' in target ? [target.id] : await requestResult(gallery.index('charId').getAllKeys(target.charId)));
+        if (!keys.size) return false;
+        const raw = (await requestResult(assets.get(CONTENT_FAVORITES_INDEX_ASSET_ID)))?.data;
+        const items: ContentFavorite[] = Array.isArray(raw) ? raw : raw?.items ?? [];
+        const changed = await preserveImages(items,
+            ref => ref.source === 'gallery' && keys.has(ref.galleryImageId),
+            read, (id, data) => { assets.put({id, data}); });
+        if (changed) assets.put({id: CONTENT_FAVORITES_INDEX_ASSET_ID, data: {version: 1, items}});
+        for (const key of keys) gallery.delete(key);
+        return changed;
+    };
+    const done = new Promise<void>((resolve, reject) => {
+        tx.onabort = () => reject(failure || tx.error || new Error('删除照片失败'));
+        tx.oncomplete = () => resolve();
+    });
+    const [changed] = await Promise.all([apply().catch(error => {
+        failure = error;
+        if (!tx.error) tx.abort();
+    }), done]);
+    if (changed) notifyChanged();
+});
 
 export const resolveContentFavorite = async (favorite: ContentFavorite): Promise<ResolvedContentFavorite> => {
     if (favorite.kind === 'chat') {

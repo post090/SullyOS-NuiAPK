@@ -23,6 +23,8 @@ import { CreatorIframe } from '../../components/Like520Event';
 import type { VRScript, VRStagedPlay, VRCastAssign, VRActorNote, VRStageMode, VRPlayRole, Emoji, EmojiCategory, CharacterProfile } from '../../types';
 import { shareOrDownloadFile } from '../../utils/shareExport';
 import { useConfirmDialog } from '../../hooks/useConfirmDialog';
+import { useLocalBackHandler } from '../../hooks/useLocalBackHandler';
+import { useModalOpenMarker } from '../../utils/modalOpenMarker';
 
 const tid = (p: string) => `${p}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
 const SERIF = `'Noto Serif SC',serif`;
@@ -56,7 +58,7 @@ const TSelect: React.FC<{ value: string; onChange: (v: string) => void; options:
     return (
         <div style={{ position: 'relative', width: '100%' }}>
             <select value={value} onChange={e => onChange(e.target.value)} onFocus={() => setF(true)} onBlur={() => setF(false)}
-                style={{ width: '100%', height: 38, padding: '0 32px 0 12px', fontSize: 13.5, fontWeight: 600, color: TH.text, background: TH.bg3, border: `1px solid ${f ? TH.gold : TH.line}`, borderRadius: 8, outline: 'none', appearance: 'none', WebkitAppearance: 'none', MozAppearance: 'none', cursor: 'pointer' }}>
+                style={{ colorScheme: 'dark', width: '100%', height: 38, padding: '0 32px 0 12px', fontSize: 13.5, fontWeight: 600, color: TH.text, background: TH.bg3, border: `1px solid ${f ? TH.gold : TH.line}`, borderRadius: 8, outline: 'none', appearance: 'none', WebkitAppearance: 'none', MozAppearance: 'none', cursor: 'pointer' }}>
                 {options.map(o => <option key={o.key} value={o.key} style={{ background: '#241319', color: TH.text }}>{o.label}</option>)}
             </select>
             <span style={{ position: 'absolute', right: 11, top: '50%', transform: 'translateY(-50%)', pointerEvents: 'none', color: TH.goldSoft, fontSize: 10 }}>▾</span>
@@ -65,6 +67,8 @@ const TSelect: React.FC<{ value: string; onChange: (v: string) => void; options:
 };
 
 const TModal: React.FC<{ open: boolean; title?: React.ReactNode; width?: number; maskClosable?: boolean; footer?: React.ReactNode; onClose?: () => void; children?: React.ReactNode }> = ({ open, title, width = 360, maskClosable = true, footer, onClose, children }) => {
+    useModalOpenMarker(open);
+    useLocalBackHandler(() => { onClose?.(); return true; }, 60, open);
     if (!open) return null;
     return (
         <div onClick={() => maskClosable && onClose?.()} style={{ position: 'fixed', inset: 0, zIndex: 320, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 24, background: 'rgba(10,4,7,.62)', backdropFilter: 'blur(4px)' }}>
@@ -94,6 +98,7 @@ function parseUploadedScript(text: string, fallbackTitle: string): { title: stri
 }
 
 type View = 'list' | 'script' | 'stage' | 'play';
+type ScriptDraft = Pick<VRScript, 'title' | 'logline' | 'roles' | 'body'>;
 
 const TheaterPanel: React.FC<{ addToast?: (m: string, t?: any) => void }> = ({ addToast }) => {
     const { characters, userProfile, groups, apiConfig } = useOS();
@@ -110,7 +115,63 @@ const TheaterPanel: React.FC<{ addToast?: (m: string, t?: any) => void }> = ({ a
     const [writeOpen, setWriteOpen] = useState(false);
     const [llmOpen, setLlmOpen] = useState(false);
 
-    const reload = useCallback(async () => { setScripts(await DB.getVRScripts()); setPlays(await DB.getVRStagedPlays()); }, []);
+    const [deleting, setDeleting] = useState(false);
+    const toast = React.useRef(addToast);
+    toast.current = addToast;
+    const reload = useCallback(async (success?: string) => {
+        try {
+            setScripts(await DB.getVRScripts());
+            setPlays(await DB.getVRStagedPlays());
+        } catch {
+            toast.current?.(success ? `${success}，列表刷新失败` : '剧场列表加载失败', 'error');
+            return;
+        }
+        if (success) toast.current?.(success, 'success');
+    }, []);
+
+    const backToList = () => {
+        if (deleting) return;
+        if (view === 'play') setTab('history');
+        setView('list');
+    };
+    useLocalBackHandler(() => { backToList(); return true; }, 20, view !== 'list');
+
+    const saveScript = async (draft: ScriptDraft, source: 'user' | 'upload' | 'llm') => {
+        const script: VRScript = {
+            ...draft, id: tid('scr'), source, createdAt: Date.now(),
+            authorId: source === 'llm' ? 'llm' : 'user',
+            authorName: source === 'llm' ? 'AI 编剧' : userProfile?.name || '我',
+        };
+        try {
+            await DB.saveVRScript(script);
+        } catch {
+            addToast?.(source === 'upload' ? '导入失败，请重新选择文件' : '剧本保存失败，请重试', 'error');
+            return false;
+        }
+        setScripts(rows => [script, ...rows.filter(row => row.id !== script.id)]);
+        setPage(0);
+        const action = source === 'upload' ? '已收录' : source === 'llm' ? '写好了' : '已投稿';
+        void reload(`${action}《${script.title}》`);
+        return true;
+    };
+
+    const deleteScript = async (target: VRScript) => {
+        const ok = await requestConfirm({ title: `删除剧本《${target.title}》？`, message: '删除后无法恢复（已上演的历史舞台剧演出会保留）。', confirmText: '确认删除', variant: 'danger' });
+        if (!ok) return;
+        setDeleting(true);
+        try {
+            await DB.deleteVRScript(target.id);
+        } catch {
+            addToast?.('删除剧本失败，请重试', 'error');
+            return;
+        } finally {
+            setDeleting(false);
+        }
+        setScripts(rows => rows.filter(row => row.id !== target.id));
+        setPage(0);
+        setView('list');
+        void reload('已删除');
+    };
     useEffect(() => {
         void reload();
         void (async () => { setEmojis(await DB.getEmojis()); setCategories(await DB.getEmojiCategories()); })();
@@ -139,7 +200,7 @@ const TheaterPanel: React.FC<{ addToast?: (m: string, t?: any) => void }> = ({ a
                     <div className="flex items-center gap-2 px-3 py-2 shrink-0" style={{ borderBottom: `1px solid ${TH.line}` }}>
                         {(['scripts', 'history'] as const).map(t => {
                             const on = tab === t;
-                            return <button key={t} onClick={() => { setTab(t); setView('list'); }}
+                            return <button key={t} disabled={deleting} onClick={() => { setTab(t); setView('list'); }}
                                 style={{ fontSize: 12.5, fontWeight: 700, fontFamily: SERIF, padding: '3px 4px', color: on ? TH.gold : TH.sub, borderBottom: on ? `2px solid ${TH.gold}` : '2px solid transparent' }}>
                                 {t === 'scripts' ? '剧本投稿' : '历史舞台剧'}
                             </button>;
@@ -155,7 +216,7 @@ const TheaterPanel: React.FC<{ addToast?: (m: string, t?: any) => void }> = ({ a
                             <div className="flex gap-2 mb-3 flex-wrap">
                                 <TButton size="sm" variant="primary" icon={<Plus size={13} weight="bold" />} onClick={() => setWriteOpen(true)}>我来写</TButton>
                                 <TButton size="sm" icon={<Sparkle size={13} weight="bold" />} onClick={() => setLlmOpen(true)}>AI 代写</TButton>
-                                <UploadButton onParsed={async (p) => { const s: VRScript = { id: tid('scr'), ...p, authorId: 'user', authorName: userProfile?.name || '我', source: 'upload', createdAt: Date.now() }; await DB.saveVRScript(s); await reload(); addToast?.(`已收录《${s.title}》`, 'success'); }} />
+                                <UploadButton onParsed={draft => saveScript(draft, 'upload')} addToast={addToast} />
                             </div>
                             {scripts.length === 0 ? (
                                 <p style={{ fontSize: 12, color: TH.sub, textAlign: 'center', padding: '44px 0', lineHeight: 1.9 }}>戏单还空着。<br />让角色逛进剧院写一出，或你自己投一稿。</p>
@@ -203,36 +264,36 @@ const TheaterPanel: React.FC<{ addToast?: (m: string, t?: any) => void }> = ({ a
                         )
                     )}
 
-                    {view === 'script' && cur && <ScriptView script={cur} onBack={() => setView('list')} onStage={() => setView('stage')} onDelete={async () => { const target = cur; const ok = await requestConfirm({ title: `删除剧本《${target.title}》？`, message: '删除后无法恢复（已上演的历史舞台剧演出会保留）。', confirmText: '确认删除', variant: 'danger' }); if (!ok) return; await DB.deleteVRScript(target.id); await reload(); setView('list'); addToast?.('已删除', 'success'); }} />}
-                    {view === 'stage' && cur && <StageView script={cur} ctx={ctx} apiConfig={apiConfig} addToast={addToast} onBack={() => setView('list')} onPolished={(body) => setCur({ ...cur, body })} onStaged={async (play) => { await DB.saveVRStagedPlay(play); await reload(); setCurPlay(play); setView('play'); }} />}
-                    {view === 'play' && curPlay && <PlaybackView play={curPlay} characters={characters} onBack={() => { setView('list'); setTab('history'); }} onDelete={async () => { await DB.deleteVRStagedPlay(curPlay.id); await reload(); setView('list'); setTab('history'); addToast?.('已删除这场演出', 'success'); }} />}
+                    {view === 'script' && cur && <ScriptView script={cur} deleting={deleting} onBack={backToList} onStage={() => setView('stage')} onDelete={() => void deleteScript(cur)} />}
+                    {view === 'stage' && cur && <StageView script={cur} ctx={ctx} apiConfig={apiConfig} addToast={addToast} onBack={backToList} onPolished={(body) => setCur({ ...cur, body })} onStaged={async (play) => { await DB.saveVRStagedPlay(play); await reload(); setCurPlay(play); setView('play'); }} />}
+                    {view === 'play' && curPlay && <PlaybackView play={curPlay} characters={characters} onBack={backToList} onDelete={async () => { await DB.deleteVRStagedPlay(curPlay.id); await reload(); setView('list'); setTab('history'); addToast?.('已删除这场演出', 'success'); }} />}
                 </div>
             </div>
 
-            <WriteScriptModal open={writeOpen} onClose={() => setWriteOpen(false)} onSave={async (p) => { const s: VRScript = { id: tid('scr'), ...p, authorId: 'user', authorName: userProfile?.name || '我', source: 'user', createdAt: Date.now() }; await DB.saveVRScript(s); await reload(); setWriteOpen(false); addToast?.(`已投稿《${s.title}》`, 'success'); }} />
-            <LLMScriptModal open={llmOpen} onClose={() => setLlmOpen(false)} apiConfig={apiConfig} addToast={addToast} onSaved={async () => { await reload(); setLlmOpen(false); }} />
+            {writeOpen && <WriteScriptModal onClose={() => setWriteOpen(false)} onSave={draft => saveScript(draft, 'user')} />}
+            <LLMScriptModal open={llmOpen} onClose={() => setLlmOpen(false)} apiConfig={apiConfig} addToast={addToast} onSave={draft => saveScript(draft, 'llm')} />
             {confirmDialog}
         </>
     );
 };
 
 // ============ 看剧本 ============
-const ScriptView: React.FC<{ script: VRScript; onBack: () => void; onStage: () => void; onDelete: () => void }> = ({ script, onBack, onStage, onDelete }) => (
+const ScriptView: React.FC<{ script: VRScript; deleting: boolean; onBack: () => void; onStage: () => void; onDelete: () => void }> = ({ script, deleting, onBack, onStage, onDelete }) => (
     <div>
         <div className="flex items-center gap-2 mb-2">
-            <button onClick={onBack} style={{ color: TH.goldSoft, padding: 4, marginLeft: -4 }}><CaretLeft size={18} /></button>
+            <button disabled={deleting} onClick={onBack} style={{ color: TH.goldSoft, padding: 4, marginLeft: -4 }}><CaretLeft size={18} /></button>
             <span style={{ fontSize: 14, fontWeight: 800, color: TH.text, fontFamily: SERIF }} className="truncate">《{script.title}》</span>
-            <button onClick={onDelete} style={{ marginLeft: 'auto', color: TH.crimson, padding: 4, opacity: .8 }}><Trash size={15} /></button>
+            <button aria-label="删除剧本" disabled={deleting} onClick={onDelete} style={{ marginLeft: 'auto', color: TH.crimson, padding: 4, opacity: .8 }}><Trash size={15} /></button>
         </div>
         {script.logline && <p style={{ fontSize: 11.5, color: TH.sub, marginBottom: 8, fontStyle: 'italic' }}>{script.logline}</p>}
         <div style={{ fontSize: 10.5, color: TH.goldSoft, marginBottom: 8 }}>登场：{script.roles.map(r => `${r.name}（${r.persona}）`).join('、') || '—'}</div>
         <pre style={{ fontSize: 12, color: TH.text, whiteSpace: 'pre-wrap', lineHeight: 1.75, borderRadius: 10, padding: 12, marginBottom: 12, background: TH.bg2, border: `1px solid ${TH.line}`, fontFamily: SERIF }}>{script.body}</pre>
-        <TButton variant="primary" block icon={<FilmSlate size={14} weight="fill" />} onClick={onStage}>编排这出戏</TButton>
+        <TButton disabled={deleting} variant="primary" block icon={<FilmSlate size={14} weight="fill" />} onClick={onStage}>编排这出戏</TButton>
     </div>
 );
 
 // ============ 编排 ============
-const StageView: React.FC<{ script: VRScript; ctx: TheaterCtx; apiConfig: any; addToast?: (m: string, t?: any) => void; onBack: () => void; onPolished: (body: string) => void; onStaged: (play: VRStagedPlay) => void }> = ({ script, ctx, apiConfig, addToast, onBack, onPolished, onStaged }) => {
+const StageView: React.FC<{ script: VRScript; ctx: TheaterCtx; apiConfig: any; addToast?: (m: string, t?: any) => void; onBack: () => void; onPolished: (body: string) => void; onStaged: (play: VRStagedPlay) => Promise<void> }> = ({ script, ctx, apiConfig, addToast, onBack, onPolished, onStaged }) => {
     const [step, setStep] = useState<'cast' | 'notes'>('cast');
     const [assign, setAssign] = useState<Record<string, VRCastAssign>>({});
     const [mode, setMode] = useState<VRStageMode>('per-role');
@@ -242,6 +303,11 @@ const StageView: React.FC<{ script: VRScript; ctx: TheaterCtx; apiConfig: any; a
     const [rolling, setRolling] = useState('');
     const [npcEdit, setNpcEdit] = useState<{ roleName: string } | null>(null);
     const [userReq, setUserReq] = useState('');
+    useModalOpenMarker(!!npcEdit);
+    useLocalBackHandler(() => {
+        if (npcEdit) setNpcEdit(null);
+        return true;
+    }, 30, !!npcEdit || !!busy || !!rolling);
 
     const charOpts = useMemo(() => [{ key: '', label: '— 选演员 —' }, ...ctx.characters.map(c => ({ key: c.id, label: c.name }))], [ctx.characters]);
     const cast = useMemo(() => script.roles.map(r => assign[r.name]).filter(Boolean) as VRCastAssign[], [assign, script.roles]);
@@ -275,10 +341,10 @@ const StageView: React.FC<{ script: VRScript; ctx: TheaterCtx; apiConfig: any; a
     const applyNpcChibi = (roleName: string, img: string) => setAssign(a => a[roleName] ? { ...a, [roleName]: { ...a[roleName], npcChibi: img } } : a);
 
     const runStaging = async () => {
-        const api = await resolveTheaterApi(apiConfig);
-        if (!api) { addToast?.('没配 API，去「API」标签填一下', 'error'); return; }
         setBusy(mode === 'two-call' ? '演员们在读剧本（固定生成2段）…' : `${charCount} 位演员在各自读剧本…`);
         try {
+            const api = await resolveTheaterApi(apiConfig);
+            if (!api) { addToast?.('没配 API，去「API」标签填一下', 'error'); return; }
             const result = await collectActorNotes(script, cast, mode, ctx, api);
             setNotes(result); setStep('notes');
             for (const n of result) {
@@ -291,15 +357,15 @@ const StageView: React.FC<{ script: VRScript; ctx: TheaterCtx; apiConfig: any; a
     };
 
     const summonDirector = async () => {
-        const api = await resolveTheaterApi(apiConfig);
-        if (!api) { addToast?.('没配 API', 'error'); return; }
         setBusy('导演在整合最终本…');
         try {
+            const api = await resolveTheaterApi(apiConfig);
+            if (!api) { addToast?.('没配 API', 'error'); return; }
             const d = await runDirector(script, cast, notes, ctx, api, userReq.trim() || undefined);
             const play: VRStagedPlay = { id: tid('play'), scriptId: script.id, title: script.title, logline: script.logline, cast, notes, stage: d.stage, reviews: d.reviews, rating: d.rating, createdAt: Date.now() };
             const castNames = cast.map(c => c.actorName).join('、');
             for (const c of cast) { if (c.isNpc) continue; const act = `参演的舞台剧《${script.title}》落幕了（演员：${castNames}）。综评 ${d.rating}`; await DB.saveMessage({ charId: c.actorId, role: 'assistant', type: 'vr_card', content: `「彼方 · 剧院」${act}`, metadata: { vrCard: true, room: 'theater', activity: act } } as any); }
-            onStaged(play);
+            await onStaged(play);
         } catch (e: any) { addToast?.('导演罢工了：' + (e?.message || '检查网络/API'), 'error'); }
         finally { setBusy(''); }
     };
@@ -431,6 +497,12 @@ const PlaybackView: React.FC<{ play: VRStagedPlay; characters: CharacterProfile[
     const [i, setI] = useState(0);
     const [showScript, setShowScript] = useState(false);
     const [confirmDel, setConfirmDel] = useState(false);
+    useModalOpenMarker(confirmDel);
+    useLocalBackHandler(() => {
+        if (confirmDel) setConfirmDel(false);
+        else setShowScript(false);
+        return true;
+    }, 30, confirmDel || showScript);
     const beats = play.stage;
     const ended = i >= beats.length;
 
@@ -657,34 +729,59 @@ const PresetChips: React.FC<{ value: string; onChange: (key: string, prompt: str
 };
 
 // ============ 弹窗：我来写 ============
-const WriteScriptModal: React.FC<{ open: boolean; onClose: () => void; onSave: (p: { title: string; logline: string; roles: VRPlayRole[]; body: string }) => void }> = ({ open, onClose, onSave }) => {
+const WriteScriptModal: React.FC<{ onClose: () => void; onSave: (draft: ScriptDraft) => Promise<boolean> }> = ({ onClose, onSave }) => {
     const [title, setTitle] = useState(''); const [logline, setLogline] = useState(''); const [rolesText, setRolesText] = useState(''); const [body, setBody] = useState('');
-    const submit = () => {
+    const { requestConfirm, confirmDialog } = useConfirmDialog({ portal: true });
+    const [saving, setSaving] = useState(false);
+    const submitting = React.useRef(false);
+    const close = async () => {
+        if (submitting.current) return;
+        if ((title || logline || rolesText || body) && !await requestConfirm({
+            title: '放弃投稿？', message: '未投稿的内容将丢失。', confirmText: '放弃', cancelText: '继续写', variant: 'danger',
+        })) return;
+        onClose();
+    };
+    const submit = async () => {
         const roles = rolesText.split('\n').map(l => l.replace(/^[-·•\s]+/, '').trim()).filter(Boolean).map(l => { const [n, ...r] = l.split(/[|｜/／:：]/); return { name: (n || '').trim(), persona: r.join('/').trim() }; }).filter(r => r.name);
-        if (!title.trim() || !body.trim()) return;
-        onSave({ title: title.trim(), logline: logline.trim(), roles, body: body.trim() });
-        setTitle(''); setLogline(''); setRolesText(''); setBody('');
+        if (submitting.current || !title.trim() || !body.trim()) return;
+        submitting.current = true;
+        setSaving(true);
+        if (await onSave({ title: title.trim(), logline: logline.trim(), roles, body: body.trim() })) onClose();
+        else {
+            submitting.current = false;
+            setSaving(false);
+        }
     };
     return (
-        <TModal open={open} title="我来写一出" width={360} onClose={onClose} footer={<div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}><TButton onClick={onClose}>取消</TButton><TButton variant="primary" onClick={submit}>投稿</TButton></div>}>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 8, maxHeight: '52vh', overflowY: 'auto' }}>
-                <TInput value={title} onChange={e => setTitle(e.target.value)} placeholder="剧名" />
-                <TInput value={logline} onChange={e => setLogline(e.target.value)} placeholder="一句话简介（可空）" />
-                <textarea value={rolesText} onChange={e => setRolesText(e.target.value)} rows={2} placeholder="登场角色，每行一个：角色名|性格" style={taStyle} />
-                <textarea value={body} onChange={e => setBody(e.target.value)} rows={7} placeholder="正文（角色名：台词 / 动作写进圆括号）" style={taStyle} />
+        <TModal open title="我来写一出" width={360} onClose={saving ? undefined : close} footer={
+            <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
+                <TButton disabled={saving} onClick={close}>取消</TButton>
+                <TButton variant="primary" disabled={saving || !title.trim() || !body.trim()} onClick={submit}>{saving ? '投稿中…' : '投稿'}</TButton>
             </div>
+        }>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8, maxHeight: '52vh', overflowY: 'auto' }}>
+                <TInput readOnly={saving} value={title} onChange={e => setTitle(e.target.value)} placeholder="剧名" />
+                <TInput readOnly={saving} value={logline} onChange={e => setLogline(e.target.value)} placeholder="一句话简介（可空）" />
+                <textarea readOnly={saving} value={rolesText} onChange={e => setRolesText(e.target.value)} rows={2} placeholder="登场角色，每行一个：角色名|性格" style={taStyle} />
+                <textarea readOnly={saving} value={body} onChange={e => setBody(e.target.value)} rows={7} placeholder="正文（角色名：台词 / 动作写进圆括号）" style={taStyle} />
+            </div>
+            {confirmDialog}
         </TModal>
     );
 };
 
 // ============ 弹窗：LLM 代写（可选风格） ============
-const LLMScriptModal: React.FC<{ open: boolean; onClose: () => void; apiConfig: any; addToast?: (m: string, t?: any) => void; onSaved: () => void }> = ({ open, onClose, apiConfig, addToast, onSaved }) => {
+const LLMScriptModal: React.FC<{ open: boolean; onClose: () => void; apiConfig: any; addToast?: (m: string, t?: any) => void; onSave: (draft: ScriptDraft) => Promise<boolean> }> = ({ open, onClose, apiConfig, addToast, onSave }) => {
     const [brief, setBrief] = useState(''); const [presetKey, setPresetKey] = useState(''); const [presetPrompt, setPresetPrompt] = useState(''); const [busy, setBusy] = useState(false);
     const gen = async () => {
-        const api = await resolveTheaterApi(apiConfig);
-        if (!api) { addToast?.('没配 API', 'error'); return; }
         setBusy(true);
-        try { const p = await generateScript(brief.trim() || '自由发挥，写一出有意思的短剧', api, presetPrompt || undefined); const s: VRScript = { id: tid('scr'), title: p.title, logline: p.logline, roles: p.roles, body: p.body, authorId: 'llm', authorName: 'AI 编剧', source: 'llm', createdAt: Date.now() }; await DB.saveVRScript(s); addToast?.(`写好了《${s.title}》`, 'success'); setBrief(''); setPresetKey(''); setPresetPrompt(''); onSaved(); }
+        try {
+            const api = await resolveTheaterApi(apiConfig);
+            if (!api) { addToast?.('没配 API', 'error'); return; }
+            const { title, logline, roles, body } = await generateScript(brief.trim() || '自由发挥，写一出有意思的短剧', api, presetPrompt || undefined);
+            if (!await onSave({ title, logline, roles, body })) return;
+            setBrief(''); setPresetKey(''); setPresetPrompt(''); onClose();
+        }
         catch (e: any) { addToast?.('代写失败：' + (e?.message || ''), 'error'); }
         finally { setBusy(false); }
     };
@@ -703,10 +800,12 @@ const LLMScriptModal: React.FC<{ open: boolean; onClose: () => void; apiConfig: 
 const PolishModal: React.FC<{ open: boolean; onClose: () => void; apiConfig: any; body: string; addToast?: (m: string, t?: any) => void; onPolished: (body: string) => void }> = ({ open, onClose, apiConfig, body, addToast, onPolished }) => {
     const [presetKey, setPresetKey] = useState(''); const [presetPrompt, setPresetPrompt] = useState(''); const [extra, setExtra] = useState(''); const [busy, setBusy] = useState(false);
     const run = async () => {
-        const api = await resolveTheaterApi(apiConfig);
-        if (!api) { addToast?.('没配 API', 'error'); return; }
         setBusy(true);
-        try { const p = await polishScript(body, presetPrompt, extra, api); onPolished(p.body); }
+        try {
+            const api = await resolveTheaterApi(apiConfig);
+            if (!api) { addToast?.('没配 API', 'error'); return; }
+            const p = await polishScript(body, presetPrompt, extra, api); onPolished(p.body);
+        }
         catch (e: any) { addToast?.('润色失败：' + (e?.message || ''), 'error'); }
         finally { setBusy(false); }
     };
@@ -721,7 +820,8 @@ const PolishModal: React.FC<{ open: boolean; onClose: () => void; apiConfig: any
 };
 
 // ============ 上传 txt ============
-const UploadButton: React.FC<{ onParsed: (p: { title: string; logline: string; roles: VRPlayRole[]; body: string }) => void }> = ({ onParsed }) => {
+const UploadButton: React.FC<{ onParsed: (draft: ScriptDraft) => Promise<boolean>; addToast?: (m: string, t?: any) => void }> = ({ onParsed, addToast }) => {
+    const [importing, setImporting] = useState(false);
     const inputRef = React.useRef<HTMLInputElement>(null);
     const dlTemplate = () => shareOrDownloadFile({
         content: SCRIPT_TEMPLATE,
@@ -731,9 +831,22 @@ const UploadButton: React.FC<{ onParsed: (p: { title: string; logline: string; r
     });
     return (
         <>
-            <TButton size="sm" icon={<UploadSimple size={13} weight="bold" />} onClick={() => inputRef.current?.click()}>传 txt</TButton>
+            <TButton disabled={importing} size="sm" icon={<UploadSimple size={13} weight="bold" />} onClick={() => inputRef.current?.click()}>{importing ? '导入中…' : '传 txt'}</TButton>
             <TButton size="sm" icon={<DownloadSimple size={13} weight="bold" />} onClick={dlTemplate}>模板</TButton>
-            <input ref={inputRef} type="file" accept=".txt,text/plain" className="hidden" onChange={async (e) => { const f = e.target.files?.[0]; if (!f) return; const text = await f.text(); onParsed(parseUploadedScript(text, f.name.replace(/\.txt$/i, ''))); e.target.value = ''; }} />
+            <input ref={inputRef} type="file" accept=".txt,text/plain" className="hidden" disabled={importing} onChange={async e => {
+                const file = e.target.files?.[0];
+                if (!file) return;
+                e.target.value = '';
+                setImporting(true);
+                try {
+                    const text = await file.text();
+                    await onParsed(parseUploadedScript(text, file.name.replace(/\.txt$/i, '')));
+                } catch {
+                    addToast?.('读取剧本文件失败', 'error');
+                } finally {
+                    setImporting(false);
+                }
+            }} />
         </>
     );
 };

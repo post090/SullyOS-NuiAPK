@@ -15,6 +15,7 @@ import { handleLocalBack } from '../utils/localBackHandlers';
 import { updateVirtualTimeIfChanged } from '../utils/blurPolicy';
 import {isHomeAssetDisposal,isHomeLeaveCancellation} from '../utils/homeAssetCancellation';
 import { processHomeMemoryAfterSave } from '../utils/homeMemoryPostHook';
+import { appendJournalMemory, JOURNAL_ARCHIVED, type JournalArchiveEvent } from '../utils/journalEditor';
 import { homeSharedRecipients } from '../utils/homeSharedEvents';
 import { homeRecords } from '../utils/homeRecords';
 import { readFriendFeed } from '../utils/friendFeed';
@@ -4178,6 +4179,16 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           setLastMsgTimestamp(Date.now());
       };
       window.addEventListener(PHONE_GENERATION_COMMITTED, phoneGenerationHandler);
+      const onJournalArchived = (event: Event) => {
+          const {charId, memory} = (event as CustomEvent<JournalArchiveEvent>).detail;
+          setCharacters(previous => previous.map(character => {
+              if (character.id !== charId) return character;
+              const next = { ...character, memories: appendJournalMemory(character.memories, memory) };
+              markAmsgStateDirty({ char: next, userProfile: userProfileRef.current, groups: groupsRef.current, realtimeConfig: realtimeConfigRef.current });
+              return next;
+          }));
+      };
+      window.addEventListener(JOURNAL_ARCHIVED, onJournalArchived);
       const phoneEvidenceSyncHandler = (event: Event) => {
           const link = (event as CustomEvent<PhoneEvidenceChatLink>).detail;
           setCharacters(previous => previous.map(character => {
@@ -4255,6 +4266,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
       return () => {
           window.removeEventListener('char-memos-updated', memosSyncHandler);
           window.removeEventListener(PHONE_GENERATION_COMMITTED, phoneGenerationHandler);
+          window.removeEventListener(JOURNAL_ARCHIVED, onJournalArchived);
           window.removeEventListener(PHONE_EVIDENCE_SYNCED, phoneEvidenceSyncHandler);
           window.removeEventListener(INVITATIONS_CHANGED, onVoyageMessage);
           window.removeEventListener(PERSONA_SIM_LOG_LANDED, personaSimLogLandedHandler);

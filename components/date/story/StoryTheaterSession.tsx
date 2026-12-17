@@ -75,6 +75,7 @@ import { processNewMessagesWithAutoArchive } from '../../../utils/memoryPalace/a
 import { incrementDigestRound, runCognitiveDigestion } from '../../../utils/memoryPalace';
 import StoryQuickPresetPanel from './StoryQuickPresetPanel';
 import { StoryAppearanceButton } from './StoryTheaterTheme';
+import { useLocalBackHandler } from '../../../hooks/useLocalBackHandler';
 import { shareOrDownloadFile } from '../../../utils/shareExport';
 import {
     buildStoryContinueInstruction,
@@ -340,6 +341,16 @@ const StoryTheaterSession: React.FC<Props> = ({ entry, preset, masks, onBack, on
     const longPressOrigin = useRef<{ x: number; y: number } | null>(null);
     const suppressNextSummaryClickRef = useRef(false);
     const sessionBusy = sending || Boolean(memoryStatus) || mutatingMessage;
+    const goBack = () => {
+        if (mutatingMessage) return;
+        if (editingMessage) setEditingMessage(null);
+        else if (deletingMessage) setDeletingMessage(null);
+        else if (messageMenu) setMessageMenu(null);
+        else if (showQuickPreset) setShowQuickPreset(false);
+        else if (showAffinityInput) setShowAffinityInput(false);
+        else if (!sessionBusy && !sendLock.current && !archiveLock.current) onBack();
+    };
+    useLocalBackHandler(() => { goBack(); return true; }, 20);
 
     const loadMessages = useCallback(async () => {
         const rows = await DB.getMessagesByCharId(threadId, true);
@@ -1000,7 +1011,7 @@ const StoryTheaterSession: React.FC<Props> = ({ entry, preset, masks, onBack, on
     return <div className='relative h-full w-full flex flex-col bg-stone-100 text-slate-800'>
         <header className='meeting-story-header story-safe-header shrink-0 bg-stone-100/95 backdrop-blur border-b border-slate-200 z-10'>
             <div className='h-16 px-4 flex items-center gap-3'>
-                <button onClick={onBack} className='w-9 h-9 rounded-full grid place-items-center'><ArrowLeft size={20} /></button>
+                <button onClick={goBack} disabled={sessionBusy} aria-label="返回" className='w-9 h-9 rounded-full grid place-items-center disabled:opacity-30'><ArrowLeft size={20} /></button>
                 <div className='min-w-0 flex-1'><div className='text-[9px] tracking-[.24em] uppercase font-bold text-violet-500'>Story theater</div><h1 className='font-serif font-semibold truncate'>{entry.title}</h1></div>
                 {onOpenArchives && <button disabled={sending||!!memoryStatus} onClick={onOpenArchives} className='w-9 h-9 rounded-full grid place-items-center text-violet-600 disabled:opacity-30' title='查看事件盒与转化记忆' aria-label='查看事件盒与转化记忆'><Archive size={18} /></button>}
                 {onOpenVectorMemory && <button onClick={onOpenVectorMemory} className='w-9 h-9 rounded-full grid place-items-center text-violet-600' title='本剧情向量记忆' aria-label='本剧情向量记忆'><Database size={18} /></button>}

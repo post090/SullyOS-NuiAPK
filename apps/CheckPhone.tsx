@@ -6,6 +6,7 @@ import { DB } from '../utils/db';
 import { CharacterProfile, PhoneEvidence, PhoneCustomApp, PhoneContact, PhoneSimLog, ConvTopic, AiSession, AiServiceKind, TavernCard, APIConfig, DialogueApiConfig } from '../types';
 import { ContextBuilder } from '../utils/context';
 import Modal from '../components/os/Modal';
+import BackButton from '../components/os/BackButton';
 import { useConfirmDialog } from '../hooks/useConfirmDialog';
 import { useModalOpenMarker } from '../utils/modalOpenMarker';
 import TokenImg from '../components/os/TokenImg';
@@ -52,6 +53,27 @@ const AI_SERVICES: { id: AiServiceKind; name: string; tagline: string; accent: s
     { id: 'claude', name: '深度对话', tagline: '树洞 · 当面不会说的真心话都在这', accent: '#a78bfa' },
     { id: 'tavern', name: '酒馆', tagline: '角色扮演 · TA 自己捏卡跟 AI 对戏', accent: '#fb7185' },
 ];
+
+// 请求可跨查手机的卸载和重开。重新授权只对新请求生效。
+const aiSyncRevocations = new Map<string, symbol>();
+
+const beginAiCardSync = ({ id, phoneState }: CharacterProfile) => {
+    if (phoneState?.sendToChat === false) return;
+    const started = aiSyncRevocations.get(id);
+    return async (session: AiSession, lines: { isMe: boolean; text: string }[], refresh = false) => {
+        const owner = await DB.getCharacter(id);
+        if (!owner || owner.phoneState?.sendToChat === false || aiSyncRevocations.get(id) !== started) return;
+        const svcName = AI_SERVICES.find(x => x.id === session.service)!.name;
+        const body = lines.map(t => `${t.isMe ? '我' : session.serviceName}: ${t.text}`).join('\n');
+        const verb = session.service === 'tavern' ? '对戏' : '对话';
+        const action = refresh ? '和 AI 的对话' : `和「${session.serviceName}」的${verb}`;
+        await DB.saveMessage({
+            charId: id, role: 'assistant', type: 'phone_card',
+            content: `[你手机的智能体 App·${svcName}] 你${action}「${session.title}」：\n${body}`,
+            metadata: { phoneCard: { app: '智能体', kind: `ai_${session.service}`, service: session.service, serviceName: session.serviceName, title: session.title, detail: body } },
+        });
+    };
+};
 
 // 智能体长会话自动总结（参考 TRPG 范式）：超过这么多「条」(行) 触发一次总结
 const AI_SUMMARY_THRESHOLD = 100;
@@ -177,9 +199,7 @@ const TermHeader: React.FC<{ title: string; sub?: string; accent: string; onBack
         <div className="shrink-0 z-20">
             <StatusStrip />
             <div className="h-14 flex items-center justify-between px-4">
-                <button onClick={onBack} className="w-9 h-9 -ml-1 rounded-full flex items-center justify-center text-white/80 bg-white/[0.05] border border-white/[0.08] active:scale-90 transition">
-                    <CaretLeft size={18} weight="bold" />
-                </button>
+                <BackButton onClick={onBack} className="w-9 h-9 flex items-center justify-center text-white/80 bg-white/[0.05] border border-white/[0.08]" />
                 <div className="flex-1 text-center px-2">
                     <div className="text-[15px] font-semibold text-white tracking-wide truncate">{title}</div>
                     {sub && <div className="text-[10px] tracking-[0.2em] uppercase mt-0.5" style={{ color: accent }}>{sub}</div>}
@@ -333,6 +353,8 @@ const CheckPhone: React.FC = () => {
     const [aiMenu, setAiMenu] = useState<{ kind: 'session' | 'card'; id: string } | null>(null);
     const [aiEdit, setAiEdit] = useState<{ kind: 'session' | 'card'; id: string; title?: string; name?: string; emoji?: string; persona?: string; scenario?: string; cardKind?: 'character' | 'world' } | null>(null);
     const [aiCardView, setAiCardView] = useState<string | null>(null); // 点击角色卡：看 TA 用这张玩过哪些
+    const currentAiCard = useRef<string | null>(null);
+    currentAiCard.current = activeAppId === 'aiagent' ? aiCardView : null;
     const [aiTurnMenu, setAiTurnMenu] = useState<number | null>(null);          // 长按会话里某条内容：动作菜单（编辑/删除）
     const [aiTurnEdit, setAiTurnEdit] = useState<{ idx: number; text: string } | null>(null);
     const [tavernStyle, setTavernStyle] = useState<string>(() => { try { return localStorage.getItem('cp_tavern_style') || 'dark'; } catch { return 'dark'; } });
@@ -355,7 +377,7 @@ const CheckPhone: React.FC = () => {
 
     // 二次确认弹窗：所有删除/移除/清空都先走这里
     const { requestConfirm, confirmDialog } = useConfirmDialog();
-    useModalOpenMarker(showContactModal);
+    useModalOpenMarker(showContactModal || !!evidenceMenu || !!aiMenu || aiTurnMenu !== null);
     const askConfirm = (opts: { title: string; desc?: string; confirmLabel?: string; danger?: boolean; onConfirm: () => void }) => {
         void requestConfirm({
             title: opts.title,
@@ -476,6 +498,12 @@ const CheckPhone: React.FC = () => {
 
     const handleSelectChar = (c: CharacterProfile) => {
         setTargetChar(c);
+        setSelectedChatRecord(null);
+        setEvidenceMenu(null);
+        setAiMenu(null);
+        setAiTurnMenu(null);
+        setAiCardView(null);
+        setShowContactModal(false);
         setView('phone');
         setActiveAppId('home');
         setSelectedEvidenceRecord(null);
@@ -497,10 +525,18 @@ const CheckPhone: React.FC = () => {
         setPage(0);
     };
 
-    // 系统返回手势：聊天记录详情 → 证物详情 → 智能体会话回列表 → 内部小 App 回主屏 → 退回选人页 → 关 App
+    const closeChatDetail = () => {
+        setSelectedChatRecord(null);
+        setActiveAppId('chat');
+    };
+
     useBackGuard([
-        [!!selectedChatRecord, () => setSelectedChatRecord(null)],
-        [!!selectedEvidenceRecord, () => { setSelectedEvidenceRecord(null); setActiveAppId(evidenceBackAppId); }],
+        [showContactModal, () => setShowContactModal(false)],
+        [!!evidenceMenu, () => setEvidenceMenu(null)],
+        [!!aiMenu, () => setAiMenu(null)],
+        [aiTurnMenu !== null, () => setAiTurnMenu(null)],
+        [activeAppId === 'chat_detail', closeChatDetail],
+        [activeAppId === 'evidence_detail', () => { setSelectedEvidenceRecord(null); setActiveAppId(evidenceBackAppId); }],
         [activeAppId === 'ai_session', () => { setSelectedAiSessionId(null); setActiveAppId('aiagent'); }],
         [view === 'phone' && activeAppId !== 'home', () => setActiveAppId('home')],
         [view === 'phone', handleExitPhone],
@@ -509,11 +545,12 @@ const CheckPhone: React.FC = () => {
     // 切换「查手机内容是否同步到私聊」（默认开）
     const toggleSendToChat = () => {
         if (!targetChar) return;
-        const next = !(targetChar.phoneState?.sendToChat !== false);
-        updateCharacter(targetChar.id, {
-            phoneState: { ...targetChar.phoneState, records: targetChar.phoneState?.records || [], sendToChat: next },
-        });
-        addToast(next ? '已开启 · 查手机内容会同步到私聊' : '已关闭 · 查手机内容仅本地可见', 'info');
+        const next = targetChar.phoneState?.sendToChat === false;
+        if (!next) aiSyncRevocations.set(targetChar.id, Symbol());
+        updateCharacter(targetChar.id, cur => ({
+            phoneState: { ...cur.phoneState, records: cur.phoneState?.records || [], sendToChat: next },
+        }));
+        addToast(next ? '已开启自动同步到私聊' : '已关闭自动同步到私聊', 'info');
     };
 
     // 打开 Messages：把已读时间戳推到现在 → 清掉未读红点
@@ -561,10 +598,7 @@ const CheckPhone: React.FC = () => {
             await DB.deleteMessage(record.systemMessageId);
         }
 
-        if (selectedChatRecord?.id === record.id) {
-            setActiveAppId('chat');
-            setSelectedChatRecord(null);
-        }
+        if (selectedChatRecord?.id === record.id) closeChatDetail();
         if (selectedEvidenceRecord?.id === record.id) {
             setActiveAppId(evidenceBackAppId);
             setSelectedEvidenceRecord(null);
@@ -592,8 +626,7 @@ const CheckPhone: React.FC = () => {
         updateCharacter(targetChar.id, {
             phoneState: { ...targetChar.phoneState, records: all.filter(r => r.type !== 'chat') },
         });
-        setSelectedChatRecord(null);
-        setActiveAppId('chat');
+        closeChatDetail();
         addToast('已清空全部聊天记录', 'success');
         trackEvent('清空全部聊天归档');
     };
@@ -1013,13 +1046,12 @@ ${realCharRule}
     const handleGenerateAiAgent = async (service: AiServiceKind) => {
 
         if (!targetChar || !effectiveApiConfig.apiKey) { addToast('配置错误', 'error'); return; }
+        const syncAiCard = beginAiCardSync(targetChar);
         setIsLoading(true);
         trackEvent('偷看 AI 助手使用记录', { service });
         try {
             const { recentMsgs } = await buildAiContext(targetChar);
             const userName = userProfile?.name || '用户';
-            const pushToChat = targetChar.phoneState?.sendToChat !== false;
-            const svcName = AI_SERVICES.find(s => s.id === service)?.name || 'AI';
 
             let task = '';
             if (service === 'assistant') {
@@ -1113,19 +1145,8 @@ ${AI_VENDOR_LORE}
 
             if (!newSessions.length) { addToast('没抓到内容，再试一次', 'error'); return; }
 
-            // 漏风：跟随查手机全局 sendToChat —— 开则往私聊塞一张卡片。
-            // 措辞同样是「你自己手机上的 AI 记录」，第二人称，不暗示用户在偷看。
-            if (pushToChat) {
-                for (const sess of newSessions) {
-                    // 放全文（卡片可折叠，进上下文也是完整记录），不再只取头两条
-                    const full = parseTranscript(sess.transcript)
-                        .map(t => `${t.isMe ? '我' : sess.serviceName}: ${t.text}`).join('\n');
-                    await DB.saveMessage({
-                        charId: targetChar.id, role: 'assistant', type: 'phone_card',
-                        content: `[你手机的智能体 App·${svcName}] 你和 AI 的对话「${sess.title}」：\n${full}`,
-                        metadata: { phoneCard: { app: '智能体', kind: `ai_${service}`, service, serviceName: sess.serviceName, title: sess.title, detail: full } },
-                    } as any);
-                }
+            for (const session of newSessions) {
+                await syncAiCard?.(session, parseTranscript(session.transcript), true);
             }
 
             updateCharacter(targetChar.id, (cur) => ({
@@ -1167,22 +1188,6 @@ ${AI_VENDOR_LORE}
         }));
     };
 
-    // 漏风：跟随全局 sendToChat，往私聊补一张痕迹卡（措辞第二人称，不暗示用户偷看）。
-    // 传进来的 lines 原样放进去（调用方决定放整段还是这一轮），不再内部截断。
-    const syncAiCardToChat = async (session: AiSession, lines: { isMe: boolean; text: string }[]) => {
-        if (!targetChar || targetChar.phoneState?.sendToChat === false) return;
-        const svcName = AI_SERVICES.find(x => x.id === session.service)?.name || 'AI';
-        const body = lines.map(t => `${t.isMe ? '我' : session.serviceName}: ${t.text}`).join('\n');
-        const verb = session.service === 'tavern' ? '对戏' : '对话';
-        try {
-            await DB.saveMessage({
-                charId: targetChar.id, role: 'assistant', type: 'phone_card',
-                content: `[你手机的智能体 App·${svcName}] 你和「${session.serviceName}」的${verb}「${session.title}」：\n${body}`,
-                metadata: { phoneCard: { app: '智能体', kind: `ai_${session.service}`, service: session.service, serviceName: session.serviceName, title: session.title, detail: body } },
-            } as any);
-        } catch (e) { console.error('ai card sync failed', e); }
-    };
-
     // 长会话自动总结（参考 TRPG）：超 AI_SUMMARY_THRESHOLD 条就把旧剧情压成前情提要、折叠归档原文
     const maybeSummarizeSession = async (sessionId: string, latestTranscript: string) => {
         if (!targetChar) return;
@@ -1217,12 +1222,15 @@ ${olderText}
         } catch (e) { console.error('ai summary failed', e); }
     };
 
+    const reportAiSyncFailure = () => addToast('会话已保存，同步到私聊失败', 'error');
+
     // 互动续写：assistant/claude = 你替机主问、AI 答；tavern = 你以卡片身份回、机主本色反应
     const handleAiSend = async () => {
 
         const session = selectedAiSession;
         const text = aiInput.trim();
         if (!session || !text || !targetChar || !effectiveApiConfig.apiKey) return;
+        const syncAiCard = beginAiCardSync(targetChar);
         const isTavern = session.service === 'tavern';
         setAiSending(true);
         setAiInput('');
@@ -1265,7 +1273,7 @@ ${olderText}
             const full = `${transcript}\n${replyPrefix}: ${reply}`;
             const now = Date.now();
             patchAiSession(session.id, (s) => ({ ...s, transcript: full, updatedAt: now }));
-            await syncAiCardToChat(session, [{ isMe: myPrefix === '我', text }, { isMe: replyPrefix === '我', text: reply }]);
+            await syncAiCard?.(session, [{ isMe: myPrefix === '我', text }, { isMe: replyPrefix === '我', text: reply }]).catch(reportAiSyncFailure);
             await maybeSummarizeSession(session.id, full);
         } catch (e) {
             console.error(e);
@@ -1281,6 +1289,7 @@ ${olderText}
 
         const session = selectedAiSession;
         if (!session || !targetChar || !effectiveApiConfig.apiKey || aiSending) return;
+        const syncAiCard = beginAiCardSync(targetChar);
         const isTavern = session.service === 'tavern';
         setAiSending(true);
         try {
@@ -1307,7 +1316,7 @@ ${olderText}
             const transcript = `${session.transcript}\n${out}`;
             const now = Date.now();
             patchAiSession(session.id, (s) => ({ ...s, transcript, updatedAt: now }));
-            await syncAiCardToChat(session, parseTranscript(transcript).slice(-2));
+            await syncAiCard?.(session, parseTranscript(transcript).slice(-2)).catch(reportAiSyncFailure);
             await maybeSummarizeSession(session.id, transcript);
         } catch (e) {
             console.error(e);
@@ -1420,6 +1429,7 @@ ${olderText}
     const handlePlayCard = async (card: TavernCard) => {
 
         if (!targetChar || !effectiveApiConfig.apiKey) { addToast('配置错误', 'error'); return; }
+        const syncAiCard = beginAiCardSync(targetChar);
         setIsLoading(true);
         trackEvent('用角色卡开一局');
         try {
@@ -1447,7 +1457,8 @@ ${olderText}
                     },
                 },
             }));
-            await syncAiCardToChat(sess, parseTranscript(sess.transcript));
+            await syncAiCard?.(sess, parseTranscript(sess.transcript)).catch(reportAiSyncFailure);
+            if (currentAiCard.current !== card.id) return;
             setAiCardView(null);
             setSelectedAiSessionId(sess.id);
             setActiveAppId('ai_session');
@@ -2228,7 +2239,7 @@ ${olderText}
 
         return (
             <SubAppShell>
-                <TermHeader title={selectedChatRecord.title} sub="归档 · 只读" accent={accent} onBack={() => setActiveAppId('chat')} />
+                <TermHeader title={selectedChatRecord.title} sub="归档 · 只读" accent={accent} onBack={closeChatDetail} />
                 <div className="flex-1 overflow-y-auto px-4 py-3 space-y-3 no-scrollbar overscroll-contain min-h-0">
                     {hiddenCount > 0 && (
                         <button onClick={() => setTranscriptExpanded(true)}
@@ -3372,7 +3383,7 @@ ${olderText}
     //  HOME DESKTOP (mirrors the reference design)
     // ============================================================
     const renderHomePage = () => (
-        <div className="w-1/2 h-full overflow-y-auto no-scrollbar overscroll-none px-6 pt-2 pb-32">
+        <div {...(page !== 0 ? { inert: '' } : {})} className="w-1/2 h-full overflow-y-auto no-scrollbar overscroll-none px-6 pt-2 pb-32">
             {/* Header */}
             <div className="flex items-start justify-between mb-5">
                 <div className="min-w-0">
@@ -3511,7 +3522,7 @@ ${olderText}
     );
 
     const renderAppsPage = () => (
-        <div className="w-1/2 h-full overflow-y-auto no-scrollbar overscroll-none px-6 pt-4 pb-32">
+        <div {...(page !== 1 ? { inert: '' } : {})} className="w-1/2 h-full overflow-y-auto no-scrollbar overscroll-none px-6 pt-4 pb-32">
             <div className="flex items-center justify-between mb-6">
                 <button onClick={() => setPage(0)} className="flex items-center gap-1 text-white/50 text-[12px]">
                     <CaretLeft size={14} weight="bold" /> Home
@@ -3524,7 +3535,7 @@ ${olderText}
                     const accent = app.color || '#8b9cff';
                     const count = records.filter(r => r.type === app.id).length;
                     return (
-                        <div key={app.id} className="relative group">
+                        <div key={app.id} className="relative">
                             <button onClick={() => setActiveAppId(app.id)}
                                 className="w-full rounded-[24px] p-4 text-left overflow-hidden border border-white/[0.07] bg-white/[0.035] backdrop-blur-xl active:scale-[0.98] transition min-h-[130px] flex flex-col justify-between">
                                 <div className="absolute -top-8 -right-8 w-28 h-28 rounded-full blur-2xl opacity-50 pointer-events-none"
@@ -3539,8 +3550,10 @@ ${olderText}
                                     <div className="h-[3px] w-8 rounded-full mt-2" style={{ background: `linear-gradient(90deg, ${accent}, transparent)` }} />
                                 </div>
                             </button>
-                            <button onClick={() => handleDeleteApp(app.id)}
-                                className="absolute -top-1.5 -right-1.5 w-5 h-5 bg-rose-500 text-white rounded-full flex items-center justify-center text-[12px] leading-none opacity-0 group-hover:opacity-100 transition z-20 shadow-md">×</button>
+                            <button type="button" aria-label={`卸载「${app.name}」`} onClick={() => handleDeleteApp(app.id)}
+                                className="absolute top-1 right-1 w-10 h-10 text-rose-300 rounded-full flex items-center justify-center hover:bg-rose-500/15 focus-visible:ring-2 focus-visible:ring-rose-300 active:scale-90 transition z-20">
+                                <Trash size={18} weight="bold" />
+                            </button>
                         </div>
                     );
                 })}
@@ -3596,7 +3609,7 @@ ${olderText}
                 {totalPages > 1 && (
                     <div className="absolute bottom-[88px] left-1/2 -translate-x-1/2 flex gap-2 z-40">
                         {Array.from({ length: totalPages }).map((_, i) => (
-                            <button key={i} onClick={() => setPage(i)}
+                            <button key={i} aria-label={i === 0 ? '机内桌面' : '我的应用'} aria-pressed={page === i} onClick={() => setPage(i)}
                                 className="rounded-full transition-all"
                                 style={{ width: page === i ? 18 : 6, height: 6, background: page === i ? 'rgba(255,255,255,0.85)' : 'rgba(255,255,255,0.3)' }} />
                         ))}

@@ -5,7 +5,9 @@ import React, { useState, useEffect, useRef } from 'react';
 import { useOS } from '../context/OSContext';
 import { useBackGuard } from '../hooks/useBackGuard';
 import { DB } from '../utils/db';
-import { CharacterProfile, DiaryEntry, StickerData, DiaryPage, MemoryFragment, type JournalAppearance } from '../types';
+import { CharacterProfile, DiaryEntry, StickerData, DiaryPage, type JournalAppearance } from '../types';
+import { archiveJournal } from '../utils/journalArchive';
+import { canLeaveJournal, isCurrentJournalEdit, journalPages, startJournalEdit, type JournalEdit } from '../utils/journalEditor';
 import { ContextBuilder } from '../utils/context';
 import { processImage } from '../utils/file';
 import Modal from '../components/os/Modal';
@@ -14,7 +16,7 @@ import { isImageValue } from '../utils/blobRef';
 import { safeResponseJson, extractJson } from '../utils/safeApi';
 import { isTruncatedCompletionAtOutputLimit, MIN_FIXED_OUTPUT_TOKENS, outputLimitIncompleteMessage } from '../utils/outputLimit';
 import { normalizeMessageContent } from '../utils/messageFormat';
-import { injectMemoryPalace, ingestDiaryToPalace, resolveMemoryPalaceLlm, type DiaryIngestResult } from '../utils/memoryPalace/pipeline';
+import { injectMemoryPalace, resolveMemoryPalaceLlm, type DiaryIngestResult } from '../utils/memoryPalace/pipeline';
 import { getRoomLabel } from '../utils/memoryPalace/types';
 import { buildTaskSupervisionContext } from '../utils/taskContextInjector';
 import { Sparkle, Archive } from '@phosphor-icons/react';
@@ -81,7 +83,7 @@ const getLocalDateStr = () => {
 };
 
 const JournalApp: React.FC = () => {
-    const { closeApp, characters, activeCharacterId, apiConfig, addToast, userProfile, updateCharacter, memoryPalaceConfig, characterGroups, theme } = useOS();
+    const { closeApp, characters, activeCharacterId, apiConfig, addToast, userProfile, memoryPalaceConfig, characterGroups, theme } = useOS();
     const { requestConfirm, confirmDialog } = useConfirmDialog({ portal: true });
     // 预览草稿只活在当前 JournalApp 会话里，不写 theme/localStorage。状态放在
     // App 顶层，才能在选择页、列表页与书写页之间切换时继续预览同一套 CSS。
@@ -105,12 +107,13 @@ const JournalApp: React.FC = () => {
     const [journalGroupId, setJournalGroupId] = useState<string>(GROUP_FILTER_ALL); // 选日记本页的分组筛选
     const [diaries, setDiaries] = useState<DiaryEntry[]>([]);
     const [currentEntry, setCurrentEntry] = useState<DiaryEntry | null>(null);
-    const [selectedDate, setSelectedDate] = useState<string>(getLocalDateStr());
+    const edit = useRef<JournalEdit | null>(null);
 
 
     // Editor State
     const [isThinking, setIsThinking] = useState(false);
-    const [archivingId, setArchivingId] = useState<string | null>(null);
+    const [archivingIds, setArchivingIds] = useState<string[]>([]);
+    const archiving = currentEntry !== null && archivingIds.includes(currentEntry.id);
     const [archiveResult, setArchiveResult] = useState<{
         date: string;
         charName: string;
@@ -138,13 +141,19 @@ const JournalApp: React.FC = () => {
     const readSequence = useRef(0);
     const [ready, setReady] = useState(false);
     const [saving, setSaving] = useState(false);
-    const savedPage = useRef('');
-    const leaveEditor = async () => {
-        if (saving || isThinking) return;
-        if (JSON.stringify(currentEntry?.userPage) !== savedPage.current && !(await requestConfirm({
+    const savedPages = useRef('');
+    const leaveEditor = async (next?: () => void) => {
+        const started = edit.current;
+        const dirty = currentEntry !== null && journalPages(currentEntry) !== savedPages.current;
+        const allowed = await canLeaveJournal(saving || isThinking, dirty, () => requestConfirm({
             title: '放弃未保存的日记？', message: '本次修改的文字和贴纸将丢失。', variant: 'danger', confirmText: '放弃修改',
-        }))) return;
-        setMode('calendar');
+        }));
+        if (!allowed || edit.current !== started) return;
+        if (next) next();
+        else {
+            edit.current = null;
+            setMode('calendar');
+        }
     };
 
     useBackGuard([
@@ -159,11 +168,16 @@ const JournalApp: React.FC = () => {
     useEffect(() => {
         if (characters.length > 0 && activeCharacterId) {
             const initial = characters.find(c => c.id === activeCharacterId);
-            if (initial) handleCharSelect(initial);
+            if (initial) {
+                if (mode === 'write') void leaveEditor(() => handleCharSelect(initial));
+                else handleCharSelect(initial);
+            }
         }
         // Load custom stickers from new journal store
         DB.getJournalStickers().then(setCustomStickers);
     }, [activeCharacterId]);
+
+    useEffect(() => () => { edit.current = null; }, []);
 
     const loadDiaries = async (charId: string) => {
         if (charId !== owner.current) return;
@@ -182,6 +196,7 @@ const JournalApp: React.FC = () => {
     };
 
     const handleCharSelect = (char?: CharacterProfile) => {
+        edit.current = null;
         owner.current = char?.id ?? '';
         readSequence.current++;
         setSelectedChar(char || null);
@@ -191,31 +206,31 @@ const JournalApp: React.FC = () => {
         setMode(char ? 'calendar' : 'select');
         if (char) void loadDiaries(char.id);
     };
-    useAppShortcut(ShortcutAppID.Journal, intent => handleCharSelect(characters.find(c => c.id === intent.characterId)));
+    useAppShortcut(ShortcutAppID.Journal, (intent, isCurrent) => {
+        const select = () => {
+            if (isCurrent()) handleCharSelect(characters.find(c => c.id === intent.characterId));
+        };
+        if (mode === 'write') void leaveEditor(select);
+        else select();
+    });
 
     const openEntry = (date: string) => {
         if (!ready) return;
         const existing = diaries.find(d => d.date === date);
-        savedPage.current = JSON.stringify(existing?.userPage ?? { text: '', paperStyle: 'grid', stickers: [] });
-        if (existing) {
-            setCurrentEntry(existing);
-            // Default to char tab if they replied
-            setActiveTab(existing.charPage ? 'char' : 'user');
-        } else {
-            // New Entry — 打 autoSync=true, 后续不在列表里显示手动归档按钮
-            setCurrentEntry({
-                id: `diary-${Date.now()}`,
-                charId: selectedChar!.id,
-                date: date,
-                userPage: { text: '', paperStyle: 'grid', stickers: [] },
-                timestamp: Date.now(),
-                isArchived: false,
-                autoSync: true,
-            });
-            setActiveTab('user');
-        }
+        const entry: DiaryEntry = existing ?? {
+            id: `diary-${Date.now()}`,
+            charId: selectedChar!.id,
+            date,
+            userPage: { text: '', paperStyle: 'grid', stickers: [] },
+            timestamp: Date.now(),
+            isArchived: false,
+            autoSync: true,
+        };
+        edit.current = startJournalEdit(entry);
+        savedPages.current = journalPages(entry);
+        setCurrentEntry(entry);
+        setActiveTab(entry.charPage ? 'char' : 'user');
         setMode('write');
-        setSelectedDate(date);
         setSelectedStickerId(null); // Reset selection
         trackEvent('进入日记书写页');
     };
@@ -324,16 +339,17 @@ const JournalApp: React.FC = () => {
 
     const saveEntry = async (options: { silent?: boolean } = {}) => {
         if (!currentEntry || !selectedChar) return;
+        const started = edit.current;
         setSaving(true);
         try {
             const card = currentEntry.chatCardMessageId && currentEntry.charPage
                 ? buildDiaryCardPayload(currentEntry, selectedChar) : undefined;
             const saved = await DB.saveDiary(currentEntry, card);
-            if (owner.current !== selectedChar.id) return;
-            savedPage.current = JSON.stringify(saved.userPage);
-            if (saved.chatCardMessageId !== currentEntry.chatCardMessageId) {
-                setCurrentEntry(prev => prev && {...prev, chatCardMessageId: saved.chatCardMessageId});
-            }
+            if (!isCurrentJournalEdit(edit.current, started, saved)) return;
+            savedPages.current = journalPages(saved);
+            setCurrentEntry(prev => prev && {
+                ...prev, chatCardMessageId: saved.chatCardMessageId, isArchived: prev.isArchived || saved.isArchived,
+            });
             await loadDiaries(saved.charId);
             if (!options.silent) addToast('日记已保存', 'success');
             if (!options.silent) trackEvent('保存日记');
@@ -476,6 +492,8 @@ const JournalApp: React.FC = () => {
             return;
         }
 
+        const started = edit.current;
+        const isCurrent = () => isCurrentJournalEdit(edit.current, started, currentEntry);
         const isRewrite = Boolean(currentEntry.charPage);
         if (isRewrite) {
             const confirmed = await requestConfirm({
@@ -484,7 +502,7 @@ const JournalApp: React.FC = () => {
                 confirmText: '重新写',
                 variant: 'warning',
             });
-            if (!confirmed) return;
+            if (!confirmed || !isCurrent()) return;
         }
         setIsThinking(true);
         addToast(isRewrite ? `正在请 ${selectedChar.name} 重新写这篇日记…` : `正在请 ${selectedChar.name} 写交换日记…`, 'info');
@@ -494,6 +512,7 @@ const JournalApp: React.FC = () => {
             // 生成前仍要把用户页草稿落库，但这是重写流程的内部步骤，不能冒充用户
             // 主动点了“保存”。旧代码在这里直接 saveEntry()，于是循环按钮先弹“日记已保存”。
             await saveEntry({ silent: true });
+            if (!isCurrent()) return;
             await injectMemoryPalace(selectedChar, undefined, currentEntry.userPage.text);
             const characterContextInput = { char: selectedChar, user: userProfile };
             let systemPrompt = '';
@@ -606,12 +625,14 @@ Structure:
                 stickers: charStickers
             };
 
+            if (!isCurrent()) return;
             const updatedEntry = { ...currentEntry, charPage };
             const synced = await DB.saveDiary(updatedEntry, buildDiaryCardPayload(updatedEntry, selectedChar));
-            if (owner.current !== selectedChar.id) return;
+            if (!isCurrent()) return;
             setCurrentEntry(synced);
-            savedPage.current = JSON.stringify(synced.userPage);
+            savedPages.current = journalPages(synced);
             await loadDiaries(selectedChar.id);
+            if (!isCurrent()) return;
             setActiveTab('char');
             addToast(isRewrite ? '角色日记已重新写好 · 已同步到聊天' : '对方已回复 · 已同步到聊天', 'success');
 
@@ -633,14 +654,19 @@ Structure:
     // 避免被 mergePalaceFragmentsIntoMemories 误合并到当天聊天那条 palace bullets 里。
     // 召回链路不看 mood,只是元数据 / UI 徽章,所以两种 mood 都正常进 chat 上下文。
     const handleArchiveDiary = async (diary: DiaryEntry) => {
-        if (!selectedChar || diary.isArchived) return;
+        if (!selectedChar || diary.isArchived || saving || isThinking || archiving) return;
+        if (journalPages(diary) !== savedPages.current) {
+            addToast('请先保存修改再归档', 'info');
+            return;
+        }
         if (!apiConfig.apiKey) { addToast('请先配置主 API', 'error'); return; }
         if (!diary.userPage.text.trim() && !diary.charPage?.text?.trim()) {
             addToast('日记内容为空,无法归档', 'info');
             return;
         }
 
-        setArchivingId(diary.id);
+        const started = edit.current;
+        setArchivingIds(ids => [...ids, diary.id]);
         trackEvent('归档日记进神经链接');
 
         // 主 API 散文式总结 — 当宫殿没开 / 副 API 缺失 / 提取为空时的 fallback
@@ -702,75 +728,27 @@ ${charPart}
         };
 
         try {
-            // 1. 如果开了宫殿,先走副 API 一次提取,成败决定神经链接走哪条路径
-            let palaceResult: DiaryIngestResult | null = null;
-            if (selectedChar.memoryPalaceEnabled) {
-                try {
-                    palaceResult = await ingestDiaryToPalace(
-                        selectedChar,
-                        diary.date,
-                        diary.userPage.text,
-                        diary.charPage?.text || '',
-                        resolveMemoryPalaceLlm(memoryPalaceConfig?.lightLLM, apiConfig),
-                        userProfile.name,
-                    );
-                } catch (e: any) {
-                    console.warn('🏰 [Journal] 入宫失败:', e);
-                    palaceResult = null;
-                }
-            } else {
-                palaceResult = { status: 'palace_disabled' };
-            }
-
-            // 2. 决定神经链接那条的 summary / mood
-            //    宫殿成功 (status==='done' 且 nodes 非空) → bullets 化, mood='diary_palace'
-            //    其它一切情况 → 主 API 散文 fallback, mood='diary'
-            let summary: string;
-            let mood: string;
-            let summaryOrigin: 'palace_bullets' | 'prose_fallback';
-            if (palaceResult && palaceResult.status === 'done' && palaceResult.nodes.length > 0) {
-                summary = palaceResult.nodes
-                    .map(n => `- ${(n.content || '').replace(/\n/g, ' ').trim()}`)
-                    .filter(line => line.length > 2)
-                    .join('\n');
-                mood = 'diary_palace';
-                summaryOrigin = 'palace_bullets';
-            } else {
-                summary = await generateProseSummary();
-                mood = 'diary';
-                summaryOrigin = 'prose_fallback';
-            }
-
-            // 3. 神经链接 (char.memories): date 对齐到日记当天
-            const newMem: MemoryFragment = {
-                id: `mem-diary-${Date.now()}`,
-                date: diary.date,
-                summary,
-                mood,
-            };
-            updateCharacter(selectedChar.id, {
-                memories: [...(selectedChar.memories || []), newMem],
-            });
-
-            // 4. 标记 isArchived 防止重复
-            const updatedDiary: DiaryEntry = { ...diary, isArchived: true };
-            await DB.saveDiary(updatedDiary);
-            setCurrentEntry(prev => prev?.id === diary.id ? {...prev, isArchived:true} : prev);
-            await loadDiaries(selectedChar.id);
-
-            // 5. 弹窗展示归档全貌
+            const { memory, palace } = await archiveJournal(
+                diary, selectedChar, userProfile.name,
+                resolveMemoryPalaceLlm(memoryPalaceConfig.lightLLM, apiConfig),
+                generateProseSummary,
+            );
+            setCurrentEntry(prev => prev?.id === diary.id && prev.charId === diary.charId && prev.date === diary.date
+                ? { ...prev, isArchived: true } : prev);
+            await loadDiaries(diary.charId);
+            if (!isCurrentJournalEdit(edit.current, started, diary)) return;
             setArchiveResult({
                 date: diary.date,
                 charName: selectedChar.name,
-                summary,
-                summaryOrigin,
-                palace: palaceResult,
+                summary: memory.summary,
+                summaryOrigin: palace?.status === 'done' ? 'palace_bullets' : 'prose_fallback',
+                palace,
             });
         } catch (e: any) {
             console.error(e);
             addToast(`归档失败: ${e.message}`, 'error');
         } finally {
-            setArchivingId(null);
+            setArchivingIds(ids => ids.filter(id => id !== diary.id));
         }
     };
 
@@ -1144,11 +1122,11 @@ ${charPart}
                         {currentEntry && !currentEntry.autoSync && currentEntry.charPage && !currentEntry.isArchived && (
                             <button
                                 onClick={() => handleArchiveDiary(currentEntry)}
-                                disabled={archivingId === currentEntry.id}
-                                className={`px-3 py-1.5 rounded-full text-xs font-bold shadow-lg transition-all flex items-center gap-1.5 ${archivingId === currentEntry.id ? 'bg-amber-700/60 text-amber-200 cursor-wait' : 'bg-amber-500 text-white hover:bg-amber-400 active:scale-95'}`}
+                                disabled={saving || isThinking || archiving}
+                                className={`px-3 py-1.5 rounded-full text-xs font-bold shadow-lg transition-all flex items-center gap-1.5 ${archiving ? 'bg-amber-700/60 text-amber-200 cursor-wait' : 'bg-amber-500 text-white hover:bg-amber-400 active:scale-95 disabled:opacity-50'}`}
                                 title={'把这篇老日记归档进神经链接' + (selectedChar?.memoryPalaceEnabled ? ' / 记忆宫殿' : '')}
                             >
-                                {archivingId === currentEntry.id ? (
+                                {archiving ? (
                                     <>
                                         <div className="w-3 h-3 border-2 border-amber-200/40 border-t-amber-100 rounded-full animate-spin"></div>
                                         归档中
