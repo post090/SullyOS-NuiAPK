@@ -6,6 +6,7 @@ import {prepareJourney,cancelJourney,registerJourney} from './cloudJourney';
 import * as invitations from './invitations';
 import type {TravelInvitation,TripDraft} from './letter';
 import * as recovery from './catchUp';
+import {ActiveMsgClient} from '../activeMsgClient';
 import {DB} from '../db';
 
 vi.mock('./cloudJourney',()=>({prepareJourney:vi.fn(),cancelJourney:vi.fn(),registerJourney:vi.fn()}));
@@ -21,6 +22,7 @@ function plan(startLocal:string):TripDraft {
 let parent:TravelInvitation, child:TravelInvitation;
 beforeEach(()=>{
     vi.stubGlobal('crypto',webcrypto);
+    vi.spyOn(ActiveMsgClient,'readClientStateEntries').mockResolvedValue([]);
     parent={id:'original',charId:actor.id,sentAt:1,occasion:'gift',note:'',reply:{at:2,decision:'accept',text:'好'},approvedPlan:plan('08:00'),
         journey:{jobId:'oldjob',registeredAt:1,status:'traveling',experiences:[{id:'first',stopIndex:0,scheduledAt:5,timestamp:6,place:'码头',
             localDate:'2080-12-02',action:'stay',reply:'还有一幅画想看看',changeRequest:'想看展览'}]}};
@@ -107,5 +109,61 @@ it('新登记资料准备失败保留原路线', async()=>{
     vi.mocked(prepareJourney).mockRejectedValueOnce(new Error('旅行服务不支持'));
     await expect(arrangeAmendment(child,actor,user,config,true)).rejects.toThrow('不支持');
     expect(parent.continuedBy).toBeUndefined();
+    expect(cancelJourney).not.toHaveBeenCalled();
+});
+
+it('补收不把批准稿当成交接确认，旧指针缺确认时间也不能停原旅程',async()=>{
+    await recovery.catchUpJourneys([actor],user,config);
+    expect(parent.continuedBy).toBeUndefined();
+    parent.continuedBy={letterId:child.id,digest:child.approvedPlan!.digest,approvedAt:0};
+    await recovery.catchUpJourneys([actor],user,config);
+    expect(prepareJourney).not.toHaveBeenCalled();
+    expect(cancelJourney).not.toHaveBeenCalled();
+    expect(registerJourney).not.toHaveBeenCalled();
+});
+
+it('同号交接重试仍按实际余程核对，不能用一站覆盖两站',async()=>{
+    const source=parent.approvedPlan!, stops=source.content.itinerary!.stops;
+    stops.push({...stops[0],place:'渡口',startLocal:'12:00'},{...stops[0],place:'花园',startLocal:'15:00'});
+    source.digest=createHash('sha256').update(JSON.stringify(source.content)).digest('hex');
+    child.amendmentOrigin!.digest=source.digest;
+    parent.continuedBy={letterId:child.id,digest:child.approvedPlan!.digest,approvedAt:1};
+    await expect(arrangeAmendment(child,actor,user,config,false)).rejects.toThrow('遗漏');
+    expect(prepareJourney).not.toHaveBeenCalled();
+    expect(cancelJourney).not.toHaveBeenCalled();
+    expect(registerJourney).not.toHaveBeenCalled();
+});
+
+it('重试中先确认能登记，若云端已完成同一交接就不再排期',async()=>{
+    parent.continuedBy={letterId:child.id,digest:child.approvedPlan!.digest,approvedAt:1};
+    vi.mocked(prepareJourney).mockRejectedValueOnce(Error('暂时离线'));
+    await expect(arrangeAmendment(child,actor,user,config,false)).rejects.toThrow('暂时离线');
+    expect(cancelJourney).not.toHaveBeenCalled();
+    vi.spyOn(recovery,'recoverJourney').mockImplementationOnce(async()=>{
+        parent={...parent,journey:{...parent.journey!,status:'cancelled'}};
+        child={...child,journey:{jobId:'cloud',registeredAt:2,status:'scheduled',experiences:[]}};
+    });
+    await arrangeAmendment(child,actor,user,config,false);
+    expect(cancelJourney).not.toHaveBeenCalled();
+    expect(registerJourney).not.toHaveBeenCalled();
+});
+
+it('原线已停时补收按原确认重试，最后补到的回执不撤销交接，已登记后不重排',async()=>{
+    const draft=child.approvedPlan!;
+    draft.content.revisionStops=[{stopIndex:1,to:0}];
+    draft.digest=createHash('sha256').update(JSON.stringify(draft.content)).digest('hex');
+    parent.continuedBy={letterId:child.id,digest:draft.digest,approvedAt:1};
+    parent.journey!.status='cancelled';
+    parent.journey!.experiences.push({...parent.journey!.experiences[0],id:'second',stopIndex:1});
+    vi.mocked(registerJourney).mockRejectedValueOnce(Error('网络中断')).mockImplementationOnce(async saved=>{
+        assertAmendmentReady(saved,[parent,child]);
+        child={...saved,journey:{jobId:'same-job',registeredAt:2,status:'scheduled',experiences:[]}};
+        return child;
+    });
+    await recovery.catchUpJourneys([actor],user,config);
+    await recovery.catchUpJourneys([actor],user,config);
+    await recovery.catchUpJourneys([actor],user,config);
+    expect(child.journey?.jobId).toBe('same-job');
+    expect(registerJourney).toHaveBeenCalledTimes(2);
     expect(cancelJourney).not.toHaveBeenCalled();
 });

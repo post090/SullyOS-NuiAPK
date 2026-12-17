@@ -49,6 +49,19 @@ it('连续收件不默认委托，只追加授权后提交且有依据的非重�
     await expect(receive(10,'岗位：运营',{},{plan:'main',role:'c',revision:1})).rejects.toThrow();
     expect(queue()?.messages).toEqual([5,8]);
 });
+it('相同补件引用两个岗位各归一次，不凭跨轮的旧引用自动整理',async()=>{
+    await changePlan(db,'main',{role:'c',access:{...access,revision:1,autoOrganize:true}});
+    const quote=(id:number,content='招聘岗位：原画师')=>({replyTo:{id,name:'我',content}});
+    await receive(1,'招聘岗位：原画师');
+    await receive(2,'招聘岗位：音效师');
+    await receive(3,'补充：带两份样张',quote(1));
+    await receive(4,'补充：带两份样张',quote(2,'招聘岗位：音效师'));
+    await receive(5,'更新了游戏',quote(2,'招聘岗位：音效师'));
+    await receive(6,'补充：旧轮次的复试',quote(99));
+    await receive(7,'窗台上的猫',{type:'image'});
+    await receive(8,'改到周五',quote(7,'[图片]'));
+    expect(queue()?.messages).toEqual([1,2,3,4]);
+});
 it('撤销编辑权限关闭自动整理，恢复权限不自动开启，切轮清掉旧队列',async()=>{
     const grant={...access,autoOrganize:true};
     await changePlan(db,'main',{role:'c',access:{...grant,revision:1}});

@@ -21,9 +21,10 @@ const read=<T>(req:IDBRequest<T>) => new Promise<T>((resolve,reject)=>{
 
 // Reconcile every frozen parent receipt first. Move the reserve and create the child's
 // journal in one local transaction before accepting any receipts for the continuation.
-export async function receiveHandoff(parent:TravelInvitation,raw:string) {
+export async function receiveHandoff(parent:TravelInvitation,raw:string,sentJobId:string) {
     if (!parent.journey || parent.journey.detached || !parent.approvedPlan) throw new Error('找不到原旅程。');
     const handoff=await readHandoff(raw,{id:parent.id,charId:parent.charId,jobId:parent.journey.jobId,digest:parent.approvedPlan.digest});
+    if (sentJobId!==handoff.jobId) throw new Error('策划确认的后续行程编号不匹配。');
     const origin={id:parent.id,stopIndex:handoff.stopIndex,digest:parent.approvedPlan.digest,
         ...(parent.amendmentOrigin && {parentRequestId:await plannerRequestId(parent)})};
     const draft={...handoff.draft,characterFeedback:handoff.feedback};
@@ -40,13 +41,16 @@ export async function receiveHandoff(parent:TravelInvitation,raw:string) {
             const saved:TravelInvitation|undefined=source && JSON.parse(source.data);
             const existing:TravelInvitation|undefined=target && JSON.parse(target.data);
             const wish=saved?.journey && stationWish(saved.journey,handoff.stopIndex);
-            if (!saved?.journey || saved.journey.detached || saved.journey.jobId!==parent.journey!.jobId ||
-                saved.approvedPlan?.digest!==origin.digest || !wish || (saved.continuedBy && saved.continuedBy.letterId!==id) ||
-                (existing && (existing.charId!==parent.charId || existing.amendmentOrigin?.id!==parent.id
+            if (!saved?.journey || saved.id!==parent.id || saved.charId!==parent.charId || saved.journey.detached || saved.journey.jobId!==parent.journey!.jobId ||
+                saved.approvedPlan?.digest!==origin.digest || !wish ||
+                (saved.continuedBy && (saved.continuedBy.letterId!==id || saved.continuedBy.digest!==draft.digest)) ||
+                (existing && (existing.id!==id || existing.charId!==parent.charId || existing.amendmentOrigin?.id!==parent.id
+                    || existing.amendmentOrigin.digest!==origin.digest || existing.amendmentOrigin.stopIndex!==origin.stopIndex
                     || existing.approvedPlan && existing.approvedPlan.digest!==draft.digest && (existing.journey || existing.approvedPlan.version>=draft.version))))
                 throw new Error('原行程与后续行程不匹配。');
             if (existing?.journey) {
-                if (existing.journey.jobId!==handoff.jobId) throw new Error('后续行程的登记编号不匹配。');
+                if (existing.journey.jobId!==handoff.jobId || existing.approvedPlan?.digest!==draft.digest || existing.journey.detached)
+                    throw new Error('后续行程的登记编号不匹配。');
                 await finished;
                 return existing;
             }
@@ -107,7 +111,7 @@ export async function syncRevisionLetters(parent:TravelInvitation,entries:Array<
             note:wish,occasion:parent.occasion,companion:parent.companion,reply:{decision:'accept',at:copy.at,text:wish},
             sentAt:copy.at,amendmentOrigin:origin,planningServiceHash:parent.planningServiceHash,journeyReviewsAmendment:true,
             ...(parent.proposal && {proposal:parent.proposal})}});
-        if (child.amendmentOrigin?.id!==parent.id || child.amendmentOrigin.digest!==origin.digest) continue;
+        if (child.amendmentOrigin?.id!==parent.id || child.amendmentOrigin.digest!==origin.digest || child.amendmentOrigin.stopIndex!==index) continue;
         const receipt=receipts.get(row.key.replace('-copy:',':'));
         const saved=receipt && JSON.parse(receipt);
         const reading={roleText:saved?.roleText || copy.roleText,replayed:true,recordedAt:copy.at};

@@ -45,9 +45,10 @@ export async function recoverJourney(letter: TravelInvitation) {
     });
     await syncRevisionLetters(letter,entries);
     const handoff=entries.find(row=>/^handoff:\d+$/.test(row.key));
-    if (handoff && !entries.some(row=>row.key==='handoff-sent')) throw new Error('新路线已排期，等待策划确认接续。');
     if (handoff) {
-        const child=await receiveHandoff(letter,await unpackStateValue(handoff.value));
+        const sent=entries.find(row=>row.key==='handoff-sent');
+        if (!sent) throw new Error('新路线已排期，等待策划确认接续。');
+        const child=await receiveHandoff(letter,await unpackStateValue(handoff.value),sent.value);
         if (child.journey && !child.journey.detached && child.journey.status!=='cancelled') await recoverJourney(child);
         return;
     }
@@ -103,10 +104,10 @@ export async function catchUpJourneys(actors: CharacterProfile[], user: UserProf
                 if (letter.amendmentOrigin) {
                     if (letter.journey?.registrationPending) await recoverJourney(letter);
                     const parent = amendmentParent(letter,letters);
-                    if (!letter.journeyReviewsAmendment && parent && (parent.continuedBy
-                        ? parent.continuedBy.letterId === letter.id && parent.continuedBy.digest === letter.approvedPlan.digest
-                        : parent.journey?.status !== 'cancelled' && !parent.journey?.cancellationRequested))
-                        await arrangeAmendment(letter,actor,user,config,true);
+                    if (!letter.journeyReviewsAmendment && parent?.continuedBy?.letterId === letter.id
+                        && parent.continuedBy.digest === letter.approvedPlan.digest)
+                        await arrangeAmendment(letter,actor,user,config,false);
+                    continue;
                 } else if (letter.journeyConsent) await registerJourney(letter, actor, user, config);
             }
             if (!letter.journey) continue;

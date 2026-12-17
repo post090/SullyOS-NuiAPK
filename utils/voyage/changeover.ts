@@ -24,21 +24,26 @@ export function amendmentParent(child:TravelInvitation, letters:TravelInvitation
 function inspect(child:TravelInvitation, letters:TravelInvitation[]) {
     const parent = amendmentParent(child,letters);
     const origin = child.amendmentOrigin;
-    if (!origin || !parent?.journey || parent.journey.detached || child.journey?.detached || child.id === parent.id
+    if (!origin || !parent?.journey?.jobId || !parent.approvedPlan || parent.journey.detached || child.journey?.detached || child.id === parent.id
         || !stationWish(parent.journey,origin.stopIndex))
         throw new Error('这份心愿与原来的旅行记录不符，请重新打开原手帐。');
     if (!parent.continuedBy && (parent.journey.status==='cancelled' || parent.journey.cancellationRequested))
         throw new Error('原行程已收起，无法接续。');
-    if (!child.approvedPlan || !child.approvedPlan.travelDates || child.reply?.decision !== 'accept')
+    if (!child.approvedPlan?.travelDates || !child.approvedPlan.content.itinerary?.stops.length || child.reply?.decision !== 'accept')
         throw new Error('这段新行程需要旅行者先确认路线和日期。');
-    if (!parent.continuedBy && parent.approvedPlan?.content.itinerary && child.approvedPlan.content.itinerary) {
-        checkRevision(remainingStops(parent.approvedPlan.content.itinerary,origin.stopIndex,parent.journey.experiences),
-            child.approvedPlan.content.itinerary.stops,child.approvedPlan.content.revisionStops);
-    }
     if (child.proposal?.currency !== parent.proposal?.currency) throw new Error('新行程的付款方式与原旅行不符，请核对申请。');
     if (parent.continuedBy && (parent.continuedBy.letterId !== child.id || parent.continuedBy.digest !== child.approvedPlan.digest))
         throw new Error('原来的旅程已经接上另一份行程。');
     const parentActive = parent.journey.status === 'scheduled' || parent.journey.status === 'traveling';
+    // Cancellation can collect a final receipt after confirmation. Retry the frozen handoff
+    // without treating that receipt as a new change to the approved route.
+    if (parent.journey.status!=='cancelled') {
+        const route=parent.approvedPlan.content.itinerary;
+        if (!route?.stops.length || (parent.continuedBy && (!Number.isSafeInteger(parent.continuedBy.approvedAt) || parent.continuedBy.approvedAt<=0)))
+            throw new Error('原行程或接续确认不完整，请重新同步。');
+        checkRevision(remainingStops(route,origin.stopIndex,parent.journey.experiences),
+            child.approvedPlan.content.itinerary.stops,child.approvedPlan.content.revisionStops);
+    }
     return { parent, overlaps:parentActive };
 }
 
@@ -70,17 +75,34 @@ export async function arrangeAmendment(child:TravelInvitation,actor:CharacterPro
             throw new Error('新行程刚刚更新，请重新看一遍。');
         if (fresh.journeyReviewsAmendment) throw new Error('这封心愿随旅程自动接续，请在手帐收取回信。');
         let {parent,overlaps} = inspect(fresh,letters);
+        if (fresh.journey && !fresh.journey.registrationPending && fresh.journey.status!=='cancelled') return fresh;
+        if (!parent.continuedBy && (!confirmed || fresh.journey)) throw new Error('等待确认新的出发安排。');
         if (!await matchesTripDigest(fresh.approvedPlan)) throw new Error('这份新行程的内容不完整，请重新同步。');
-        if (fresh.proposal && !fresh.journey && overlaps && (confirmed || parent.continuedBy)) {
+        const recheck = (latest:TravelInvitation[]) => {
+            const current=latest.find(row=>row.id===fresh.id && row.charId===actor.id);
+            if (current?.approvedPlan?.digest!==fresh.approvedPlan!.digest ||
+                current.amendmentOrigin?.id!==fresh.amendmentOrigin?.id || current.amendmentOrigin?.stopIndex!==fresh.amendmentOrigin?.stopIndex ||
+                current.amendmentOrigin?.digest!==fresh.amendmentOrigin?.digest)
+                throw new Error('新行程刚刚更新，请重新看一遍。');
+            const previous=parent;
+            ({parent,overlaps}=inspect(current,latest));
+            if (parent.journey?.jobId!==previous.journey?.jobId || previous.continuedBy && !parent.continuedBy)
+                throw new Error('原行程已变更，请重新查看。');
+            return current;
+        };
+        if (overlaps) {
+            if (fresh.journey || !await matchesTripDigest(parent.approvedPlan!)) throw new Error('原行程与接续记录不符，请重新同步。');
             // Collect receipts that arrived while the phone was away before offering to stop
             // the original route. Any final receipt racing cancellation is still checked at debit.
             const {recoverJourney} = await import('./catchUp');
             await recoverJourney(parent);
-            ({parent,overlaps} = inspect(fresh,await listInvitations()));
+            const next=recheck(await listInvitations());
+            if (next.journey && !next.journey.registrationPending && next.journey.status!=='cancelled') return next;
+            if (next.journey || next.journeyReviewsAmendment) throw new Error('出发安排已变更，请重新核对接驳。');
         }
         // Recheck immediately before accepting the handoff, after syncing any outstanding receipts.
         // A persisted handoff must finish the same registration even if that registration timed out.
-        if (!fresh.journey && !parent.continuedBy && voyageStopAt(clock(fresh),0)<=Date.now()) {
+        if (!fresh.journey && (!parent.continuedBy || overlaps) && voyageStopAt(clock(fresh),0)<=Date.now()) {
             if (confirmed) await markUnavailable(fresh,parent,'missed_connection');
             throw new Error('这段新行程的第一站已经过时，需要策划重新核对接驳。');
         }
@@ -91,18 +113,16 @@ export async function arrangeAmendment(child:TravelInvitation,actor:CharacterPro
                 throw error;
             }
         }
-        if (!parent.continuedBy && !confirmed) throw new Error('等待确认新的出发安排。');
         const {prepareJourney,cancelJourney,registerJourney}=await import('./cloudJourney');
-        const prepared=!fresh.journey && !parent.continuedBy ? await prepareJourney(fresh,actor,user,config,letters) : undefined;
-        if (!parent.continuedBy) {
-            const latest=await listInvitations();
-            const currentChild=latest.find(row=>row.id===fresh.id && row.charId===fresh.charId);
-            if (currentChild?.approvedPlan?.digest!==fresh.approvedPlan.digest || currentChild.journey ||
+        let prepared;
+        if (!parent.continuedBy || overlaps) {
+            prepared=await prepareJourney(fresh,actor,user,config,letters);
+            const currentChild=recheck(await listInvitations());
+            if (currentChild.journey || currentChild.journeyReviewsAmendment ||
                 currentChild.journeyUseVision!==fresh.journeyUseVision || currentChild.sendTravelWishes!==fresh.sendTravelWishes ||
                 voyageStopAt(clock(fresh),0)<=Date.now()) throw new Error('出发安排已变更，请重新核对接驳。');
-            ({parent,overlaps}=inspect(fresh,latest));
             if (fresh.proposal) checkAmendmentFunding(fresh,parent,await DB.getWalletProfile(actor.id),overlaps);
-            await writeLetter(parent.id,actor.id,current => {
+            if (!parent.continuedBy) await writeLetter(parent.id,actor.id,current => {
                 if (!current?.journey || current.journey.jobId !== parent.journey!.jobId || current.journey.detached
                     || current.journey.experiences.length!==parent.journey!.experiences.length || current.journey.cancellationRequested || current.journey.status==='cancelled'
                     || current.approvedPlan?.digest !== fresh.amendmentOrigin?.digest) throw new Error('原行程已变更，请重新查看。');

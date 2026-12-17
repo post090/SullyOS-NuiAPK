@@ -142,6 +142,7 @@ export const STORAGE_CATEGORY_LABELS = {
     apiLog: 'API 调用记录',
     collaboration: '协同工作',
     desktopPet: '随行桌宠',
+    voyage: '旅迹',
     activeMsg: '主动消息',
     other: '其他数据',
 } as const;
@@ -269,6 +270,9 @@ const ASSET_KEY_CATEGORY: [prefix: string, category: StorageCategoryKey][] = [
     ['voice_favorite', 'favorites'],
     ['content_favorite', 'favorites'],
     ['friend_feed', 'friendFeed'],
+    ['voyage_invitation_v1/', 'voyage'],
+    ['voyage_review_edition_v1/', 'voyage'],
+    ['voyage_context_v1/', 'voyage'],
     ['sully-11-history', 'help'],
     ['mp_hwm_', 'memory'],
     ['spark_', 'social'],

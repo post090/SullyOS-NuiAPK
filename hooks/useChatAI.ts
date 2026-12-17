@@ -1376,7 +1376,7 @@ export const useChatAI = ({
                     plan: sarModulePlan,
                     charId: char.id,
                     currentMsgs,
-                    historyMsgs: contextMsgs,
+                    historyMsgs: requestHistory,
                     reroll: skipEmotionInjection,
                 });
                 sendProgress.sending();
@@ -1421,7 +1421,7 @@ export const useChatAI = ({
                     ...(cloudEmotionEval ? { emotionEval: cloudEmotionEval } : {}),
                     // SAR 模块的请求时快照：worker 按它拆信封、逐段带回外显，落库侧按它写事件、
                     // 推进回合（本地路径在回复成功后做的那几件事）。目标消息取自喂给 prompt 的
-                    // 同一份 contextMsgs，和模型看到的 USER_SURFACE 列表是同一批 id。
+                    // 同一份 requestHistory，包含本轮委托选择的范围。
                     ...(amsgSarSnapshot ? { sarModule: amsgSarSnapshot } : {}),
                 }));
                 if (instantChatResult.ok) {
@@ -2513,7 +2513,7 @@ export const useChatAI = ({
             const latestUserMessage = findSARTurnUserMessage(currentMsgs);
             const sarModuleEvents = createSARModuleEventMeta(sarModulePlan);
             const userSurfaces = parseSARUserSurfaces(sarReply.userSurface,
-                selectSARUserSurfaceTargets(contextMsgs, char.id, sarModulePlan.user));
+                selectSARUserSurfaceTargets(requestHistory, char.id, sarModulePlan.user));
             for (const [messageId, surface] of userSurfaces) {
                 const meta = createSARModuleSurfaceMeta(sarModulePlan.user!, surface);
                 if (meta) await replyStep(async () => DB.updateMessageMetadata(messageId, previous => ({

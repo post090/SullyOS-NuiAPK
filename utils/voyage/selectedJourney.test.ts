@@ -75,8 +75,12 @@ it('回到手机时保留旧回信和账目，把剩余预留款交给角色选�
     const requestId=await plannerRequestId({id:ids.letterId,charId,amendmentOrigin:{id,stopIndex:0,digest:previous.approvedPlan!.digest}});
     const handoff=JSON.stringify({...ids,at:Date.now(),requestId,stopIndex:0,roleText:'午间电车可到。',feedback:'可以，就坐这班车。',
         funding:{budget:18,currency:'CNY'},draft:{version:2,content,digest,travelDates:{...dates,startDate:'2080-12-03',endDate:'2080-12-03'}}});
-    const first=await receiveHandoff(previous,handoff);
-    await receiveHandoff(previous,handoff);
+    await expect(receiveHandoff(previous,handoff,jobId)).rejects.toThrow('编号不匹配');
+    expect((await readJournalLetter(id))?.continuedBy).toBeUndefined();
+    expect(await readJournalLetter(ids.letterId)).toBeUndefined();
+    expect((await DB.getWalletProfile(charId))?.accounts.map(a=>a.balance)).toEqual([70,26]);
+    const first=await receiveHandoff(previous,handoff,ids.jobId);
+    await receiveHandoff(previous,handoff,ids.jobId);
     expect((await readJournalLetter(id))?.journey?.experiences).toEqual(previous.journey?.experiences);
     expect((await readJournalLetter(id))?.continuedBy?.letterId).toBe(first.id);
     expect((await readJournalLetter(first.id))?.journey?.jobId).toBe(ids.jobId);
@@ -114,7 +118,13 @@ it('首日下午改道后补收交接，重新读库仍保留次日同名站、�
     const queue=vi.spyOn(ActiveMsgClient,'queueAdjustedVoyageStop').mockResolvedValue(undefined);
     await expect(recoverJourney(parent)).rejects.toThrow('等待策划确认');
     expect((await readJournalLetter(parentId))?.continuedBy).toBeUndefined();
-    entries.push({key:'handoff-sent',value:ids.jobId});
+    const sent={key:'handoff-sent',value:parentJob};
+    entries.push(sent);
+    await expect(recoverJourney(parent)).rejects.toThrow('编号不匹配');
+    expect((await readJournalLetter(parentId))?.continuedBy).toBeUndefined();
+    expect(await readJournalLetter(ids.letterId)).toBeUndefined();
+    expect(queue).not.toHaveBeenCalled();
+    sent.value=ids.jobId;
     await recoverJourney((await readJournalLetter(parentId))!);
     await recoverJourney(parent);
     const previous=(await readJournalLetter(parentId))!;

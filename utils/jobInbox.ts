@@ -49,7 +49,10 @@ export type JobSource = {
 export const evidenceKey=(plan:string,id:number)=>'evidence/'+plan+'/'+id;
 export const sourceKey = (planId: string, message: number) => 'source/' + planId + '/' + message;
 export const sourceRange = (planId: string) => IDBKeyRange.bound('source/'+planId+'/', 'source/'+planId+'/\uffff');
-export function isJobMaterial(type: Message['type'], content: string) {
+const jobFollowUp = (text:string) => /改期|改到|提前|延期|截止|改成|推迟|(?:^|[，。\s])(?:补充|更新)(?:说明|资料|材料|通知)?\s*[：:，,]|(?:补交|请带|请携带|需要带|另附).*(?:作品|证件|材料|附件|样张|简历|原件)/.test(text);
+export function isJobMaterial(type: Message['type'], content: string, quoted?: Pick<Message,'type'|'content'|'role'>):boolean {
+    if(type==='text'&&quoted?.role==='user'&&isJobMaterial(quoted.type,quoted.content)&&
+        (jobFollowUp(content)||/补充|更新/.test(content)))return true;
     return ['image','chat_forward','collaboration_file'].includes(type) ||
         (type === 'text' && /求职|投递|面试|[一二三四终]面|初面|复试|笔试|岗位|招聘|应聘|简历|校招|秋招|春招|网申|猎头|录用|求职资料|入职|职位|薪资|上岸计划|面邀|作品集提交|\b(?:offer|JD|HR)\b/i.test(content));
 }
@@ -107,14 +110,13 @@ function jobEvidenceText(text:string) {
 }
 function hasJobEvidence(msg:Message) {
     if(msg.metadata?.jobDocument || msg.metadata?.jobDispatch)return false;
-    if(msg.type==='text')return jobEvidenceText(msg.content) ||
-        (!!msg.replyTo && jobEvidenceText(msg.replyTo.content) && /改期|改到|提前|延期|截止|改成|推迟/.test(msg.content));
+    if(msg.type==='text')return jobEvidenceText(msg.content);
     if(msg.type==='image')return typeof msg.metadata?.visionDescription==='string' && jobEvidenceText(msg.metadata.visionDescription);
     if(msg.type==='chat_forward')return JSON.parse(msg.content).messages.some((row:Message)=>row.type==='text' && jobEvidenceText(row.content));
     return false;
 }
 
-function addSource(tx: IDBTransaction, planId: string, msg: Message, manual = false, autoRevision?:number) {
+function addSource(tx: IDBTransaction, planId: string, msg: Message, manual = false, autoRevision?:number, followUp=false) {
     const store = tx.objectStore('job_profile');
     const row: JobSource = {
         id: sourceKey(planId,msg.id), planId, role: msg.charId, message: msg.id, received: msg.timestamp,
@@ -127,7 +129,7 @@ function addSource(tx: IDBTransaction, planId: string, msg: Message, manual = fa
         store.add({...row,issue,blocked:'incomplete'});
         return;
     }
-    const automatic=autoRevision!==undefined && hasJobEvidence(msg);
+    const automatic=autoRevision!==undefined && (followUp||hasJobEvidence(msg));
     // 短回复只在涉及自动请求时查重。
     if (!automatic && msg.type !== 'image' && msg.type !== 'chat_forward' && !(msg.type === 'text' && (msg.metadata?.jobDocument || msg.content.length >= 24))) {
         store.add(row);
@@ -149,7 +151,7 @@ function addSource(tx: IDBTransaction, planId: string, msg: Message, manual = fa
         const original = tx.objectStore('messages').get(message);
         original.onsuccess = () => {
             const other: JobSource = source.result;
-            if (!other || other.skipped || other.role !== msg.charId || !currentSource(other,original.result)
+            if (!other || other.skipped || other.role !== msg.charId || other.replyTo!==row.replyTo || !currentSource(other,original.result)
                 || original.result.content !== msg.content) return remember();
             store.add({...row,duplicateOf:message});
         };
@@ -197,7 +199,18 @@ export function receiveSource(tx: IDBTransaction, msg: Omit<Message,'id'|'timest
         if (canSubmit(message,msg.charId)) {
             // 带范围的文件由发送方在全部分段送达后决定是否整理。
             const automatic=delivery===true && scope.autoOrganize && canOrganize(scope);
-            addSource(tx,plans.active,message,false,automatic?scope.revision:undefined);
+            if(automatic && message.replyTo && message.type==='text' && !message.metadata?.jobDocument &&
+                !message.metadata?.jobDispatch && jobFollowUp(message.content) && !jobEvidenceText(message.content)){
+                const quoted=message.replyTo.id;
+                const source=store.get(sourceKey(plans.active,quoted));
+                const original=tx.objectStore('messages').get(quoted);
+                original.onsuccess=()=>{
+                    const row:JobSource|undefined=source.result;
+                    const linked=!!row&&!row.skipped&&!row.blocked&&row.role===msg.charId&&currentSource(row,original.result)&&
+                        (targets(row).length>0||hasJobEvidence(original.result));
+                    addSource(tx,plans.active,message,false,scope.revision,linked);
+                };
+            }else addSource(tx,plans.active,message,false,automatic?scope.revision:undefined);
             if (typeof window !== 'undefined') tx.addEventListener('complete',()=>window.dispatchEvent(new CustomEvent('sully-job-updated')));
         }
     };

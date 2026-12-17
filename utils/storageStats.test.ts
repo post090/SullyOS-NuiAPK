@@ -288,6 +288,9 @@ describe('categoryOfAssetKey', () => {
         expect(categoryOfAssetKey('voice_msg_123')).toBe('chat');
         expect(categoryOfAssetKey('voice_favorite_audio_x')).toBe('favorites');
         expect(categoryOfAssetKey('friend_feed_v1')).toBe('friendFeed');
+        expect(categoryOfAssetKey('voyage_invitation_v1/river')).toBe('voyage');
+        expect(categoryOfAssetKey('voyage_review_edition_v1/c1/river/1/hash')).toBe('voyage');
+        expect(categoryOfAssetKey('voyage_context_v1/c1')).toBe('voyage');
         expect(categoryOfAssetKey('mp_hwm_v1_c1')).toBe('memory');
         expect(categoryOfAssetKey('wallpaper')).toBe('appearance');
         expect(categoryOfAssetKey(42)).toBe('appearance');

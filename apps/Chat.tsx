@@ -1771,8 +1771,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
             setReplyTarget(null);
         }
 
-        const jobMaterial = !!char.jobHuntEnabled && !homePhone && !liveTrial && (isJobMaterial(type, text) ||
-            (type === 'text' && replyTarget?.role === 'user' && isJobMaterial(replyTarget.type, replyTarget.content) && /改期|改到|提前|延期|补充|更新|截止|改成|推迟/.test(text)));
+        const jobMaterial = !!char.jobHuntEnabled && !homePhone && !liveTrial && isJobMaterial(type, text, msgPayload.replyTo ? replyTarget ?? undefined : undefined);
         const savedUserMsgId = await DB.saveMessage(msgPayload, recording ? { blob: recording, originalText: text } : undefined, jobMaterial);
 
         // 用户主动发消息 → 清零该角色的"无回应计数"（节制模式：用户回了就重新开始计数）
