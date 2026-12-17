@@ -2,7 +2,8 @@ import { sha256 } from 'js-sha256';
 import type { CharacterProfile, MemoryFragment, Message } from '../types';
 import { scheduleCharacterSafetySnapshot } from './characterSafetySnapshots';
 import { openDB } from './db';
-import { buildSARMemoryBoundaryInstruction } from './messageFormat';
+import { buildSARMemoryBoundaryInstruction, formatMessageWithTime } from './messageFormat';
+import { toLocalDateStr } from './taskScheduler';
 import { isReplacedByForceArchive } from './memoryArchiveIndex';
 import { SESSION_SPACE_ID } from './userSpaces';
 
@@ -39,13 +40,29 @@ export function dailySummary(
     const prefix = `mem-${mood}-${hash}-`;
     const previous = character.memories?.find(m => m.id.startsWith(prefix) && m.date === date && m.mood === mood && !m.palaceMemoryId);
     return {
-        previous,
+        prefix, previous,
         async save(summary: string) {
             const memory = { id: prefix + sha256(summary), date, mood, summary };
             await commitMemorySummary(character.id, { kind: 'day', prefix, memory });
             return memory;
         },
     };
+}
+
+export function summaryDays(messages: Message[], range: { start: string; end: string }) {
+    const days: Record<string, Message[]> = {};
+    for (const message of messages) {
+        const date = toLocalDateStr(new Date(message.timestamp));
+        if (range.start && date < range.start || range.end && date > range.end) continue;
+        (days[date] ??= []).push(message);
+    }
+    return days;
+}
+
+export function summaryInput(character: CharacterProfile, userName: string, date: string, messages: Message[], template: string) {
+    const clock = (ts: number) => new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
+    const rawLog = messages.map(m => formatMessageWithTime(m, character.name, userName, clock)).join('\n');
+    return { rawLog, ...dailySummary(character, 'auto', date, messages.map(m => m.id), rawLog, template) };
 }
 
 export function editedDailySummary(memory: MemoryFragment) {

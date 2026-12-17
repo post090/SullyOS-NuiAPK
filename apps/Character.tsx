@@ -26,7 +26,7 @@ import { DEFAULT_ARCHIVE_PROMPTS } from '../components/chat/ChatConstants';
 import ImpressionPanel from '../components/character/ImpressionPanel';
 import RoomPlatePanel from '../components/character/RoomPlatePanel';
 import MemoryArchivist from '../components/character/MemoryArchivist';
-import { archivePrompt, commitMemorySummary, dailySummary, forceArchiveTargets } from '../utils/memorySummary';
+import { archivePrompt, commitMemorySummary, forceArchiveTargets, summaryDays, summaryInput } from '../utils/memorySummary';
 import MonthlyRecallSetting, { MemoryEyeHelpButton } from '../components/character/MonthlyRecallSetting';
 import { resolveLinkedArchives, useLinkedArchives } from '../utils/memoryPalace/linkedArchive';
 import { updateStoredMemoryNode } from '../utils/memoryPalace/vectorStore';
@@ -1061,22 +1061,7 @@ const Character: React.FC<{ profileCharacterId?: string }> = ({ profileCharacter
         
         try {
             const msgs = await DB.getMessagesByCharId(targetId, true);
-            const msgsByDate: Record<string, typeof msgs> = {};
-            
-            msgs.forEach(m => {
-                const d = new Date(m.timestamp);
-                const year = d.getFullYear();
-                const month = String(d.getMonth() + 1).padStart(2, '0');
-                const day = String(d.getDate()).padStart(2, '0');
-                const dateStr = `${year}-${month}-${day}`;
-                
-                if (batchRange.start && dateStr < batchRange.start) return;
-                if (batchRange.end && dateStr > batchRange.end) return;
-                
-                if (!msgsByDate[dateStr]) msgsByDate[dateStr] = [];
-                msgsByDate[dateStr].push(m);
-            });
-
+            const msgsByDate = summaryDays(msgs, batchRange);
             const dates = Object.keys(msgsByDate).sort();
             if (!dates.length) {
                 addToast('所选日期没有聊天记录', 'info');
@@ -1084,6 +1069,7 @@ const Character: React.FC<{ profileCharacterId?: string }> = ({ profileCharacter
             }
             let hitOutputLimit = false;
 
+            const template = (archivePrompts.find(p => p.id === selectedPromptId) || DEFAULT_ARCHIVE_PROMPTS[0]).content;
             const characterContextInput = { char: { ...formData }, user: userProfile };
             await injectMemoryPalace(characterContextInput.char);
 
@@ -1091,20 +1077,12 @@ const Character: React.FC<{ profileCharacterId?: string }> = ({ profileCharacter
                 const date = dates[i];
                 setBatchProgress(`总结中 ${date} (${i+1}/${dates.length})`);
                 
-                const dayMsgs = msgsByDate[date];
-                const timeFmt = (ts: number) => new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
-                const rawLog = dayMsgs
-                    .map(m => formatMessageWithTime(m, formData.name, userProfile.name, timeFmt))
-                    .join('\n');
-
-                // Use selected template (same as ChatApp) with variable substitution
-                const templateObj = archivePrompts.find(p => p.id === selectedPromptId) || DEFAULT_ARCHIVE_PROMPTS[0];
-                const day = dailySummary(formData, 'auto', date, dayMsgs.map(m => m.id), rawLog, templateObj.content);
+                const day = summaryInput(formData, userProfile.name, date, msgsByDate[date], template);
                 if (day.previous) {
                     keptCount++;
                     continue;
                 }
-                const prompt = archivePrompt(templateObj.content, date, formData.name, userProfile.name, rawLog);
+                const prompt = archivePrompt(template, date, formData.name, userProfile.name, day.rawLog);
 
                 let data: any = null;
                 try {

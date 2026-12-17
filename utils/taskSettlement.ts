@@ -194,7 +194,8 @@ async function settleCurrent(
     } else {
         const archive = archiveDecision(task, now);
         if (archive.shouldArchive) {
-            if (archive.missedEntry && supervisor && !task.history.some(h => h.status === 'missed')) {
+            if (archive.missedEntry && !task.history.some(h => h.status === 'missed')) {
+                if (!supervisor) return unchanged(task);
                 working = applySettlement(task, [archive.missedEntry]);
                 await record(archive.missedEntry.date, 'oneshot_expired', -task.penaltyCoins, '超期失效', 0, 1);
             }

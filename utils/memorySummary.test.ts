@@ -2,7 +2,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import type { CharacterProfile, MemoryFragment, Message } from '../types';
 import { DB, openDB } from './db';
 import {
-    archivePrompt, commitMemorySummary, dailySummary, editedDailySummary, forceArchiveTargets,
+    archivePrompt, commitMemorySummary, dailySummary, editedDailySummary, forceArchiveTargets, summaryDays, summaryInput,
     MEMORY_SUMMARY_COMMITTED, mergeMemorySummary, type MemorySummaryEvent,
 } from './memorySummary';
 
@@ -108,6 +108,23 @@ it('重试识别手改，缺日或推进前被改删均不隐藏，水位不回�
     await hide([retained, second], 10, true);
     expect(await hide([retained, second], 5, true)).toBe(false);
     expect((await read()).hideBeforeMessageId).toBe(10);
+});
+
+it('所选日期首尾都包含，本机按同一输入识别中断后再次选择的记录', async () => {
+    const { character, read } = await setup('summary-window');
+    const rows = [30, 31, 32, 33].map(id => ({
+        charId: character.id, id, timestamp: new Date(2026, 11, id - 30, 0, 1).getTime(),
+        role: 'user', type: 'text', content: '日记' + id,
+    } as Message));
+    const days = summaryDays(rows, { start: date, end: '2026-12-02' });
+    expect(Object.keys(days)).toEqual([date, '2026-12-02']);
+    const first = summaryInput(character, '小齐', date, days[date], '第一版');
+    expect(first.rawLog).toContain('日记31');
+    expect(first.rawLog).not.toContain('日记32');
+    const saved = await first.save('今天天气不错');
+    expect(saved.id.startsWith(first.prefix)).toBe(true);
+    expect(summaryInput(await read(), '小齐', date, days[date], '第一版').previous).toEqual(saved);
+    expect(summaryInput(await read(), '小齐', date, days[date], '另一版').previous).toBeUndefined();
 });
 
 it('模板保留长日记的末尾和替换符，插入的姓名与正文不做二次替换', () => {

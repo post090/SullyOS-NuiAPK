@@ -2,7 +2,7 @@ import { IDBFactory, IDBObjectStore } from 'fake-indexeddb';
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import type { APIConfig, CharacterProfile, TaskV2, UserProfile } from '../types';
 import { DB, openDB, requestResult } from './db';
-import { dismissTaskProposal } from './taskSettlementStore';
+import { dismissTaskProposal, taskForProposal } from './taskSettlementStore';
 import { notifyRoleEvent } from './runtime/roleEventNotification';
 import { resilientFetch } from './resilientFetch';
 import { archiveTaskManual, createTask, markTaskDone, runDailyCheck, runSettlementForTask, skipToday, updateTaskSettings } from './taskSettlement';
@@ -140,6 +140,17 @@ it('一次性任务只结算一个终态，兼容未归档的旧完成与已判�
     expect(await rows('bank_transactions')).toHaveLength(1);
 });
 
+it('到期时监督人尚未接回，等角色到齐再结算，旧设备不能提前归档', async () => {
+    const once: TaskV2 = { ...task, type: 'oneshot', deadline: '2026-06-02T20:00' };
+    await DB.saveTaskV2(once);
+    expect((await runSettlementForTask(once, [], user, offline, day(3))).archived).toBe(false);
+    expect(await DB.getAllTaskV2()).toEqual([once]);
+    expect(await rows('bank_transactions')).toEqual([]);
+    expect(await settle(once, 4)).toMatchObject({ archived: true, coinDelta: -3 });
+    expect((await settle(once, 5)).coinDelta).toBe(0);
+    expect(await rows('bank_transactions')).toHaveLength(1);
+});
+
 it('缺少监督人时保留原规则，零奖励打卡只写一次消息', async () => {
     expect((await runSettlementForTask(task, [], user, offline, day(4))).newEntries).toEqual([]);
     await DB.saveTaskV2({ ...task, rewardCoins: 0 });
@@ -183,22 +194,24 @@ it('消息写入后存钱罐提交失败，任务、流水、消息及水位一�
     expect(await DB.getBankState()).toMatchObject({ todaySpent: 8 });
 });
 
-it('提议、任务与通知同进退，同一卡片不同随机编号并发确认只创建一份', async () => {
+it('提议、任务与通知同进退，同一卡片并发确认只创建一份', async () => {
     const metadata = {
         ...task, type: 'recurring', frequency: 'daily', status: 'pending',
     } as const;
     const messageId = await DB.saveMessage({ charId: 'c', role: 'assistant', type: 'task_proposal', content: '', metadata });
-    const confirm = (id: string) => createTask({ ...task, id }, user.name, undefined, undefined, { messageId, charId: 'c', metadata });
+    const card = (await DB.getMessageById(messageId))!;
+    const id = taskForProposal(card);
+    const confirm = () => createTask({ ...task, id }, user.name, undefined, undefined, { messageId, charId: 'c', metadata });;
     const add = IDBObjectStore.prototype.add;
     const spy = vi.spyOn(IDBObjectStore.prototype, 'add').mockImplementation(function(this: IDBObjectStore, value, key) {
         if (this.name === 'messages') throw new Error('模拟消息写入失败');
         return add.call(this, value, key);
     });
-    await expect(confirm('b')).rejects.toThrow('模拟消息写入失败');
+    await expect(confirm()).rejects.toThrow('模拟消息写入失败');
     expect(await rows('messages')).toMatchObject([{ metadata: { status: 'pending' } }]);
     expect(await DB.getAllTaskV2()).toEqual([task]);
     spy.mockRestore();
-    const [first, second] = await Promise.all([confirm('b'), confirm('c')]);
+    const [first, second] = await Promise.all([confirm(), confirm()]);
     expect(first).toEqual(second);
     expect(await dismissTaskProposal(messageId, 'c')).toBe(false);
     const completed = await check(first);
@@ -208,6 +221,23 @@ it('提议、任务与通知同进退，同一卡片不同随机编号并发确�
         { metadata: { taskKind: 'created' } },
         { metadata: { taskKind: 'complete' } },
     ]);
+    expect(await DB.getAllTaskV2()).toHaveLength(2);
+});
+
+it('同一份提议换了本机消息编号仍认作一份，另一次相同内容另算', async () => {
+    const metadata = { ...task, proposalId: 'card1', type:'recurring', frequency:'daily', status:'pending' } as const;
+    const card = { id: 5, timestamp: 123, charId: 'c', metadata };
+    const id = taskForProposal(card);
+    expect(taskForProposal({ ...card, id: 6 })).toBe(id);
+    expect(taskForProposal({ ...card, metadata: { ...metadata, proposalId: 'card2' } })).not.toBe(id);
+    expect(taskForProposal({ ...card, charId: 'd' })).not.toBe(id);
+    const messageId = await DB.saveMessage({ charId: 'c', role: 'assistant', type: 'task_proposal', content: '', metadata });
+    await DB.saveTaskV2({ ...task, id, history: [{ date: '2026-06-01', status:'done', settledAt: 1 }] });
+    const submit = (title: string) => createTask({ ...task, title, id }, user.name, undefined, undefined, {messageId, charId:'c', metadata:{ ...metadata, title }});
+    await expect(submit('另一个标题')).rejects.toThrow('已有不同设置');
+    expect((await DB.getMessageById(messageId))?.metadata.status).toBe('pending');
+    expect((await submit(task.title)).history).toHaveLength(1);
+    expect(await rows('messages')).toHaveLength(1);
     expect(await DB.getAllTaskV2()).toHaveLength(2);
 });
 

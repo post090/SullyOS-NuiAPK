@@ -65,7 +65,7 @@ import { audioMimeFromName, isAudioApiReady, MAX_AUDIO_BYTES } from '../utils/au
 import { buildReplySnapshotContent } from '../utils/applyAssistantPostProcessing';
 import { mergeLifeRecordReview, resolveLifeRecordCard } from '../utils/lifeRecords';
 import { createTask } from '../utils/taskSettlement';
-import { dismissTaskProposal } from '../utils/taskSettlementStore';
+import { dismissTaskProposal, taskForProposal } from '../utils/taskSettlementStore';
 import { settleTransfer } from '../utils/walletOps';
 import { syncTaskReminders } from '../utils/taskReminderScheduler';
 import type { TaskProposalMeta } from '../utils/chatParser';
@@ -2040,7 +2040,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
     const handleConfirmTaskProposal = useCallback(async (msg: Message, editedMeta: TaskProposalMeta) => {
         if (!char) return;
         if (msg.metadata?.status && msg.metadata.status !== 'pending') return;
-        const taskId = `task-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+        const taskId = taskForProposal(msg);
         const now = Date.now();
         const task: TaskV2 = {
             id: taskId,
@@ -2061,7 +2061,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
         const saved = await createTask(task, userProfile.name, char.name, char.avatar, {
             messageId: msg.id, charId: msg.charId, metadata: editedMeta,
         });
-        addToast(saved.id === taskId ? `已建立契约：${saved.title}` : '契约已建立', 'success');
+        addToast(saved.createdAt === now ? `已建立契约：${saved.title}` : '契约已建立', 'success');
         // 新建契约落地后重排本地通知（今天到点要响）
         void syncTaskReminders().catch(() => addToast('任务提醒未更新，请重新打开任务页', 'error'));
         await reloadMessages(visibleCountRef.current);

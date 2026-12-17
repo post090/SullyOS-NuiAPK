@@ -95,6 +95,7 @@ export interface TaskActionHooks {
 
 /** TaskProposal 卡片的 metadata 形状（chatParser 写入 / TaskProposalCard 读出）。 */
 export interface TaskProposalMeta {
+    proposalId?: string;
     title: string;
     type: 'recurring' | 'oneshot';
     frequency: 'daily' | 'weekly' | 'custom';
@@ -813,6 +814,7 @@ export const ChatParser = {
                     frequency = 'weekly';
                 }
                 const meta: TaskProposalMeta = {
+                    proposalId: crypto.randomUUID(),
                     title,
                     type,
                     frequency,

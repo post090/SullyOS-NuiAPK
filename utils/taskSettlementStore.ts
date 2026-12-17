@@ -1,8 +1,14 @@
+import { sha256 } from 'js-sha256';
 import type { BankFullState, BankTransaction, Message, TaskV2 } from '../types';
 import type { TaskProposalMeta } from './chatParser';
 import { clearStaleMemoryMirror, openDB, requestResult } from './db';
 import { roundMoney } from './format';
 import { toLocalDateStr } from './taskScheduler';
+
+export function taskForProposal(message: Pick<Message, 'id' | 'timestamp' | 'charId' | 'metadata'>) {
+    const proposal = message.metadata?.proposalId ?? message.timestamp + '/' + message.id;
+    return 'task-proposal-' + sha256(JSON.stringify([message.charId, proposal]));
+}
 
 export interface TaskProposal {
     messageId: number;
@@ -104,13 +110,24 @@ export async function createTaskOnce(task: TaskV2, event: TaskEvent, proposal?: 
             }
             if (card.metadata.status === 'confirmed') return readTask(card.metadata.taskId, tx);
             if (card.metadata.status !== 'pending') throw new Error('契约提议已失效');
+            const id = taskForProposal(card);
+            if (task.id !== id) throw new Error('契约提议已变化，请重新打开');
             messages.put({
                 ...card,
-                metadata: { ...card.metadata, ...proposal.metadata, status: 'confirmed', taskId: task.id },
+                metadata: { ...card.metadata, ...proposal.metadata, proposalId: card.metadata.proposalId, status: 'confirmed', taskId: id },
             });
         }
         const existing = await requestResult(tx.objectStore('tasks_v2').get(task.id));
-        if (existing) return existing as TaskV2;
+        if (existing) {
+            if (proposal) {
+                const terms = (v: TaskV2) => [v.title, v.supervisorId, v.type, v.frequency, v.customDays,
+                    v.deadline, v.rewardCoins, v.penaltyCoins, v.reminderEnabled, v.reminderTime];
+                if (JSON.stringify(terms(existing)) !== JSON.stringify(terms(task))) {
+                    throw new Error('这份提议已有不同设置，请在时光契约核对');
+                }
+            }
+            return existing as TaskV2;
+        }
         await saveTaskEvents(tx, task, [event], new Date());
         return task;
     });
