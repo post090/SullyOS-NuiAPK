@@ -3216,9 +3216,10 @@ export const DB = {
   includeJobSources: async (plan: string, role: string, messages: number[]) => includeSources(await openDB(), plan, role, messages),
   getJobInbox: async (plan: string, role?: string) => readInbox(await openDB(), plan, role),
   assignJobSource: async (source: JobSource, dest?: string | string[], skip?: boolean) => assignSource(await openDB(), source, dest, skip),
-  fileJobBatch: async (plan: string, role: string, revision: number, writes: JobWrite[]) => fileBatch(await openDB(), plan, role, revision, writes),
-  flagJobSources: async (plan:string, role:string, revision:number, ids:number[], issue:string) =>
-      flagSources(await openDB(), plan, role, revision, ids, issue),
+  fileJobBatch: async (plan: string, role: string, revision: number, writes: JobWrite[], task?:import('./jobQueue').JobRetry) =>
+      fileBatch(await openDB(), plan, role, revision, writes,undefined,task),
+  flagJobSources: async (plan:string, role:string, revision:number, ids:number[], issue:string, task?:import('./jobQueue').JobRetry) =>
+      flagSources(await openDB(), plan, role, revision, ids, issue,task),
   undoJobBatch: async (source: JobSource) => undoBatch(await openDB(), source),
   getJobPlans: async () => readPlans(await openDB()),
   changeJobPlan: async (expected: string, edit: Parameters<typeof changePlan>[2]) =>

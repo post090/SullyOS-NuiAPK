@@ -603,7 +603,7 @@ const GroupChat: React.FC = () => {
             role: 'user',
             type: 'chat_forward' as MessageType,
             content: JSON.stringify(forwardData),
-        });
+        }, undefined, true);
         // 群历史没有系统行的说话人口径，不往群里写「转发了…」提示行，只弹提示
         const target = characters.find(c => c.id === targetCharId);
         if (target) markAmsgStateDirty({ char: target, userProfile, groups, realtimeConfig });

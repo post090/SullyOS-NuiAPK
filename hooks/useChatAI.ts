@@ -99,7 +99,7 @@ import {
 import { parseSARUserSurfaces, selectSARUserSurfaceTargets } from '../utils/vrWorld/sarUserSurface';
 import { shouldRequestAmbient, buildAmbientEvalSection } from '../utils/roomAmbient';
 import { buildScheduleRevisionSection, reviseScheduleForEvent, revisionModeOf, isRevisionEnabled, revisionApiOf } from '../utils/scheduleRevision';
-import { isEmotionEvalSkipped } from '../utils/devDebug';
+import { isEmotionEvalSkipped, isPromptBuildSkipped } from '../utils/devDebug';
 import {prepareHomeSecretTask,failHomeSecretTask} from '../utils/homeSecrets';
 import {prepareFriendFeedEmotionTask, releaseFriendFeedEmotionTask, acknowledgeFriendFeedNotices,stageFriendFeedCloudTask} from '../utils/friendFeedEmotion';
 import {prepareFriendFeedMainTask,friendFeedUserDisclosure} from '../utils/friendFeedMain';
@@ -109,6 +109,7 @@ import {
     computeContextRangeSnapshot,
     getMemoryPalaceHighWaterMarkForContext,
     loadCharacterContextRange,
+    selectCharacterContextMessages,
 } from '../utils/chatContextRange';
 
 /**
@@ -972,12 +973,30 @@ export const useChatAI = ({
             });
             if (!instantChatRoute) sendProgress.local(!!instantChatVeto || !['disabled', 'char-disabled'].includes(instantChatReadiness.reason ?? ''));
 
+            const phoneContext=homePhoneContext?.();
+            let requestTask=opts?.jobTask;
+            let replyTask=requestTask;
+            let requestHistory=contextMsgs;
+            if(requestTask?.kind==='retry'){
+                const task=requestTask;
+                if(!charForGen.jobHuntEnabled || task.role!==char.id || phoneContext || isPromptBuildSkipped())
+                    throw new Error('请在已授权的单聊中重新发起');
+                const history=selectCharacterContextMessages(contextMsgs,charForGen,contextRange?.hwm);
+                if(task.commandId && !history.some(m=>m.id===task.commandId))throw new Error('本轮委托消息已不可见');
+                const {prepareJobEvidenceInput}=await import('../utils/jobEvidenceInput');
+                const input=await replyStep(()=>prepareJobEvidenceInput(task,history,apiConfig.visionApi,char.name,replyRun.signal));
+                if(input.issues.length)addToast(input.issues.length===1 ? input.issues[0] : input.issues.length+' 份图片资料待核对，请查看收件箱','info');
+                if(!input.request)return;
+                requestTask=input.request;
+                replyTask=input.reply;
+                requestHistory=input.history;
+            }
             const payload = await replyStep(async () => stageT('payload', buildChatRequestPayload({
                 scene: worldbookScene,
                 char: charForGen, userProfile, groups, emojis, categories,
-                homePhoneContext:homePhoneContext?.(),
-                jobTask: opts?.jobTask,
-                historyMsgs: contextMsgs,
+                homePhoneContext:phoneContext,
+                jobTask: requestTask,
+                historyMsgs: requestHistory,
                 recentMsgsHint: currentMsgs,
                 contextLimit: limit,
                 contextHighWaterMark: contextRange?.hwm,
@@ -1362,7 +1381,7 @@ export const useChatAI = ({
                 });
                 sendProgress.sending();
                 const instantChatResult = await replyStep(async () => sendInstantChatTurn({
-                    jobTask:opts?.jobTask,
+                    jobTask:replyTask,
                     signal: replyRun.signal,
                     char,
                     // 云端要发给模型的就是本地这一份，一个字不改（见 fire_pack 的 chat 段）。
@@ -2518,7 +2537,7 @@ export const useChatAI = ({
                 commentParentIdCache: commentParentIdCacheRef.current,
             };
             await replyStep(async () => applyAssistantPostProcessing(sarReply.canonical, {
-                jobTask:opts?.jobTask,
+                jobTask:replyTask,
                 replyRun,
                 char,
                 userProfile,

@@ -109,7 +109,8 @@ export default function DesktopDrop({char,send,jobs,original,audioReady,reviewin
 
     const docs=items.filter(item=>item.kind==='job');
     const count=items.length-docs.length;
-    const submit=async(target:'jobs'|'send')=>{
+    const hasImages=items.some(item=>item.kind==='image');
+    const submit=async(target:'jobs'|'send'|'materials')=>{
         if(!ready||active.current)return;
         const batch=Symbol();
         active.current=batch;
@@ -122,8 +123,9 @@ export default function DesktopDrop({char,send,jobs,original,audioReady,reviewin
                 if(current())setItems(remaining);
             }else{
                 setBusy('jobs');
-                await jobs!(docs.map(item=>item.file),current);
-                if(current())setItems(items.filter(item=>item.kind!=='job'));
+                const selected=target==='materials'?items.filter(item=>item.kind!=='audio'):docs;
+                await jobs!(selected.map(item=>item.file),current);
+                if(current())setItems(items.filter(item=>!selected.includes(item)));
             }
         } catch(error){
             if(current())setJobError(error instanceof Error?error.message:'未能转入上岸计划');
@@ -151,7 +153,9 @@ export default function DesktopDrop({char,send,jobs,original,audioReady,reviewin
                     {busy==='send'?`发送中 ${done}/${count}`:`${items.some(item=>item.error)?'重试':'发送'} ${count} 项`}
                 </button>}
                 {!!docs.length&&<button type="button" className={count?secondary+' w-full py-2.5':primary}
-                    disabled={!!busy||!jobs} onClick={()=>submit('jobs')}>{busy==='jobs'?'核对委托中…':'交给上岸计划'}</button>}
+                    disabled={!!busy||!jobs} onClick={()=>submit('jobs')}>{busy==='jobs'?'核对委托中…':hasImages?'只转文件到上岸计划':'交给上岸计划'}</button>}
+                {hasImages&&jobs&&<button type="button" className={secondary+' w-full py-2.5'}
+                    disabled={!!busy} onClick={()=>submit('materials')}>{docs.length?'图片和文件一起转入':'转图片到上岸计划'}</button>}
             </>}>
             <div className="space-y-3 text-slate-800 [color-scheme:light]">
                 {!busy&&<Preview key={preview.id} item={preview}/>}

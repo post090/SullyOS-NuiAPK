@@ -1,6 +1,7 @@
 import { manualJobEdit } from './jobInbox';
 import type { JobChatMessage, JobProfile, JobResume, JobSession, JobStage, JobPosition } from '../types';
-import { activePlan, initialPlans, type JobAccess, type JobPlans } from './jobPlans';
+import { activePlan, canOrganize, initialPlans, type JobAccess, type JobPlans } from './jobPlans';
+import { retireJobQueue } from './jobQueue';
 
 const catalog = 'job_profile';
 const getPlans = (tx: IDBTransaction, read: (p: JobPlans) => void) => {
@@ -24,6 +25,7 @@ export function changePlan(db: IDBDatabase, expected: string, edit: PlanEdit): P
         tx.onabort = () => reject(tx.error || new Error('计划已切换，请刷新后重试'));
         getPlans(tx, plans => {
             if (plans.active !== expected) return tx.abort();
+            const previous=activePlan(plans);
             if ('create' in edit) {
                 plans.active = crypto.randomUUID();
                 if (resume) {
@@ -45,12 +47,20 @@ export function changePlan(db: IDBDatabase, expected: string, edit: PlanEdit): P
                 if ((roles[edit.role]?.revision ?? 0) !== (edit.access.revision ?? 0)) return tx.abort();
                 if (expected !== 'main' && edit.legacyEnabled === false) {
                     const main = plans.entries.find(p => p.id === 'main')!;
-                    main.roles[edit.role] ??= {...edit.access, enabled:false, collect:false};
+                    main.roles[edit.role] ??= {...edit.access, enabled:false, collect:false, autoOrganize:false};
                 }
-                roles[edit.role] = {...edit.access, revision: (roles[edit.role]?.revision ?? 0) + 1};
+                roles[edit.role] = {...edit.access, autoOrganize:canOrganize(edit.access) && edit.access.autoOrganize,
+                    revision: (roles[edit.role]?.revision ?? 0) + 1};
             }
             tx.objectStore(catalog).put(plans);
-            tx.oncomplete = () => resolve(plans);
+            tx.oncomplete = () => {
+                resolve(plans);
+                if (typeof window === 'undefined') return;
+                if ('role' in edit) retireJobQueue(expected, edit.role);
+                else if (plans.active !== expected) {
+                    for (const role of Object.keys(previous.roles)) retireJobQueue(expected, role);
+                }
+            };
         });
     });
 }

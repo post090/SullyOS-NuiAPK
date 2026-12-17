@@ -156,7 +156,7 @@ import { INSTALLED_APPS, HIDDEN_APP_NAMES, DOCK_APPS, DEV_ONLY_APP_IDS, isAppInP
 import { isAnalyticsRequestUrl, trackDiaryEvent, trackEvent, shouldReportSnapshot, trackDataScaleOnce, trackCurrentAppearanceOnce, trackContractSettingsOnce, trackCurrentCharSettingsOnce, trackCurrentFeaturesOnce, trackCurrentSARFeaturesOnce } from '../utils/analytics';
 import { loadChatInputPreferences, saveChatInputPreferences } from '../utils/chatInputPreferences';
 import { isUsageReminderEnabled, setUsageReminderEnabled } from '../utils/usageReminder';
-import { collectContractAppearance, collectAppearance, collectSpecialHome, collectCharSettings, collectDataScale, collectFeatureFlagsAsync, collectSARFeatureFlags } from '../utils/analyticsSnapshot';
+import { collectContractAppearance, collectAppearance, collectSpecialHome, collectCharSettings, collectDataScale, collectFeatureFlagsAsync, collectSARFeatureFlags, readJobAutoFlag } from '../utils/analyticsSnapshot';
 import { parseSparkRetention, readSparkRetention, saveSparkRetention, SPARK_RETENTION_KEY } from '../utils/sparkRetention';
 import { mergeApiConfigUpdate, normalizeApiBaseUrl, normalizeApiConfig, normalizeApiCredential, normalizeApiModel, normalizeApiPreset, normalizeDialogueSlot } from '../utils/apiConfigNormalize';
 import { autoBindUniquePreset, bumpApiConfigVersion, slotFromPreset } from '../utils/apiSlots';
@@ -1473,10 +1473,12 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
       })();
   }, [isDataLoaded, realtimeConfig, cloudBackupConfig, memoryPalaceConfig, remoteVectorConfig, apiConfig, apiPresets, characters, activeCharacterId]);
 
+  const chatInputReported=useRef(false);
   useEffect(() => {
-      if (!isDataLoaded || !shouldReportSnapshot('sar')) return;
-      trackCurrentSARFeaturesOnce(collectSARFeatureFlags(apiConfig));
-  }, [isDataLoaded, apiConfig]);
+      if (!isDataLoaded || chatInputReported.current || !shouldReportSnapshot('sar')) return;
+      chatInputReported.current=true;
+      void readJobAutoFlag(characters).then(flag=>trackCurrentSARFeaturesOnce(collectSARFeatureFlags(apiConfig,flag)));
+  }, [isDataLoaded, apiConfig, characters]);
 
   // --- Global Error Interception ---
   useEffect(() => {

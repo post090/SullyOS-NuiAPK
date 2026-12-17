@@ -3370,8 +3370,16 @@ export interface JobNote {
     updatedAt?: number;
 }
 
+export interface JobDocumentReceipt {
+    documentId: string;
+    part: number;
+    parts: number;
+    pages?: ('read' | 'recognized' | 'manual' | 'skipped')[];
+}
+
 /** 简历 — 只存脱敏后的文本（导入时本地打码，预览确认后才允许发 LLM） */
 export interface JobResume {
+    receipt?: JobDocumentReceipt;
     sections?:{start:number;end:number;digest:string}[];
     sectionText?:string;
     digest?: string;

@@ -2,7 +2,8 @@ import { nextInterviewTs, waitingDays,jobEvents,rescheduleInterview } from './jo
 import { claimJobCheckIn } from './jobCheckIn';
 export {nextInterviewTs,waitingDays} from './jobActions';
 import { getCalendarDayDifference, getLocalDateKey } from './localDate';
-import {finishJobBatch} from './jobQueue';
+import {finishJobBatch,currentJobBatch,jobRetryScope} from './jobQueue';
+import type {JobEvidenceReply,JobEvidenceRequest} from './jobEvidenceInput';
 import {currentSource,jobDocumentText,isPendingSource, targets, type JobChatTask, type JobWrite} from './jobInbox';
 
 /**
@@ -173,14 +174,20 @@ const FIELD_LABEL: Record<JobSettableField, string> = {
  * 不含 JD / notes 正文 / 简历 / 档案详情 → 聊求职不分散注意力，需要详情用 [[JOB_VIEW]]。
  * 岗位代号和笔记标题是精确匹配的前提，必须注入。
  */
+async function attachmentHash(text:string){
+    const value=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(text));
+    return Array.from(new Uint8Array(value),n=>n.toString(16).padStart(2,'0')).join('');
+}
+
 export async function checkJobTask(task:JobChatTask){
     const plan=activePlan(await DB.getJobPlans());
     const scope=accessFor(plan,task.role,true,loadJhSettings());
     if(plan.id!==task.plan || !scope.enabled || !scope.inject.positions || (scope.revision ?? 0)!==task.revision ||
-        (task.kind==='retry' && (!scope.collect || !scope.aiPerms.posProgress))) throw new Error('委托已变更，本轮未发送');
+        (task.kind==='retry' && (!currentJobBatch(task) || !scope.collect || !scope.aiPerms.posProgress ||
+            (task.commandId && task.messages.includes(task.commandId) && !scope.autoOrganize)))) throw new Error('委托已变更，本轮未发送');
 }
 
-export async function buildJobHuntPromptBlock(charId: string, task?: JobChatTask) {
+export async function buildJobHuntPromptBlock(charId: string, task?: JobChatTask | JobEvidenceRequest) {
     const plan = activePlan(await DB.getJobPlans());
     const access = accessFor(plan, charId, true, loadJhSettings());
     if (task && (task.role !== charId || task.plan !== plan.id || task.revision !== (access.revision ?? 0) || !access.enabled || !access.inject.positions)) {
@@ -238,7 +245,7 @@ export async function buildJobHuntPromptBlock(charId: string, task?: JobChatTask
     if(!task) lines.push('查看详情/JD/档案/笔记全文用 [[JOB_VIEW]]，搜索用 [[JOB_SEARCH:关键词]]，读笔记用 [[JOB_NOTE_READ:完整标题]]。');
     lines.push('');
     if (!task) lines.push(JOB_COMMAND_GUIDE);
-    const scope = plan.id + '/' + (access.revision ?? 0) + (task?.kind === 'retry' ? '/retry/' + task.messages.join(',') : '');
+    const scope = task ? jobRetryScope(task) : plan.id + '/' + (access.revision ?? 0);
     lines.push('任何求职操作前须附 [[JOB_SCOPE:' + scope + ']]。仅限当前计划，切换后不能沿用以前的编号。');
     const recent = task ? [] : await DB.getRecentMessagesByCharId(charId, 8);
     const last = [...recent].reverse().find(m => m.metadata?.source === 'job-view-result');
@@ -265,7 +272,7 @@ export async function buildJobHuntPromptBlock(charId: string, task?: JobChatTask
         const byId = new Map(inbox.map(item => [item.message,item]));
         const chosen = task ? task.messages.map(id => {
             const row = byId.get(id);
-            if (!row || !isPendingSource(row)) throw new Error('勾选的资料已变动，请重新选择');
+            if (!row || !isPendingSource(row) || !currentJobBatch(task,row)) throw new Error('勾选的资料已变动，请重新选择');
             return row;
         }) : selectable;
         for (const item of chosen) sourceIds.add(item.message);
@@ -273,9 +280,12 @@ export async function buildJobHuntPromptBlock(charId: string, task?: JobChatTask
             for (const row of chosen) {
                 const original = await DB.getMessageById(row.message);
                 if (!original || !currentSource(row,original)) throw new Error('资料 #' + row.message + ' 已修改或不可见，请重新核对');
-                if(original.type==='collaboration_file'){
+                const prepared='evidence' in task && task.evidence.get(row.message);
+                if(prepared)sourceMessages.push(prepared);
+                else if(original.type==='collaboration_file'){
                     const text=await jobDocumentText(original);
                     if(!text)throw new Error('资料 #'+row.message+' 未找到已授权的正文');
+                    if(task.attachments)task.attachments[row.message]=await attachmentHash(text);
                     sourceMessages.push({...original,type:'text',content:maskJobText(text,positions,access.aiPerms.posSalary)});
                 }else sourceMessages.push(original);
             }
@@ -441,7 +451,7 @@ export async function applyJobDirectives(
     charId: string,
     session?: {id: string; planId?: string; positionId?: string},
     scope?: string,
-    task?: JobChatTask,
+    task?: JobChatTask | JobEvidenceReply,
 ): Promise<{ cards: JobCardPayload[]; rejected: string[]; toolResults: string[]; awaiting?:string[] }> {
     const cards: JobCardPayload[] = [];
     const rejected: string[] = [];
@@ -462,12 +472,13 @@ export async function applyJobDirectives(
     }
     const check = {role: charId, revision: access.revision ?? 0};
     if (task?.kind === 'practice') return {cards, rejected, toolResults};
+    const sent=task && ('sentMessages' in task && task.sentMessages ? task.sentMessages : task.messages);
     if (task) {
-        if (task.role !== charId || task.plan !== planId || task.revision !== check.revision || !access.collect || !access.inject.positions || !access.aiPerms.posProgress) {
+        if (!currentJobBatch(task) || task.role !== charId || task.plan !== planId || task.revision !== check.revision || !access.collect || !access.inject.positions || !access.aiPerms.posProgress) {
             return {cards,rejected:['委托已变化，本轮未整理'],toolResults};
         }
-        if (scope !== task.plan + '/' + task.revision + '/retry/' + task.messages.join(',')) {
-            await DB.flagJobSources(planId,charId,check.revision,task.messages,'未收到对应的整理结果');
+        if (scope !== jobRetryScope(task,sent)) {
+            await DB.flagJobSources(planId,charId,check.revision,sent!,'未收到对应的整理结果',task);
             finishJobBatch(task);
             if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('sully-job-updated'));
             return {cards,rejected:['这次没有收到对应的整理结果，请在上岸计划核对'],toolResults};
@@ -479,7 +490,7 @@ export async function applyJobDirectives(
     if (!session && (scope || plan.id !== 'main' || access.revision) && base !== planId + '/' + check.revision) {
         return {cards, rejected: ['委托已变化或没有标明当前计划，未写入'], toolResults};
     }
-    const retry = task && new Set(task.messages);
+    const retry = sent && new Set(sent);
     if (retry) {
         const restricted = parseJobHuntCommands('');
         restricted.updates = parsed.updates.filter(u => u.sources?.length && u.sources.every(id=>retry.has(id)));
@@ -626,13 +637,20 @@ export async function applyJobDirectives(
                 }
             }
             if (fromInbox) {
+                if(task?.attachments)for(const id of new Set(writes.flatMap(w=>w.sources))){
+                    const expected=task.attachments[id];
+                    if(!expected)continue;
+                    const original=await DB.getMessageById(id);
+                    const text=original && original.charId===charId && await jobDocumentText(original);
+                    if(!text || await attachmentHash(text)!==expected)throw new Error('附件正文已撤回或修改，请重新核对');
+                }
                 if (writes.some(w=>w.before && blockedFields(w.before,w.after).length)) {
                     if (writes.length!==1) throw new Error('多岗位资料有冲突，请分开核对');
-                    await saveSuggestion(await openDB(),editSuggestion(planId,charId,check.revision,writes[0]));
+                    await saveSuggestion(await openDB(),editSuggestion(planId,charId,check.revision,writes[0]),task);
                     awaiting.push('新旧内容有冲突，待核对');
                     continue;
                 }
-                await DB.fileJobBatch(planId,charId,check.revision,writes);
+                await DB.fileJobBatch(planId,charId,check.revision,writes,task);
                 for (const w of writes) affected.add(w.after.id);
                 trackEvent('求职资料入岗');
             } else {
@@ -646,7 +664,7 @@ export async function applyJobDirectives(
                 trackEvent('求职资料入岗失败');
                 const ids = group.flatMap(u=>u.sources ?? []).filter(id=>pending.some(row=>row.message===id));
                 if (ids.length) await DB.flagJobSources(planId,charId,check.revision,ids,
-                    e instanceof Error && /^([\u4e00-\u9fa5，、]+)$/.test(e.message) ? e.message : '整理失败，请核对资料');
+                    e instanceof Error && /^([\u4e00-\u9fa5，、]+)$/.test(e.message) ? e.message : '整理失败，请核对资料',task);
             }
             rejected.push(`JOB_UPDATE ${group.map(u => u.code).join('、')}: ${e?.message || e}`);
         }
@@ -655,7 +673,7 @@ export async function applyJobDirectives(
     if (retry) {
         const missed = [...retry].filter(id=>!parsed.updates.some(u=>u.sources?.includes(id)));
         if (missed.length) {
-            await DB.flagJobSources(planId,charId,check.revision,missed,'这次没有整理结果');
+            await DB.flagJobSources(planId,charId,check.revision,missed,'这次没有整理结果',task);
             rejected.push('还有 '+missed.length+' 份资料没有整理结果');
         }
     }

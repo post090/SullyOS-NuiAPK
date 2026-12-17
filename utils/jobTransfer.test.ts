@@ -9,6 +9,7 @@ import {openBackupZip} from './backupZipReader';
 import JSZip from 'jszip';
 
 const plan=initialPlans().entries[0];
+const receipt={documentId:crypto.randomUUID(),part:1,parts:2,pages:['read','manual','skipped','recognized'] as const};
 beforeEach(async()=>{
     const db=await openDB();
     const tx=db.transaction(['job_positions','job_profile','job_sessions','job_notes','job_resumes','messages'],'readwrite');
@@ -27,10 +28,11 @@ async function prepare(){
         ids.push(message);
         db.transaction('job_profile','readwrite').objectStore('job_profile').put({
             id:sourceKey('main',message),planId:'main',role,message,kind,received:original!.timestamp,position:'one',
+            receipt:kind==='text'?{...receipt,text:'不应打包'}:undefined,
             evidence:[{position:'one',fields:['stage']}],secret:'不应打包',batch:'旧的撤销批次',
         });
     }
-    await DB.saveJobResume({id:'resume',name:'投递版',rawText:'经历',sourceFormat:'txt',createdAt:1});
+    await DB.saveJobResume({id:'resume',name:'投递版',rawText:'经历',sourceFormat:'pdf',receipt:{...receipt,pages:[...receipt.pages],parts:1},createdAt:1});
     await DB.saveJobProfile({id:'main',resumeId:'resume',direction:'设计',strengths:[],gaps:[],resumeDigest:'方向',updatedAt:3});
     await DB.saveJobPosition({id:'one',code:'A',title:'策划',stage:'applied',timeline:[],charId:role,createdAt:2,updatedAt:3,submittedResumeId:'resume',companyNameLocal:'公司名'});
     await DB.saveJobSession({id:'sess',topic:'interview',title:'练习',charId:role,positionId:'one',practiceTarget:{kind:'position',positionId:'one',resumeId:'resume'},
@@ -65,6 +67,8 @@ it('整轮跨档恢复保留投递版本、原件、证据、练习和复盘，�
         expect(await DB.getJobProfile(saved.id)).toMatchObject({resumeId:resume.id});
         const receipts=await DB.getJobInbox(saved.id);
         expect(receipts).toHaveLength(2);
+        expect(receipts.find(r=>r.kind==='text')?.receipt).toEqual(receipt);
+        expect((await DB.getJobResumes(saved.id))[0].receipt).toEqual({...receipt,parts:1});
         for(const row of receipts){
             expect(row.archived).toBe(true);
             expect(row.message).toBeLessThan(0);

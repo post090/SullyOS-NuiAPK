@@ -17,13 +17,13 @@ const base = { isDataLoaded: true, apiConfig: {}, memoryPalaceConfig: { lightLLM
 
 it('只向指定角色的设置答疑提供本轮求职开关，不带私人资料或计划名', async()=>{
     const role={id:'private-role',jobHuntEnabled:true} as any;
-    const access={enabled:true,collect:true,checkIn:true,pauseUntil:Date.now()+60000,inject:DEFAULT_JH_SETTINGS.inject,aiPerms:DEFAULT_JH_SETTINGS.aiPerms};
+    const access={enabled:true,collect:true,autoOrganize:true,checkIn:true,pauseUntil:Date.now()+60000,inject:DEFAULT_JH_SETTINGS.inject,aiPerms:DEFAULT_JH_SETTINGS.aiPerms};
     const plans=vi.spyOn(DB,'getJobPlans').mockResolvedValue({id:'plans',active:'main',entries:[{id:'main',title:'私人计划名',roles:{[role.id]:access}}]});
     try {
         await readHelpDeskSettings(base);
         expect(plans).not.toHaveBeenCalled();
         const view=await readHelpDeskSettings(base,role);
-        expect(view).toMatchObject({指定角色设置:{上岸计划:{连续收件:true,允许整理:true,单聊关心:'已暂停'}}});
+        expect(view).toMatchObject({指定角色设置:{上岸计划:{连续收件:true,新资料自动整理:true,允许整理:true,单聊关心:'已暂停'}}});
         expect(JSON.stringify(view)).not.toMatch(/私人计划名|private-role|pauseUntil/);
         access.enabled=false;
         expect(await readHelpDeskSettings(base,role)).toMatchObject({指定角色设置:{上岸计划:'未委托'}});

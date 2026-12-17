@@ -273,3 +273,46 @@ export const extractPdfText = async (
         await pdf.destroy?.();
     }
 };
+
+export async function withPdfPageRenderer(
+    file: File,
+    signal: AbortSignal,
+    run: (render: (page: number) => Promise<string>) => Promise<void>,
+) {
+    await loadPdfJs();
+    const data = await file.arrayBuffer();
+    signal.throwIfAborted();
+    const task = bundledPdfJs.getDocument({data, isEvalSupported: false});
+    try {
+        const pdf = await task.promise;
+        await run(async number => {
+            signal.throwIfAborted();
+            const page = await pdf.getPage(number);
+            const canvas = document.createElement('canvas');
+            try {
+                signal.throwIfAborted();
+                const {width, height} = page.getViewport({scale: 1});
+                // 限制单页画布内存，保留整页比例，避免超大纸张撑爆手机。
+                const viewport = page.getViewport({scale: 2048 / Math.max(width, height)});
+                canvas.width = Math.ceil(viewport.width);
+                canvas.height = Math.ceil(viewport.height);
+                const canvasContext = canvas.getContext('2d', {alpha: false});
+                if (!canvasContext) throw new Error('无法绘制页面');
+                const rendering = page.render({canvasContext, viewport});
+                const cancel = () => rendering.cancel();
+                signal.addEventListener('abort', cancel);
+                try {
+                    await rendering.promise;
+                } finally {
+                    signal.removeEventListener('abort', cancel);
+                }
+                return canvas.toDataURL('image/png');
+            } finally {
+                canvas.width = canvas.height = 0;
+                page.cleanup();
+            }
+        });
+    } finally {
+        await task.destroy();
+    }
+}

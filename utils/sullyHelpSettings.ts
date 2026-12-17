@@ -220,7 +220,7 @@ export async function readHelpDeskSettings(os: SettingsSource, char?: CharacterP
         指定角色设置: char ? {
             栖居自动补记: supplies,
             上岸计划: job === null ? '无法读取本轮委托' : !job?.enabled ? '未委托' : {
-                连续收件: !!job.collect, 岗位可读: !!job.inject.positions,
+                连续收件: !!job.collect, 新资料自动整理: !!job.autoOrganize, 岗位可读: !!job.inject.positions,
                 允许整理: !!(job.collect && job.inject.positions && job.aiPerms.posFields && job.aiPerms.posProgress),
                 单聊关心: !job.checkIn || !job.inject.positions ? '关闭' : (job.pauseUntil ?? 0)>Date.now() ? '已暂停' : '开启',
             },

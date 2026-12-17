@@ -44,7 +44,7 @@ import { countYearReviewRows, type YearReviewCounts } from './usageStats';
 import { readStorageOverview } from './storageStats';
 import { BUILTIN_SOUNDS } from './whiteboxSound';
 import { DB } from './db';
-import {activePlan, type JobPlan} from './jobPlans';
+import {activePlan, canOrganize, type JobPlan} from './jobPlans';
 import { isStandaloneDisplayMode } from './iosStandalone';
 import { loadMcpServers, getMcpUseNativeTools, getMcpAllowCloudDestructive } from './mcpClient';
 import { getLuckinToken, isLuckinEnabled } from './luckinMcpClient';
@@ -543,7 +543,17 @@ function collectSARDialogueCounts(): Record<string, string> {
 }
 
 /** SAR 发布功能单独参与冷启动轮转，不加宽原有功能快照。 */
-export function collectSARFeatureFlags(api?: Partial<APIConfig>): Record<string, string> {
+export async function readJobAutoFlag(characters:CharacterProfile[]):Promise<boolean|null>{
+    if(!characters.some(c=>c.jobHuntEnabled))return false;
+    const plan=await DB.getJobPlans().then(activePlan,()=>null);
+    if(!plan)return null;
+    return characters.some(c=>{
+        const role=plan.roles[c.id];
+        return !!c.jobHuntEnabled && !!role?.autoOrganize && canOrganize(role);
+    });
+}
+
+export function collectSARFeatureFlags(api?: Partial<APIConfig>, autoJob:boolean|null=false): Record<string, string> {
     const input = loadChatInputPreferences();
     const sar = readSARClubState();
     return {
@@ -551,6 +561,7 @@ export function collectSARFeatureFlags(api?: Partial<APIConfig>): Record<string,
         豆包连续听: onOff((api?.companionSttProvider === 'settings' ? api.sttProvider : api?.companionSttProvider ?? api?.companionStt?.provider ?? api?.sttProvider) === 'doubao'),
         豆包电话听写: onOff(api?.sttProvider === 'doubao'),
         发送键生成: onOff(input.sendButtonGenerates),
+        新资料自动整理: autoJob===null ? '读取失败' : onOff(autoJob),
         私聊常用布局: !input.actionLayout ? '默认' : Object.keys(input.actionLayout.personal).length ? '含角色专属' : '通用',
         私聊语音键位置: input.voiceInMenuOnly ? '仅加号' : '输入框与加号',
         回车发送: onOff(input.enterToSend),

@@ -18,7 +18,7 @@ const render=(reviewing=false,locked=false)=>act(async()=>{
 });
 const button=(s:string)=>[...document.querySelectorAll('button')].find(el=>el.textContent?.trim()===s)!;
 const paste=(names:string[])=>act(async()=>{
-    const files=names.map(name=>new File(['abc'],name,{type:name.endsWith('.png')?'image/png':''}));
+    const files=names.map(name=>new File(['abc'],name,{type:name.endsWith('.png')?'image/png':name.endsWith('.wav')?'audio/wav':''}));
     const event=new Event('paste',{bubbles:true,cancelable:true});
     Object.defineProperty(event,'clipboardData',{value:{files}});
     document.querySelector('textarea')!.dispatchEvent(event);
@@ -41,7 +41,7 @@ it('混合清单可以先去核对求职正文，普通图片保持原顺序，�
     await paste(['1.png','2.pdf','3.png','4.zip']);
     expect(mocks.url).toHaveBeenCalledTimes(1);
     expect(document.body.textContent).toContain('4.zip 格式不支持');
-    await act(async()=>button('交给上岸计划').click());
+    await act(async()=>button('只转文件到上岸计划').click());
     expect(mocks.jobs.mock.calls[0][0].map((f:File)=>f.name)).toEqual(['2.pdf']);
     expect(mocks.send).not.toHaveBeenCalled();
     await render(true);
@@ -53,6 +53,15 @@ it('混合清单可以先去核对求职正文，普通图片保持原顺序，�
     expect(mocks.send.mock.calls[0][0].map((item:{file:File})=>item.file.name)).toEqual(['1.png','3.png']);
     expect(document.querySelector('[role=dialog]')).toBeNull();
     expect(mocks.release.mock.calls.length).toBe(mocks.url.mock.calls.length);
+});
+
+it('选择图片和文件一起转入时保留混排顺序，音频不进入委托',async()=>{
+    await render();
+    await paste(['1.png','2.pdf','3.wav','4.png']);
+    await act(async()=>button('图片和文件一起转入').click());
+    expect(mocks.jobs.mock.calls[0][0].map((f:File)=>f.name)).toEqual(['1.png','2.pdf','4.png']);
+    expect(mocks.send).not.toHaveBeenCalled();
+    expect(button('发送 1 项')).toBeTruthy();
 });
 
 it('授权变化保留附件清单，锁屏立即让在途回调失效',async()=>{

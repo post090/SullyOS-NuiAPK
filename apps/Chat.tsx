@@ -397,7 +397,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
         }, () => { if (live) addToast('无法读取求职委托', 'error'); });
         return () => { live = false; };
     }, [showPanel, char?.id, char?.jobHuntEnabled, homePhone]);
-    const [jobPanel, setJobPanel] = useState<{role:string; drop?:JobDelivery & {files:File[]}}>();
+    const [jobPanel, setJobPanel] = useState<{role:string; drop?:JobDelivery & {files?:File[]}}>();
     const jobHuntPanelOpen = !!jobPanel && jobPanel.role === char?.id;
     useEffect(() => { if (!jobHuntPanelOpen) setJobPanel(undefined); }, [jobHuntPanelOpen]);
     // 点求职聚合卡 → 跳上岸计划（MessageItem 是 memo 组件，回调必须稳定）
@@ -4196,6 +4196,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
         isTyping||instantChatPending||isSummarizing||activeApp!==AppID.Chat,
         async (command,task)=>{
             if(activeCharIdRef.current!==task.role||isTypingRef.current||getInstantChatPending(task.role))throw new Error('请回到原单聊继续');
+            autoReply.cancel();
             await triggerAI([command],undefined,{jobTask:task});
         },problem=>addToast(problem,'info'));
     // 角色自定义聊天背景：字段值可能是 blobref 令牌（二进制在 IndexedDB），这里解析成能直接
@@ -5310,6 +5311,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
                     messages={messages}
                     isOpen
                     drop={jobPanel.drop}
+                    onReceived={files=>setJobPanel(p=>p?.drop?.files===files ? {...p,drop:{...p.drop,files:undefined}}:p)}
                     onClose={() => setJobPanel(undefined)}
                     char={char}
                     onToggleJobHunt={(enabled) => {
@@ -5323,9 +5325,17 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
                     onOpenApp={() => openApp(AppID.JobHunt)}
                     onJump={handleJumpToMessageInChat}
                     generating={isTyping || instantChatPending}
-                    onSendMaterial={async (text, delivery:JobDelivery) => {
+                    onSendPhoto={async (file,delivery)=>{
                         if (homePhone || liveTrial || activeCharIdRef.current !== delivery.role) throw new Error('请回到原单聊发送');
-                        const id = await DB.saveMessage({charId:char.id,role:'user',type:'text',content:text,metadata:{jobDocument:true}}, undefined, delivery);
+                        const image=await storeChatImage(file,apiConfig.visionApi,true);
+                        if (activeCharIdRef.current !== delivery.role) throw new Error('请回到原单聊发送');
+                        const id=await DB.saveMessage({charId:char.id,role:'user',...image},undefined,delivery);
+                        resetNoResponseCount(char.id);
+                        return id;
+                    }}
+                    onSendMaterial={async (text, delivery:JobDelivery, receipt) => {
+                        if (homePhone || liveTrial || activeCharIdRef.current !== delivery.role) throw new Error('请回到原单聊发送');
+                        const id = await DB.saveMessage({charId:char.id,role:'user',type:'text',content:text,metadata:{jobDocument:true,jobReceipt:receipt}}, undefined, delivery);
                         resetNoResponseCount(char.id);
                         return id;
                     }}

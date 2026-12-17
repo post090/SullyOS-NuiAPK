@@ -5,9 +5,13 @@ export type JobAccess = Pick<JobHuntSettings, 'inject' | 'aiPerms'> & {
     enabled: boolean;
     revision?: number;
     collect?: boolean;
+    autoOrganize?: boolean;
     checkIn?: boolean;
     pauseUntil?: number;
 };
+export function canOrganize(access: JobAccess) {
+    return access.enabled && !!access.collect && access.inject.positions && access.aiPerms.posProgress && access.aiPerms.posFields;
+}
 export interface JobPlan {
     id: string;
     title: string;
@@ -26,7 +30,7 @@ export function activePlan(plans: JobPlans) {
 }
 export function accessFor(plan: JobPlan, charId: string, enabled: boolean, settings: JobHuntSettings): JobAccess {
     const known = plan.roles[charId];
-    if (known) return { ...known, enabled: enabled && known.enabled };
+    if (known) return { ...known, enabled: enabled && known.enabled, autoOrganize: enabled && canOrganize(known) && known.autoOrganize };
     const legacy = plan.id === 'main' && enabled;
     return {
         enabled: legacy,

@@ -4,24 +4,33 @@ import {DB,openDB} from '../../utils/db';
 import {chatPreviewText} from '../../utils/chatMessageVisibility';
 import {useConfirmDialog} from '../../hooks/useConfirmDialog';
 import {canSubmit, targets, isPendingSource, useEditedSource, jobFieldLabels, type JobFact} from '../../utils/jobInbox';
-import type {JobPosition,Message} from '../../types';
+import type {JobPosition,Message,JobDocumentReceipt} from '../../types';
+import {documentReceipt,receiptLabel} from '../../utils/jobDocumentReceipt';
 import type {JobSource} from '../../utils/jobInbox';
 import {maskJobText} from '../../utils/jobDirectives';
-import {readJobDocument} from '../../utils/jobDocument';
+import {readJobDocument, type JobDocument} from '../../utils/jobDocument';
+import JobScanPages from './JobScanPages';
 import {useBlobRefUrl} from '../../utils/blobRef';
 import {changeJobQueue} from '../../utils/jobQueue';
 import {useJobQueueState} from '../../hooks/useJobQueue';
 import {jobMaterialSections} from '../../utils/jobSections';
 
-type Draft = {name: string; text: string; error?: string; sent?: boolean; sentParts?:number; parts?:string[]; pages?:number; failed?:number[]; missing?: number[]};
+type Draft = {documentId:string; name:string} & (
+    | {kind:'document'; file:File; document:JobDocument; text:string; edited?:boolean; sentParts?:number; parts?:string[]}
+    | {kind:'image'; file:File; loaded?:boolean}
+    | {kind:'error'; error:string}
+    | {kind:'sent'}
+);
 type Props = {
     plan: string;
     files?: File[];
+    onReceived?: (files:File[])=>void;
     role?: string;
     salaryOk?: boolean;
     related?:string;
     positions: JobPosition[];
-    send?: (text: string) => Promise<number>;
+    send?: (text: string, receipt:JobDocumentReceipt) => Promise<number>;
+    sendImage?: (file:File) => Promise<number>;
     retry?: (ids: number[]) => Promise<void>;
     refresh?: () => Promise<void>;
     onDraft?: (pending: boolean, busy: boolean) => void;
@@ -31,6 +40,17 @@ type Props = {
 };
 
 const button = 'px-2.5 py-1.5 rounded-xl text-xs font-semibold hover:opacity-80 active:scale-95 disabled:opacity-40 focus-visible:ring-2 focus-visible:ring-sky-500';
+
+function PhotoPreview({file,settle}:{file:File;settle:(loaded:boolean)=>void}) {
+    const image=React.useRef<HTMLImageElement>(null);
+    useEffect(()=>{
+        const url=URL.createObjectURL(file);
+        image.current!.src=url;
+        return ()=>URL.revokeObjectURL(url);
+    },[file]);
+    return <img ref={image} alt="待发送原图" decoding="async" onLoad={()=>settle(true)} onError={()=>settle(false)}
+        className="w-full max-h-60 object-contain bg-slate-50 rounded-xl"/>;
+}
 
 function EvidencePiece({text,image}:{text:string;image?:string}){
     const url=useBlobRefUrl(image);
@@ -52,7 +72,7 @@ function ArchivedEvidence({row}:{row:JobSource}){
     </section>;
 }
 
-export default function JobInbox({plan, role, positions, files, send, jump, messages, retry, refresh, onDraft, generating, salaryOk=false, related}: Props) {
+export default function JobInbox({plan, role, positions, files, onReceived, send, sendImage, jump, messages, retry, refresh, onDraft, generating, salaryOk=false, related}: Props) {
     const {requestConfirm,confirmDialog} = useConfirmDialog({portal:true});
     const {queue:current}=useJobQueueState(role);
     const queue=current?.plan===plan?current:undefined;
@@ -84,49 +104,61 @@ export default function JobInbox({plan, role, positions, files, send, jump, mess
         setBusy(true);
         const next: Draft[] = [];
         for (const file of files) {
+            if (file.type.startsWith('image/') || /\.(?:jpe?g|png|webp|gif|avif|bmp|heic|heif)$/i.test(file.name)) {
+                next.push({kind:'image',documentId:crypto.randomUUID(),name:'图片',file});
+                continue;
+            }
             try {
-                const {rawText,emptyPages,failedPages,pageCount} = await readJobDocument(file,true);
-                const text = maskJobText(rawText,positions,salaryOk);
-                next.push({name:file.name,text,missing:emptyPages,failed:failedPages,pages:pageCount});
-            } catch (e: any) { next.push({name:file.name,text:'',error:e.message}); }
+                const document = await readJobDocument(file,true);
+                const text = maskJobText(document.rawText,positions,salaryOk);
+                next.push({kind:'document',documentId:document.documentId,file,document,name:file.name,text});
+            } catch (e: any) { next.push({kind:'error',documentId:crypto.randomUUID(),name:file.name,error:e.message}); }
         }
         setDrafts(prev => [...prev,...next]);
         setBusy(false);
     };
-    const receivedFiles = React.useRef<File[]>();
+    const receivedFiles = React.useRef(new WeakSet<File[]>());
     useEffect(() => {
-        if (!send || !files || receivedFiles.current === files) return;
-        receivedFiles.current = files;
+        if (busy || !send || !files || receivedFiles.current.has(files)) return;
+        receivedFiles.current.add(files);
         void handleFiles(files);
-    }, [files, !!send]);
-    const ready = drafts.filter(d => d.text.trim() && !d.sent && !d.missing);
-    const incomplete = drafts.some(d=>!d.sent && (!d.text.trim() || d.missing));
-    const dirty = drafts.some(d=>!d.sent && !!d.text) || !!chosen?.length;
+        onReceived?.(files);
+    }, [files, !!send, busy, onReceived]);
+    const unsent = drafts.filter(d => d.kind!=='sent');
+    const hasImages = unsent.some(d=>d.kind==='image');
+    const ready = unsent.filter((d):d is Extract<Draft,{kind:'image'|'document'}> => d.kind==='image'
+        ? !!sendImage && !!d.loaded
+        : d.kind==='document' && !!d.text.trim() && !d.document.emptyPages?.length);
+    const incomplete = unsent.length !== ready.length;
+    const dirty = unsent.some(d=>d.kind!=='error') || !!chosen?.length;
     useEffect(() => { onDraft?.(dirty,busy); },[dirty,busy,onDraft]);
     const submit = async (organize: boolean) => {
         setBusy(true);
         setError('');
+        if (!organize) setUnfinished([]);
         const delivered: number[] = [];
         let sentAll = false;
         try {
             for (const draft of ready) {
+                const {documentId,name}=draft;
+                if (draft.kind==='image') {
+                    delivered.push(await sendImage!(draft.file));
+                    setDrafts(prev=>prev.map(d=>d.documentId===documentId?{kind:'sent',documentId,name}:d));
+                    continue;
+                }
                 const parts=draft.parts ?? jobMaterialSections(maskJobText(draft.text,positions,salaryOk));
-                let current=draft;
                 for(let i=draft.sentParts ?? 0;i<parts.length;i++){
-                    delivered.push(await send!(parts[i]));
-                    const prior=current;
-                    const sent=i+1===parts.length;
-                    current={...draft,parts:sent?undefined:parts,sentParts:i+1,sent};
-                    const updated=current;
-                    setDrafts(prev=>prev.map(d=>d===prior?updated:d));
+                    delivered.push(await send!(parts[i],documentReceipt(draft.document,i+1,parts.length)));
+                    const updated:Draft=i+1===parts.length ? {kind:'sent',documentId,name} : {...draft,parts,sentParts:i+1};
+                    setDrafts(prev=>prev.map(d=>d.documentId===documentId?updated:d));
                 }
             }
             sentAll = true;
-            setUnfinished([]);
             if (organize) {
-                const requested = new Set([...unfinished,...delivered]);
-                const available = (await DB.getJobInbox(plan,role)).filter(row=>requested.has(row.message) && isPendingSource(row)).reverse();
-                if (available.length) await retry!(available.map(row=>row.message));
+                setUnfinished([]);
+                const pendingIds = new Set((await DB.getJobInbox(plan,role)).filter(isPendingSource).map(row=>row.message));
+                const available = [...unfinished,...delivered].filter(id=>pendingIds.has(id));
+                if (available.length) await retry!(available);
                 else setError('资料已收过，请核对重复件');
             }
         } catch (e: any) { setError(e.message); }
@@ -157,7 +189,15 @@ export default function JobInbox({plan, role, positions, files, send, jump, mess
     const received = new Set(items.map(item => item.message));
     const available = chosen && role ? messages?.filter(m => canSubmit(m,role) && !received.has(m.id)).reverse() : [];
     const byId = useMemo(()=>new Map(positions.map(p => [p.id,p])),[positions]);
-    const pending = items.filter(row => !row.skipped && (row.review || !row.position || targets(row).some(id=>!byId.has(id))));
+    const receiptByDocument = new Map(items.flatMap(row=>row.receipt?.part===1?[[row.receipt.documentId,row.receipt] as const]:[]));
+    const counts = new Map<string,number>();
+    const pending = items.filter(row => {
+        const state = row.skipped ? '跳过' : row.duplicateOf ? '重复' : row.review ? '待核对' :
+            row.blocked || row.issue ? '未成功' : row.position && targets(row).every(id=>byId.has(id)) ? '已关联' :
+                row.position || row.archived ? '待核对' : '待整理';
+        counts.set(state,(counts.get(state) ?? 0)+1);
+        return state!=='跳过' && state!=='已关联';
+    });
     const rows = related ? items.filter(row=>targets(row).includes(related)) : showAll ? filter && byId.has(filter) ? items.filter(row=>targets(row).includes(filter)) : items : pending;
     const rest = pending.filter(isPendingSource);
     const failed = rest.filter(row=>row.issue);
@@ -210,7 +250,7 @@ export default function JobInbox({plan, role, positions, files, send, jump, mess
             {!related && <span className="rounded-xl bg-sky-50 px-2 py-1.5 text-sky-700">待核对 {pending.length}</span>}
             {send && <label className={button+' relative bg-sky-500 text-white cursor-pointer focus-within:ring-2 focus-within:ring-sky-300'}>
                 {busy ? '处理中…' : '选文件'}
-                <input type="file" multiple disabled={busy} className="absolute inset-0 w-full opacity-0 cursor-pointer" accept=".pdf,.docx,.txt,.md" onChange={e => {
+                <input type="file" multiple disabled={busy} className="absolute inset-0 w-full opacity-0 cursor-pointer" accept={sendImage?'image/*,.pdf,.docx,.txt,.md':'.pdf,.docx,.txt,.md'} onChange={e => {
                     const files = Array.from(e.target.files ?? []); e.target.value = ''; if (files.length) void handleFiles(files);
                 }}/>
             </label>}
@@ -228,34 +268,40 @@ export default function JobInbox({plan, role, positions, files, send, jump, mess
         </div>}
         {confirmDialog}
         {error && <p role="alert" className="text-rose-600">{error}</p>}
-        {send && drafts.map((d,i) => <div key={i} className="space-y-1">
+        {send && drafts.map(d => <div key={d.documentId} className="space-y-1">
             <div className="flex items-center gap-2"><span className="truncate flex-1">{d.name}</span>
-                {d.sent && <span className="text-teal-600">已发送</span>}
+                {d.kind==='sent' && <span className="text-teal-600">已发送</span>}
+                {d.kind==='image' && !d.loaded && sendImage && <span className="text-slate-500">读取中…</span>}
                 <button className={button+' text-slate-500 bg-slate-50'} disabled={busy} onClick={async () => {
-                    if (!d.sent && d.text && !await requestConfirm({title:'移除未发的资料？',message:d.name,confirmText:'移除',variant:'danger'})) return;
+                    if (d.kind==='document' && d.text && !await requestConfirm({title:'移除未发的资料？',message:d.name,confirmText:'移除',variant:'danger'})) return;
+                    if (d.kind!=='sent' && unsent.length===1) setUnfinished([]);
                     setDrafts(prev => prev.filter(item => item !== d));
-                }}>{d.sent ? '收起' : '移除'}</button>
+                }}>{d.kind==='sent' ? '收起' : '移除'}</button>
             </div>
-            {!!d.pages && <p className="text-slate-500">已读 {d.pages-(d.missing?.length ?? 0)}/{d.pages} 页</p>}
-            {d.parts && <p className="text-sky-700">已发送 {d.sentParts}/{d.parts.length} 段</p>}
-            {d.missing && <div className="flex items-center gap-2 rounded-xl bg-amber-50 text-amber-800 p-2">
-                <span className="flex-1">
-                    {d.missing.some(page=>!d.failed?.includes(page)) && <span className="block">第 {d.missing.filter(page=>!d.failed?.includes(page)).join('、')} 页没读到文字</span>}
-                    {!!d.failed?.length && <span className="block">第 {d.failed.join('、')} 页读取失败</span>}
-                </span>
-                <button disabled={busy} className={button+' shrink-0 bg-white'} onClick={()=>setDrafts(prev=>prev.map(item=>item === d ? {...item,missing:undefined,pages:undefined} : item))}>已核对正文</button>
-            </div>}
-            {d.error ? <p className="text-rose-600">{d.error}</p> : !d.sent && <textarea className="w-full rounded-xl bg-slate-50 p-2 text-slate-700 outline-none focus:ring-2 focus:ring-sky-400 no-scrollbar" rows={4} disabled={busy || !!d.sentParts} value={d.text} aria-label="核对发给角色的正文" onChange={e => {
-                const text=e.target.value; setDrafts(prev => prev.map(item => item === d ? {...item,text} : item));
+            {d.kind==='image' && (sendImage ? <PhotoPreview file={d.file} settle={loaded=>{
+                setDrafts(prev=>prev.map(item=>item!==d ? item : loaded ? {...d,loaded}
+                    : {kind:'error',documentId:d.documentId,name:d.name,error:'图片无法预览，请移除后重新选择'}));
+            }}/> : <p className="text-rose-600">当前无法发送图片</p>)}
+            {d.kind==='document' && !!d.document.pageCount && role && <JobScanPages
+                document={d.document} file={d.file} role={role} plan={plan} onBusyChange={setBusy}
+                disabled={busy || !!d.sentParts || d.edited}
+                onChange={document => {
+                    const text = maskJobText(document.rawText,positions,salaryOk);
+                    setDrafts(prev => prev.map(item => item.kind==='document' && item.documentId === document.documentId ? {...item,document,text} : item));
+                }}
+            />}
+            {d.kind==='document' && d.parts && <p className="text-sky-700">已发送 {d.sentParts}/{d.parts.length} 段</p>}
+            {d.kind==='error' ? <p className="text-rose-600">{d.error}</p> : d.kind==='document' && <textarea className="w-full rounded-xl bg-slate-50 p-2 text-slate-700 outline-none hover:ring-1 hover:ring-slate-200 focus:ring-2 focus:ring-sky-400 disabled:opacity-60 no-scrollbar" rows={4} disabled={busy || !!d.sentParts} readOnly={!!d.document.emptyPages?.length} value={d.text} aria-label="核对发给角色的正文" onChange={e => {
+                const text=e.target.value; setDrafts(prev => prev.map(item => item === d ? {...item,text,edited:true} : item));
             }} />}
         </div>)}
         {!!ready.length && send && <div className="flex flex-wrap gap-1.5">
-            <button className={button+' flex-1 bg-slate-100 text-slate-700'} disabled={busy} onClick={()=>submit(false)}>只发送正文 {ready.length}</button>
+            <button className={button+' flex-1 bg-slate-100 text-slate-700'} disabled={busy || incomplete} onClick={()=>submit(false)}>{hasImages?'只发送':'只发送正文'} {ready.length}</button>
             {retry && <button className={button+' flex-1 bg-sky-600 text-white'} disabled={busy || generating || incomplete || !!queue} onClick={()=>submit(true)}>{sendLabel}</button>}
         </div>}
         {queue && <div className="rounded-xl bg-sky-50 text-sky-800 px-3 py-2 space-y-1.5" aria-live="polite">
             <div className="flex items-center gap-2">
-                <span className="flex-1">{queue.paused?'已暂停':'整理中'} {queue.total-queue.messages.length}/{queue.total}</span>
+                <span className="flex-1">{queue.paused?'已暂停':'整理中'} 　队列剩余 {queue.messages.length}/{queue.total}</span>
                 <button className={button+' bg-white text-sky-700'} disabled={busy || (!!queue.paused && (!retry || generating))} onClick={()=>changeJobQueue(queue,queue.paused?'continue':'pause')}>
                     {queue.paused?'继续整理':queue.processing?'本批后暂停':'暂停'}
                 </button>
@@ -269,7 +315,7 @@ export default function JobInbox({plan, role, positions, files, send, jump, mess
                 onClick={()=>retryItems(batch)}>{generating ? '正在回复…' : label+' '+batch.length+' 份'}</button>;
         })}
         {!related && !!items.length && <div className="flex items-center justify-between">
-            <span>已关联 {items.length - pending.length - items.filter(row => row.skipped).length}　跳过 {items.filter(row => row.skipped).length}</span>
+            <span className="flex flex-wrap gap-x-2" aria-live="polite">{Array.from(counts,([label,count])=><span key={label}>{label} {count}</span>)}</span>
             <button className={button + ' text-sky-600'} onClick={() => {setShowAll(!showAll);setFilter('');setReview(undefined);setLimit(8);}}>{showAll ? '只看待核对' : '查看全部'}</button>
         </div>}
         {showAll && positions.length>0 && <select value={filter} aria-label="按岗位看原资料" onChange={e=>{setFilter(e.target.value);setLimit(8);setReview(undefined);}}
@@ -280,6 +326,9 @@ export default function JobInbox({plan, role, positions, files, send, jump, mess
         {(related || showAll) && !rows.length && <p className="text-center text-slate-500 py-2">暂无关联资料</p>}
         {rows.slice(0,limit).map(row => <div key={row.id} className="space-y-1.5 border-t border-slate-100 pt-2">
             {row.archived && evidence===row.id && <ArchivedEvidence row={row}/>}
+            {row.receipt && (row.receipt.pages || row.receipt.parts>1) && <div className="text-slate-500 break-words">
+                {receiptLabel({...row.receipt,pages:receiptByDocument.get(row.receipt.documentId)?.pages})}
+            </div>}
             {visibleMessages.has(row.message) && row.kind === 'text' && <p className="truncate text-slate-600">{chatPreviewText(visibleMessages.get(row.message)!)}</p>}
             <div className="flex items-center gap-2">
             <button className={button+' min-w-0 text-left bg-slate-50'} disabled={(!row.archived&&!jump) || busy}

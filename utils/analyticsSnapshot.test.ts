@@ -43,6 +43,7 @@ import {
     collectFeatureFlagsAsync,
     decisionModelUses,
     collectSARFeatureFlags,
+    readJobAutoFlag,
     triState,
     type FeatureSources,
 } from './analyticsSnapshot';
@@ -235,6 +236,24 @@ beforeEach(() => {
 });
 
 describe('当前功能启用 · 不泄漏配置内容', () => {
+    it('自动整理开关只统计授权状态，禁用及读取失败单列', async()=>{
+        const {DB}=await import('./db');
+        const id=POISON.dbId;
+        const characters=[{id,jobHuntEnabled:true}] as CharacterProfile[];
+        const access={enabled:true,collect:true,autoOrganize:true,inject:{positions:true},aiPerms:{posFields:true,posProgress:true}};
+        const read=vi.spyOn(DB,'getJobPlans').mockResolvedValue({id:'plans',active:'main',entries:[{id:'main',title:POISON.myName,roles:{[id]:access as any}}]});
+        try{
+            const flags=collectSARFeatureFlags(undefined,await readJobAutoFlag(characters));
+            expect(flags.新资料自动整理).toBe('开');
+            expectNoLeak(flags);
+            access.aiPerms.posProgress=false;
+            expect(await readJobAutoFlag(characters)).toBe(false);
+            read.mockRejectedValueOnce(new Error(POISON.myName));
+            expect(collectSARFeatureFlags(undefined,await readJobAutoFlag(characters)).新资料自动整理).toBe('读取失败');
+            expect(await readJobAutoFlag([])).toBe(false);
+            expect(read).toHaveBeenCalledTimes(3);
+        }finally{read.mockRestore();}
+    });
     it('求职只统计启用状态，不报计划、角色、暂停日期或档案',()=>{
         const id=POISON.dbId;
         const characters=[{id,jobHuntEnabled:true}] as CharacterProfile[];
@@ -925,8 +944,8 @@ describe('快照事件的属性宽度', () => {
     });
 
     it('SAR 发布功能保持小快照', () => {
-        // 14 个固定档位，私聊常用布局只留一项，不按角色或入口拆分。
-        expect(Object.keys(collectSARFeatureFlags()).length).toBeLessThanOrEqual(14);
+        // 常用布局和自动整理各占一格，不按角色或入口拆分。
+        expect(Object.keys(collectSARFeatureFlags()).length).toBeLessThanOrEqual(15);
     });
 
     it('当前功能启用', () => {

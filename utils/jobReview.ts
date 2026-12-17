@@ -1,6 +1,7 @@
 import type {JobPosition,JobSession,JobNote} from '../types';
 import {activePlan} from './jobPlans';
 import {rescheduleInterview} from './jobActions';
+import {currentJobBatch,type JobRetry} from './jobQueue';
 import {currentSource,fileBatch,jobFacts,link,releaseBatch,sourceKey,targets,type JobFact,type JobSource,type JobWrite} from './jobInbox';
 
 export type JobSuggestion = {
@@ -27,7 +28,7 @@ export function editSuggestion(plan:string,role:string,revision:number,{before,a
         position:before!.id,updatedAt:before!.updatedAt,changes};
 }
 
-export function saveSuggestion(db:IDBDatabase, proposal:JobSuggestion):Promise<void> {
+export function saveSuggestion(db:IDBDatabase, proposal:JobSuggestion, task?:JobRetry):Promise<void> {
     const {plan,role,revision,messages,position,updatedAt}=proposal;
     const tx=db.transaction(['job_profile','job_positions','messages'],'readwrite');
     const store=tx.objectStore('job_profile');
@@ -48,7 +49,7 @@ export function saveSuggestion(db:IDBDatabase, proposal:JobSuggestion):Promise<v
             const original=tx.objectStore('messages').get(message);
             original.onsuccess=()=>{
                 const row:JobSource=source.result;
-                if (!row || row.role!==role || row.skipped || row.review || row.duplicateOf || !currentSource(row,original.result)) return tx.abort();
+                if (!row || !currentJobBatch(task,row) || row.role!==role || row.skipped || row.review || row.duplicateOf || !currentSource(row,original.result)) return tx.abort();
                 if (proposal.kind==='move' ? (!targets(row).includes(proposal.from) || targets(row).includes(position)) : row.position) return tx.abort();
                 store.put({...row,review:proposal.id,issue:undefined});
             };
@@ -83,7 +84,7 @@ export function dismissSuggestion(db:IDBDatabase,p:JobSuggestion):Promise<void> 
             read.onsuccess=()=>{
                 const row:JobSource=read.result;
                 if(row?.review!==p.id) return tx.abort();
-                store.put({...row,review:undefined});
+                store.put({...row,assignment:crypto.randomUUID(),review:undefined});
             };
         }
         store.delete(p.id);

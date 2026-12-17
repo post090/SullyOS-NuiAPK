@@ -3,10 +3,11 @@ import {maskJobText} from '../../utils/jobDirectives';
 import JobInbox from './JobInbox';
 import {useConfirmDialog} from '../../hooks/useConfirmDialog';
 import {useLocalBackHandler} from '../../hooks/useLocalBackHandler';
+import type {JobDocumentReceipt} from '../../types';
 import type {JobDelivery, JobChatTask} from '../../utils/jobInbox';
 import Switch from '../os/Switch';
 import React, { useState, useEffect, useCallback, useRef } from 'react';
-import { activePlan, accessFor, type JobPlan, type JobAccess } from '../../utils/jobPlans';
+import { activePlan, accessFor, canOrganize, type JobPlan, type JobAccess } from '../../utils/jobPlans';
 import Modal from '../os/Modal';
 import { DB } from '../../utils/db';
 import { CharacterProfile, Message, JobPosition, JobNote, JobResume, JobStage } from '../../types';
@@ -29,7 +30,8 @@ const NOTE_KIND_LABEL: Record<string, string> = {
 };
 
 interface JobHuntPanelModalProps {
-    drop?: JobDelivery & {files: File[]};
+    drop?: JobDelivery & {files?: File[]};
+    onReceived: (files:File[])=>void;
     isOpen: boolean;
     onClose: () => void;
     char: CharacterProfile;
@@ -40,7 +42,8 @@ interface JobHuntPanelModalProps {
     /** 跳转上岸计划工作台 */
     onOpenApp: () => void;
     messages: Message[];
-    onSendMaterial: (text: string, delivery:JobDelivery) => Promise<number>;
+    onSendPhoto: (file:File, delivery:JobDelivery) => Promise<number>;
+    onSendMaterial: (text: string, delivery:JobDelivery, receipt:JobDocumentReceipt) => Promise<number>;
     onTask: (task: JobChatTask, request:string) => Promise<void>;
     onRefresh: () => Promise<void>;
     generating: boolean;
@@ -48,7 +51,7 @@ interface JobHuntPanelModalProps {
 }
 
 const JobHuntPanelModal: React.FC<JobHuntPanelModalProps> = ({
-    isOpen, onClose, char, drop, onToggleJobHunt, onSendResume, onOpenApp, onSendMaterial, onJump, messages, onTask, onRefresh, generating,
+    isOpen, onClose, char, drop, onReceived, onToggleJobHunt, onSendResume, onOpenApp, onSendMaterial, onSendPhoto, onJump, messages, onTask, onRefresh, generating,
 }) => {
     const [positions, setPositions] = useState<JobPosition[]>([]);
     const [notes, setNotes] = useState<JobNote[]>([]);
@@ -165,6 +168,13 @@ const JobHuntPanelModal: React.FC<JobHuntPanelModalProps> = ({
                                 <span className="text-xs font-semibold text-slate-700">连续收件</span>
                                 <Switch checked={!!access.collect} disabled={dirty || sending} onChange={value => patch({collect:value})} aria-label="连续收件" />
                             </div>
+                            {canOrganize(access) && <div className="flex gap-3 items-center justify-between">
+                                <div className="min-w-0">
+                                    <p className="text-xs font-semibold text-slate-700">新资料自动整理</p>
+                                    <p className="mt-1 text-xs text-slate-500">本轮新资料会发给模型，可能产生费用</p>
+                                </div>
+                                <Switch checked={!!access.autoOrganize} disabled={dirty || sending} onChange={autoOrganize => patch({autoOrganize})} aria-label="新资料自动整理" />
+                            </div>}
                             {inject.positions && <div className="space-y-2">
                                 <div className="flex items-center justify-between gap-3">
                                     <span className="text-xs font-semibold text-slate-700">单聊主动关心</span>
@@ -179,9 +189,10 @@ const JobHuntPanelModal: React.FC<JobHuntPanelModalProps> = ({
                                     </button>
                                 </div>}
                             </div>}
-                            <JobInbox files={staleDrop ? undefined : drop?.files} salaryOk={aiPerms.posSalary} key={plan.id + '/' + char.id + (staleDrop ? '/stale' : '')} messages={messages} plan={plan.id} role={char.id} positions={positions}
-                                send={access.collect ? text=>onSendMaterial(text,scope) : undefined}
-                                retry={access.collect && inject.positions && aiPerms.posProgress && aiPerms.posFields
+                            <JobInbox files={staleDrop ? undefined : drop?.files} onReceived={onReceived} salaryOk={aiPerms.posSalary} key={plan.id + '/' + char.id + (staleDrop ? '/stale' : '')} messages={messages} plan={plan.id} role={char.id} positions={positions}
+                                sendImage={access.collect ? file=>onSendPhoto(file,scope) : undefined}
+                                send={access.collect ? (text,receipt)=>onSendMaterial(text,scope,receipt) : undefined}
+                                retry={canOrganize(access)
                                     ? ids => onTask({...scope,kind:'retry',messages:ids},'请只整理这 '+ids.length+' 份求职资料，告诉我缺了什么和下一步。') : undefined}
                                 refresh={onRefresh} onDraft={onDraft} generating={generating}
                                 jump={id => { void leave(()=>onJump(id)); }} />

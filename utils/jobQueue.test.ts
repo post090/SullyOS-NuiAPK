@@ -3,7 +3,7 @@ import React,{act} from 'react';
 import {createRoot} from 'react-dom/client';
 import {afterEach,beforeEach,expect,it,vi} from 'vitest';
 import {useJobQueue} from '../hooks/useJobQueue';
-import {jobQueueSnapshot,readJobQueue,finishJobBatch,startJobQueue,changeJobQueue,type JobRetry} from './jobQueue';
+import {jobQueueSnapshot,readJobQueue,finishJobBatch,startJobQueue,changeJobQueue,enqueueJobSource,type JobRetry} from './jobQueue';
 import {privateLocalExcluded} from './userSpaceBackup';
 import {prepareJobRetry} from './jobInbox';
 const m=vi.hoisted(()=>({getInbox:vi.fn(),getCommand:vi.fn(),pending:vi.fn()}));
@@ -38,6 +38,7 @@ afterEach(async()=>{
     await act(async()=>root.unmount());
     document.body.replaceChildren();
     vi.unstubAllGlobals();
+    vi.restoreAllMocks();
 });
 it('整批有序交接，本机队列不送往其他设备',async()=>{
     expect(privateLocalExcluded('sully_job_queue/c')).toBe(true);
@@ -95,4 +96,37 @@ it('消息消失、换轮和未确认的网络结果均不自动重发',async()=
     expect(reply).toHaveBeenCalledTimes(1);
     expect(state()?.paused).toBe(true);
     expect(state()?.messages).toEqual(task.messages);
+});
+it('离线收件，恢复后只发未处理原件，处理中追加的资料单独接上',async()=>{
+    changeJobQueue(state()!,'stop');
+    const connection=vi.spyOn(navigator,'onLine','get').mockReturnValue(false);
+    m.getCommand.mockImplementation(async id=>({...command,id,metadata:undefined}));
+    m.getInbox.mockResolvedValue([1,2,3,4,5].map(message=>({
+        planId:'main',role:'c',message,kind:'text',length:10,
+        issue:message===2?'上次失败':undefined,position:message===3?'p':undefined,
+    })));
+    for(const id of [1,2,3,4,4])enqueueJobSource('main','c',2,id);
+    await mount();
+    expect(reply).not.toHaveBeenCalled();
+    expect(state()?.total).toBe(4);
+    reply.mockImplementationOnce(async(_,batch)=>{
+        enqueueJobSource('main','c',2,5);
+        finishJobBatch(batch);
+    });
+    connection.mockReturnValue(true);
+    await act(async()=>{window.dispatchEvent(new Event('online'));});
+    expect(reply.mock.calls.map(([anchor,batch])=>[anchor.id,batch.commandId,batch.messages])).toEqual([[4,4,[1,4]],[5,5,[5]]]);
+    expect(state()).toBeUndefined();
+});
+it('手选失败件后追加新资料，未确认费用时保留暂停，不自动重发',async()=>{
+    changeJobQueue(state()!,'stop');
+    startJobQueue({...task,messages:[1]},34,'manual');
+    m.getCommand.mockResolvedValueOnce({...command,metadata:{jobDispatch:'manual'}});
+    reply.mockImplementationOnce(async()=>enqueueJobSource('main','c',2,2));
+    await mount();
+    await act(async()=>enqueueJobSource('main','c',2,3));
+    expect(state()).toMatchObject({paused:true,messages:[1,2,3],automatic:[2,3]});
+    expect(state()?.problem).toContain('费用未确认');
+    expect(reply).toHaveBeenCalledTimes(1);
+    expect(reply.mock.calls[0][1].messages).toEqual([1]);
 });

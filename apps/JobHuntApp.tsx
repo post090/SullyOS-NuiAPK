@@ -42,7 +42,9 @@ import {
 } from '@phosphor-icons/react';
 import CharApiHubModal from '../components/chat/CharApiHubModal';
 import ApiConnectionPicker from '../components/os/ApiConnectionPicker';
-import { readJobDocument } from '../utils/jobDocument';
+import { readJobDocument, type JobDocument } from '../utils/jobDocument';
+import { documentReceipt, receiptLabel } from '../utils/jobDocumentReceipt';
+import JobScanPages from '../components/chat/JobScanPages';
 
 const parseInline = (line: string): React.ReactNode[] => {
     const tokenRegex = /(\*\*[^*]+?\*\*|\*[^*]+?\*|`[^`]+?`)/g;
@@ -172,6 +174,10 @@ const ivCountdownLabel = (ts: number): string => {
 
 const genId = (prefix: string) => `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
 
+type PendingImport = Pick<JobDocument,'name' | 'format' | 'rawText'> & {
+    document?: JobDocument;
+    file?: File;
+};
 type SttPhase = 'idle' | 'starting' | 'listening' | 'recognizing';
 
 // ─── 主组件 ─────────────────────────────────────────────
@@ -329,13 +335,13 @@ const JobWorkspace: React.FC<{plans: JobPlans; onChange: (plans: JobPlans) => vo
     const [editingPosition, setEditingPosition] = useState<JobPosition | null>(null);
     const [viewingNote, setViewingNote] = useState<JobNote | null>(null);
     const [showResumePicker, setShowResumePicker] = useState(false);
-    const [resumePreview, setResumePreview] = useState<{ name: string; format: JobResume['sourceFormat']; result: RedactResult } | null>(null);
+    const [resumePreview, setResumePreview] = useState<{ name: string; format: JobResume['sourceFormat']; result: RedactResult; receipt?: JobResume['receipt'] } | null>(null);
     const [showPasteImport, setShowPasteImport] = useState(false);
     const [pasteText, setPasteText] = useState('');
     const [importBusy, setImportBusy] = useState(false);
     const fileInputRef = useRef<HTMLInputElement>(null);
     // 简历导入 生成脱敏预览前先弹打码选项（默认勾选基础敏感信息+姓名，公司/学校/项目名靠手填词）
-    const [pendingImport, setPendingImport] = useState<{ name: string; format: JobResume['sourceFormat']; rawText: string } | null>(null);
+    const [pendingImport, setPendingImport] = useState<PendingImport | null>(null);
     const [impPii, setImpPii] = useState(true);
     const [impName, setImpName] = useState(true);
     const [impNameMode, setImpNameMode] = useState<NameRedactMode>('fixed');
@@ -1043,7 +1049,7 @@ const JobWorkspace: React.FC<{plans: JobPlans; onChange: (plans: JobPlans) => vo
 
     // ─── 简历导入：PDF / DOCX / TXT / 粘贴 → 打码选项 → 本地脱敏 → 可编辑预览 → 确认 ───
     // 打开打码选项弹窗：重置为默认（基础敏感信息+姓名勾选，姓名档位跟随全局设置）
-    const openImportOptions = useCallback((pending: { name: string; format: JobResume['sourceFormat']; rawText: string }) => {
+    const openImportOptions = useCallback((pending: PendingImport) => {
         setImpPii(true);
         setImpName(true);
         setImpNameMode(jhSettings.redactMode.name);
@@ -1056,7 +1062,9 @@ const JobWorkspace: React.FC<{plans: JobPlans; onChange: (plans: JobPlans) => vo
     const handleResumeFile = useCallback(async (file: File) => {
         setImportBusy(true);
         try {
-            openImportOptions(await readJobDocument(file));
+            const document = await readJobDocument(file,true);
+            const {name,format,rawText}=document;
+            openImportOptions({name,format,rawText,document,...(document.emptyPages?.length && {file})});
         } catch (e: any) {
             addToast(`简历导入失败：${e?.message || '未知错误'}`, 'error');
         } finally {
@@ -1073,7 +1081,7 @@ const JobWorkspace: React.FC<{plans: JobPlans; onChange: (plans: JobPlans) => vo
         try {
             await DB.saveJobResume({
                 planId:plan.id, id:genId('jres'), name:resumePreview.name, rawText,
-                sourceFormat:resumePreview.format, createdAt:Date.now(),
+                sourceFormat:resumePreview.format, createdAt:Date.now(),receipt:resumePreview.receipt,
             });
             setResumePreview(null);
             await reloadAll();
@@ -1083,8 +1091,9 @@ const JobWorkspace: React.FC<{plans: JobPlans; onChange: (plans: JobPlans) => vo
     };
 
     // 生成脱敏预览：按打码选项跑 redactPrivacy，进入可编辑预览
+    const canPreview = !!pendingImport?.rawText.trim() && !pendingImport.document?.emptyPages?.length && !importBusy;
     const runRedactPreview = useCallback(() => {
-        if (!pendingImport) return;
+        if (!pendingImport || !canPreview) return;
         const terms = impCustom ? impCustomTerms.split(/[\s,，、]+/).map(t => t.trim()).filter(Boolean) : [];
         const result = redactPrivacy(pendingImport.rawText, {
             realNames: impName ? [userProfile.name] : [],
@@ -1093,11 +1102,12 @@ const JobWorkspace: React.FC<{plans: JobPlans; onChange: (plans: JobPlans) => vo
             customTerms: terms,
             customTermMode: impCustomMode,
         });
-        setResumePreview({ name: pendingImport.name, format: pendingImport.format, result });
+        setResumePreview({ name: pendingImport.name, format: pendingImport.format, result,
+            receipt:pendingImport.document && documentReceipt(pendingImport.document) });
         setPreviewEditText(result.text);
         setPreviewMdMode(false);
         setPendingImport(null);
-    }, [pendingImport, impCustom, impCustomTerms, impName, impNameMode, impPii, impCustomMode, userProfile]);
+    }, [pendingImport, canPreview, impCustom, impCustomTerms, impName, impNameMode, impPii, impCustomMode, userProfile]);
 
     // 粘贴导入：同样过脱敏预览闸
     const handlePasteImport = useCallback(() => {
@@ -1456,8 +1466,13 @@ const JobWorkspace: React.FC<{plans: JobPlans; onChange: (plans: JobPlans) => vo
         return (
             <div className="absolute inset-0 z-50 bg-black/40 flex items-end sm:items-center justify-center p-4">
                 <div className="w-full max-w-md bg-white rounded-3xl p-5 max-h-[88%] overflow-y-auto">
-                    <div className="font-bold text-slate-800 mb-1">导入前 选择要打码的内容</div>
-                    <div className="text-xs text-slate-500 mb-4">全程本地处理，原文不出设备。默认项已勾选，按需调整。</div>
+                    {pendingImport.file && pendingImport.document && <JobScanPages
+                        key={pendingImport.document.documentId} file={pendingImport.file} document={pendingImport.document} plan={plan.id}
+                        onBusyChange={setImportBusy}
+                        onChange={document=>setPendingImport(current=>current?.document?.documentId===document.documentId
+                            ? {...current,document,rawText:document.rawText} : current)}
+                    />}
+                    <div className="font-bold text-slate-800 my-2">本地打码</div>
                     <Checkbox className="w-full py-2" checked={impPii} onChange={setImpPii} label={<span className="block">
                             <span className="block text-sm font-semibold text-slate-700">基础敏感信息</span>
                             <span className="block text-[11px] text-slate-400">手机号 / 邮箱 / 身份证 / 银行卡 / 详细住址（建议保持勾选）</span>
@@ -1498,7 +1513,7 @@ const JobWorkspace: React.FC<{plans: JobPlans; onChange: (plans: JobPlans) => vo
                     </div>
                     <div className="flex gap-2 mt-4">
                         <button onClick={() => setPendingImport(null)} className="flex-1 py-2.5 rounded-xl bg-slate-100 text-slate-600 text-sm font-semibold active:scale-95 transition-transform">取消</button>
-                        <button onClick={runRedactPreview} className="flex-1 py-2.5 rounded-xl bg-sky-500 text-white text-sm font-semibold active:scale-95 transition-transform">生成预览</button>
+                        <button onClick={runRedactPreview} disabled={!canPreview} className="disabled:opacity-50 hover:bg-sky-600 focus-visible:ring-2 focus-visible:ring-sky-400 flex-1 py-2.5 rounded-xl bg-sky-500 text-white text-sm font-semibold active:scale-95 transition-transform">生成预览</button>
                     </div>
                 </div>
             </div>
@@ -2532,6 +2547,7 @@ const JobWorkspace: React.FC<{plans: JobPlans; onChange: (plans: JobPlans) => vo
                                         <FileText className="w-4 h-4 text-slate-400 shrink-0" />
                                         <div className="flex-1 min-w-0">
                                             <div className="text-sm font-semibold text-slate-700 truncate">{r.name}</div>
+                                            {r.receipt?.pages && <div className="text-xs text-slate-500">{receiptLabel(r.receipt)}</div>}
                                             <div className="text-[10px] text-slate-400">{r.sourceFormat.toUpperCase()} {new Date(r.createdAt).toLocaleDateString('zh-CN')} {r.rawText.length} 字</div>
                                             {r.sections&&<details className="mt-1 text-xs text-slate-600">
                                                 <summary className="cursor-pointer rounded-lg px-1 py-1 text-sky-700 hover:bg-sky-50 focus-visible:ring-2 focus-visible:ring-sky-400">简历分段　{r.sections.length}</summary>

@@ -1,4 +1,5 @@
 import {hashBlob} from '@rei-standard/blob-store';
+import {readDocumentReceipt} from './jobDocumentReceipt';
 import type {JobNote,JobPosition,JobProfile,JobResume,JobSession,Message} from '../types';
 import {openDB,DB} from './db';
 import {openBackupArchiveWriter} from './backupArchiveWriter';
@@ -85,7 +86,7 @@ function profileFields(p:JobProfile):Row {
         strengths:p.strengths.map(s=>fields(s,'id text source')),gaps:p.gaps.map(g=>fields(g,'id text kind source'))};
 }
 function resumeFields(r:JobResume):Row{
-    return {...fields(r,'id name rawText digest sectionText sourceFormat createdAt'),
+    return {...fields(r,'id name rawText digest sectionText sourceFormat createdAt'),receipt:readDocumentReceipt(r.receipt),
         sections:r.sections?.map(p=>fields(p,'start end digest'))};
 }
 const project={job_positions:positionFields,job_notes:noteFields,job_resumes:resumeFields,job_sessions:sessionFields,profile:profileFields};
@@ -129,7 +130,7 @@ export async function backupJobRound(plan:JobPlan){
             }
             if(missing)index.missing.push(source.message);
             await append('receipt',String(source.message),{
-                ...fields(source,'kind role received skipped duplicateOf replyTo issue'),positions:targets(source),
+                ...fields(source,'kind role received skipped duplicateOf replyTo issue'),positions:targets(source),receipt:readDocumentReceipt(source.receipt),
                 evidence:source.evidence?.map(e=>({position:e.position,fields:e.fields})),pieces,
                 review:!!source.review,missing,
             });
@@ -284,7 +285,7 @@ export async function restoreJobRound(blob:Blob,onProgress?:(done:number,total:n
                     return position?[{position,fields:strings(e.fields)?.filter(f=>jobFacts.includes(f as any))??[]}]:[];
                 });
                 const source:JobSource={
-                    ...fields(row,'skipped issue'),role:row.role,kind:row.kind,received:row.received,
+                    ...fields(row,'skipped issue'),role:row.role,kind:row.kind,received:row.received,receipt:readDocumentReceipt(row.receipt),
                     id:sourceKey(planId,message),planId,message,archived:true,position,additional,evidence,
                     duplicateOf:receipts.get(String(row.duplicateOf)),replyTo:receipts.get(String(row.replyTo)),
                     ...(row.review&&{issue:'原归属待核对'}),...(row.missing&&{issue:'备份时缺少部分原件'}),

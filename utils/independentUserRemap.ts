@@ -153,7 +153,7 @@ export function createIndependentUserRemap(blobIds: Map<string, string>) {
             if (store === 'job_profile') {
                 if (row.id === 'plans') return { ...row, entries: row.entries.map((plan: JobPlan) => ({
                     ...plan, roles: Object.fromEntries(Object.entries(plan.roles).map(([id, access]) =>
-                        [charIds.get(id) ?? id, { ...access, enabled: false }])),
+                        [charIds.get(id) ?? id, { ...access, enabled: false, ...(access.autoOrganize && {autoOrganize:false}) }])),
                 })) };
                 if (row.role) return { ...row, role: charIds.get(row.role) ?? row.role };
                 if (/^(match|check-in)\//.test(row.id)) {
