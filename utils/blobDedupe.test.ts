@@ -50,7 +50,7 @@ async function readRow(name: string, key: IDBValidKey): Promise<any> {
 }
 
 beforeEach(async () => {
-    for (const s of ['blob_assets', 'characters', 'messages', 'songs', 'assets', 'cc_custom_parts']) {
+    for (const s of ['blob_assets', 'characters', 'messages', 'job_profile', 'songs', 'assets', 'cc_custom_parts']) {
         await clearStore(s);
     }
     localStorage.clear();
@@ -203,11 +203,25 @@ describe('与孤儿 GC 的配合', () => {
         expect(REF_SOURCE_STORES.length).toBeGreaterThan(0);
         expect([...REF_SOURCE_STORES]).toEqual(
             [
-                'daily_schedule', 'anniversaries', 'life_records', 'workout_routines', 'characters', 'messages', 'cc_custom_parts', 'songs', 'gallery', 'assets', 'themes', 'emojis',
+                'daily_schedule', 'anniversaries', 'life_records', 'workout_routines', 'characters', 'messages', 'job_profile', 'cc_custom_parts', 'songs', 'gallery', 'assets', 'themes', 'emojis',
                 'user_profile', 'social_posts', 'groups', 'character_groups', 'story_theater_masks',
                 'bank_data', 'guidebook', 'life_sim', 'pixel_home_assets',
             ],
         );
+    });
+
+    it('求职整轮恢复的原图即使只留在证据里，合并后也能继续打开', async () => {
+        const keep = await putImageBlob(tinyBlob('x'));
+        const dup = await putImageBlob(tinyBlob('x'));
+        const id = 'evidence/restored/-3';
+        await seedStore('job_profile', [{ id, pieces: [{ text: '面试安排', image: dup }] }]);
+        await rewriteBlobRefs(new Map([[dup, keep]]));
+        vi.spyOn(navigator.locks, 'query').mockResolvedValue({ held: [{ name: 'sully-user-space-session:default', mode: 'shared', clientId: 'this-page' }], pending: [] });
+        expect((await runBlobGc({ minAgeMs: 0 })).aborted).toBe(false);
+        const [piece] = (await readRow('job_profile', id)).pieces;
+        expect(piece).toEqual({ text: '面试安排', image: keep });
+        expect(await (await getBlobForRef(piece.image))?.text()).toBe('x');
+        expect(await getBlobForRef(dup)).toBeNull();
     });
 
     it('端到端：合并引用后跑 GC，重复 Blob 被回收，保留方与图都还在', async () => {
