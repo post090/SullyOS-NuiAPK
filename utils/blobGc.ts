@@ -96,6 +96,7 @@ export const REF_SOURCE_STORES = [
     'workout_routines',
     'characters',
     'messages',
+    'job_profile',
     'cc_custom_parts',
     'songs',
     'gallery',

@@ -22,6 +22,7 @@ import {
     JobChatMessage, JobStage, JobNoteKind, AppID,
 } from '../types';
 import { resolveDialogueApi } from '../utils/characterApi';
+import {practicePages} from '../utils/jobTranscript';
 import { nextAnswer, practiceReply, readQuestions } from '../utils/jobPractice';
 import Modal from '../components/os/Modal';
 import { activePlan, verifyInterviewAccess, type JobPlans } from '../utils/jobPlans';
@@ -262,6 +263,19 @@ const JobWorkspace: React.FC<{plans: JobPlans; onChange: (plans: JobPlans) => vo
     const [carryResume,setCarryResume] = useState('');
     useEffect(()=>{ if (!manage) setCarryResume(''); },[manage]);
     const [changing, setChanging] = useState(false);
+    const restoreInput=useRef<HTMLInputElement>(null);
+    const [restoreProgress,setRestoreProgress]=useState('');
+    const restoreRound=async(file:File)=>{
+        setChanging(true);
+        setRestoreProgress('核对备份…');
+        try{
+            const {restoreJobRound}=await import('../utils/jobTransfer');
+            const result=await restoreJobRound(file,(done,total)=>setRestoreProgress('恢复中 '+done+'/'+total));
+            onChange(result.plans);
+            addToast(result.duplicate?'这份备份已恢复':result.missing?'已加入归档，缺 '+result.missing+' 份原件':'已加入归档',result.missing?'info':'success');
+        }catch(e){addToast((e as Error).message,'error');}
+        finally{setChanging(false);setRestoreProgress('');}
+    };
     const changePlan = async (edit: Parameters<typeof DB.changeJobPlan>[1]) => {
         setChanging(true);
         try {
@@ -632,8 +646,11 @@ const JobWorkspace: React.FC<{plans: JobPlans; onChange: (plans: JobPlans) => vo
     useEffect(() => { scrollToBottom(); }, [activeSession?.messages.length, typingText, scrollToBottom]);
 
     // ─── 会话持久化 ───
+    const pagedInterview=useMemo(()=>!!activeSession?.interview && practicePages(activeSession).length>1,[activeSession]);
+    const pendingPractice=useRef(new Map<string,{version:string;response:string}>());
     const persistSession = useCallback(async (base: JobSession, change: Parameters<typeof DB.updatePractice>[1]) => {
         const session = await DB.updatePractice(base, change);
+        if('message' in change && change.message?.role==='char')pendingPractice.current.delete(base.id);
         setActiveSession(prev => prev?.id === session.id ? session : prev);
         setSessions(prev => prev.map(s => s.id === session.id ? session : s).sort((a,b) => b.updatedAt - a.updatedAt));
         return session;
@@ -642,12 +659,20 @@ const JobWorkspace: React.FC<{plans: JobPlans; onChange: (plans: JobPlans) => vo
         interviewMaterials(plan, jhSettings, char, positions, jobProfile, resumes, pos, version);
 
 
-    const practiceRequest = (session: JobSession, speaker: CharacterProfile, purpose: Parameters<typeof practiceReply>[0]['purpose']) =>
-        practiceReply({
+    const practiceRequest = async (session: JobSession, speaker: CharacterProfile, purpose: Parameters<typeof practiceReply>[0]['purpose']) => {
+        const revision=plan.roles[speaker.id]?.revision ?? 0;
+        const version=JSON.stringify([session.planId,speaker.id,session.createdAt,session.updatedAt,session.messages.length,revision,purpose]);
+        const prior=pendingPractice.current.get(session.id);
+        if(prior?.version===version)return prior.response;
+        const response=await practiceReply({
             session, speaker, purpose, profile:userProfile, apiConfig, realtimeConfig,
             material:interviewContext(speaker, positions.find(p => p.id === session.positionId), session.practiceTarget?.resumeId).text,
-            revision:plan.roles[speaker.id]?.revision ?? 0, appApi:jhSettings.api.chat,
+            revision, appApi:jhSettings.api.chat,
         });
+        if(purpose==='面试出题')readQuestions(response);
+        pendingPractice.current.set(session.id,{version,response});
+        return response;
+    };
 
     // ─── 打字机（设置里可关：关了就直接上全文）───
     const typeOut = useCallback((full: string, onDone: () => void) => {
@@ -847,7 +872,8 @@ const JobWorkspace: React.FC<{plans: JobPlans; onChange: (plans: JobPlans) => vo
             if (visibleSession.current === s.id) typeOut(text, () => {});
             if (archive) await saveReview(s.id);
         } catch (e) {
-            addToast('评价生成失败：' + (e as Error).message, 'error');
+            const prefix=pendingPractice.current.has(id)?'评价已生成，请重试保存。':'评价生成失败：';
+            addToast(prefix+(e as Error).message,'error');
         } finally {
             setIsSending(false);
         }
@@ -1085,7 +1111,7 @@ const JobWorkspace: React.FC<{plans: JobPlans; onChange: (plans: JobPlans) => vo
     // 对话里引用简历 → 让角色改
     const sendResumeToChat = useCallback((resume: JobResume) => {
         setShowResumePicker(false);
-        sendMessage(`这是我的简历（已脱敏），帮我看看怎么改：\u000a\u000a${resume.rawText.slice(0, 6000)}`);
+        sendMessage(`这是我的简历（已脱敏），帮我看看怎么改：\u000a\u000a${resume.rawText}`);
     }, [sendMessage]);
 
     // ─── 岗位卡增删改 ───
@@ -1792,7 +1818,9 @@ const JobWorkspace: React.FC<{plans: JobPlans; onChange: (plans: JobPlans) => vo
                                 ) : (
                                     <button onClick={generateInterviewEval} disabled={isSending || !sessionChar || !msgs.some(m => m.role === 'user')}
                                         className="rounded-lg px-2 py-1 text-sky-700 font-semibold hover:bg-sky-50 focus-visible:ring-2 focus-visible:ring-sky-400 disabled:opacity-50">
-                                        {interview.finished ? '生成评价报告' : '提前结束并生成评价'}
+                                        {pendingPractice.current.has(activeSession.id) && interview.finished ? '补存评价'
+                                            : pagedInterview ? (interview.finished?'分段评价':'提前结束并分段评价')
+                                            : interview.finished ? '生成评价报告' : '提前结束并生成评价'}
                                     </button>
                                 )}
                             </div>
@@ -1973,7 +2001,7 @@ const JobWorkspace: React.FC<{plans: JobPlans; onChange: (plans: JobPlans) => vo
                     <div className="flex items-center gap-1.5 ml-1">
                         <ReadCvLogo className="w-5 h-5 text-sky-500" weight="fill" />
                         <button className="max-w-[38vw] truncate rounded-lg px-1 text-left text-sm font-bold text-slate-800 hover:bg-sky-50 disabled:opacity-50" disabled={isSending || !!parsingResumeId} onClick={() => { setName(''); setManage(true); }} aria-label="管理求职计划">{plan.title} ⌄</button>
-                        {manage && <Modal isOpen onClose={closeManager} title={exportPlan ? '导出整理包' : '求职计划'}>
+                        {manage && <Modal isOpen onClose={closeManager} title={exportPlan ? '导出求职计划' : '求职计划'}>
                             {exportPlan ? <JobArchivePanel plan={exportPlan} busy={changing} setBusy={setChanging} back={()=>setExportPlan(undefined)}
                                 finish={text=>{setExportPlan(undefined);addToast(text,'success');}}/> :
                             <div className="space-y-3 text-sm text-slate-700">
@@ -1990,6 +2018,11 @@ const JobWorkspace: React.FC<{plans: JobPlans; onChange: (plans: JobPlans) => vo
                                     <button disabled={changing || !name.trim()} className="rounded-xl bg-slate-100 px-3 py-2 hover:bg-slate-200 disabled:opacity-40" onClick={() => changePlan({rename: name})}>重命名</button>
                                     <button disabled={changing || !name.trim()} className="flex-1 rounded-xl bg-sky-500 py-2 font-semibold text-white hover:bg-sky-600 disabled:opacity-40" onClick={() => changePlan({create: name, resume:carryResume || undefined})}>归档当前并新建</button>
                                 </div>
+                                <input hidden ref={restoreInput} type="file" accept=".zip,application/zip" onChange={e=>{
+                                    const file=e.currentTarget.files?.[0];e.currentTarget.value='';
+                                    if(file)void restoreRound(file);
+                                }}/>
+                                <button disabled={changing} onClick={()=>restoreInput.current?.click()} className="w-full rounded-xl bg-slate-100 px-3 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-200 focus-visible:ring-2 focus-visible:ring-sky-400 disabled:opacity-50">{restoreProgress||'从备份恢复到归档'}</button>
                                 {plans.entries.length > 1 && <div className="text-xs font-bold text-slate-500">已归档</div>}
                                 {plans.entries.filter(p => p.id !== plan.id).map(p => <div key={p.id} className="flex items-center gap-1">
                                     <button disabled={changing} className="flex min-w-0 flex-1 items-center justify-between gap-2 rounded-xl bg-slate-50 p-3 hover:bg-sky-50 focus-visible:ring-2 focus-visible:ring-sky-400 disabled:opacity-50" onClick={() => changePlan({activate: p.id})}>
@@ -2500,6 +2533,18 @@ const JobWorkspace: React.FC<{plans: JobPlans; onChange: (plans: JobPlans) => vo
                                         <div className="flex-1 min-w-0">
                                             <div className="text-sm font-semibold text-slate-700 truncate">{r.name}</div>
                                             <div className="text-[10px] text-slate-400">{r.sourceFormat.toUpperCase()} {new Date(r.createdAt).toLocaleDateString('zh-CN')} {r.rawText.length} 字</div>
+                                            {r.sections&&<details className="mt-1 text-xs text-slate-600">
+                                                <summary className="cursor-pointer rounded-lg px-1 py-1 text-sky-700 hover:bg-sky-50 focus-visible:ring-2 focus-visible:ring-sky-400">简历分段　{r.sections.length}</summary>
+                                                <div className="max-h-52 overflow-y-auto no-scrollbar space-y-2">
+                                                    {r.sections.map((part,i)=><div key={part.start} className="rounded-xl bg-slate-50 p-2 whitespace-pre-wrap break-words">
+                                                        <strong className="block text-slate-700">第 {i+1} 段</strong>{part.digest}
+                                                        <details className="mt-1 text-slate-600">
+                                                            <summary className="rounded-lg text-sky-700 cursor-pointer hover:bg-sky-50 focus-visible:ring-2 focus-visible:ring-sky-400">核对原段</summary>
+                                                            {(r.sectionText ?? r.rawText).slice(part.start,part.end)}
+                                                        </details>
+                                                    </div>)}
+                                                </div>
+                                            </details>}
                                         </div>
                                         <button onClick={() => parseResume(r)} disabled={!!parsingResumeId}
                                             className="flex items-center gap-1 text-xs text-sky-600 font-semibold shrink-0 disabled:opacity-50">

@@ -3,6 +3,7 @@ import { resolveGlobalMainApi } from './apiSlots';
 import { extractCompleteContent, safeFetchJson } from './safeApi';
 import { MIN_FIXED_OUTPUT_TOKENS } from './outputLimit';
 import { buildPositionPromptLine, maskJobText } from './jobDirectives';
+import {textSections,groupBySize,jobPageSize} from './jobSections';
 import { DB, openDB } from './db';
 import type { JobHuntSettings } from './jobHuntSettings';
 import type { JobPlan } from './jobPlans';
@@ -106,6 +107,35 @@ function mergeAiDraft(existing: JobProfile | null, draft: ParsedProfileDraft): J
     };
 }
 
+function parseDraft(raw:any):ParsedProfileDraft{
+    if (typeof raw?.digest !== 'string' || !raw.digest.trim() || !Array.isArray(raw.strengths) ||
+        !Array.isArray(raw.gaps?.strategy) || !Array.isArray(raw.gaps?.resume)) {
+        throw new Error('返回的简历分析不完整，原档案已保留');
+    }
+    return normalizeDraft(raw);
+}
+
+export async function readResumeSections(text:string,read:(system:string,input:string)=>Promise<any>) {
+    const sections=textSections(text);
+    const drafts:ParsedProfileDraft[]=[];
+    for(const [i,part] of sections.entries()){
+        const label=sections.length>1?'第 '+(i+1)+'/'+sections.length+' 段，仅提取本段的实际经历，缺少的章节不推断。':'';
+        drafts.push(parseDraft(await read(RESUME_PARSE_SYSTEM,'简历文本（已脱敏）'+label+'\n\n'+part.text)));
+    }
+    let level=drafts;
+    while(level.length>1){
+        const groups=groupBySize(level,d=>d.digest.length+20,jobPageSize);
+        const next:ParsedProfileDraft[]=[];
+        for(const group of groups){
+            if(group.length===1){next.push(group[0]);continue;}
+            const material=group.map(d=>d.digest).join('\n\n');
+            next.push(parseDraft(await read(RESUME_PARSE_SYSTEM,'依据以下按原文顺序排列的全部章节摘要综合评价。合并跨段的同一经历，保留出处，不能猜测。\n\n'+material)));
+        }
+        level=next;
+    }
+    return {draft:level[0],sections:sections.map(({start,end},i)=>({start,end,digest:drafts[i].digest}))};
+}
+
 export async function parseResumeIntoProfile(resume: JobResume, apiConfig: APIConfig): Promise<JobProfile> {
     const api = resolveGlobalMainApi(apiConfig);
     if (!api.baseUrl || !api.model) throw new Error('请先配置对话模型');
@@ -117,14 +147,12 @@ export async function parseResumeIntoProfile(resume: JobResume, apiConfig: APICo
         throw new Error('简历或计划已变更，请重新选择');
     }
     const safeText = maskJobText(resume.rawText, positions, false);
-    if (safeText.replace(/\s/g, '').length < 20) throw new Error('这份简历内容太短，解析不出东西');
-    if (safeText.length>24000) throw new Error('正文超过 24000 字，请精简后重新导入');
-    const raw = await callJsonLLM(api, RESUME_PARSE_SYSTEM, '简历文本（已脱敏）\n\n'+safeText);
-    if (typeof raw?.digest !== 'string' || !raw.digest.trim() || !Array.isArray(raw.strengths) ||
-        !Array.isArray(raw.gaps?.strategy) || !Array.isArray(raw.gaps?.resume)) {
-        throw new Error('返回的简历分析不完整，原档案已保留');
-    }
-    const draft = normalizeDraft(raw);
+    if (!safeText.trim()) throw new Error('没有可读的简历正文');
+    const {draft,sections}=await readResumeSections(safeText,async(system,input)=>{
+        const current=await DB.getJobPlans();
+        if(current.active!==planId)throw new Error('求职计划已切换，已停止解析');
+        return callJsonLLM(api,system,input);
+    });
     const merged = {...mergeAiDraft(existing,draft), planId, resumeId:resume.id};
     const db=await openDB();
     const tx=db.transaction(['job_profile','job_resumes'],'readwrite');
@@ -138,7 +166,8 @@ export async function parseResumeIntoProfile(resume: JobResume, apiConfig: APICo
             if ((current.result?.active ?? 'main')!==planId || profile.result?.updatedAt!==existing?.updatedAt
                 || !r || (r.planId ?? 'main')!==planId || r.createdAt!==resume.createdAt || r.rawText!==resume.rawText) return tx.abort();
             profiles.put({...merged,id:planId});
-            files.put({...r,digest:draft.digest});
+            files.put({...r,digest:draft.digest,sections:sections.length>1?sections:undefined,
+                sectionText:sections.length>1 && safeText!==r.rawText?safeText:undefined});
         };
     });
 }

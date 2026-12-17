@@ -1,3 +1,4 @@
+import {blobStore} from './blobStore';
 import {isVisibleChatMessage} from './chatMessageVisibility';
 import type {Message,JobPosition} from '../types';
 import type {JobPlans} from './jobPlans';
@@ -32,6 +33,7 @@ export type JobSource = {
     skipped?: boolean;
     fingerprint?: string;
     length?: number;
+    archived?:boolean;
     duplicateOf?: number;
     review?: string;
     issue?: string;
@@ -39,6 +41,7 @@ export type JobSource = {
     evidence?: { position: string; fields: JobFact[]; updatedAt?:number }[];
     replyTo?: number;
 };
+export const evidenceKey=(plan:string,id:number)=>'evidence/'+plan+'/'+id;
 export const sourceKey = (planId: string, message: number) => 'source/' + planId + '/' + message;
 export const sourceRange = (planId: string) => IDBKeyRange.bound('source/'+planId+'/', 'source/'+planId+'/\uffff');
 export function isJobMaterial(type: Message['type'], content: string) {
@@ -60,19 +63,33 @@ export function currentSource(row: JobSource, m: Message | undefined) {
         && (!row.fingerprint || row.fingerprint === contentKey(m.content));
 }
 
+export function isForwardImage(value:unknown):value is string {
+    return typeof value==='string' && (/^data:image\/[a-z0-9.+-]+;base64,.+/i.test(value)||blobStore.isRef(value));
+}
+
+export async function jobDocumentText(msg:Message) {
+    const {collaborationAssetId:asset,collaborationSessionId:session,collaborationMessageId:id}=msg.metadata ?? {};
+    if(!asset||!session||!id)return;
+    const {CollaborationStore}=await import('../features/collaboration/store');
+    return CollaborationStore.documentText(msg.charId,session,id,asset);
+}
+
 function unreadable(msg:Message) {
-    if (msg.type==='collaboration_file') return '只有附件名，请用选文件补发正文';
+    if (msg.type==='collaboration_file') {
+        if(!msg.metadata?.collaborationAssetId || !msg.metadata?.collaborationSessionId || !msg.metadata?.collaborationMessageId)
+            return '只有附件名，请用选文件补发正文';
+        return;
+    }
     if (msg.type!=='chat_forward') return;
     try {
         const forward=JSON.parse(msg.content);
         let length=0;
-        for(const row of forward.messages) {
-            if(row.type==='image') return '转发里有图片，请单独补发原图和正文';
-            if (row.type==='collaboration_file') return '转发里有附件，请补发正文';
+        for(const [index,row] of forward.messages.entries()) {
+            if(row.type==='image'&&!isForwardImage(row.content)) return '转发第 '+(index+1)+' 条缺少原图';
+            if(row.type==='collaboration_file') return '转发第 '+(index+1)+' 条只有附件名，请补发正文';
             const name=row.senderName || (row.role==='user' ? forward.fromUserName || '用户' : forward.fromCharName || '角色');
             length+=name.length+row.content.length+5;
         }
-        if(length>16001) return '转发内容过长，请拆开发送';
         if(!length) return '没读到转发正文';
     } catch { return '没读到转发正文'; }
 }
@@ -195,10 +212,9 @@ export function releaseBatch(tx: IDBTransaction,row:JobSource) {
 }
 
 export function link(tx: IDBTransaction, source: JobSource, ids: string[], batch?: string, evidence?: JobSource['evidence']) {
-    const req = tx.objectStore('messages').get(source.message);
-    req.onsuccess = () => {
-        const m: Message = req.result;
-        if (!currentSource(source,m)) return tx.abort();
+    const req=source.archived?tx.objectStore('job_profile').get(evidenceKey(source.planId,source.message)):tx.objectStore('messages').get(source.message);
+    req.onsuccess=()=>{
+        if(source.archived?!req.result:!currentSource(source,req.result))return tx.abort();
         tx.objectStore('job_profile').put({...source,review:undefined,position:ids[0],additional:ids.slice(1),batch,skipped:false,duplicateOf:undefined,issue:undefined,
             evidence:evidence ?? source.evidence?.filter(item=>ids.includes(item.position))});
     };
@@ -287,27 +303,28 @@ export function flagSources(db: IDBDatabase, plan: string, role: string, revisio
     });
 }
 
-export const isPendingSource = (row: JobSource) => !row.skipped && !row.position && !row.duplicateOf && !row.review && !row.blocked;
+export const isPendingSource = (row: JobSource) => !row.archived && !row.skipped && !row.position && !row.duplicateOf && !row.review && !row.blocked;
 
 export function nextJobBatch(items: Pick<JobSource,'message'|'kind'|'length'>[]) {
     let length = 0;
     const batch: number[] = [];
     for (const row of items) {
-        const cost = row.kind === 'image' ? 3000 : Math.min(16000,row.length ?? 16000);
-        if (batch.length >= 12 || length + cost > 24000) break;
+        const cost = row.kind === 'image' ? 3000 : row.kind==='collaboration_file' ? 24000 : row.length ?? 16000;
+        if (batch.length && (batch.length >= 12 || length + cost > 24000)) break;
         batch.push(row.message);
         length += cost;
     }
     return batch;
 }
 
-export function prepareJobRetry(db:IDBDatabase,scope:JobDelivery,ids:number[]):Promise<number[]> {
+export async function prepareJobRetry(db:IDBDatabase,scope:JobDelivery,ids:number[]):Promise<number[]> {
+    const documents:Message[]=[];
     const tx=db.transaction(['job_profile','messages'],'readwrite');
     const store=tx.objectStore('job_profile');
     const valid:number[]=[];
-    return new Promise((resolve,reject)=>{
+    await new Promise<void>((resolve,reject)=>{
         tx.onabort=()=>reject(tx.error ?? new Error('委托已变更，请重新打开上岸计划'));
-        tx.oncomplete=()=>resolve(valid);
+        tx.oncomplete=()=>resolve();
         const plans=store.get('plans');
         plans.onsuccess=()=>{
             const access=plans.result && activePlan(plans.result).roles[scope.role];
@@ -322,7 +339,10 @@ export function prepareJobRetry(db:IDBDatabase,scope:JobDelivery,ids:number[]):P
                     if(currentSource(source,msg)){
                         const issue=unreadable(msg);
                         if(issue) store.put({...source,issue,blocked:'incomplete'});
-                        else valid.push(id);
+                        else {
+                            if(msg.type==='collaboration_file')documents.push(msg);
+                            valid.push(id);
+                        }
                     } else if(msg && canSubmit(msg,scope.role) && msg.type===source.kind && msg.timestamp===source.received) {
                         store.put({...source,issue:'原消息已修改',blocked:'changed'});
                     } else store.put({...source,issue:'原消息已删除或不可见',blocked:'missing'});
@@ -330,6 +350,11 @@ export function prepareJobRetry(db:IDBDatabase,scope:JobDelivery,ids:number[]):P
             }
         };
     });
+    const missing:number[]=[];
+    for(const msg of documents)if(!await jobDocumentText(msg))missing.push(msg.id);
+    if(!missing.length)return valid;
+    await flagSources(db,scope.plan,scope.role,scope.revision,missing,'没有找到当前角色可读的附件正文');
+    return valid.filter(id=>!missing.includes(id));
 }
 
 export function useEditedSource(db:IDBDatabase,source:JobSource,preview:Message):Promise<void> {
@@ -356,6 +381,7 @@ export function useEditedSource(db:IDBDatabase,source:JobSource,preview:Message)
 
 export type JobChatTask = {
     commandId?:number;
+    dispatch?:string;
     plan: string;
     role: string;
     revision: number;

@@ -556,7 +556,7 @@ it('笔试与面试共用排程，已结束的同一时间不复活，建议和�
     expect(jobAgenda([{...simple,stage:'offer'},{...simple,stage:'rejected'}],now)).toEqual([]);
 });
 
-it('本轮主动关心默认关，按人和本机时段、勿扰、改期去重，旧记录不串到新一轮',async()=>{
+it('主动关心按角色授权和事项去重，遵守勿扰、暂停和归档，同一天能跟进不同变更',async()=>{
     const db=await openDB();
     const char={id:role,jobHuntEnabled:true} as CharacterProfile;
     const now=new Date(2027,0,31,12).getTime();
@@ -565,7 +565,7 @@ it('本轮主动关心默认关，按人和本机时段、勿扰、改期去重�
     const plans=await DB.changeJobPlan('main',{role,access:grant});
     const scope=plans.entries[0].roles[role];
     expect(canMentionJobs(char,scope,now)).toBe(true);
-    expect(canMentionJobs(char,scope,new Date(2027,0,31,21).getTime())).toBe(false);
+    expect(canMentionJobs(char,scope,new Date(2027,0,31,21).getTime())).toBe(true);
     expect(canMentionJobs({...char,awayMessage:{enabled:true,quietHours:{start:600,end:800}}},scope,now)).toBe(false);
     expect(canMentionJobs(char,{...scope,pauseUntil:now+1},now)).toBe(false);
     const p:JobPosition={id:'k',charId:role,code:'B',title:'活动运营',timeline:[],stage:'watching',updatedAt:111,createdAt:1,deadlineAt:now+10000000};
@@ -581,7 +581,11 @@ it('本轮主动关心默认关，按人和本机时段、勿扰、改期去重�
     expect(await claimJobCheckIn(db,char,'main',scope,[moved],now+80000000)).toBeUndefined();
     const second={...moved,deadlineAt:now+87000000,updatedAt:333};
     await DB.saveJobPosition(second);
-    expect(await claimJobCheckIn(db,char,'main',scope,[second],now+1000000)).toBeUndefined();
+    expect((await claimJobCheckIn(db,char,'main',scope,[second],now+1000000))?.at).toBe(second.deadlineAt);
+    expect(await claimJobCheckIn(db,char,'main',scope,[second],now+1000001)).toBeUndefined();
+    expect(nextJobCheckIn([{...p,deadlineAt:now+7*86400000}],role,now)?.at).toBe(now+7*86400000);
+    expect(nextJobCheckIn([{...p,deadlineAt:undefined,waitingSince:now}],role,now)?.days).toBe(1);
+    expect(nextJobCheckIn([{...p,deadlineAt:undefined,nextStep:'准备作品集'}],role,now)?.event).toBe('准备作品集');
     await DB.changeJobPlan('main',{create:'下一轮'});
     expect(await claimJobCheckIn(db,char,'main',scope,[second],now+80000000)).toBeUndefined();
 });

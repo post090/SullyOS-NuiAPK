@@ -1,4 +1,6 @@
 import { activePlan } from '../utils/jobPlans';
+import {useJobQueue} from '../hooks/useJobQueue';
+import {startJobQueue,jobQueueSnapshot,readJobQueue} from '../utils/jobQueue';
 import { isJobMaterial, prepareJobRetry, type JobChatTask, type JobDelivery } from '../utils/jobInbox';
 import ChatRecordManager from '../components/chat/ChatRecordManager';
 import { buildChatRerollPrompt } from '../utils/chatRerollPrompt';
@@ -4166,6 +4168,12 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
         generating: isTyping || instantChatPending,
         onGenerate: handleManualTrigger,
     });
+    useJobQueue(!homePhone&&!liveTrial&&char?.jobHuntEnabled?char.id:undefined,
+        isTyping||instantChatPending||isSummarizing||activeApp!==AppID.Chat,
+        async (command,task)=>{
+            if(activeCharIdRef.current!==task.role||isTypingRef.current||getInstantChatPending(task.role))throw new Error('请回到原单聊继续');
+            await triggerAI([command],undefined,{jobTask:task});
+        },problem=>addToast(problem,'info'));
     // 角色自定义聊天背景：字段值可能是 blobref 令牌（二进制在 IndexedDB），这里解析成能直接
     // 喂进 CSS url() 的地址；data: / http(s) 之类的非令牌值渲染期原样透传。
     // hook 必须在下面的空态早退之前调用，所以用可选链读 char。
@@ -5300,6 +5308,8 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
                         if (homePhone || liveTrial || activeCharIdRef.current !== task.role || !char.jobHuntEnabled) throw new Error('请回到已授权的单聊');
                         if (isTyping || instantChatPending) throw new Error('请等当前回复完成');
                         if(task.kind==='retry') {
+                            const current=readJobQueue(jobQueueSnapshot(task.role),task.role);
+                            if(current && current.plan===task.plan && current.revision===task.revision)throw new Error('请先查看正在整理的资料');
                             const ready=await prepareJobRetry(await openDB(),task,task.messages);
                             if(ready.length!==task.messages.length){
                                 window.dispatchEvent(new CustomEvent('sully-job-updated'));
@@ -5310,7 +5320,8 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
                             }
                         }
                         autoReply.cancel();
-                        const commandId=await DB.saveMessage({charId:char.id,role:'user',type:'text',content:text},undefined,
+                        const dispatch=task.kind==='retry'?crypto.randomUUID():undefined;
+                        const commandId=await DB.saveMessage({charId:char.id,role:'user',type:'text',content:text,...(dispatch&&{metadata:{jobDispatch:dispatch}})},undefined,
                             {plan:task.plan,role:task.role,revision:task.revision,command:true});
                         const recent = await DB.getRecentMessagesByCharId(char.id, 200);
                         if (activeCharIdRef.current !== task.role) return;
@@ -5318,7 +5329,8 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
                         setMessages(recent);
                         setJobHuntPanelOpen(false);
                         setShowPanel('none');
-                        void triggerAI(recent,undefined,{jobTask:{...task,commandId}});
+                        if(task.kind==='retry')startJobQueue(task,commandId,dispatch!);
+                        else void triggerAI(recent,undefined,{jobTask:{...task,commandId}});
                     }}
                 />
             )}

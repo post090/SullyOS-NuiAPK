@@ -273,6 +273,8 @@ Blob 是否真的占内存，取决于浏览器引擎，而且两家的行为都
   - 导出中断留痕 `sullyos_notice_export_progress_v1`（见第四期）属于设备状态：它描述的是这台设备上一次没走完的导出。
   - 主动消息 2.0 救援模式警告的本机副本 `amsg2_rescue_alert_v1`（Worker 报过的救援留痕和已确认记录，见 `utils/amsgRescueAlert.ts`）属于设备状态：恢复到新设备后，新设备会自己去问 Worker；跟着备份走反而会把旧设备的「已确认」带过去，让新设备少弹一次警告。
   - 云端生成的在飞登记表 `amsg2_cloud_gen_jobs_v1` 和已落地底账 `amsg2_cloud_gen_done_v1`（见 `utils/cloudGen/registry.ts`）属于设备状态：它们描述的是这台设备交出去、还没收尾的任务，恢复到新设备上只会挡住新任务或让结果对不上号。现在由 `userSpaceBackup.ts` 的 `privateLocalExcluded` 排除，`userSpaceExportStreaming.test.ts` 钉住。
+  - 上岸计划的独立备份由 `utils/jobTransfer.ts` 按条目打包和读取。恢复暂存于 `job_profile` 的 `restore-job/` 编号下，按校验值复用，在同一事务发布独立归档。收件原件保存在 `evidence/`，归档负编号不指向本机消息。原图复用图片池，`job_profile` 登记入引用扫描。转交用的整理包没有这些原件。
+  - 上岸计划的分批整理进度 `sully_job_queue/` 只保留在原设备。收件记录与来源仍进备份，恢复不会重新发起模型请求。
   - 本机生成的在飞标记 `sullyos_notice_local_gen_inflight_v1`（页面进后台时还没回来的本机模型请求的用途，下次启动补报使用统计后清掉，见 `utils/localGenInterruption.ts`）属于设备状态：它只对这台设备上一次页面生命有意义。`sullyos_notice_` 前缀让它成为各用户空间共用的键，重开后进哪个空间都读得到、不随迁入独立用户带走；多用户导出由 `privateLocalExcluded` 排除，单用户导出本来就只带白名单。`localGenInterruption.test.ts` 钉住这三点。
   - 使用统计告知弹窗的状态 `sullyos_notice_analytics_v1`（见 `utils/analytics.ts`）属于设备状态：它记的是这台设备弹没弹过，带到另一台设备会让那边不告知就开始上报。`analytics.test.ts` 钉住。
   - 调试面板换假模型前的 API 备份 `sullyos_dev_fake_llm_v1`（见 [`fake-llm.md`](./fake-llm.md)）属于设备状态：里面是真 Key，只对这台设备上那次切换有意义。

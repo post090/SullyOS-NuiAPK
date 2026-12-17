@@ -197,8 +197,7 @@ export const formatChatForwardForContext = (raw: string, timeStr: string, materi
             return `  ${sender}: ${text}`;
         });
         const source = fwd.fromGroupName ? `群聊「${fwd.fromGroupName}」` : `与 ${fwd.fromCharName || '另一个角色'} `;
-        const text = lines.join('\n');
-        const body = material && text.length > 16000 ? text.slice(0,16000)+'\n[转发超长，需拆分核对]' : text;
+        const body = lines.join('\n');
         return `${timeStr} [用户转发了${source}的 ${fwd.count || lines.length} 条聊天记录]\n${body}`;
     } catch {
         return `${timeStr} [用户转发了一段聊天记录]`;
@@ -1587,6 +1586,15 @@ ${xhsEnabled ? `${[notionEnabled, feishuEnabled, notionNotesEnabled].filter(Bool
                 }
                 else if ((m.type as string) === 'chat_forward') {
                     content = formatChatForwardForContext(m.content, timeStr, !!source);
+                    const jobForward = source && materials.includes(m) && m.metadata?.jobForward;
+                    if (jobForward?.descriptions) content+='\n'+jobForward.descriptions.join('\n');
+                    else if (jobForward?.images) return {role:m.role,content:[
+                        {type:'text',text:content},
+                        ...jobForward.images.flatMap(({index,url}:{index:number;url:string})=>[
+                            {type:'text',text:'转发第 '+index+' 条原图'},
+                            {type:'image_url',image_url:{url}},
+                        ]),
+                    ]};
                 }
                 else if ((m.type as string) === 'score_card') {
                     try {

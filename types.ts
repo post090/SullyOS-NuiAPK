@@ -3364,6 +3364,8 @@ export interface JobNote {
 
 /** 简历 — 只存脱敏后的文本（导入时本地打码，预览确认后才允许发 LLM） */
 export interface JobResume {
+    sections?:{start:number;end:number;digest:string}[];
+    sectionText?:string;
     digest?: string;
     planId?: string;
     id: string;                 // keyPath

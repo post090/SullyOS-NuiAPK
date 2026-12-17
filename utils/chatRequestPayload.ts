@@ -319,6 +319,10 @@ export async function buildChatRequestPayload(input: BuildChatPayloadInput): Pro
         historyMsgsForPrompt = selectedHistory.map(message => preparedById.get(message.id) || message);
         recentMsgsHint = rawRecentMsgsHint.map(message => preparedById.get(message.id) || message);
     }
+    if(jobMaterials.some(m=>m.type==='chat_forward')){
+        const {prepareJobForwards}=await import('./jobForward');
+        jobMaterials=await prepare('vision',()=>prepareJobForwards(jobMaterials,input.visionApiConfig,!!input.stripImages,char.name));
+    }
 
     if (isAudioApiReady(input.audioApiConfig) && historyMsgsForPrompt.some(message => message.type === 'audio')) {
         const audioMessages = historyMsgsForPrompt.filter(message => message.type === 'audio');

@@ -1,6 +1,5 @@
 // @vitest-environment jsdom
-import React from 'react';
-import {act} from 'react-dom/test-utils';
+import React,{act} from 'react';
 import {createRoot} from 'react-dom/client';
 import {afterEach,beforeEach,expect,it,vi} from 'vitest';
 import JobInbox from '../components/chat/JobInbox';
@@ -73,11 +72,26 @@ it('中断后改为只发送，下一批不自动重整之前的资料',async()=
     await click('发送并整理 1 份');
     expect(mock.retry.mock.calls).toEqual([[[3]]]);
 });
-it('超出一批的文件明确显示范围，剩余项不自动再请求',async()=>{
+it('超过一批的资料只委托一次，编号完整且有序',async()=>{
     mock.read.mockResolvedValue({rawText:'这是一份投递信息'});
     await mount();
     await files(...Array.from({length:13},(_,i)=>i+'.txt'));
-    await click('发送全部，先整理 12 份');
+    await click('发送并整理 13 份');
     expect(mock.send).toHaveBeenCalledTimes(13);
-    expect(mock.retry.mock.calls).toEqual([[Array.from({length:12},(_,i)=>i+1)]]);
+    expect(mock.retry.mock.calls).toEqual([[Array.from({length:13},(_,i)=>i+1)]]);
+});
+it('长文件中间一段发送失败，继续只送未发段落，编号不丢',async()=>{
+    const text='一'.repeat(15999)+'🎐'+'二'.repeat(16500)+'最后一页';
+    mock.read.mockResolvedValue({rawText:text});
+    await mount();
+    await files('long.txt');
+    mock.send.mockImplementationOnce(async()=>{rows.unshift(row(1));return 1;}).mockRejectedValueOnce(new Error('未发送'));
+    await click('发送并整理 1 份');
+    expect(document.body.textContent).toContain('已发送 1/3 段');
+    expect(document.querySelector('textarea')?.disabled).toBe(true);
+    await click('补发 1 份，整理 2 份');
+    expect(mock.retry.mock.calls).toEqual([[[1,2,3]]]);
+    const sent=mock.send.mock.calls.filter((_,i)=>i!==1).map(([text])=>text.slice(text.indexOf('\n')+1));
+    expect(sent.join('')).toBe(text);
+    expect(sent[1].startsWith('🎐')).toBe(true);
 });

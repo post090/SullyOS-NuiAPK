@@ -155,6 +155,25 @@ it('文字面试一次请求出题，失败不跳题，继续回答不复制，�
     expect(button('生成评价报告')).toBeUndefined();
     expect(os.persist.mock.calls.at(-1)![1].review).toMatchObject({kind:'eval',content:'最终点评'});
 });
+it('生成的评价写入失败时，补存仍使用同一次结果',async()=>{
+    let fail=true;
+    os.persist.mockImplementation(async(base,patch)=>{
+        if(patch.message?.content==='已计费结果' && fail){fail=false;throw new Error('存储暂忙');}
+        return {...base,messages:[...base.messages,patch.message],interview:patch.interview,pendingReview:patch.review};
+    });
+    os.answer.mockResolvedValueOnce(speak('["第一题"]')).mockResolvedValueOnce(speak('反馈')).mockResolvedValueOnce(speak('已计费结果'));
+    await click('开始模拟练习');
+    await click('文字');
+    await click('开始练习');
+    await fill(document.querySelector('textarea')!,'我的回答');
+    await click('发送回答');
+    await click('生成评价报告');
+    expect(os.answer).toHaveBeenCalledTimes(3);
+    await click('补存评价');
+    expect(document.body.textContent).toContain('已计费结果');
+    expect(os.answer).toHaveBeenCalledTimes(3);
+});
+
 it('出题接口失败后保留原练习，手动重出不另建记录',async()=>{
     os.persist.mockImplementation(async (base, patch) => ({...base,messages:[patch.message],interview:patch.interview}));
     os.answer.mockResolvedValueOnce(speak('[]')).mockResolvedValueOnce(speak('["怎么拆需求"]'));

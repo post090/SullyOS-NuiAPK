@@ -169,7 +169,7 @@ const JobHuntPanelModal: React.FC<JobHuntPanelModalProps> = ({
                                         onChange={checkIn=>patch({checkIn,pauseUntil:undefined})}/>
                                 </div>
                                 {access.checkIn && <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-600">
-                                    <span className="mr-auto">09:00 至 21:00　每天最多一次</span>
+                                    <span className="mr-auto">跟随免打扰</span>
                                     <button disabled={sending || dirty} className="rounded-xl bg-white px-2.5 py-2 font-semibold text-sky-700 hover:bg-sky-100 focus-visible:ring-2 focus-visible:ring-sky-400 disabled:opacity-50"
                                         onClick={()=>patch({pauseUntil:(access.pauseUntil ?? 0)>Date.now() ? undefined : new Date().setHours(24,0,0,0)})}>
                                         {(access.pauseUntil ?? 0)>Date.now() ? '恢复关心' : '今天先不聊'}

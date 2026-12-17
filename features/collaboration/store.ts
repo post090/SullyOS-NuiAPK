@@ -205,6 +205,17 @@ export const CollaborationStore = {
    * The result is metadata-only and deduplicated by assetId, so opening or
    * sending the same file repeatedly never produces a second Blob.
    */
+  documentText: async (charId:string,sessionId:string,messageId:string,assetId:string) => {
+    const db = await openCollaborationDatabase();
+    const tx = db.transaction([STORE_SESSIONS,STORE_MESSAGES],'readonly');
+    const [session,message] = await Promise.all([
+      requestResult<CollaborationSession>(tx.objectStore(STORE_SESSIONS).get(sessionId)),
+      requestResult<CollaborationMessage>(tx.objectStore(STORE_MESSAGES).get(messageId)),
+    ]);
+    if (session?.charId!==charId || message?.sessionId!==sessionId) return;
+    return message.attachments?.find(file=>file.assetId===assetId && file.kind!=='installable')?.extractedText?.trim();
+  },
+
   listLibraryFiles: async (charId: string): Promise<CollaborationLibraryFile[]> => {
     const sessions = await CollaborationStore.listSessions(charId);
     const rows = await Promise.all(sessions.map(async session => ({

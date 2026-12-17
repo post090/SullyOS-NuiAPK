@@ -47,6 +47,8 @@ export interface PdfTextResult {
 export interface ExtractPdfTextOptions {
     maxPages?: number;
     requirePageText?: boolean;
+    onPageText?: (page:number,text:string)=>void;
+    onPageFailure?: (page:number,error:unknown)=>void;
     onProgress?: (progress: PdfExtractionProgress) => void;
 }
 
@@ -232,16 +234,22 @@ export const extractPdfDocumentText = async (
     const emptyPages: number[] = [];
 
     for (let pageNumber = 1; pageNumber <= extractedPages; pageNumber++) {
-        const page = await pdf.getPage(pageNumber);
+        let page:PdfPageLike|undefined;
+        let text='';
         try {
+            page = await pdf.getPage(pageNumber);
             const content = await page.getTextContent();
-            const text = pdfItemsToText(content.items || []);
-            if (options.requirePageText && !text.trim()) throw new Error('第 ' + pageNumber + ' 页未读到文字，请核对原件');
-            if (!text.trim()) emptyPages.push(pageNumber);
-            pages.push(text);
+            text = pdfItemsToText(content.items || []);
+        } catch(error) {
+            if (!options.onPageFailure) throw error;
+            options.onPageFailure(pageNumber,error);
         } finally {
-            page.cleanup?.();
+            page?.cleanup?.();
         }
+        if (options.requirePageText && !text.trim()) throw new Error('第 ' + pageNumber + ' 页未读到文字，请核对原件');
+        if (!text.trim()) emptyPages.push(pageNumber);
+        pages.push(text);
+        options.onPageText?.(pageNumber,text);
         options.onProgress?.({ page: pageNumber, totalPages: extractedPages });
     }
 
