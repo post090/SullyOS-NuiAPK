@@ -4,6 +4,13 @@ import { describe, expect, it } from 'vitest';
 import { NOTICES } from '../components/chat/InstantChatRouteNotice';
 
 describe('本地生成提示条的名单', () => {
+  it('模型无法上云时点明本轮使用的两种模型', () => {
+    expect(NOTICES['model-worker-unreachable']).toEqual({
+      title: '这一轮在本地生成',
+      hint: '云端无法访问本轮的对话或情绪评估模型',
+    });
+  });
+
   it('MCP / 小红书服务器云端连不到这两档会弹提示条，且不说「会自动恢复」', () => {
     for (const reason of ['mcp-worker-unreachable', 'xhs-worker-unreachable']) {
       const notice = NOTICES[reason];

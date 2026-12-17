@@ -694,7 +694,9 @@ const ActiveMsg2SettingsModal: React.FC<ActiveMsg2SettingsModalProps> = ({
           const refresh = await ActiveMsgClient.refreshCharPendingAiTaskCredentials({
             char, config, apiConfig, tasks: otherAiTasks,
           });
-          if (refresh.status === 'partial') {
+          if (refresh.status === 'local-model') {
+            addToast('本机模型未上传，已排的任务可能继续使用原接口。', 'info');
+          } else if (refresh.status === 'partial') {
             addToast(`该角色排好的主动消息里，有 ${refresh.failed} 次的 API 凭据没刷新成功，稍后重新保存可重试。`, 'error');
           }
         } catch (refreshError) {

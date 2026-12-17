@@ -1,4 +1,5 @@
 import { resolveDialogueApi } from '../utils/characterApi';
+import { canSendModelToWorker } from '../utils/amsgModelTarget';
 import { IS_IOS_PACKAGE } from '../utils/iosPackage';
 import { isRunnableLlmApi, resolveAuxiliaryApi } from '../utils/apiSlots';
 import { createReplyRun, withReplyCancellation } from '../utils/chatReplyCancellation';
@@ -860,6 +861,10 @@ export const useChatAI = ({
             const mcpWorkerUnreachable = hasWorkerUnreachableMcpServer(char.id);
             // 小红书同理：服务器多半跑在用户自己电脑上，上云的工具配置会把够不着的去掉。
             const xhsWorkerUnreachable = hasWorkerUnreachableXhs(char, realtimeConfig);
+            // 路由和实际评估共用本轮解析的副 API，避免组装期间预设变更。
+            const resolvedEmotionSlot = !isPromptBuildSkipped() && !isEmotionEvalSkipped() && isScheduleFeatureOn(char) && char.emotionConfig?.enabled
+                ? resolveAuxiliaryApi(apiConfig.emotionApi, apiConfig)
+                : null;
             // 带上 char：角色单独关了即时对话（reason char-disabled）时 ready 直接为
             // false，和「全局没开」同一待遇——下面那条 veto trace 的条件够不到它，
             // 静默走本地。那是用户的主动选择，每条消息刷一遍 warn 就成骚扰了。
@@ -872,6 +877,8 @@ export const useChatAI = ({
             // 任何 Worker 都跑得了，不探也不拦。
             const instantChatReadiness = await replyStep(async () => resolveInstantChatReadiness(char, {
                 ensureBundleVersion: sarModulePlan.requiresEnvelope,
+                canSendModels: workerUrl => canSendModelToWorker(effectiveApi.baseUrl, workerUrl)
+                    && (!resolvedEmotionSlot?.baseUrl || canSendModelToWorker(resolvedEmotionSlot.baseUrl, workerUrl)),
             }));
             const instantChatOn = instantChatReadiness.ready;
             // 只在 ready 时判：没 ready 的那几档（含 config-unreadable）各有自己的收场，
@@ -881,6 +888,7 @@ export const useChatAI = ({
                     : instantChatReadiness.workerBundleCurrent === undefined ? 'sar-module-worker-unverified'
                         : null;
             const instantChatVeto: string | null = sarWorkerVeto
+                ?? (instantChatReadiness.modelWorkerUnreachable ? 'model-worker-unreachable' : null)
                 ?? (luckinChatOn ? 'luckin-chat'
                 : mcdMiniOpen ? 'mcd'
                     : luckinMiniOpen ? 'luckin'
@@ -890,6 +898,7 @@ export const useChatAI = ({
             // 「即时对话开着、这一轮却没上云」的所有情形都在这一处留痕，都是留在本地跑：
             //   · SAR 模块生效期、但没能确认那台 Worker 是当前 bundle（探到旧版 / 没探到）：
             //     旧 bundle 拆不了回复信封（恢复期回合照常上云，见上面那段）；
+            //   · 对话或情绪评估模型只能在本机访问，整轮留在本机；
             //   · 点单流程否决：瑞幸/麦当劳是客户端交互式循环（选城市、确认单），云端接不了
             //     手，这一轮留在本地跑是对的；
             //   · MCP / 小红书地址 worker 够不着：同上，留在本地才有工具（见上面那段）。
@@ -903,6 +912,8 @@ export const useChatAI = ({
                         ? '[AmsgInstantChat] 这一轮没上云（SAR 模块生效中，那台 Worker 还是旧 bundle、拆不了模块的回复信封），本地生成。去设置页点「更新 Worker」'
                         : skipReason === 'sar-module-worker-unverified'
                         ? '[AmsgInstantChat] 这一轮没上云（SAR 模块生效中，没问到那台 Worker 的版本、确认不了它认得模块的回复信封），本地生成。连上云端探到版本后会自己回到云端'
+                        : skipReason === 'model-worker-unreachable'
+                        ? '[AmsgInstantChat] 云端无法访问本轮对话或情绪评估模型，本机生成'
                         : skipReason === 'mcp-worker-unreachable'
                         ? '[AmsgInstantChat] 这一轮没上云（有 MCP 服务器填的是本机/内网地址，worker 够不着），本地生成，工具照常可用'
                         : skipReason === 'xhs-worker-unreachable'
@@ -1069,11 +1080,7 @@ export const useChatAI = ({
             //      双跑双扣费. 见下方即时对话分支 + activeMsgRuntime.
             //    走哪条跟着 instantChatRoute（构建 payload 前冻结的同一回合终值）走，这里绝不自己
             //    再判一次，否则可能「按上云把评估打包走了，实际却走本地」，情绪底色悄悄停更。
-            const emotionEvalEnabled = !!(!promptBuildSkipped && !isEmotionEvalSkipped() && isScheduleFeatureOn(char) && char.emotionConfig?.enabled);
-            // 全局 emotionApi，留空回退主对话 API（支持预设 ID 实时联动与 Anthropic 原生接口）
-            const resolvedEmotionSlot = emotionEvalEnabled
-                ? resolveAuxiliaryApi(apiConfig.emotionApi, apiConfig)
-                : null;
+            const emotionEvalEnabled = !promptBuildSkipped && !!resolvedEmotionSlot;
             const emotionApi = resolvedEmotionSlot?.baseUrl
                 ? {
                     baseUrl: resolvedEmotionSlot.baseUrl,

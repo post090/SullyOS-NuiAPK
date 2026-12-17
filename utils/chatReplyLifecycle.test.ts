@@ -19,17 +19,72 @@ const container = document.createElement('div');
 let root: ReturnType<typeof createRoot>;
 beforeEach(() => { root = createRoot(container); });
 const llm = { baseUrl: 'https://example.test/v1', apiKey: 'k', model: 'm', stream: false };
-function Probe({ charId = 'reply-test', character }: { charId?: string; character?: CharacterProfile }) {
+function Probe({ charId = 'reply-test', character, apiConfig = llm }: {
+    charId?: string; character?: CharacterProfile; apiConfig?: typeof llm & { emotionApi?: typeof llm };
+}) {
     current = useChatAI({
         worldbookScene: 'chat.private',
         char: character ?? { id: charId, name: '甲' } as CharacterProfile, userProfile: { name: '用户' } as any,
         memoryPalaceConfig: character ? { embedding: { ...llm, dimensions: 3 }, lightLLM: llm } : undefined,
-        apiConfig: llm, groups: [], emojis: [], categories: [],
+        apiConfig, groups: [], emojis: [], categories: [],
         realtimeConfig: {} as any, addToast: vi.fn(), setMessages: vi.fn(), updateCharacter: vi.fn(), updateUserProfile: vi.fn(),
     });
     return null;
 }
 afterEach(() => { act(() => root.unmount()); vi.restoreAllMocks(); });
+
+const loopback = { ...llm, baseUrl: 'http://127.0.0.1:9900/v1' };
+const lan = { ...llm, baseUrl: 'http://192.168.1.5/v1' };
+it.each([
+    { name: '角色内网', dialogueApi: lan, cloud: false },
+    { name: '临时覆盖角色', dialogueApi: lan, override: llm, cloud: true },
+    { name: '临时本机', override: loopback, cloud: false },
+    { name: '回环联调', dialogueApi: loopback, localWorker: true, cloud: true },
+    { name: '情绪内网', emotion: true, emotionApi: lan, cloud: false },
+    { name: '情绪跟随全局', main: lan, dialogueApi: llm, emotion: true, cloud: false },
+    { name: '情绪关闭', emotionApi: lan, cloud: true },
+    { name: '日程关闭', emotion: true, schedule: false, emotionApi: lan, cloud: true },
+    { name: '调试跳过评估', emotion: true, skipEval: true, emotionApi: lan, cloud: true },
+    { name: '调试跳过组装', emotion: true, skipPrompt: true, emotionApi: lan, cloud: true },
+])('组装前按本轮模型选择即时对话路径：$name', async test => {
+    const { ActiveMsgStore } = await import('./activeMsgStore');
+    const { stopReplyRuns } = await import('./chatReplyCancellation');
+    const instant = await import('./amsgInstantChat');
+    const debug = await import('./devDebug');
+    const charId = 'model-route-' + test.name;
+    const { DB } = await import('./db');
+    const input = {charId, role:'user' as const, type:'text' as const, content:'路由测试', timestamp:Date.now()};
+    const id = await DB.saveMessage(input);
+    const character = { id: charId, name: '甲', dialogueApi: test.dialogueApi,
+        scheduleFeatureEnabled: test.schedule ?? true, emotionConfig: { enabled: !!test.emotion } } as CharacterProfile;
+    const apiConfig = { ...(test.main ?? llm), emotionApi: test.emotionApi };
+    vi.mocked(KeepAlive.start).mockResolvedValue(undefined);
+    vi.spyOn(await import('./activeMsgRuntime'), 'prepareInboxBeforeChat').mockResolvedValue('completed');
+    vi.spyOn(debug, 'isPromptBuildSkipped').mockReturnValue(!!test.skipPrompt);
+    vi.spyOn(debug, 'isEmotionEvalSkipped').mockReturnValue(!!test.skipEval);
+    vi.spyOn(ActiveMsgStore, 'getGlobalConfig').mockResolvedValue({
+        userId: 'route-test', instantChatEnabled: true,
+        workerUrl: test.localWorker ? 'http://localhost:8787' : 'https://worker.example.test',
+    });
+    const route = vi.spyOn(instant, 'announceInstantChatRoute');
+    const trace = vi.spyOn(await import('./instantTraceLog'), 'appendInstantTraceEntry');
+    const build = vi.spyOn(await import('./chatRequestPayload'), 'buildChatRequestPayload').mockImplementation(() => new Promise<never>(() => {}));
+    await act(async () => { root.render(createElement(Probe, { character, apiConfig })); });
+    let pending!: Promise<void>;
+    try {
+        await act(async () => {
+            pending = current.triggerAI([{...input,id}], test.override);
+            await vi.waitFor(() => expect(build).toHaveBeenCalledOnce());
+        });
+        expect(build.mock.calls[0][0].timelyByWorker).toBe(test.cloud);
+        expect(route).toHaveBeenCalledWith({ charId, reason: test.cloud ? null : 'model-worker-unreachable' });
+        if (!test.cloud) expect(trace).toHaveBeenCalledWith({
+            ts: expect.any(String), event: 'instant-chat-veto', charId, reason: 'model-worker-unreachable',
+        });
+    } finally {
+        await act(async () => { stopReplyRuns(charId); await pending; });
+    }
+});
 
 it.each([false, true])('综合档手动消化后，私聊第 50 轮即使跳过提取也会自动消化（即时对话 %s）', async cloud => {
     const { DB } = await import('./db');

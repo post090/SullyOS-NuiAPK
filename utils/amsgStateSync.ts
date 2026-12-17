@@ -44,6 +44,7 @@ import {
   pickChangedCredRows,
   type LlmCredentialRow,
 } from './amsgLlmCredentials';
+import { canSendModelToWorker } from './amsgModelTarget';
 import { readStoredMainApi, readStoredMemoryLightLlm, resolveGlobalMainApi } from './apiSlots';
 import { trackEvent } from './analytics';
 import { AMSG_OWNER_CONFLICT_EVENT } from './amsgOwnerReconcile';
@@ -675,11 +676,17 @@ const isOwnerRetired = (error: unknown): boolean =>
  * 返回被拒的角色 ID。
  */
 export const putCredentialRowsSkippingRetired = async (
-  rows: LlmCredentialRow[],
-  options: { force?: boolean } = {},
+  candidates: LlmCredentialRow[],
+  { force, workerUrl }: { force?: boolean; workerUrl?: string } = {},
 ): Promise<string[]> => {
+  const destination = workerUrl ?? (await ActiveMsgStore.getGlobalConfig()).workerUrl;
+  const allowed = candidates.filter(row => canSendModelToWorker(row.value.apiUrl, destination));
+  const skipped = candidates.length - allowed.length;
+  if (skipped) console.warn(`${HEADER} 已跳过 ${skipped} 行当前 Worker 无法访问的模型凭据，云端原值未改。`);
+  const rows = force ? allowed : pickChangedCredRows(allowed);
+  if (!rows.length) return [];
   try {
-    await ActiveMsgClient.putLlmCredentials(rows, options);
+    await ActiveMsgClient.putLlmCredentials(rows, { force });
     return [];
   } catch (error) {
     if (!isOwnerRetired(error)) throw error;
@@ -692,7 +699,7 @@ export const putCredentialRowsSkippingRetired = async (
   const retired: string[] = [];
   for (const [charId, group] of byChar) {
     try {
-      await ActiveMsgClient.putLlmCredentials(group, options);
+      await ActiveMsgClient.putLlmCredentials(group, { force });
     } catch (error) {
       if (!isOwnerRetired(error)) throw error;
       retired.push(charId);
@@ -727,18 +734,20 @@ const runLlmCredentialSync = async (reason: string): Promise<void> => {
     if (await isLlmCredentialsReady()) {
       const characters = await allSpaceCharacters();
       const rows = await buildCredentialRowsToResync(snapshot, characters);
-      const shouldPut = rows.length > 0 && (force || pickChangedCredRows(rows).length > 0);
-      const retired = shouldPut ? await putCredentialRowsSkippingRetired(rows, { force }) : [];
+      const retired = await putCredentialRowsSkippingRetired(rows, { force, workerUrl: globalConfig.workerUrl });
       if (retired.length > 0) {
         // 重试也过不去，不留欠账；点名告诉用户是哪个角色、怎么处理。
         const names = retired.map((id) => `${characters.find((char) => char.id === id)?.name ?? '未知角色'}（${id}）`).join('、');
-        console.warn(`${HEADER} 这些角色在云端已停用，凭据没有更新：${names}。其余角色已正常更新。`);
+        console.warn(`${HEADER} 这些角色在云端已停用，凭据没有更新：${names}。`);
         // 让对账弹窗出来问用户：继续使用还是删除本机。
         if (typeof window !== 'undefined') window.dispatchEvent(new Event(AMSG_OWNER_CONFLICT_EVENT));
       }
     }
     // 老 Worker 的内联任务也要迁移；新 Worker 的引用任务只更新引用，不塞内联字段。
     const refresh = await ActiveMsgClient.refreshApiCredentialsForPendingTasks(snapshot);
+    if (refresh.skipped && force && pendingCredApiConfig === snapshot && typeof window !== 'undefined') {
+      window.dispatchEvent(new Event('amsg-pending-local-model'));
+    }
     if (refresh.failed > 0) throw new Error(`${refresh.failed} 个任务的 API 凭据尚未同步`);
     if (pendingCredApiConfig === snapshot) {
       hasPendingCredSync = false;

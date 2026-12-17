@@ -54,8 +54,10 @@ import {
 import {
   buildCharChatCredRow,
   forgetAllCredIds,
+  readCredFingerprints,
   rememberCredRows,
 } from './amsgLlmCredentials';
+import { MEMORY_PALACE_STORAGE_KEY } from './apiSlots';
 import { DB } from './db';
 import { ActiveMsgClient, isLlmCredentialsReady } from './activeMsgClient';
 import { ActiveMsgStore } from './activeMsgStore';
@@ -791,6 +793,65 @@ describe('LLM 凭据行的后台重传', () => {
 
   beforeEach(() => {
     vi.spyOn(DB, 'getAllCharacters').mockResolvedValue([CHAR] as any);
+  });
+
+  it.each([true, false])('自动与手动补传按角色和用途隔离内网凭据，onlyIfChanged=%s', async onlyIfChanged => {
+    vi.mocked(isLlmCredentialsReady).mockResolvedValue(true);
+    const local = { ...API, baseUrl: 'http://[::ffff:192.168.1.2]/v1', apiKey: 'synthetic-local' };
+    vi.mocked(DB.getAllCharacters).mockResolvedValue([
+      CHAR, { ...CHAR, id: 'local-role', dialogueApi: local },
+    ]);
+    const old = buildCharChatCredRow(CHAR, CHAR.activeMsg2Config, API)!;
+    rememberCredRows(['emotion', 'memory'].map(purpose => ({ ...old, credId: `char:${CHAR.id}/${purpose}` })));
+    const before = readCredFingerprints();
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    localStorage.setItem(MEMORY_PALACE_STORAGE_KEY, JSON.stringify({ lightLLM: local }));
+    try {
+      syncAmsgLlmCredentials({ ...API, emotionApi: local }, { onlyIfChanged });
+      await vi.advanceTimersByTimeAsync(IDLE_WINDOW_MS);
+      expect(ActiveMsgClient.putLlmCredentials).toHaveBeenCalledTimes(1);
+      expect(ActiveMsgClient.putLlmCredentials).toHaveBeenCalledWith([old], { force: !onlyIfChanged });
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining('跳过 3 行'));
+      expect(warn.mock.calls.flat().join(' ')).not.toMatch(/192\.168|synthetic-local/);
+      expect(readCredFingerprints()).toEqual(before);
+      expect(localStorage.getItem(AMSG2_PENDING_CRED_SYNC_LS_KEY)).toBeNull();
+    } finally {
+      localStorage.removeItem(MEMORY_PALACE_STORAGE_KEY);
+      warn.mockRestore();
+    }
+  });
+
+  it('本机全局模型不覆盖旧凭据、不退避，角色独立公网模型仍补传', async () => {
+    vi.mocked(isLlmCredentialsReady).mockResolvedValue(true);
+    primeLedgerWithOldKey();
+    const before = readCredFingerprints();
+    const local = { ...API, baseUrl: 'http://localhost:8791/v1' };
+    syncAmsgLlmCredentials(local);
+    await vi.advanceTimersByTimeAsync(IDLE_WINDOW_MS);
+    expect(ActiveMsgClient.putLlmCredentials).not.toHaveBeenCalled();
+    expect(ActiveMsgClient.refreshApiCredentialsForPendingTasks).toHaveBeenCalledTimes(1);
+    expect(localStorage.getItem(AMSG2_PENDING_CRED_SYNC_LS_KEY)).toBeNull();
+    expect(readCredFingerprints()).toEqual(before);
+
+    vi.mocked(DB.getAllCharacters).mockResolvedValue([CHAR, { ...CHAR, id: 'public', dialogueApi: API }]);
+    syncAmsgLlmCredentials(local);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(ActiveMsgClient.putLlmCredentials).toHaveBeenCalledWith([
+      expect.objectContaining({ credId: 'char:public/chat' }),
+    ], { force: true });
+  });
+
+  it('本机 Worker 仍可联调本机假模型', async () => {
+    vi.mocked(isLlmCredentialsReady).mockResolvedValue(true);
+    vi.mocked(ActiveMsgStore.getGlobalConfig).mockResolvedValue({
+      ...await ActiveMsgStore.getGlobalConfig(), workerUrl: 'http://127.0.0.1:8787',
+    });
+    const fake = { ...API, baseUrl: 'http://127.0.0.1:8791/v1', model: 'fake/demo' };
+    syncAmsgLlmCredentials(fake);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(ActiveMsgClient.putLlmCredentials).toHaveBeenCalledWith([
+      buildCharChatCredRow(CHAR, CHAR.activeMsg2Config, fake),
+    ], { force: true });
   });
 
   it('worker 不支持凭据表 → 一个请求都不发，也不留欠账', async () => {

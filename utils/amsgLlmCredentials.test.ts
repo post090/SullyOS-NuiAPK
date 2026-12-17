@@ -14,6 +14,7 @@ import {
   buildCharChatCredRow,
   buildCharEmotionCredRow,
   buildCharInstantCredRow,
+  buildCharMemoryCredRow,
   charCredId,
   charCredIds,
   chunkCredRows,
@@ -154,6 +155,13 @@ describe('凭据行取值', () => {
         primaryModel: 'claude-sonnet-4-thinking',
       },
     });
+  });
+
+  it('本机免密槽位不借用全局 Key，也不换成全局模型', () => {
+    const local = { baseUrl: 'http://localhost:11434/v1', apiKey: '', model: 'local' };
+    expect(buildCharChatCredRow({ ...CHAR, dialogueApi: local }, undefined, API)).toBeNull();
+    expect(buildCharEmotionCredRow(CHAR.id, local, API)).toBeNull();
+    expect(buildCharMemoryCredRow(CHAR.id, local, API)).toBeNull();
   });
 
   it('情绪评估那行：配了副 API 用副 API，没配回落全局聊天 API', () => {

@@ -224,6 +224,7 @@ export interface InstantChatReadiness {
    * 的调用方做额外否决（SAR 模块生效期的信封回复，旧 bundle 会把信封当正文切碎）。
    */
   workerBundleCurrent?: boolean;
+  modelWorkerUnreachable?: true;
 }
 
 type BundleVersionConfig = {
@@ -245,11 +246,6 @@ const resolveWorkerBundleCurrent = (config: BundleVersionConfig): boolean | unde
   if (deployed === null) return false;
   return deployed === AMSG_BUNDLE_VERSION || (compareBundleVersions(deployed, AMSG_BUNDLE_VERSION) ?? -1) > 0;
 };
-
-/** ready 的那一档带上 bundle 结论；不知道就不带这个键。 */
-const readyWithBundle = (workerBundleCurrent: boolean | undefined): InstantChatReadiness => (
-  workerBundleCurrent === undefined ? { ready: true } : { ready: true, workerBundleCurrent }
-);
 
 // ─── 存量说「跑不动」时的现探 ───
 //
@@ -388,9 +384,8 @@ const resolveBundleCurrent = async (
  */
 export const resolveInstantChatReadiness = async (
   char?: Pick<CharacterProfile, 'activeMsg2Config'>,
-  options?: { ensureBundleVersion?: boolean },
+  options?: { ensureBundleVersion?: boolean; canSendModels?: (workerUrl: string) => boolean },
 ): Promise<InstantChatReadiness> => {
-  const ensureBundleVersion = !!options?.ensureBundleVersion;
   // 角色自己关了 → 这一轮回到本地前台生成。这是用户的主动选择，跟「全局没开」同一
   // 待遇：静默走本地，不 warn 不留 trace。undefined = 跟随全局默认开，只认显式 false；
   // 全局配置都不用读——读出什么这一轮都不上云。
@@ -409,6 +404,13 @@ export const resolveInstantChatReadiness = async (
   // 地址排在能力前面：没填地址时那份能力位多半是上一台 Worker 留下的存量，
   // 报「Worker 太旧」会把人指去点一个根本没连上的东西。
   if (!config.workerUrl?.trim()) return { ready: false, reason: 'no-worker-url' };
+  const readyWithBundle = async (target: typeof config): Promise<InstantChatReadiness> => {
+    const workerBundleCurrent = await resolveBundleCurrent(target, !!options?.ensureBundleVersion);
+    const result: InstantChatReadiness = { ready: true };
+    if (workerBundleCurrent !== undefined) result.workerBundleCurrent = workerBundleCurrent;
+    if (options?.canSendModels?.(target.workerUrl) === false) result.modelWorkerUnreachable = true;
+    return result;
+  };
   // 开着、地址也在，但存量说那台 Worker 上这条路是坏的。
   //
   // 先现探一次再下结论：这份 false 可能是**旧版本**在一次网络抖动里写下的误判（那会儿
@@ -421,7 +423,7 @@ export const resolveInstantChatReadiness = async (
       // 现探会顺手刷新 bundle 版本的存量，重读一次拿新结论；读不出来就用探测前那份。
       let refreshed: typeof config = config;
       try { refreshed = await ActiveMsgStore.getGlobalConfig(); } catch { /* 沿用旧存量 */ }
-      return readyWithBundle(await resolveBundleCurrent(refreshed, ensureBundleVersion));
+      return readyWithBundle(refreshed);
     }
     // 静默让位正是「静默分流」那个老坑，所以两档都就地 warn 一声，调用方还会额外留一条
     // trace——用户至少查得到「为什么开了却走本地」。两档的去向不同，别混：
@@ -433,7 +435,7 @@ export const resolveInstantChatReadiness = async (
     console.warn(`${HEADER} 开关是开的，但这一刻够不着云端（问不出新结论）：这一轮本地生成，连上了会自己回到云端`);
     return { ready: false, reason: 'worker-unreachable' };
   }
-  return readyWithBundle(await resolveBundleCurrent(config, ensureBundleVersion));
+  return readyWithBundle(config);
 };
 
 /**

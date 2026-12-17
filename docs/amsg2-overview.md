@@ -70,6 +70,7 @@ Windows 的接收与确认约束见[电脑收信与自建后台](windows-build-d
 - 云端跑不了这一轮时可以转本地，但界面必须标明「本机生成」，并留下 trace。代码里认的情况在 `utils/amsgInstantChat.ts` 的 `resolveInstantChatReadiness` 和 `hooks/useChatAI.ts`，目前有这几种：
   - Worker 太旧，或者绑定没接上（`worker-outdated`）；
   - 这一刻连不上 Worker（`worker-unreachable`）；
+  - 本轮最终选用的对话模型或实际启用的情绪评估模型在本机或内网（`model-worker-unreachable`），整轮用原模型在本机生成，输入框上方提示原因。回环 Worker 可调用回环假模型；
   - 这一轮用到了只能在本机跑的东西：瑞幸 / 麦当劳小程序、Worker 连不上的 MCP 服务器（`mcp-worker-unreachable`）或小红书服务器（`xhs-worker-unreachable`）、遇到旧 Worker 或没探到版本的 SAR 模块。
 - 云端生成（日程、人格模拟、梦境的代跑）转本机的情况在 `utils/cloudGen/types.ts` 的 `CloudGenLocalReason`：Worker 太旧（`worker-unsupported`）、这一刻问不到（`worker-unreachable`）、消息里有非纯文本内容（`unsupported-content`）、交任务时确定失败（`submit-failed`）、任务建了但起跳器没叫醒（`kick-failed`，先撤回再转本机）。没开 2.0、这个功能的云端生成关着、这套 API 没配齐，按用户的选择走本机。每种都留日志，Worker 类的进埋点「云端生成」。
 - 用户想上云却没上成的几种（Worker 太旧、连不上、SAR 遇到旧 Worker 或没探到版本、MCP 或小红书服务器连不上），输入框上方会弹提示条（`components/chat/InstantChatRouteNotice.tsx`）。点单小程序这类本来就该在本地的不弹。

@@ -7,10 +7,16 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   buildToolConfig,
   buildToolPack,
+  isWorkerReachableUrl,
   parseToolConfig,
   parseToolPack,
 } from './amsgToolPack';
 import type { CharacterProfile, RealtimeConfig } from '../types';
+
+it('工具仍按远程 Worker 判定，不开放假模型的本机联调例外', () => {
+  expect(isWorkerReachableUrl('http://[::ffff:127.0.0.1]:8791')).toBe(false);
+  expect(isWorkerReachableUrl('https://10.example.dev/mcp')).toBe(true);
+});
 
 describe('buildToolPack / parseToolPack', () => {
   it('构建后 JSON 往返还原，memories 只留 date/summary/mood', () => {

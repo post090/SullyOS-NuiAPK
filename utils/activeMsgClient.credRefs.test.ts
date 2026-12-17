@@ -194,6 +194,50 @@ const schedule = (config: any = { enabled: true, tasks: [] }, char = CHAR, apiCo
   apiConfig,
 });
 
+const privateApi = { baseUrl: 'http://192.168.2.3:8011/v1', model: 'local', apiKey: 'fictional-placeholder' };
+
+describe('本机模型与远程任务', () => {
+  it.each([true, false])('凭据存表为 %s 时均不上传本机排程、密钥和输入', async refs => {
+    globalConfig.llmCredentialsSupported = refs;
+    await expect(schedule(undefined, { ...CHAR, dialogueApi: privateApi })).rejects.toThrow('本机');
+    expect(reiClient.putLlmCredentials).not.toHaveBeenCalled();
+    expect(reiClient.putClientState).not.toHaveBeenCalled();
+    expect(capturedPayloads).toEqual([]);
+  });
+
+  it.each(['', 'local-key'])('存量内联任务和引用任务跳过本机接口，密钥为 %s', async apiKey => {
+    const update = vi.spyOn(ActiveMsgClient, 'updatePendingTasksRemote');
+    const result = await ActiveMsgClient.refreshCharPendingAiTaskCredentials({
+      char: { ...CHAR, dialogueApi: { ...privateApi, apiKey } }, config: CHAR.activeMsg2Config, apiConfig: API,
+      tasks: [{ taskUuid: 'ref', mode: 'auto' }, { taskUuid: 'inline', mode: 'auto' }, { taskUuid: 'fixed', mode: 'fixed' }] as any,
+      remoteTasks: [{ uuid: 'ref', credRefs: { chat: 'ref-chat' } }, { uuid: 'inline' }],
+    });
+    expect(result).toEqual({ status: 'local-model', updated: 0, skipped: 2, failed: 0 });
+    expect(update).not.toHaveBeenCalled();
+    expect(putRows()).toEqual([]);
+  });
+
+  it('已配置的情绪模型仅在实际需要它的排程中参与选路', async () => {
+    const api = { ...API, emotionApi: privateApi };
+    await expect(schedule(undefined, { ...CHAR, scheduleFeatureEnabled: true, emotionConfig: {enabled:true} }, api)).rejects.toThrow('本机');
+    expect(putRows()).toEqual([]);
+    await schedule(undefined, CHAR, api);
+    expect(putRows().map((r:any)=>r.credId)).toEqual([`char:${CHAR_ID}/chat`]);
+  });
+
+  it('诊断、后台作业输入、独立登记和旧任务更新均不携带本机地址或凭据', async () => {
+    const value = {apiUrl: privateApi.baseUrl, apiKey: privateApi.apiKey, primaryModel: privateApi.model};
+    const credRow={credId:'char:test/memory',value};
+    await expect(ActiveMsgClient.scheduleReproduction('case',privateApi,150)).rejects.toThrow('本机');
+    await expect(ActiveMsgClient.scheduleBackgroundJob({credRow,charId:CHAR_ID,jobInput:{}} as any)).rejects.toThrow('本机');
+    await expect(ActiveMsgClient.putLlmCredentials([credRow])).rejects.toThrow('本机');
+    await expect(ActiveMsgClient.updatePendingTasksRemote(['t'],value)).rejects.toThrow('本机');
+    expect(putRows()).toEqual([]);
+    expect(reiClient.putClientState).not.toHaveBeenCalled();
+    expect(capturedPayloads).toEqual([]);
+  });
+});
+
 describe('排程任务的凭据', () => {
   it('达标的 worker：任务只带 credRefs，内联三件套一个字段都不写', async () => {
     await schedule();
@@ -329,6 +373,15 @@ describe('即时对话的凭据与情绪评估', () => {
       ...extra,
     } as any);
   };
+
+  it.each([true, false])('引用开关为 %s 时即时主、副模型均先核对，再打包',async refs=>{
+    globalConfig.llmCredentialsSupported = refs;
+    await expect(send({api:privateApi})).rejects.toThrow('本机');
+    await expect(send({emotionEval:{...EVAL_SPEC,api:privateApi}})).rejects.toThrow('本机');
+    expect(putRows()).toEqual([]);
+    expect(capturedPayloads).toEqual([]);
+    expect(postedBodies).toEqual([]);
+  });
 
   it('达标的 worker：聊天与情绪两个引用一起带，评估配置里只剩提示词模板', async () => {
     await send({ emotionEval: EVAL_SPEC });

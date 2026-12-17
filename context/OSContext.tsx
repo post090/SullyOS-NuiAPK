@@ -3190,6 +3190,8 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           addToast('云端工具配置已有更新，本次修改尚未同步。请到实时感知或 MCP 设置核对后重新保存。', 'error');
       };
 
+      const localModelHandler = () => addToast('本机模型未上传，已排的任务可能继续使用原接口。', 'info');
+      window.addEventListener('amsg-pending-local-model', localModelHandler);
       window.addEventListener('amsg-tool-config-conflict', toolConfigConflictHandler);
       window.addEventListener('active-msg-received', handler);
       window.addEventListener('proactive-message-sent', handler);
@@ -3235,6 +3237,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           window.removeEventListener('active-msg-received', handler);
           window.removeEventListener('proactive-message-sent', handler);
           window.removeEventListener('active-msg-process-failed', inboxFailHandler);
+          window.removeEventListener('amsg-pending-local-model', localModelHandler);
           window.removeEventListener('amsg-tool-config-conflict', toolConfigConflictHandler);
           window.removeEventListener('active-msg-backfill-stale', backfillStaleHandler);
           window.removeEventListener('active-msg-progress', progressHandler);
