@@ -4,6 +4,7 @@ type JobWriteCheck = Parameters<typeof writePlanItem>[4];
 import { saveCompanionCustomAction, type CompanionCustomAction } from './companionWardrobe';
 import { syncContractNote, appointmentIndex, readContractRecords, writeCalendarRecord } from './contractCalendarStore';
 import { stripContractSlots } from './contractAppointments';
+import { notifyDailyScheduleSaved } from './scheduleEvents';
 import { putMessageVoice, readMessageVoice, deleteMessageVoice, type TtsAudioSource, type StoredMessageVoice } from './messageVoiceStorage';
 import { spaceDatabaseName, SESSION_SPACE_ID, DEFAULT_SPACE_ID, createSpaceStorage, rawSpaceStorage, listUserSpaces, assertUserSpaceAvailable } from './userSpaces';
 import { VOYAGE_CONTEXT_PREFIX, VOYAGE_EDITION_PREFIX, VOYAGE_INVITE_PREFIX } from './voyage/letter';
@@ -3367,7 +3368,10 @@ export const DB = {
                   } else cursor.continue();
               };
           }
-          transaction.oncomplete = () => resolve();
+          transaction.oncomplete = () => {
+              notifyDailyScheduleSaved(schedule.charId);
+              resolve();
+          };
           transaction.onerror = () => reject(transaction.error);
           transaction.onabort = () => reject(transaction.error);
       });

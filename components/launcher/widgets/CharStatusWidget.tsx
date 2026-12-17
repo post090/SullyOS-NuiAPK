@@ -16,13 +16,13 @@ function scheduleNotice(state: WidgetScheduleState): string | null {
     switch (state.status) {
         case 'off': return '没有开启日程';
         case 'empty': return '今天还没有日程';
-        case 'loading': return '';
+        case 'notice': return state.label;
         case 'noChar': return '还没有角色';
         default: return state.current ? null : '今天的安排还没开始';
     }
 }
 
-const slotMeta = (slot: ScheduleSlot) => [`${slot.startTime} 起`, slot.location].filter(Boolean).join(' · ');
+const slotMeta = (slot: ScheduleSlot) => [`${slot.startTime} 起`, slot.location].filter(Boolean).join('  ');
 
 const CharStatusWidget: React.FC<LauncherWidgetProps> = ({ size, config, editing, staticPreview }) => {
     const { openApp } = useOS();

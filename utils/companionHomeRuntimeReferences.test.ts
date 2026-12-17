@@ -100,7 +100,7 @@ describe('CompanionHome touch request boundaries', () => {
     expect(source).toContain('DB.getRecentMessagesWithCount(character.id, 1');
     expect(source).toContain('isChatPreviewMessage(message)');
     expect(source).toContain('getLastInnerState(character.id)');
-    expect(source).toContain('getDailyScheduleForChar(character)');
+    expect(source).toContain('useDesktopSchedule(character)');
     expect(source).toContain('data-ui-scale="medium"');
   });
 

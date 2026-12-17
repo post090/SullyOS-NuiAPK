@@ -9,12 +9,8 @@ import type { AppID, CharacterProfile, CharCurrentListening, Task } from '../../
 import { DB } from '../../../utils/db';
 import { useLocalDateKey } from '../../../hooks/useLocalDateKey';
 import { computeCurrentListening } from '../../../utils/charMusicSchedule';
-import { getDailyScheduleForChar } from '../../../utils/dailySchedule';
+import { useDesktopSchedule } from '../../../hooks/useDesktopSchedule';
 import { isScheduleFeatureOn } from '../../../utils/scheduleFeature';
-import { SCHEDULE_LANDED_EVENT } from '../../../utils/scheduleGenerator';
-import { CONTRACT_APPOINTMENTS_CHANGED } from '../../../utils/contractAppointments';
-import { SCHEDULE_CHANGE_EVENT } from '../../../utils/scheduleChange';
-import { resolveCharTimeZone } from '../../../utils/timezone';
 import { getHourlyGalleryImage } from '../../../utils/launcherWidgetReads/life';
 import {
     PREVIEW_BANK_TODAY,
@@ -156,21 +152,15 @@ export function useCharListening(char: CharacterProfile | null, staticPreview: b
     const charId = char?.id;
     const tzEnabled = char?.customTimezoneEnabled;
     const tz = char?.customTimezone;
-    const dateKey = useLocalDateKey(resolveCharTimeZone(char));
-    const schedule = useWidgetRead(
-        staticPreview || !needsSchedule || !charId ? null : `${charId}|${dateKey}`,
-        () => getDailyScheduleForChar({ id: charId!, customTimezoneEnabled: tzEnabled, customTimezone: tz }),
-        [SCHEDULE_LANDED_EVENT, SCHEDULE_CHANGE_EVENT, CONTRACT_APPOINTMENTS_CHANGED],
-        'Widget listening schedule',
-    );
+    const { schedule, notice } = useDesktopSchedule(!staticPreview && needsSchedule ? char : null);
     return useMemo(() => {
         if (staticPreview) return PREVIEW_LISTENING;
         if (!char || !needsSchedule) return null;
-        if (schedule === undefined) return undefined;
+        if (notice) return null;
         const listening = computeCurrentListening(char, schedule);
         return listening ? { songName: listening.songName, artists: listening.artists, vibe: listening.vibe } : null;
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [staticPreview, charId, char?.musicProfile, tzEnabled, tz, needsSchedule, schedule, virtualTime]);
+    }, [staticPreview, charId, char?.musicProfile, tzEnabled, tz, needsSchedule, schedule, notice, virtualTime]);
 }
 
 /** 角色小屋里今天（角色时区、6 点分界）的待办。null = 今天还没列（用户今天没进过小屋）。 */

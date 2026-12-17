@@ -3,6 +3,7 @@ import type {CharacterProfile,DailySchedule} from '../types';
 import {homeSocialPair} from './homeSocialRelations';
 import {resolveCharTimeZone,wallClockToTimestamp} from './timezone';
 import {createLocalId} from './localId.js';
+import {notifyDailyScheduleSaved} from './scheduleEvents';
 export const HOME_VISITS_KEY='home_visits_v1',HOME_VISITS_EVENT='home-visits-changed';
 export interface HomeVisit {id:string;hostId:string;guestId:string;startsAt:number;endsAt:number;purpose:string;createdAt:number;status:'pending'|'accepted'|'declined'|'arrived'|'done'|'cancelled';automatic?:boolean;scheduleKey?:string;reason?:string;session?:string;presenceUntil?:number}
 interface VisitState {version:1;visits:HomeVisit[]}
@@ -15,7 +16,12 @@ async function change<T>(fn:(rows:HomeVisit[],chars:CharacterProfile[])=>T,sched
   const fail=(error:unknown)=>{reject(error);tx.abort();};
   const write=()=>{if(!state||!chars)return;try{const before=JSON.stringify(state);result=fn(state.visits,chars);const after=JSON.stringify(state);changed=before!==after;if(changed)store.put({id:HOME_VISITS_KEY,data:after});if(schedule){const schedules=tx.objectStore('daily_schedule');if(schedule.coverImage!==undefined)schedules.put(schedule);else {const cursor=schedules.openCursor(IDBKeyRange.bound(schedule.charId+'_',schedule.charId+'_\uffff'),'prev');cursor.onsuccess=()=>schedules.put({...schedule,...(cursor.result?.value.coverImage?{coverImage:cursor.result.value.coverImage}:{})});}}}catch(e){fail(e);}};
   const a=store.get(HOME_VISITS_KEY);a.onsuccess=()=>{try{state=parse(a.result?.data||null);chars=[];const ids=[...new Set([...extraIds,...state.visits.filter(active).flatMap(v=>[v.hostId,v.guestId])])];let remaining=ids.length;if(!remaining){write();return;}for(const id of ids){const request=tx.objectStore('characters').get(id);request.onsuccess=()=>{if(request.result)chars!.push(request.result);if(--remaining===0)write();};}}catch(e){fail(e);}};
-  tx.oncomplete=()=>{if(changed&&typeof window!=='undefined')window.dispatchEvent(new Event(HOME_VISITS_EVENT));resolve(result!);};tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error||Error('串门保存失败'));
+  tx.oncomplete=()=>{
+   if(schedule)notifyDailyScheduleSaved(schedule.charId);
+   if(changed&&typeof window!=='undefined')window.dispatchEvent(new Event(HOME_VISITS_EVENT));
+   resolve(result!);
+  };
+  tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error||Error('串门保存失败'));
  });
 }
 const active=(v:HomeVisit)=>['pending','accepted','arrived'].includes(v.status);

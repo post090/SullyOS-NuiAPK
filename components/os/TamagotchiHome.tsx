@@ -18,9 +18,7 @@ import { hueFromImage, hueFromGradient } from '../../utils/dominantHue';
 import { FURNITURE_ICONS } from '../../utils/furnitureIcons';
 import { isDevDebugAvailable, subscribeDevDebugAvailability } from '../../utils/devDebug';
 import { SCHEMES, hsl, schemePreview, type TgStyle } from './gotchiScheme';
-import { getDailyScheduleForChar } from '../../utils/dailySchedule';
-import { useLocalDateKey } from '../../hooks/useLocalDateKey';
-import { resolveCharTimeZone } from '../../utils/timezone';
+import { useDesktopSchedule } from '../../hooks/useDesktopSchedule';
 import { getCurrentScheduleSlotIndex, getScheduleWallClock } from '../../utils/scheduleTime';
 import { useConfirmDialog } from '../../hooks/useConfirmDialog';
 
@@ -607,7 +605,7 @@ const HangingSign = React.memo<{ text: string; onTap: () => void }>(({ text, onT
 
 // ─── 当日全程卷轴（点挂牌垂下来）；每个时段可「偷看」调 API 演一段小剧场 ────
 // 跟随界面风格：细线半透强卡 + 内描边 + 星芒标题
-const DayScroll = React.memo<{ slots: { time: string; text: string; passed: boolean; current: boolean }[]; onPeek: (i: number) => void; onClose: () => void }>(({ slots, onPeek, onClose }) => (
+const DayScroll = React.memo<{ slots: { time: string; text: string; passed: boolean; current: boolean }[]; notice?: string; onPeek: (i: number) => void; onClose: () => void }>(({ slots, notice, onPeek, onClose }) => (
     <>
         <div className="absolute inset-0 z-[85]" onClick={onClose} />
         <div className="absolute left-4 right-[22%] z-[86] rounded-2xl px-4 pt-3 pb-4 animate-pop-in"
@@ -638,7 +636,7 @@ const DayScroll = React.memo<{ slots: { time: string; text: string; passed: bool
                     ))}
                 </div>
             ) : (
-                <p className="text-[10px] leading-relaxed" style={{ fontFamily: FONT_CN, color: PAL.fade }}>今天的日程还没生成——去聊两句，ta 的一天就会长出来。</p>
+                <p className="text-[10px] leading-relaxed" style={{ fontFamily: FONT_CN, color: PAL.fade }}>{notice ?? '今天还没有日程'}</p>
             )}
         </div>
     </>
@@ -785,12 +783,10 @@ const TamagotchiHome: React.FC = () => {
         () => characters.find(c => c.id === activeCharacterId) || characters[0] || null,
         [characters, activeCharacterId]
     );
-    const charDateKey = useLocalDateKey(resolveCharTimeZone(char));
+    const { schedule, notice: scheduleNotice } = useDesktopSchedule(char);
 
     const [stat, setStat] = useState<{ msgCount: number; pokeLines: string[]; recent: { id: number; mine: boolean; text: string }[] }>({ msgCount: 0, pokeLines: [], recent: [] });
     const [drawerOpen, setDrawerOpen] = useState(false);
-    // 今日日程（当前日程卡 + 心声兜底）：一天一份，进屏取一次
-    const [schedule, setSchedule] = useState<DailySchedule | null>(null);
     // 一句心声：localStorage 读取放进 state，避免 virtualTime 每秒 re-render 都同步读盘
     const [heartLine, setHeartLine] = useState('');
     // 家具就地交互：走过去(nudge) + 念反应(say) + 观察旁白（seq 事件驱动，无常驻动画）
@@ -927,12 +923,6 @@ const TamagotchiHome: React.FC = () => {
         return () => { cancelled = true; };
     }, [char?.id, lastMsgTimestamp, isDataLoaded]);
 
-    // 今日日程：换角色 / 有新消息（聊天会触发生成）时刷一次
-    useEffect(() => {
-        if (!char) { setSchedule(null); return; }
-        getDailyScheduleForChar(char).then(s => setSchedule(s || null)).catch(() => setSchedule(null));
-    }, [char?.id, char?.customTimezoneEnabled, char?.customTimezone, lastMsgTimestamp, charDateKey]);
-
     // 一句心声：innerState（情绪评估落的）→ 日程意识流 → 占位
     useEffect(() => {
         if (!char) { setHeartLine('新的一天。'); return; }
@@ -1010,8 +1000,8 @@ const TamagotchiHome: React.FC = () => {
     const actorActivity = curSlot ? curSlot.activity : '';
     // 墙上木牌：当前时段；还没开始/没日程给引导文案
     const signText = curSlot
-        ? `${curSlot.startTime} · ${curSlot.activity}`
-        : (schedule ? `稍后 · ${nextSlot?.activity || '…'}（${nextSlot?.startTime || ''}）` : '今天想做什么？');
+        ? `${curSlot.startTime}  ${curSlot.activity}`
+        : (nextSlot ? `稍后  ${nextSlot.activity}（${nextSlot.startTime}）` : scheduleNotice ?? '今天想做什么？');
     // 纸卷：当日全程
     const scrollSlots = useMemo(() => (schedule?.slots || []).map(s => ({
         time: s.startTime,
@@ -1041,7 +1031,7 @@ const TamagotchiHome: React.FC = () => {
         setTheaterGenerating(true);
         try {
             const updated = await generateSlotTheater(char, userProfile, schedule, slotIndex, apiConfig, force);
-            if (updated) { setSchedule(updated); setTheater({ schedule: updated, slotIndex }); }
+            if (updated) setTheater({ schedule: updated, slotIndex });
         } catch (e) {
             console.warn('[Gotchi] theater gen failed:', e);
         } finally {
@@ -1202,7 +1192,7 @@ const TamagotchiHome: React.FC = () => {
                     <input type="color" ref={boardColorRef} className="hidden" value={boardFg} onChange={onBoardColor} />
                     <CeilingCharms />
                     <HangingSign text={signText} onTap={() => setScrollOpen(true)} />
-                    {scrollOpen && <DayScroll slots={scrollSlots} onPeek={runTheater} onClose={() => setScrollOpen(false)} />}
+                    {scrollOpen && <DayScroll slots={scrollSlots} notice={scheduleNotice} onPeek={runTheater} onClose={() => setScrollOpen(false)} />}
 
                     {/* 右侧世界之门：家园 / 像素家园 / 梦境 */}
                     <WorldPortals onHome={openHomeland} onKanata={openKanata} onDream={openDream} />

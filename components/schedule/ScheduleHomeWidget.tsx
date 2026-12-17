@@ -175,6 +175,7 @@ const NO_SCHEDULE_HINT = '开启「日程与情绪」后，进私聊就会生成
 
 interface ScheduleHomeWidgetProps {
     schedule: DailySchedule | null;
+    notice?: string;
     character: CharacterProfile | null;
     contentColor?: string;
     onOpen: () => void;
@@ -184,6 +185,7 @@ interface ScheduleHomeWidgetProps {
 
 export const ScheduleHomeWidget: React.FC<ScheduleHomeWidgetProps> = ({
     schedule,
+    notice,
     character,
     contentColor: inheritedContentColor = '#ffffff',
     onOpen,
@@ -226,6 +228,7 @@ export const ScheduleHomeWidget: React.FC<ScheduleHomeWidgetProps> = ({
     const timeLabel = `${now.getHours().toString().padStart(2, '0')}:${now.getMinutes().toString().padStart(2, '0')}`;
 
     const timelineSlots = schedule?.slots ?? [];
+    const activity = currentSlot?.activity || (schedule ? '休息中' : notice ?? '尚未生成日程');
 
     // 动森：全新奶油布局（不复用暗底版式）
     if (effectiveAcnh) {
@@ -271,7 +274,7 @@ export const ScheduleHomeWidget: React.FC<ScheduleHomeWidgetProps> = ({
                             <div className="flex items-center gap-1.5 min-w-0">
                                 {currentSlot?.emoji && <span className="text-base shrink-0">{currentSlot.emoji}</span>}
                                 <span className="sully-schedule-activity text-[15px] font-bold truncate leading-tight" style={{ color: '#725d42' }}>
-                                    {currentSlot?.activity || (schedule ? '休息中 · 暂无安排' : '尚未生成日程')}
+                                    {activity}
                                 </span>
                                 <RevBadge schedule={schedule} slot={currentSlot} />
                             </div>
@@ -283,7 +286,7 @@ export const ScheduleHomeWidget: React.FC<ScheduleHomeWidgetProps> = ({
                             ))}
                         </div>
                     </div>
-                    {!schedule && <div className="sully-schedule-description text-[10.5px] font-bold truncate" style={{ color: '#a89878' }}>{NO_SCHEDULE_HINT}</div>}
+                    {!schedule && !notice && <div className="sully-schedule-description text-[10.5px] font-bold truncate" style={{ color: '#a89878' }}>{NO_SCHEDULE_HINT}</div>}
                     {timelineSlots.length > 0 && (
                         <div className="sully-schedule-timeline flex items-end gap-1.5 pt-0.5">
                             {timelineSlots.slice(0, 10).map((slot, i) => {
@@ -420,7 +423,7 @@ export const ScheduleHomeWidget: React.FC<ScheduleHomeWidgetProps> = ({
                                 <span className={`text-lg shrink-0 ${effectivePaper ? '' : 'drop-shadow-md'}`}>{currentSlot.emoji}</span>
                             )}
                             <span className={`sully-schedule-activity text-[15px] font-bold truncate leading-tight ${effectivePaper ? '' : 'drop-shadow-md'}`}>
-                                {currentSlot?.activity || (schedule ? '休息中 · 暂无安排' : '尚未生成日程')}
+                                {activity}
                             </span>
                             <RevBadge schedule={schedule} slot={currentSlot} />
                         </div>
@@ -447,7 +450,7 @@ export const ScheduleHomeWidget: React.FC<ScheduleHomeWidgetProps> = ({
                     </div>
                 </div>
 
-                {!schedule && <div className="sully-schedule-description text-[11px] opacity-55 truncate">{NO_SCHEDULE_HINT}</div>}
+                {!schedule && !notice && <div className="sully-schedule-description text-[11px] opacity-55 truncate">{NO_SCHEDULE_HINT}</div>}
                 {/* Timeline footer */}
                 {timelineSlots.length > 0 && (
                     <div className="sully-schedule-timeline flex items-center gap-1.5 pt-1">
@@ -487,6 +490,7 @@ export const ScheduleHomeWidget: React.FC<ScheduleHomeWidgetProps> = ({
 
 interface ScheduleFullscreenViewerProps {
     open: boolean;
+    notice?: string;
     onClose: () => void;
     characters: CharacterProfile[];
     activeCharId: string | null;
@@ -500,6 +504,7 @@ const VIEWER_TEXT_COLOR = '#ffffff';
 
 export const ScheduleFullscreenViewer: React.FC<ScheduleFullscreenViewerProps> = ({
     open,
+    notice,
     onClose,
     characters,
     activeCharId,
@@ -621,13 +626,11 @@ export const ScheduleFullscreenViewer: React.FC<ScheduleFullscreenViewerProps> =
             >
                 <ScheduleCard
                     schedule={schedule}
+                    emptyLabel={notice}
                     character={activeCharacter}
                     contentColor={contentColor}
                     compact={true}
                 />
-                <div className="text-[10px] text-center opacity-40 mt-4 tracking-widest">
-                    TAP OUTSIDE TO CLOSE · 点空白处关闭
-                </div>
             </div>
         </div>
     );

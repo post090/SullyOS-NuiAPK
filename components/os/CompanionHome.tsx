@@ -18,7 +18,7 @@ import {
   UploadSimple,
 } from '@phosphor-icons/react';
 import { useOS } from '../../context/OSContext';
-import { AppID, type AvatarTouchRegion, type CompanionStartupSettings, type CompanionTouchReaction, type CompanionTouchSettings, type DailySchedule } from '../../types';
+import { AppID, type AvatarTouchRegion, type CompanionStartupSettings, type CompanionTouchReaction, type CompanionTouchSettings } from '../../types';
 import { Icons, INSTALLED_APPS } from '../../constants';
 import VRMVideoCallStage from '../call/VRMVideoCallStage';
 import { ScheduleFullscreenViewer } from '../schedule/ScheduleHomeWidget';
@@ -67,9 +67,7 @@ import { DB } from '../../utils/db';
 import { isChatPreviewMessage } from '../../utils/chatMessageVisibility';
 import { getLastInnerState } from '../../utils/emotionApply';
 import { getFlowNarrativeKey } from '../../utils/scheduleFeature';
-import { getDailyScheduleForChar } from '../../utils/dailySchedule';
-import { useLocalDateKey } from '../../hooks/useLocalDateKey';
-import { resolveCharTimeZone } from '../../utils/timezone';
+import { useDesktopSchedule } from '../../hooks/useDesktopSchedule';
 import { getCurrentScheduleSlotIndex, getScheduleWallClock } from '../../utils/scheduleTime';
 import {
   COMPANION_FRAME_STYLE_EVENT,
@@ -540,53 +538,38 @@ const CompanionHome: React.FC = () => {
   }, []);
 
   const period = periodForHour(virtualTime.hours);
-  const characterDateKey = useLocalDateKey(resolveCharTimeZone(character));
-  const [hudContent, setHudContent] = useState<{ thought: string; recentChat: string; schedule: DailySchedule | null }>({
-    thought: '',
-    recentChat: '',
-    schedule: null,
-  });
+  const { schedule, notice: scheduleNotice } = useDesktopSchedule(character);
+  const [recentChat, setRecentChat] = useState<{ charId: string; text: string }>();
+  const thought = useMemo(() => {
+    if (!character) return '';
+    const flow = schedule?.flowNarrative?.[getFlowNarrativeKey(getScheduleWallClock(character).getHours())];
+    return compactCompanionHudText(getLastInnerState(character.id) || flow, '尚未记录心声');
+  }, [character, schedule, lastMsgTimestamp, period.key]);
 
   useEffect(() => {
+    if (!isDataLoaded || !character) return;
     let cancelled = false;
-    if (!isDataLoaded || !character) {
-      setHudContent({ thought: '', recentChat: '', schedule: null });
-      return () => { cancelled = true; };
-    }
-    void Promise.all([
-      DB.getRecentMessagesWithCount(character.id, 1, message =>
+    void DB.getRecentMessagesWithCount(character.id, 1, message =>
         isChatPreviewMessage(message)
         && message.role === 'assistant'
         && (!message.type || message.type === 'text')
         && typeof message.content === 'string'
-        && !!message.content.trim(),
-      ),
-      getDailyScheduleForChar(character),
-    ]).then(([recent, schedule]) => {
+        && !!message.content.trim()
+    ).then(recent => {
       if (cancelled) return;
-      const latestAssistant = recent.messages[0];
-      const scheduleThought = schedule?.flowNarrative?.[
-        getFlowNarrativeKey(getScheduleWallClock(character).getHours())
-      ];
-      setHudContent({
-        thought: compactCompanionHudText(getLastInnerState(character.id) || scheduleThought, '尚未记录心声'),
-        recentChat: compactCompanionHudText(latestAssistant?.content, '还没有聊天记录'),
-        schedule,
-      });
+      setRecentChat({ charId: character.id, text: compactCompanionHudText(recent.messages[0]?.content, '还没有聊天记录') });
     }).catch(() => {
-      if (!cancelled) {
-        setHudContent({ thought: '', recentChat: '还没有聊天记录', schedule: null });
-      }
+      if (!cancelled) setRecentChat({ charId: character.id, text: '聊天记录读取失败' });
     });
     return () => { cancelled = true; };
-  }, [character?.id, character?.customTimezoneEnabled, character?.customTimezone, characterDateKey, isDataLoaded, lastMsgTimestamp, period.key]);
+  }, [character?.id, isDataLoaded, lastMsgTimestamp]);
 
   const currentScheduleSlot = useMemo(() => {
-    const slots = hudContent.schedule?.slots || [];
+    const slots = schedule?.slots || [];
     if (!slots.length) return null;
     const index = getCurrentScheduleSlotIndex(slots, character);
     return slots[index >= 0 ? index : 0] || null;
-  }, [character, hudContent.schedule, virtualTime.hours, virtualTime.minutes]);
+  }, [character, schedule, virtualTime.hours, virtualTime.minutes]);
 
   const todayEventProgress = useMemo(() => {
     const wallClock = getScheduleWallClock(character);
@@ -2625,7 +2608,8 @@ const CompanionHome: React.FC = () => {
         characters={characters}
         activeCharId={character.id}
         onSwitchCharacter={setActiveCharacterId}
-        schedule={hudContent.schedule}
+        schedule={schedule}
+        notice={scheduleNotice}
         activeCharacter={character}
       />
 
@@ -2662,16 +2646,16 @@ const CompanionHome: React.FC = () => {
             <div className="companion-hud-grid grid grid-cols-3 border-t border-white/10">
               <button onClick={() => openApp(AppID.CheckPhone)} className="min-w-0 border-r border-white/10 px-3 py-2 text-left active:bg-white/5 sm:px-4 sm:py-2.5" data-testid="companion-hud-thought">
                 <span className="flex items-center gap-1 text-[8px] font-semibold tracking-[0.14em] sm:text-[9px]" style={{ color: uiTint }}><Sparkle size={11} weight="fill" />当前心声</span>
-                <span className="mt-1 block h-8 overflow-hidden text-[9px] leading-4 text-white/80 sm:h-9 sm:text-[11px]" style={{ display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical' }}>{hudContent.thought || '尚未记录心声'}</span>
+                <span className="mt-1 block h-8 overflow-hidden text-[9px] leading-4 text-white/80 sm:h-9 sm:text-[11px]" style={{ display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical' }}>{thought || '尚未记录心声'}</span>
               </button>
               <button onClick={() => openApp(AppID.Chat)} className="min-w-0 border-r border-white/10 px-3 py-2 text-left active:bg-white/5 sm:px-4 sm:py-2.5" data-testid="companion-hud-chat">
                 <span className="flex items-center gap-1 text-[8px] font-semibold tracking-[0.14em] sm:text-[9px]" style={{ color: uiTint }}><Icons.Chat className="h-[11px] w-[11px] sm:h-[13px] sm:w-[13px]" />最近聊天</span>
-                <span className="mt-1 block h-8 overflow-hidden text-[9px] leading-4 text-white/80 sm:h-9 sm:text-[11px]" style={{ display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical' }}>{hudContent.recentChat || '还没有聊天记录'}</span>
+                <span className="mt-1 block h-8 overflow-hidden text-[9px] leading-4 text-white/80 sm:h-9 sm:text-[11px]" style={{ display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical' }}>{recentChat && recentChat.charId === character?.id ? recentChat.text : '还没有聊天记录'}</span>
               </button>
               <button onClick={() => openApp(AppID.Schedule)} className="min-w-0 px-3 py-2 text-left active:bg-white/5 sm:px-4 sm:py-2.5" data-testid="companion-hud-schedule">
                 <span className="flex items-center gap-1 text-[8px] font-semibold tracking-[0.14em] sm:text-[9px]" style={{ color: uiTint }}><Icons.Schedule className="h-[11px] w-[11px] sm:h-[13px] sm:w-[13px]" />此刻日程</span>
                 <span className="mt-1 block h-8 overflow-hidden text-[9px] leading-4 text-white/80 sm:h-9 sm:text-[11px]" style={{ display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical' }}>
-                  {currentScheduleSlot ? `${currentScheduleSlot.emoji || '◌'} ${currentScheduleSlot.startTime} ${currentScheduleSlot.activity}` : '今天还没有日程'}
+                  {currentScheduleSlot ? `${currentScheduleSlot.emoji || '◌'} ${currentScheduleSlot.startTime} ${currentScheduleSlot.activity}` : scheduleNotice ?? '今天还没有日程'}
                 </span>
               </button>
             </div>

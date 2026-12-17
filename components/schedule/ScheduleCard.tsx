@@ -16,6 +16,7 @@ import { useConfirmDialog } from '../../hooks/useConfirmDialog';
 
 interface ScheduleCardProps {
     schedule: DailySchedule | null;
+    emptyLabel?: string;
     character: CharacterProfile | null;
     contentColor?: string;
     compact?: boolean; // widget mode (no editing)
@@ -64,6 +65,7 @@ const formatClock = (now: Date): string =>
 export const ScheduleCardView: React.FC<ScheduleCardProps & {theme:OSTheme;previewNow?:Date}> = ({
     theme,previewNow,
     schedule,
+    emptyLabel = '暂无日程',
     character,
     contentColor: inheritedContentColor = '#ffffff',
     compact = false,
@@ -500,7 +502,7 @@ export const ScheduleCardView: React.FC<ScheduleCardProps & {theme:OSTheme;previ
                         })
                     ) : (
                         <div className="py-12 text-center">
-                            <p className="text-xs opacity-30">暂无日程</p>
+                            <p className="text-xs opacity-60">{emptyLabel}</p>
                             {onReroll && (
                                 <button onClick={onReroll} className="mt-2 text-xs font-bold opacity-50 hover:opacity-80 transition-opacity" style={{ color: accentHsl }}>
                                     生成今日日程

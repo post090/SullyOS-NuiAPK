@@ -8,14 +8,10 @@ import { useOS } from '../../context/OSContext';
 import { AppID, type CharacterProfile } from '../../types';
 import { DB } from '../../utils/db';
 import { chatPreviewText, isChatPreviewMessage } from '../../utils/chatMessageVisibility';
-import { CONTRACT_APPOINTMENTS_CHANGED } from '../../utils/contractAppointments';
-import { getDailyScheduleForChar } from '../../utils/dailySchedule';
+import { useDesktopSchedule } from '../../hooks/useDesktopSchedule';
 import { getCurrentScheduleSlotIndex } from '../../utils/scheduleTime';
 import { isScheduleFeatureOn } from '../../utils/scheduleFeature';
 import { homeEmotionEnabled } from '../../utils/homeEmotion';
-import { SCHEDULE_LANDED_EVENT } from '../../utils/scheduleGenerator';
-import { SCHEDULE_CHANGE_EVENT } from '../../utils/scheduleChange';
-import { resolveCharTimeZone } from '../../utils/timezone';
 import { useLocalDateKey } from '../../hooks/useLocalDateKey';
 import { useBlobRefUrl } from '../../utils/blobRef';
 import {
@@ -88,7 +84,8 @@ export function useLastChatMessage(charId: string | undefined, staticPreview: bo
 }
 
 export type WidgetScheduleState =
-    | { status: 'noChar' | 'off' | 'loading' | 'empty' }
+    | { status: 'noChar' | 'off' | 'empty' }
+    | { status: 'notice'; label: string }
     | { status: 'ready'; current: ScheduleSlot | null; next: ScheduleSlot | null };
 
 /**
@@ -96,50 +93,20 @@ export type WidgetScheduleState =
  * 日程功能没开时不读库。char 传 null 时不读。
  */
 export function useCharSchedule(char: CharacterProfile | null, staticPreview: boolean): WidgetScheduleState {
-    const { isDataLoaded, virtualTime } = useOS();
+    const { virtualTime } = useOS();
     const enabled = !!char && isScheduleFeatureOn(char);
-    const charId = char?.id;
-    const tzEnabled = char?.customTimezoneEnabled;
-    const tz = char?.customTimezone;
-    const dateKey = useLocalDateKey(resolveCharTimeZone(char));
-    const loadKey = `${charId}|${dateKey}`;
-    const [loaded, setLoaded] = useState<{ key: string; slots: ScheduleSlot[] } | null>(null);
-
-    useEffect(() => {
-        if (staticPreview || !enabled || !charId || !isDataLoaded) return;
-        let cancelled = false;
-        const load = () => {
-            getDailyScheduleForChar({ id: charId, customTimezoneEnabled: tzEnabled, customTimezone: tz })
-                .then(schedule => { if (!cancelled) setLoaded({ key: loadKey, slots: schedule?.slots || [] }); })
-                .catch(error => console.warn('Widget schedule could not load', error));
-        };
-        // 事件里带的日程可能是别的日期的，统一回库按角色今天的日期重读
-        const onChange = (event: Event) => {
-            const detail = (event as CustomEvent<{ charId?: string; charIds?: string[] }>).detail;
-            if (detail?.charId === charId || detail?.charIds?.includes(charId)) load();
-        };
-        load();
-        window.addEventListener(CONTRACT_APPOINTMENTS_CHANGED, onChange);
-        window.addEventListener(SCHEDULE_LANDED_EVENT, onChange);
-        window.addEventListener(SCHEDULE_CHANGE_EVENT, onChange);
-        return () => {
-            cancelled = true;
-            window.removeEventListener(CONTRACT_APPOINTMENTS_CHANGED, onChange);
-            window.removeEventListener(SCHEDULE_LANDED_EVENT, onChange);
-            window.removeEventListener(SCHEDULE_CHANGE_EVENT, onChange);
-        };
-    }, [charId, tzEnabled, tz, loadKey, enabled, isDataLoaded, staticPreview]);
+    const { schedule, notice } = useDesktopSchedule(enabled && !staticPreview ? char : null);
 
     // virtualTime 每分钟变一次，当前时段跟着往前走
     return useMemo<WidgetScheduleState>(() => {
         if (staticPreview) return { status: 'ready', ...PREVIEW_SCHEDULE };
         if (!char) return { status: 'noChar' };
         if (!enabled) return { status: 'off' };
-        if (!loaded || loaded.key !== loadKey) return { status: 'loading' };
-        if (!loaded.slots.length) return { status: 'empty' };
-        return { status: 'ready', ...scheduleCurrentAndNext(loaded.slots, getCurrentScheduleSlotIndex(loaded.slots, char)) };
+        if (notice) return { status: 'notice', label: notice };
+        if (!schedule?.slots.length) return { status: 'empty' };
+        return { status: 'ready', ...scheduleCurrentAndNext(schedule.slots, getCurrentScheduleSlotIndex(schedule.slots, char)) };
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [staticPreview, char, enabled, loaded, loadKey, virtualTime]);
+    }, [staticPreview, char, enabled, schedule, notice, virtualTime]);
 }
 
 /** 角色此刻的情绪：只有开了家园情绪的角色才有，取第一个 buff。 */
@@ -150,7 +117,7 @@ export function useCharMood(char: CharacterProfile | null, staticPreview: boolea
 
 /**
  * 本月收支（按设备时间的月份）。流水写入不派发事件，所以挂载时读一次、窗口 focus 时再读一次；
- * 桌面每次从别的 App 回来都会重新挂载。enabled 为 false 时不读。返回 undefined = 还在读。
+ * enabled 为 false 时不读。返回 undefined = 还在读。
  */
 export function useMonthLedger(staticPreview: boolean, enabled = true): WidgetMonthLedger | undefined {
     const { isDataLoaded } = useOS();
