@@ -85,6 +85,13 @@ describe('native binary share files', () => {
         await beforeRestart;
     });
 
+    it('keeps a dismissed system share distinct from a completed backup', async () => {
+        mocks.share.mockRejectedValueOnce(new Error('Share canceled'));
+        expect(await shareOrDownloadBlob({ blob: new Blob(['zip']), fileName: 'backup.zip', systemBackup: true })).toBe('cancelled');
+        expect(localStorage.getItem(ANDROID_BACKUP_SHARE_KEY)).toBeNull();
+        expect(getBackupReminderState().lastBackupAt).toBe(0);
+    });
+
     it('does not count cancelled, failed, unrelated, or superseded shares as backups', async () => {
         localStorage.setItem(ANDROID_BACKUP_SHARE_KEY, String(Date.now()));
         handleRestoredBackupShare({ ...restored, success: false, error: { message: 'Share canceled' } });

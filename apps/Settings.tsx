@@ -25,7 +25,7 @@ import VoicePromptEditor from '../components/settings/VoicePromptEditor';
 import DialogueApiFields from '../components/settings/DialogueApiFields';
 import DemoModelRow from '../components/settings/DemoModelRow';
 import { pickDialogueApi } from '../utils/characterApi';
-import { describeImageWithVisionApi, VISION_API_TEST_IMAGE_DATA_URL, visionApiConfigFromPreset } from '../utils/visionApi';
+import { describeImageWithVisionApi, isVisionApiReady, VISION_API_TEST_IMAGE_DATA_URL, visionApiConfigFromPreset } from '../utils/visionApi';
 import { llmApiType, normalizeLlmBaseUrl, type LlmApiType } from '../utils/llmEndpoint';
 import { fetchLlm } from '../utils/anthropicApi';
 import DialogueApiStatus from '../components/settings/DialogueApiStatus';
@@ -3742,7 +3742,10 @@ const Settings: React.FC = () => {
                 <div className="rounded-2xl border border-slate-200 bg-white p-3.5">
                   <div className="flex items-center justify-between gap-3">
                     <div>
-                      <div className="text-xs font-bold text-slate-600">接入独立识图 API</div>
+                      <div className="text-xs font-bold text-slate-600">接入独立识图 API
+                        {/* 接入状态放面板里，不进页签名：页签栏一行放不下会把右边的页签挤出屏幕 */}
+                        <span className={`ml-2 text-[10px] font-normal ${isVisionApiReady(apiConfig.visionApi) ? 'text-emerald-600' : 'text-slate-400'}`}>{isVisionApiReady(apiConfig.visionApi) ? '已接入' : '未接入'}</span>
+                      </div>
                       <p className="text-[10px] text-slate-400 mt-1 leading-relaxed">
                         适合 DeepSeek 等不能直接看图的主模型。
                       </p>

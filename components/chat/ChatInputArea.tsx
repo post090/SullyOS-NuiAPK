@@ -13,6 +13,7 @@ import { ShareNetwork, Trash, Plus, Smiley, PaperPlaneTilt, Lightning, Money, Bo
 import { CharacterProfile, ChatTheme, EmojiCategory, Emoji } from '../../types';
 import { PRESET_THEMES } from './ChatConstants';
 import TokenImg from '../os/TokenImg';
+import OverflowRow from '../os/OverflowRow';
 import { AcnhActionTile } from '../os/acnhIcons';
 import NetImg from '../os/NetImg';
 import { isIOSStandaloneWebApp } from '../../utils/iosStandalone';
@@ -484,7 +485,7 @@ const ChatInputArea: React.FC<ChatInputAreaProps> = ({
         : isDiscordStyle
           ? 'bg-slate-950 border-b border-white/10'
           : 'bg-white border-b border-slate-100';
-    const panelTopBarClass = 'h-10 min-w-0 flex-1 flex items-center px-2 gap-2 overflow-x-auto no-scrollbar';
+    const panelTopBarClass = 'h-10 flex items-center px-2 gap-2 overflow-x-auto no-scrollbar';
     const inactiveCategoryClass = isPixelStyle
         ? 'bg-[#f3e7d6] text-[#8f674a] border border-[#8f674a]/30'
         : isDiscordStyle
@@ -942,7 +943,7 @@ const ChatInputArea: React.FC<ChatInputAreaProps> = ({
                             <div className={`sully-chat-emoji-categories relative flex shrink-0 ${panelTopBarSurfaceClass}`} style={{ backgroundColor: 'inherit' }}>
                                 {/* touch-action: pan-x —— 显式告诉浏览器"从分组 chip 上起手的触摸就是横向滚动"，
                                     防止 chip 的长按/点击手势让部分浏览器犹豫而吞掉滑动（分组多时滑不到末尾的 +） */}
-                                <div className={panelTopBarClass} style={{ touchAction: 'pan-x' }}>
+                                <OverflowRow className={panelTopBarClass} wrapperClassName="min-w-0 flex-1" arrowClassName={isDiscordStyle ? 'text-white/70' : undefined} style={{ touchAction: 'pan-x' }}>
                                     {categories.map(cat => (
                                         <button
                                             key={cat.id}
@@ -966,7 +967,7 @@ const ChatInputArea: React.FC<ChatInputAreaProps> = ({
                                         </button>
                                     ))}
                                     <button onClick={() => onPanelAction('add-category')} className={categoryAddButtonClass}>+</button>
-                                </div>
+                                </OverflowRow>
                                 {emojiSelectionMode ? (
                                     <div
                                         className={`absolute inset-0 z-10 flex items-center justify-end px-3 ${
