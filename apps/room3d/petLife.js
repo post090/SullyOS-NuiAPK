@@ -1,5 +1,6 @@
 import {boxes,uid} from './model.js';
-import {petBedtime,petSleepCandidates,petSleepPose} from './petSleep.js';
+import {petDueForSleep,petReadyToWake,petStepSeconds,spendPetNeeds,recoverPetEnergy} from '../../utils/roomPetRhythm.ts';
+import {petSleepCandidates,petSleepPose} from './petSleep.js';
 import {ROOM_HALF} from './dimensions.js';
 import {findWalkPath} from './navigation.js';
 
@@ -111,12 +112,12 @@ export function createPetLife({home,catalog,changed=()=>{},random=Math.random,ac
   if(effect)save();
  }
  function step(dt,active=true){
-  if(!active||!data.pets.length)return false;dt=Math.max(0,Math.min(dt,1));clock+=dt;let moving=false;
+  if(!active||!data.pets.length)return false;dt=petStepSeconds(dt);clock+=dt;let moving=false;
   for(const p of data.pets){if(p.roomId!==home().activeRoomId){if(runtime.get(p.id)?.manual)runtime.delete(p.id);continue;}
    p.bondCooldown=Math.max(0,(p.bondCooldown||0)-dt);
-   for(const k of Object.keys(PET_NEEDS))p.needs[k]=clamp(p.needs[k]-dt*({food:.018,energy:.014,social:.012,fun:.02}[k]));
+   spendPetNeeds(p.needs,dt);
    let r=runtime.get(p.id);if(!r){
-    const options=data.autonomy?candidates(p):[],due=(petBedtime(getHour())||p.needs.energy<30)&&clock>=(sleepCooldown.get(p.id)||0);
+    const options=data.autonomy?candidates(p):[],due=petDueForSleep(getHour(),p.needs.energy)&&clock>=(sleepCooldown.get(p.id)||0);
     const choice=due?options.find(a=>a.sleepSpot):null;
     start(p,choice?{...choice,scheduled:true}:data.autonomy?choosePetAction(options.filter(a=>!a.sleepSpot||clock>=(sleepCooldown.get(p.id)||0)),p,random):{kind:'idle'});r=runtime.get(p.id);
    }
@@ -124,9 +125,9 @@ export function createPetLife({home,catalog,changed=()=>{},random=Math.random,ac
    if(r.sleepSpot&&!r.path.length){
     const target=roomFor(p).items.find(i=>i.id===r.itemId&&!i.stored),valid=target&&target.x===r.targetPosition[0]&&target.z===r.targetPosition[1]&&target.rotation===r.targetRotation;
     r.sleepStage??='up';r.sleepTime=(r.sleepTime||0)+dt;
-    if((!valid||!data.autonomy||r.scheduled&&!petBedtime(getHour())&&p.needs.energy>=75)&&r.sleepStage!=='down'){r.sleepSpot=petSleepPose(p,r);r.sleepStage='down';r.sleepTime=0;}
+    if((!valid||!data.autonomy||r.scheduled&&petReadyToWake(getHour(),p.needs.energy))&&r.sleepStage!=='down'){r.sleepSpot=petSleepPose(p,r);r.sleepStage='down';r.sleepTime=0;}
     if(r.sleepStage==='up'&&r.sleepTime>=.8){r.sleepStage='sleep';r.sleepTime=0;event(p,r.nest?'回到窝里睡下了':'跳上床睡下了','local');save();}
-    if(r.sleepStage==='sleep'){p.needs.energy=clamp(p.needs.energy+dt*.6);if(!r.scheduled&&r.sleepTime>=30){r.sleepStage='down';r.sleepTime=0;}}
+    if(r.sleepStage==='sleep'){recoverPetEnergy(p.needs,dt);if(!r.scheduled&&r.sleepTime>=30){r.sleepStage='down';r.sleepTime=0;}}
     if(r.sleepStage==='down'&&r.sleepTime>=.8){runtime.delete(p.id);sleepCooldown.set(p.id,clock+60);const next=r.afterWake;if(next)interact(p.id,next);else if(valid){p.memory.favoriteSpot=r.itemId;p.memory.recentAction='sleep';save();}}
     moving=true;continue;
    }

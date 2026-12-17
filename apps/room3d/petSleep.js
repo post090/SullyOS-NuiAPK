@@ -1,7 +1,7 @@
 import {boxes} from './model.js';
 import {findWalkPath} from './navigation.js';
 
-export const petBedtime=hour=>hour>=22||hour<8;
+export {petBedtime} from '../../utils/roomPetRhythm.ts';
 // Reviewed low mattress surfaces; raised bunks/lofts have no safe pet entry yet.
 const beds={show_bed:{y:.85,x:1.30,z:1.05},bedroom_single_bed:{y:1.10,x:.82,z:1.05},bedroom_double_bed:{y:1.08,x:1.48,z:1.05}};
 export function petSleepCandidates(room,catalog,pet,map,people,reserved){
