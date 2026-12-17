@@ -138,7 +138,8 @@ it('三次各收五份，分批归岗保留原件，改期后补到的旧通知�
     const designer = (await DB.getJobPositions()).find(p => p.title === '交互设计')!;
     expect(targets(await source(design))).toEqual([designer.id]);
     for (const id of [textOnly, sendOnly, photo]) expect(isPendingSource(await source(id))).toBe(true);
-    const originals = await DB.getMessagesByCharId(role);
+    const received = () => DB.getMessagesByCharId(role).then(messages=>messages.filter(m=>m.role==='user'));
+    const originals = await received();
     expect(originals).toHaveLength(15);
     for (const row of rows) expect(currentSource(row, originals.find(m => m.id === row.message))).toBe(true);
     const third = await claim([old, supplement, motion, ui]);
@@ -155,7 +156,10 @@ it('三次各收五份，分批归岗保留原件，改期后补到的旧通知�
     expect(final).toHaveLength(8);
     expect(final.find(p => p.id === designer.id)?.nextStep).toBe('带两份样张');
     expect(queue()).toBeUndefined();
-    expect(await DB.getMessagesByCharId(role)).toEqual(originals);
+    expect(await received()).toEqual(originals);
+    const receipts = (await DB.getMessagesByCharId(role)).filter(m=>m.type==='job_card');
+    expect(receipts).toHaveLength(3);
+    expect(receipts.at(-1)?.metadata?.jobCards).toEqual(last.cards);
 });
 
 it('手工核对改期后撤销，换轮拒收旧委托，不丢上一轮原件和岗位', async () => {

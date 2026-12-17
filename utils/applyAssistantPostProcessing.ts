@@ -1986,7 +1986,7 @@ export async function applyAssistantPostProcessing(
                 // 编辑类：聚合卡（同一轮合并一张，不刷屏）
                 const editCards = cards.filter(c => c.jobKind !== 'view' && c.jobKind !== 'note_read' && c.jobKind !== 'search');
                 if (editCards.length > 0) {
-                    try {
+                    if(ctx.jobTask?.kind!=='retry'){
                         await DB.saveMessage({
                             charId: char.id,
                             role: 'system',
@@ -1994,8 +1994,6 @@ export async function applyAssistantPostProcessing(
                             content: describeJobBatch(editCards, char.name),
                             metadata: { source: 'job-event', charName: char.name, charAvatar: char.avatar, jobCards: editCards },
                         });
-                    } catch (msgErr) {
-                        console.warn('💼 [JobHunt] saveMessage for job_card failed:', msgErr);
                     }
                     addToast(`💼 ${char.name} 更新了求职工作台（${editCards.length} 项）`, 'success');
                 } else if (cards.length > 0) {

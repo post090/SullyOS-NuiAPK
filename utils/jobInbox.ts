@@ -230,6 +230,7 @@ export const targets = (source: JobSource) => source.position ? [source.position
 export type JobWrite = { before?: JobPosition; after: JobPosition; sources: number[] };
 export type JobBatch = {
     id: string;
+    deliveryId?:string;
     messages: number[];
     changes: { id: string; updatedAt: number; previous?: Partial<JobPosition>; clear?: (keyof JobPosition)[] }[];
 };
@@ -261,9 +262,12 @@ export function link(tx: IDBTransaction, source: JobSource, ids: string[], batch
     };
 }
 
-export function fileBatch(db: IDBDatabase, planId: string, role: string, revision: number, writes: JobWrite[], review?:string, task?:JobRetry): Promise<void> {
+export function fileBatch(db: IDBDatabase, planId: string, role: string, revision: number, writes: JobWrite[], review?:string, task?:JobRetry,
+                          putReceipt?: {deliveryId:string;write:(tx:IDBTransaction)=>void}): Promise<void> {
     return new Promise((resolve,reject) => {
-        const tx = db.transaction(['job_profile','job_positions','messages'],'readwrite');
+        const tables=['job_profile','job_positions','messages'];
+        if(putReceipt)tables.push('assets');
+        const tx = db.transaction(tables,'readwrite');
         tx.oncomplete = () => resolve();
         tx.onabort = () => reject(tx.error ?? new Error('委托、资料或岗位已变化，请核对本批资料'));
         const store = tx.objectStore('job_profile');
@@ -299,6 +303,7 @@ export function fileBatch(db: IDBDatabase, planId: string, role: string, revisio
             return {id:after.id,updatedAt:after.updatedAt,previous,clear};
         });
         const batch: JobBatch = {id:'batch/'+planId+'/'+crypto.randomUUID(), messages:[...links.keys()], changes};
+        if(putReceipt)batch.deliveryId=putReceipt.deliveryId;
         store.add(batch);
         if(review) {
             const check=store.get(review);
@@ -319,6 +324,9 @@ export function fileBatch(db: IDBDatabase, planId: string, role: string, revisio
                 }));
                 link(tx,source,ids,batch.id,evidence);
             };
+        }
+        if(putReceipt){
+            try{putReceipt.write(tx);}catch(error){tx.abort();reject(error);}
         }
     });
 }

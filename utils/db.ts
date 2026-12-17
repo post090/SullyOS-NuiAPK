@@ -298,6 +298,14 @@ export function clearStaleMemoryMirror(transaction: IDBTransaction, charId: stri
     };
 }
 
+function clearStaleMessageCursor(msg:Pick<Message,'charId'|'groupId'>,id:number) {
+    try {
+        const keys = [`mp_lastMsgId_${msg.charId}`];
+        if(msg.groupId)keys.push(`mp_lastMsgId_group_${msg.groupId}`);
+        for(const key of keys)if(parseInt(localStorage.getItem(key) || '0',10)>=id)localStorage.removeItem(key);
+    } catch { /* 持久化已成功，设备可能禁止写本地偏好。 */ }
+}
+
 function matchesDiaryCard(msg: Message, entry: DiaryEntry) {
     return msg.charId === entry.charId && msg.type === 'score_card' && msg.metadata?.source === 'journal-exchange'
         && msg.metadata.scoreCard?.type === 'diary_card' && msg.metadata.scoreCard.date === entry.date;
@@ -1541,14 +1549,7 @@ export const DB = {
             // （水位线本身是某条旧消息的 id）。出现 newId ≤ 水位线，说明水位与消息
             // ID 序列不一致（例如清库/恢复后的残留）。镜像已在同事务内清理，提交后
             // 再清本地值，避免新消息从 AI 上下文消失（请求只剩 system → 上游 400）。
-            try {
-                const staleKeys = [`mp_lastMsgId_${msg.charId}`];
-                if (msg.groupId) staleKeys.push(`mp_lastMsgId_group_${msg.groupId}`);
-                for (const key of staleKeys) {
-                    const hwm = parseInt(localStorage.getItem(key) || '0', 10) || 0;
-                    if (hwm >= newId) localStorage.removeItem(key);
-                }
-            } catch { /* localStorage 不可用时静默跳过 */ }
+            clearStaleMessageCursor(msg,newId);
             resolve(newId);
         };
         transaction.onabort = () => reject(transaction.error || new Error(typeof jobMaterial === 'object' ? '委托已变化，请重新打开上岸计划' : '消息未能保存'));
@@ -1581,13 +1582,7 @@ export const DB = {
         };
       };
       tx.oncomplete = () => {
-        if (inserted) {
-          try {
-            for (const key of [`mp_lastMsgId_${msg.charId}`, ...(msg.groupId ? [`mp_lastMsgId_group_${msg.groupId}`] : [])]) {
-              if (parseInt(localStorage.getItem(key) || '0', 10) >= savedId) localStorage.removeItem(key);
-            }
-          } catch { /* message was committed even if browser preferences are unavailable */ }
-        }
+        if(inserted)clearStaleMessageCursor(msg,savedId);
         resolve(savedId);
       };
       tx.onerror = () => reject(tx.error);
@@ -3216,8 +3211,29 @@ export const DB = {
   includeJobSources: async (plan: string, role: string, messages: number[]) => includeSources(await openDB(), plan, role, messages),
   getJobInbox: async (plan: string, role?: string) => readInbox(await openDB(), plan, role),
   assignJobSource: async (source: JobSource, dest?: string | string[], skip?: boolean) => assignSource(await openDB(), source, dest, skip),
-  fileJobBatch: async (plan: string, role: string, revision: number, writes: JobWrite[], task?:import('./jobQueue').JobRetry) =>
-      fileBatch(await openDB(), plan, role, revision, writes,undefined,task),
+  fileJobBatch: async (plan: string, role: string, revision: number, writes: JobWrite[], task?:import('./jobQueue').JobRetry,
+                       receipt?: Omit<Message,'id'>, prior?:number) => {
+      let id=prior;
+      await fileBatch(await openDB(),plan,role,revision,writes,undefined,task,receipt && {deliveryId:receipt.metadata!.deliveryId,write(tx){
+          const messages=tx.objectStore(STORE_MESSAGES);
+          if(prior!==undefined){
+              const check=messages.get(prior);
+              check.onsuccess=()=>{
+                  const old:Message|undefined=check.result;
+                  if(old?.charId!==role || old.type!=='job_card' || old.metadata?.deliveryId!==receipt.metadata?.deliveryId)return tx.abort();
+                  messages.put({...old,content:receipt.content,metadata:{...old.metadata,jobCards:receipt.metadata?.jobCards}});
+              };
+              return;
+          }
+          const inserted=messages.add(receipt);
+          inserted.onsuccess=()=>{
+              id=inserted.result as number;
+              clearStaleMemoryMirror(tx,role,id);
+          };
+      }});
+      if(receipt && prior===undefined)clearStaleMessageCursor(receipt,id!);
+      return id;
+  },
   flagJobSources: async (plan:string, role:string, revision:number, ids:number[], issue:string, task?:import('./jobQueue').JobRetry) =>
       flagSources(await openDB(), plan, role, revision, ids, issue,task),
   undoJobBatch: async (source: JobSource) => undoBatch(await openDB(), source),

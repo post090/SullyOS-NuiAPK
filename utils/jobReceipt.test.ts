@@ -27,6 +27,29 @@ afterEach(()=>{
     vi.restoreAllMocks();
     localStorage.clear();
 });
+it('回执写入被打断时岗位、来源和卡片一并回滚，保留重整入口',async()=>{
+    const id=await send();
+    const task=await claim(id);
+    const original=IDBObjectStore.prototype.add;
+    const add=vi.spyOn(IDBObjectStore.prototype,'add').mockImplementation(function(this:IDBObjectStore,item,key){
+        const request=original.call(this,item,key);
+        if(this.name==='messages'&&item.type==='job_card')this.transaction.abort();
+        return request;
+    });
+    const failed=await apply(task);
+    add.mockRestore();
+    expect(failed.rejected).toHaveLength(1);
+    expect(failed.cards).toEqual([]);
+    expect(await DB.getJobPositions()).toEqual([]);
+    expect((await DB.getJobInbox('main'))[0].position).toBeUndefined();
+    expect((await DB.getMessagesByCharId(role)).map(m=>m.id)).toEqual([id]);
+    const retry=await claim(id);
+    expect((await apply(retry)).cards).toHaveLength(1);
+    const messages=await DB.getMessagesByCharId(role);
+    expect(messages).toHaveLength(2);
+    expect(messages[1].metadata?.deliveryId).toBe('job/'+retry.attempt+'/0');
+});
+
 const send=()=>DB.saveMessage({charId:role,role:'user',type:'text',content:'岗位：策划'},undefined,true);
 async function claim(id:number,restart=true){
     if(restart)startJobQueue({kind:'retry',plan:'main',role,revision:1,messages:[id]},301,crypto.randomUUID());

@@ -13,7 +13,7 @@ import {currentSource,jobDocumentText,isPendingSource, targets, type JobChatTask
  *   - jobHuntParser.ts        → 正则解析 + 剥标签（parseJobHuntCommands）
  *   - 本文件                  → 把解析结果落库（job_positions / job_notes 增删改），
  *                               并为每条指令产出一张 job_card 消息的 metadata，
- *                               由 applyAssistantPostProcessing 落进单聊消息流。
+ *                               委托整理随岗位写入聚合卡，其余由 applyAssistantPostProcessing 写入单聊。
  *   - buildJobHuntPromptBlock → 求职模式的 prompt 注入块（岗位列表 + 笔记标题清单 + 指令教学）。
  *                               由单聊请求组装器按角色授权调用。
  *
@@ -452,6 +452,7 @@ export async function applyJobDirectives(
     session?: {id: string; planId?: string; positionId?: string},
     scope?: string,
     task?: JobChatTask | JobEvidenceReply,
+    priorReceipt?: {id:number;cards:JobCardPayload[]},
 ): Promise<{ cards: JobCardPayload[]; rejected: string[]; toolResults: string[]; awaiting?:string[] }> {
     const cards: JobCardPayload[] = [];
     const rejected: string[] = [];
@@ -461,7 +462,8 @@ export async function applyJobDirectives(
     const plan = activePlan(await DB.getJobPlans());
     const planId = plan.id;
     const settings = loadJhSettings();
-    const access = accessFor(plan, charId, !!session || !!(await DB.getCharacter(charId))?.jobHuntEnabled, settings);
+    const actor=session?undefined:await DB.getCharacter(charId);
+    const access = accessFor(plan, charId, !!session || !!actor?.jobHuntEnabled, settings);
     if (session && !plan.roles[charId]) {
         access.enabled = true;
         access.inject = settings.inject;
@@ -560,6 +562,8 @@ export async function applyJobDirectives(
     }
     const pending = !session && access.collect && (retry || parsed.updates.length)
         ? (await DB.getJobInbox(planId,charId)).filter(isPendingSource) : [];
+    const deliveryId=task?'job/'+(task.attempt ?? crypto.randomUUID())+'/0':undefined;
+    let receiptId=priorReceipt?.id;
     updates: for (const group of groups) {
         if (!perms.posProgress || !access.inject.positions) { rejected.push('未授权这项岗位操作'); break; }
         const fromInbox = !!group[0].sources;
@@ -650,7 +654,11 @@ export async function applyJobDirectives(
                     awaiting.push('新旧内容有冲突，待核对');
                     continue;
                 }
-                await DB.fileJobBatch(planId,charId,check.revision,writes,task);
+                const combined=task?[...priorReceipt?.cards ?? [],...cards,...results]:undefined;
+                receiptId=await DB.fileJobBatch(planId,charId,check.revision,writes,task,combined && {
+                    charId,role:'system',type:'job_card',timestamp:now,content:describeJobBatch(combined,actor!.name),
+                    metadata:{source:'job-event',deliveryId,charName:actor!.name,charAvatar:actor!.avatar,jobCards:combined},
+                },receiptId);
                 for (const w of writes) affected.add(w.after.id);
                 trackEvent('求职资料入岗');
             } else {
