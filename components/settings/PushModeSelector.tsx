@@ -1,5 +1,6 @@
 import React, { useId } from 'react';
 import { IS_IOS_PACKAGE } from '../../utils/iosPackage';
+import { IS_WINDOWS_APP } from '../../utils/windowsDelivery';
 import { THIRD_PARTY_PUSH_PROVIDERS, getThirdPartyPushProviderMeta, type ThirdPartyPushProviderMeta } from '../../utils/amsgThirdPartyPush';
 
 // iOS 包默认用系统推送（APNs，docs/ios-native-push.md，通知带角色头像），第三方推送 App 是备选；其中 Bark 同样走苹果推送，排第一。
@@ -25,7 +26,7 @@ export default function PushModeSelector({ nativeApp, thirdParty, disabled, onSe
   // The guide and notification panel can both be mounted; each needs its own radio group.
   const id = useId();
   const options = [
-    { value: 'web-push' as const, title: '系统推送', description: nativeApp ? '仅网页 / PWA 可用，当前 App 不适用' : IS_IOS_PACKAGE ? '通过苹果推送接收通知，显示角色头像（推荐）' : '直接通过当前浏览器接收通知', selected: !thirdParty, unavailable: nativeApp },
+    { value: 'web-push' as const, title: IS_WINDOWS_APP ? '电脑收信' : '系统推送', description: IS_WINDOWS_APP ? '打开时收信，退出后下次补收' : nativeApp ? '仅网页 / PWA 可用，当前 App 不适用' : IS_IOS_PACKAGE ? '通过苹果推送接收通知，显示角色头像（推荐）' : '直接通过当前浏览器接收通知', selected: !thirdParty, unavailable: nativeApp },
     { value: 'third-party' as const, title: '第三方推送 App', description: '选择一个推送 App 来接收通知', selected: thirdParty, unavailable: false },
   ];
   return <fieldset className="amsg-push-choice" aria-describedby={`${id}-help`}>

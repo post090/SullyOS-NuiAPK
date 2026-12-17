@@ -2,6 +2,9 @@ import RemoteVectorUpgradeNotice from './components/RemoteVectorUpgradeNotice';
 import UserSpaceNotice from './components/user/UserSpaceNotice';
 
 import React from 'react';
+const WindowsSession = import.meta.env.VITE_NATIVE_TARGET === 'windows'
+  ? React.lazy(() => import('./native/windows/phone/WindowsSession'))
+  : null;
 import { ContractActivityProvider } from './components/schedule/ContractActivityFooter';
 import { OSProvider } from './context/OSContext';
 import { MusicProvider } from './context/MusicContext';
@@ -48,6 +51,7 @@ const App: React.FC = () => {
             <ContractActivityProvider>
               <MusicProvider>
                 <PhoneShell />
+                {WindowsSession && <React.Suspense fallback={null}><WindowsSession /></React.Suspense>}
               </MusicProvider>
             </ContractActivityProvider>
             {/* 挂在 Provider 里面才能直接读 characters（省掉轮询 IndexedDB），

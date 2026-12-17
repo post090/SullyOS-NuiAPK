@@ -59,6 +59,7 @@ import {
   stripAmsgSarTransportKeys,
 } from './sarModuleCloudSettle';
 import { isIosNativePushPlatform } from './iosNativePush';
+import { IS_WINDOWS_APP } from './windowsDelivery';
 
 // 同一个 category，两个 tag——保持 console 里现有的 [ActiveMsg] / [amsg] 标签，
 // 方便用户 / 文档里 grep 历史报错信息。两条 tag 都归 amsg 一类。
@@ -2470,7 +2471,7 @@ export const THIRD_PARTY_DUE_TAIL_MS = 5 * 60_000;
  * 通知栏上那两行字，iOS 包里也没有 Service Worker 写收件箱。这两种都按第三方模式的节奏补收。
  */
 const deliversOnlyViaOutbox = (config: { pushMode?: string } | null | undefined): boolean =>
-  config?.pushMode === 'third-party' || isIosNativePushPlatform();
+  config?.pushMode === 'third-party' || isIosNativePushPlatform() || IS_WINDOWS_APP;
 
 const RECURRENCE_PERIOD_MS: Record<ActiveMsg2TaskRecord['recurrenceType'], number> = {
   none: 0,

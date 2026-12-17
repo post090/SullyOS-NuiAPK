@@ -129,3 +129,4 @@ AGENTS.md
 /*.zip
 /.scan-*-tmp.mjs
 /android/
+/windows-output/

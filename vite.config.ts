@@ -110,7 +110,7 @@ const buildConfig = (mode: string, env: Record<string, string>): UserConfig => (
     pageBuildMetadataPlugin({ buildId: appBuildId, branch: gitInfo.branch, commit: gitInfo.commit, time: buildTime }),
     react(),
     customAppSandboxPlugin(),
-    !bundledAndroid && staticCachePlugin({ buildId: appBuildId, appVersion: releaseUpdateVersion(APP_VERSION_TAG, releaseChannel, appBuildId) }),
+    !bundledAndroid && env.VITE_NATIVE_TARGET !== 'windows' && staticCachePlugin({ buildId: appBuildId, appVersion: releaseUpdateVersion(APP_VERSION_TAG, releaseChannel, appBuildId) }),
     {
       name: 'bake-voice-middleware',
       configureServer(server) {
@@ -203,7 +203,10 @@ const buildConfig = (mode: string, env: Record<string, string>): UserConfig => (
     assetsDir: 'assets/build',
     chunkSizeWarningLimit: 2000,
     rollupOptions: {
-      input: { main: 'index.html', wardrobe: 'chibi-wardrobe.html' },
+      input: {
+        main: 'index.html', wardrobe: 'chibi-wardrobe.html',
+        ...(env.VITE_NATIVE_TARGET === 'windows' ? { shell: 'shell.html', companion: 'desktop-pet.html' } : {}),
+      },
       onwarn(warning, defaultHandler) {
         // 抑制动态导入与静态导入混合的无害警告
         if (warning.message?.includes('dynamic import will not move module into another chunk')) return;

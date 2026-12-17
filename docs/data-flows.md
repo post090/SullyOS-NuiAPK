@@ -264,6 +264,10 @@ iOS 和安卓安装包从本机读页面，不从这里加载。安卓包的更�
 
 ## 用户自己部署的后端
 
+### Windows 客户端
+
+代理与主动消息沿用本节的用户自建地址。电脑收信登记的是这台电脑生成的随机接收编号，后端按既有订阅和消息账本规则保存。单独显示桌宠时仅从本机读取已有形象。可选 Codex 状态通过当前电脑的本地管道传递，默认关闭，不上传。辅助程序从事件输入提取事件名和会话、轮次编号，仅转交固定状态、时间和随本次监听变化的编号摘要，队列上限 128 条。通知只显示固定提示。详见[构建与部署](windows-build-deploy.md)。
+
 ### 主动消息 2.0 Worker
 
 每个用户部署在自己的 Cloudflare 账号里，脚本名 `sullyos-amsg`，带 D1 和 Durable Object（`worker/amsg/wrangler.toml`，一键部署见 `utils/cfProvision.ts:1-27`）。服务端逻辑主要在上游包 `@rei-standard/amsg-server` 和 `worker/amsg/src/`。

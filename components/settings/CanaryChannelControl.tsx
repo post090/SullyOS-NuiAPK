@@ -152,6 +152,7 @@ const CanaryChannelControl: React.FC<{ unlocked: boolean }> = ({ unlocked }) => 
         }
     };
 
+    if (import.meta.env.VITE_NATIVE_TARGET === 'windows') return null;
     if (!inCanary && !bundledAndroid && (!unlocked || Capacitor.isNativePlatform())) return null;
 
     const tab = (channel: 'stable' | 'canary', label: React.ReactNode) => {

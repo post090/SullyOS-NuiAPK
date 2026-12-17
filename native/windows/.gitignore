@@ -1,0 +1,6 @@
+/web/
+/web-version.json
+/src-tauri/icons/
+/src-tauri/sully-status.exe
+/src-tauri/gen/
+**/target/

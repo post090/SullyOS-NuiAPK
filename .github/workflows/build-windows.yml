@@ -1,0 +1,40 @@
+name: Build Windows
+on:
+  workflow_dispatch:
+  workflow_call:
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 58
+    env:
+      NODE_OPTIONS: '--max-old-space-size=6656'
+      CARGO_BUILD_JOBS: '3'
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24.15.0'
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 11
+      - name: Check Rust and MSVC environment
+        shell: pwsh
+        run: |
+          rustup default stable-x86_64-pc-windows-msvc
+          rustc -V
+          cargo -V
+      - name: Build the phone, companion and installer
+        id: package
+        shell: pwsh
+        run: ./native/windows/build.ps1
+      - uses: actions/upload-artifact@v7
+        with:
+          name: windows-${{ github.sha }}
+          if-no-files-found: error
+          path: ${{ steps.package.outputs.windows_output }}/
+          compression-level: 0
+          retention-days: 7

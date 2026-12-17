@@ -90,6 +90,10 @@
 - 做了一套和原版模型配置并存的 API 设置方案：**多站点、各自多个模型的切换都变得方便**，覆盖了所有模型配置界面，想回退到原版配置也方便。还配了个悬浮球，任何 App 里都能快捷切换主 API 的站点+模型，不用专门跑去设置页。识图 API 也并进了这套方案——站点、模型两级下拉各自独立选。
 - 表情包外链图床（catbox 之类）裂图时自动走公共镜像代理兜底，不至于一堆红叉。
 
+## Windows 和 Android 构建
+
+可以单独安装 APK、单独使用 Windows，也可以从同一提交构建两端。Windows 使用竖屏手机界面，支持独立显示已有的随行桌宠。联网服务可以接自己的 Worker。详见[构建、部署与安装验证](docs/windows-build-deploy.md)。
+
 ## 🚀 NuiAPK 部署指南（只讲 Nui 的）
 
 前面说过联网要走你自己的 Worker，这里讲怎么落地。本地数据（角色、记忆、备份）都在你设备上，不碰服务器。按「必须 → 可选 → 不用管」来：
@@ -99,13 +103,13 @@
 一行命令部署 `worker/index.js`（搜索、热点、云备份、Notion、飞书、点单 MCP、网页抓取、TTS、音乐生成、网易云、小红书 Lite 全在这一个文件里）：
 
 ```bash
-npx wrangler deploy worker/index.js --name <你的Worker名> --compatibility-date 2024-01-01
+pnpm dlx wrangler deploy worker/index.js --name my-sully-proxy --compatibility-date 2024-01-01
 ```
 
 部署完到 App「**设置 → 网络代理 (Worker)**」填地址，联网能力一键全切到你名下。想固化进分发版：
 
 ```bash
-VITE_PROXY_WORKER=https://你的地址.workers.dev npm run build
+VITE_PROXY_WORKER=https://你的地址.workers.dev pnpm run build
 ```
 
 > 网易云默认走 Worker 里 `NETEASE_UPSTREAMS`（作者部署的 api-enhanced），不换也能用；想自建就把自己的 Vercel 地址填进去重新部署。

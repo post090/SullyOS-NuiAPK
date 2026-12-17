@@ -27,6 +27,7 @@ import {
   type AmsgCronTriggerState,
   type AmsgWorkerVersionProbe,
 } from '../../utils/activeMsgClient';
+import { IS_WINDOWS_APP } from '../../utils/windowsDelivery';
 import { describeAmsgSelfUpdate, isWorkerStartupRejection } from '../../utils/amsgSelfUpdateState';
 import {
   AmsgDiagnosticLevel, AmsgDiagnosticsProbe, type AmsgTickReportResult,
@@ -923,7 +924,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
       // 而这句 toast 已经报了「准备完成」。
       await ActiveMsgClient.registerPushSubscription();
       await refresh();
-      addToast('通知权限和推送订阅已准备完成。', 'success');
+      addToast(IS_WINDOWS_APP && config?.pushMode !== 'third-party' ? '已开启电脑收信' : '通知权限和推送订阅已准备完成。', 'success');
       trackEvent('开启通知与推送订阅', { result: 'ok' });
     } catch (error: any) {
       addToast(error?.message || '创建推送订阅失败。', 'error');
@@ -2204,7 +2205,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
   const nativeApp = !IS_IOS_PACKAGE && (detectCapacitorNative() || pushStatus?.transport === 'unified-push' || pushStatus?.transport === 'native-poll');
   const pushTitle = config.pushMode === 'third-party'
     ? '第三方推送 App'
-    : pushStatus?.transport === 'native-poll' ? '内置拉取通知' : pushStatus?.transport === 'unified-push' ? 'UnifiedPush 通知' : '通知与推送通道';
+    : IS_WINDOWS_APP ? '电脑收信' : pushStatus?.transport === 'native-poll' ? '内置拉取通知' : pushStatus?.transport === 'unified-push' ? 'UnifiedPush 通知' : '通知与推送通道';
   const pushProviders = thirdPartyPushProvidersForDisplay();
   const nativePermissionMissing = (pushStatus?.transport === 'unified-push' || pushStatus?.transport === 'native-poll' || pushStatus?.transport === 'apns') && pushStatus.permission !== 'granted';
   const pushStatusText = globallyPaused ? '已暂停' : checkingPush ? '检查中…' : pushCheckError ? '暂时无法检查' : pushStatus?.hasSubscription ? nativePermissionMissing ? '已连接 · 待允许通知' : '已开启' : '未开启';
@@ -2386,7 +2387,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
             })()
           ) : (
             <>
-              {nativeApp ? (
+              {IS_WINDOWS_APP ? null : nativeApp ? (
                 <p className="text-xs leading-relaxed text-slate-500">
                   保持 ntfy 在后台运行，并允许本 App 发送通知。换设备后，在这里重新连接通知，接收位置会切换到这台设备。
                 </p>
@@ -2435,9 +2436,9 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
                   className="flex-1 py-2.5 bg-primary text-white font-bold rounded-xl active:scale-95 transition-transform disabled:opacity-50"
                 >
                   {/* 按钮文案按当前状态写：已经开着时点它是重建一遍订阅，不写成「开启」 */}
-                  {loading ? '处理中...' : nativeApp ? (pushStatus?.hasSubscription && !nativePermissionMissing ? '重新连接通知' : '连接 ntfy 并开启通知') : pushStatus?.hasSubscription ? '重新连接通知' : '开启通知与推送'}
+                  {loading ? '处理中…' : IS_WINDOWS_APP ? (pushStatus?.hasSubscription ? '重新连接电脑' : '开启电脑收信') : nativeApp ? (pushStatus?.hasSubscription && !nativePermissionMissing ? '重新连接通知' : '连接 ntfy 并开启通知') : pushStatus?.hasSubscription ? '重新连接通知' : '开启通知与推送'}
                 </button>
-                {isConnected && pushStatus?.hasSubscription ? (
+                {isConnected && pushStatus?.hasSubscription && !IS_WINDOWS_APP ? (
                   <button
                     type="button"
                     onClick={() => void handleSendTestPush()}

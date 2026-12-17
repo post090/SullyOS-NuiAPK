@@ -172,6 +172,7 @@ import {
   type SubscribeFailureKind,
 } from './pushSubscribeShared';
 import { isUnifiedPushPlatform } from './unifiedPushPlugin';
+import { IS_WINDOWS_APP, windowsDelivery, windowsSubscription } from './windowsDelivery';
 import { ensureIosNativeSubscription, getIosNativePushStatus, isIosNativePushPlatform } from './iosNativePush';
 import {
   buildThirdPartyClickUrl,
@@ -194,7 +195,7 @@ export interface ActiveMsg2PushStatus {
   hasSubscription: boolean;
   vapidConfigured: boolean;
   detail?: string;
-  transport?: 'web-push' | 'unified-push' | 'native-poll' | 'third-party' | 'apns';
+  transport?: 'web-push' | 'unified-push' | 'native-poll' | 'third-party' | 'apns' | 'desktop-poll';
   distributor?: string | null;
   needsDistributor?: boolean;
   thirdPartyProvider?: ThirdPartyPushProvider;
@@ -2782,6 +2783,7 @@ export const ActiveMsgClient = {
             : `第三方推送：${providerMeta.shortLabel}`,
       };
     }
+    if (IS_WINDOWS_APP) return windowsDelivery(workerConfigured, workerConfigured ? await this.getRemotePushSubscription() : null);
     if (isIosNativePushPlatform()) {
       try {
         const { permission, localEndpoint } = await getIosNativePushStatus();
@@ -2894,7 +2896,7 @@ export const ActiveMsgClient = {
     };
   },
 
-  async ensurePushSubscription() {
+  async ensurePushSubscription(mustExist = false) {
     const globalConfig = await ensureGlobalReady();
     if (globalConfig.pushMode === 'third-party') {
       const validation = validateThirdPartyPushConfig(globalConfig.thirdPartyPush);
@@ -2906,6 +2908,7 @@ export const ActiveMsgClient = {
         token: validation.normalized.token,
         serverUrl: validation.normalized.serverOrigin,
       });
+      if (IS_WINDOWS_APP) windowsSubscription(await this.getRemotePushSubscription(), endpoint, mustExist);
       const clickUrl = typeof window !== 'undefined' && window.location
         ? buildThirdPartyClickUrl(`${window.location.origin}${window.location.pathname}`)
         : undefined;
@@ -2915,6 +2918,7 @@ export const ActiveMsgClient = {
       };
     }
 
+    if (IS_WINDOWS_APP) return windowsSubscription(await this.getRemotePushSubscription(), undefined, mustExist);
     if (isIosNativePushPlatform()) return ensureIosNativeOrThrow();
 
     if (isUnifiedPushPlatform()) {
@@ -3043,6 +3047,7 @@ export const ActiveMsgClient = {
    */
   async deleteRemotePushSubscription(): Promise<void> {
     const config = await ensureWorkerReady();
+    if (IS_WINDOWS_APP) await this.ensurePushSubscription();
     const client = await initializeClient(config);
     try {
       await client.deletePushSubscription();
@@ -3060,6 +3065,7 @@ export const ActiveMsgClient = {
    */
   async resetPushSubscription(): Promise<void> {
     const globalConfig = await ensureGlobalReady();
+    if (IS_WINDOWS_APP) return this.registerPushSubscription();
     const iosNative = globalConfig.pushMode !== 'third-party' && isIosNativePushPlatform();
     if (globalConfig.pushMode === 'third-party' || isUnifiedPushPlatform() || iosNative) {
       const config = await ensureWorkerReady();
@@ -3104,6 +3110,7 @@ export const ActiveMsgClient = {
    */
   async deepResetPushSubscription(): Promise<void> {
     const globalConfig = await ensureGlobalReady();
+    if (IS_WINDOWS_APP) return this.registerPushSubscription();
     if (globalConfig.pushMode === 'third-party' || isUnifiedPushPlatform() || isIosNativePushPlatform()) {
       await this.resetPushSubscription();
       return;
@@ -3156,6 +3163,7 @@ export const ActiveMsgClient = {
    */
   async reconcilePushSubscription(): Promise<'registered' | 'skipped' | 'failed'> {
     const globalConfig = await ensureGlobalReady();
+    if (IS_WINDOWS_APP) return 'skipped';
     if (!isAmsg2WorkerActive(globalConfig)) return 'skipped';
     if (globalConfig.pushMode === 'third-party') {
       if (!validateThirdPartyPushConfig(globalConfig.thirdPartyPush).ok) return 'skipped';
@@ -3475,6 +3483,7 @@ export const ActiveMsgClient = {
    */
   async listOutboxEntries(): Promise<AmsgOutboxEntry[]> {
     const config = await ensureWorkerReady();
+    if (IS_WINDOWS_APP) await this.ensurePushSubscription(true);
     const client = await initializeClient(config);
     const collected: AmsgOutboxEntry[] = [];
     let since: number | undefined;
@@ -3531,6 +3540,7 @@ export const ActiveMsgClient = {
     const ids = Array.from(new Set(messageIds.filter((id) => typeof id === 'string' && !!id)));
     if (ids.length === 0) return;
     const config = await ensureWorkerReady();
+    if (IS_WINDOWS_APP) await this.ensurePushSubscription(true);
     const client = await initializeClient(config);
     let failed = 0;
     let lastError: unknown = null;

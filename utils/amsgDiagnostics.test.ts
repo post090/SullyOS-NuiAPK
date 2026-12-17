@@ -504,6 +504,19 @@ describe('buildAmsgDiagnosticRows — 红绿判定', () => {
     expect(device.detail).not.toContain('浏览器');
   });
 
+  it('电脑收信区分本机和别处登记的设备', () => {
+    for (const localPushSubscribed of [true, false]) {
+      const rows = buildAmsgDiagnosticRows({
+        probe: { reachable: true, report: healthyReport() },
+        localPushSubscribed, pushTransport: 'desktop-poll',
+      });
+      const device = rowOf(rows, 'pushDevice');
+      expect(device.level).toBe(localPushSubscribed ? 'ok' : 'bad');
+      expect(device.detail).toContain(localPushSubscribed ? '这台电脑' : '不匹配');
+      expect(device.detail).not.toContain('浏览器');
+    }
+  });
+
   it('安卓 App 没装 ntfy 走内置拉取时，说清「定时拉取」，不再逼着装 ntfy', () => {
     const rows = buildAmsgDiagnosticRows({
       probe: { reachable: true, report: healthyReport() },

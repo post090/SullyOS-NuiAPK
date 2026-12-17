@@ -329,7 +329,7 @@ export interface AmsgDiagnosticsInput {
   /** 这台设备的浏览器有没有推送订阅（本地事实，worker 那侧看不到）。 */
   localPushSubscribed?: boolean;
   /** 这台设备走哪条推送通道。安卓 App 是 unified-push（ntfy）或 native-poll（内置定时拉取），文案不能再说「浏览器」。 */
-  pushTransport?: 'web-push' | 'unified-push' | 'native-poll' | 'third-party' | 'apns';
+  pushTransport?: 'web-push' | 'unified-push' | 'native-poll' | 'third-party' | 'apns' | 'desktop-poll';
   /** 当前选择的推送模式：第三方推送不需要浏览器 VAPID。 */
   pushMode?: 'web-push' | 'third-party';
   /** 把 epoch 毫秒写成给人看的时间；不传按本机习惯格式化（单测注入固定格式用）。 */
@@ -856,6 +856,7 @@ export const buildAmsgDiagnosticRows = (input: AmsgDiagnosticsInput): AmsgDiagno
     : null;
   const unifiedPush = input.pushTransport === 'unified-push';
   const nativePoll = input.pushTransport === 'native-poll';
+  const desktopPoll = input.pushTransport === 'desktop-poll';
   const receiverLabel = input.pushTransport === 'apns' ? '这台 iPhone' : '浏览器';
   rows.push({
     key: 'pushDevice',
@@ -868,6 +869,10 @@ export const buildAmsgDiagnosticRows = (input: AmsgDiagnosticsInput): AmsgDiagno
           ? '第三方推送 Token 已填写，但还没登记到 Worker——请点击「保存并登记推送」。'
           : deliveryVerdict?.detail
             || '第三方推送通道已登记到 Worker。可点击「发送测试通知」确认手机能否收到横幅。'
+      : desktopPoll
+        ? localPushSubscribed && remoteRegistered
+          ? '已登记这台电脑，打开时收信，退出后下次补收。'
+          : remoteRegistered ? '接收设备不匹配，请核对后台。' : '请先开启电脑收信。'
       : unifiedPush
         ? !localPushSubscribed
           ? '这台手机还没通过 ntfy（UnifiedPush）订阅推送。先装好 ntfy 并打开一次，再点下面的「连接 ntfy 并开启通知」。'

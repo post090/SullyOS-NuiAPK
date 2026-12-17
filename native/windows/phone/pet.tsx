@@ -1,0 +1,56 @@
+import '../../../utils/installUserSpace';
+import React,{useEffect,useState} from 'react';
+import {createRoot} from 'react-dom/client';
+import {DB} from '../../../utils/db';
+import {readActivePets} from '../../../utils/desktopPet/petSubscription';
+import {stagePet,type PetState} from '../../../utils/desktopPet/state';
+import {usePetLooks} from '../../../utils/desktopPet/usePetLooks';
+import type {CharacterProfile} from '../../../types';
+import PetFigure from '../../../components/desktopPet/PetFigure';
+import '../../../components/desktopPet/desktopPet.css';
+import './pet.css';
+
+type Selected={people:CharacterProfile[],state:PetState};
+const signal=(kind:string)=>window.parent.postMessage({kind},location.origin);
+async function selection():Promise<Selected|undefined>{
+    const state=await readActivePets();
+    if(!state?.enabled)return;
+    const people:CharacterProfile[]=[];
+    for(const id of state.active){
+        const char=await DB.getCharacter(id);
+        if(char)people.push(char);
+    }
+    if(!people.length)return;
+    return {state,people};
+}
+function Cast({state,people}:Selected){
+    const {characters}=usePetLooks(people);
+    const [motion,setMotion]=useState(0);
+    const [quiet,setQuiet]=useState(false);
+    useEffect(()=>{
+        const receive=(event:MessageEvent)=>{
+            if(event.origin!==location.origin||event.source!==parent)return;
+            if(event.data?.kind==='quiet')setQuiet(!!event.data.enabled);
+            if(event.data?.kind==='greet')setMotion(n=>n+1);
+        };
+        window.addEventListener('message',receive);
+        signal('pet-ready');
+        return ()=>window.removeEventListener('message',receive);
+    },[]);
+    return <div className="pet-cast">
+        {characters.map(char=><button key={char.id} type="button" className="pet-actor" aria-label={char.name}
+            onClick={()=>setMotion(n=>n+1)} onDoubleClick={()=>signal('home')}>
+            <PetFigure char={stagePet(char,state)} animate={!quiet} showEffects={!quiet} motion={motion?'happy':'idle'} motionSeq={motion}/>
+        </button>)}
+    </div>;
+}
+function Pet(){
+    const [target,setTarget]=useState<Selected>();
+    const [failed,setFailed]=useState(false);
+    useEffect(()=>{
+        void selection().then(result=>{if(result)setTarget(result);else setFailed(true);},()=>setFailed(true));
+    },[]);
+    if(failed)return <button className="empty" type="button" onClick={()=>signal('home')}>回到手机</button>;
+    return target?<Cast {...target}/>:<div role="status">读取中…</div>;
+}
+createRoot(document.getElementById('companion')!).render(<Pet/>);

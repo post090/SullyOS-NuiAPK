@@ -4,6 +4,8 @@
 
 ## 工作流一览
 
+[Windows 构建和双端交付](windows-build-deploy.md)由手动工作流控制。`build-windows.yml` 也可被同一提交的 `build-apk.yml` 调用，仅有读取权限。合并两端产物时，用 Android 步骤返回的草稿编号校验草稿标志、提交、APK 附件、安装包来源和 SHA-256 后才附加 Windows 安装包。不会寻找最近一份草稿，也不会发布。
+
 | 文件 | 触发时机 | 作用 |
 |------|----------|------|
 | `check-suite.yml` | 维护者手动触发 | 只读检出提交，在含 Web Locks 的 Node 24.15.0 上分六组各用一个进程跑完整 Vitest 清单。各组分别保留结果，失败时不撤掉其他组 |

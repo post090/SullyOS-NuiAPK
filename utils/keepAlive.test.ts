@@ -4,7 +4,18 @@ import { afterEach, expect, it, vi } from 'vitest';
 const watch = vi.hoisted(() => vi.fn());
 vi.mock('./webUpdateSession', () => ({ watchWebUpdates: watch, changeWebUpdateActivity: vi.fn() }));
 vi.mock('./databaseOpenDiagnostics', () => ({ recordDatabaseOpen: vi.fn() }));
-afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); watch.mockReset(); });
+afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); vi.unstubAllEnvs(); watch.mockReset(); });
+
+it('uses installed Windows assets without registering a web update worker', async () => {
+  vi.resetModules();
+  vi.stubEnv('VITE_NATIVE_TARGET', 'windows');
+  const register=vi.fn();
+  vi.stubGlobal('navigator', { serviceWorker: { register } });
+  const { KeepAlive } = await import('./keepAlive');
+  await KeepAlive.init();
+  expect(register).not.toHaveBeenCalled();
+  expect(watch).not.toHaveBeenCalled();
+});
 
 it('shares one pending registration with the first reply and does not await cache preparation', async () => {
   vi.resetModules();

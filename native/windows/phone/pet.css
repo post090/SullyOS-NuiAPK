@@ -1,0 +1,8 @@
+html, body, #companion { width:100%;height:100%;margin:0;background:transparent;overflow:hidden;user-select:none; }
+#companion { display:grid;place-items:center;font:13px/1.45 "Microsoft YaHei UI",sans-serif;color:#594679; }
+#companion .pet-cast {display:flex;align-items:flex-end;width:100%;height:100%}
+#companion button {display:block;min-width:0;flex:1;height:100%;overflow:hidden;border:none;padding:0;cursor:pointer;color:inherit;font:inherit;background:transparent;transition:transform .16s ease}
+#companion .pet-actor:hover {transform:translateY(-2px)}
+#companion .pet-actor:active {transform:scale(.96)}
+#companion .empty,#companion [role="status"] {padding:8px 12px;background:#f6f0ff;border-radius:16px;height:auto}
+#companion button:focus-visible {outline:2px solid #8660c9;outline-offset:-3px;border-radius:16px}

@@ -9,13 +9,25 @@ on:
         description: '更新说明（可选）'
         required: false
         default: ''
+      windows:
+        description: '从同一提交构建 Windows x64 安装包'
+        type: boolean
+        required: false
+        default: false
 
 permissions:
   contents: write
 
 jobs:
+  windows:
+    if: inputs.windows
+    uses: ./.github/workflows/build-windows.yml
+    permissions:
+      contents: read
   build:
     runs-on: ubuntu-latest
+    outputs:
+      draft_id: ${{ steps.draft.outputs.id }}
     env:
       BUNDLED_ANDROID_CHANNELS: '1'
       VITE_NATIVE_TARGET: android
@@ -233,6 +245,7 @@ jobs:
           } >> $GITHUB_OUTPUT
 
       - name: Create GitHub Release with APK (Draft — 不公开)
+        id: draft
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ steps.date.outputs.date }}-${{ github.run_number }}
@@ -250,3 +263,34 @@ jobs:
           files: android/app/build/outputs/apk/debug/app-debug.apk
           draft: true
           prerelease: false
+
+  attach-windows:
+    if: inputs.windows
+    needs: [build, windows]
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - name: Verify the Windows artifact and attach it to the matching APK draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DRAFT_ID: ${{ needs.build.outputs.draft_id }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$DRAFT_ID" =~ ^[0-9]+$ ]]
+          gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" -n "windows-$GITHUB_SHA" -D "$RUNNER_TEMP/package"
+          cd "$RUNNER_TEMP/package"
+          mapfile -t paths < <(find . -name client-revision -type f)
+          [[ ${#paths[@]} == 1 ]]
+          cd "$(dirname "${paths[0]}")"
+          [[ "$(tr -d '\r\n' < client-revision)" == "$GITHUB_SHA" ]]
+          sha256sum -c SHA256SUMS
+          windows=(SullyOS-*-windows-x64.exe)
+          [[ ${#windows[@]} == 1 && -f "${windows[0]}" ]]
+          gh api "repos/$GITHUB_REPOSITORY/releases/$DRAFT_ID" > "$RUNNER_TEMP/draft.json"
+          jq -e --arg rev "$GITHUB_SHA" '.draft and (.body|contains("Built from commit: "+$rev)) and any(.assets[]; .name=="app-debug.apk" and .state=="uploaded")' "$RUNNER_TEMP/draft.json"
+          url="https://uploads.github.com/repos/$GITHUB_REPOSITORY/releases/$DRAFT_ID/assets?name=${windows[0]}"
+          curl --fail-with-body -sS -H "Authorization: Bearer $GH_TOKEN" -H 'Content-Type: application/octet-stream' --data-binary "@${windows[0]}" "$url" > "$RUNNER_TEMP/asset.json"
+          jq -e --arg digest "sha256:$(sha256sum "${windows[0]}"|cut -d' ' -f1)" '.state=="uploaded" and .digest==$digest' "$RUNNER_TEMP/asset.json"

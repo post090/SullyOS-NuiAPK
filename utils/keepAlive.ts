@@ -18,7 +18,7 @@ let registered = false;
 let registering: Promise<void> | null = null;
 
 function ensureRegistered(): Promise<void> {
-  if (registered || !('serviceWorker' in navigator)) return Promise.resolve();
+  if (import.meta.env.VITE_NATIVE_TARGET === 'windows' || registered || !('serviceWorker' in navigator)) return Promise.resolve();
   // Startup and a fast first reply share registration instead of issuing it twice.
   if (!registering) registering = register().finally(() => { registering = null; });
   return registering;

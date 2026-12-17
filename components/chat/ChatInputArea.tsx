@@ -111,6 +111,9 @@ interface ChatInputAreaProps {
     acnh?: boolean;
 }
 
+const DesktopDrop = import.meta.env.VITE_NATIVE_TARGET === 'windows'
+    ? React.lazy(() => import('../../native/windows/phone/DesktopDrop'))
+    : null;
 const ChatInputArea: React.FC<ChatInputAreaProps> = ({
     input, setInput, isTyping, selectionMode, compactHome=false, actionMenu, awayMessageOn=false,
     showPanel, setShowPanel, onSend, onDeleteSelected, onForwardSelected, onFavoriteSelected, favoriteSelectedCount = 0, selectedCount,
@@ -237,6 +240,7 @@ const ChatInputArea: React.FC<ChatInputAreaProps> = ({
         // 候选词确认不能当发送；229 兼容部分输入法在确认时漏报 isComposing。
         if (e.nativeEvent.isComposing || e.keyCode === 229) return;
         if (e.key === 'Escape' && canEndEditing) {
+            e.preventDefault();
             textareaRef.current?.blur();
         }
         if (enterToSend && e.key === 'Enter' && !e.shiftKey) {
@@ -800,6 +804,9 @@ const ChatInputArea: React.FC<ChatInputAreaProps> = ({
             onClose={() => setScanItems(null)} onRefreshed={refreshThumbnails} />}
         {/* 选图 input 常驻在输入栏外：面板收起时不会随条件分支卸载而丢失点击或回传事件，也不改变 .sully-chat-inputbar 子节点序号。 */}
         <AlbumPhotoPicker defaultOriginal={defaultOriginalPhoto} inputRef={chatImageInputRef} onImageSelect={onImageSelect} />
+        {DesktopDrop && !compactHome && !actionsContent && !selectionMode && activeCharacterId &&
+            <React.Suspense fallback={null}><DesktopDrop key={activeCharacterId} char={activeCharacterId}
+                image={onImageSelect} audio={onAudioSelect} original={defaultOriginalPhoto}/></React.Suspense>}
         {onAudioSelect && (
             <input type="file" ref={chatAudioInputRef} className="hidden" accept={AUDIO_PICKER_ACCEPT} aria-label="选择本地音频" onChange={(e) => {
                 const file = e.target.files?.[0];
