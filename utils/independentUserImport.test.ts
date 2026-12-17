@@ -210,7 +210,7 @@ it.each(['legacy', 'text_only', 'full'] as const)('独立迁入 %s 保留日程�
     await commitSpaceRows(db, {
         characters: [{id:charId, name:'同名角色', jobHuntEnabled:true}],
         messages: [{id:4, charId, role:'assistant', type:'text', content:'用完了纸巾'}, {id:5, charId, role:'user', type:'text', content:'面试'}],
-        char_homes: [{charId, recordedIds:['used'], recentEvents:[{id:'used', messageId:4, occurredOn:date}]}],
+        char_homes: [{charId, autoSupplySince:123, reviewProgress:{through:4,pending:[4]}, recordedIds:['used'], recentEvents:[{id:'used', messageId:4, occurredOn:date}]}],
         daily_schedule: [{id:charId+'_'+date, charId, date, slots:[{startTime:'09:00', activity:'面试'}]}],
         char_wallets: [{charId,accounts:[{id:'bank', type:'cash', balance:8}]}],
         wallet_transactions: [{id:'spent',charId,amount:2}],
@@ -248,6 +248,8 @@ it.each(['legacy', 'text_only', 'full'] as const)('独立迁入 %s 保留日程�
     expect((await DB.getCharacter(charId))?.jobHuntEnabled).toBe(true);
     expect((await rows('daily_schedule'))[0]).toMatchObject({id:char.id+'_'+date,charId:char.id,slots:[{activity:'面试'}]});
     const [home] = await rows('char_homes');
+    expect(home).not.toHaveProperty('autoSupplySince');
+    expect(home).not.toHaveProperty('reviewProgress');
     expect(home).toMatchObject({charId:char.id, recordedIds:['used'], recentEvents:[{messageId:4, occurredOn:date}]});
     expect((await rows('messages')).find(m=>m.id===home.recentEvents[0].messageId)).toMatchObject({charId:char.id,content:'用完了纸巾'});
     expect((await rows('char_wallets'))[0]).toMatchObject({charId:char.id,accounts:[{balance:8}]});

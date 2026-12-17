@@ -61,6 +61,11 @@ describe('parseAndExecuteActions · HOME 生活事件', () => {
         expect(secondId).toBe(firstId);
     });
 
+    it.each(['牛奶没喝完！','牛奶喝完了吗？','如果把牛奶喝完了','「牛奶喝完了」'])('正文仍有疑问不直接扣库存 %s',async text=>{
+        expect(await parse(text+'[[ACTION:HOME:CONSUME|牛奶]]')).toBe(text);
+        expect(recordHomeLifeEvent).not.toHaveBeenCalled();
+    });
+
     it('普通 SPEND 只记账，不再通过用途猜测并修改栖居', async () => {
         const result = await parse('刚买了杯咖啡。[[ACTION:SPEND:32|一杯燕麦拿铁]]');
         expect(result).toBe('刚买了杯咖啡。');

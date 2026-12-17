@@ -46,37 +46,65 @@ export function homeToday(profile: CharHomeProfile, char: CharacterProfile, now 
     return {daysUntil, estimates, zone, today: date};
 }
 
-export function buildHomeIntuition(profile: CharHomeProfile, status?: ReturnType<typeof homeToday>): string {
+const normalizeName = (text: string) => text.replace(/\s/g,'').toLowerCase();
+
+export function homeInventoryPage(profile: CharHomeProfile, status?: ReturnType<typeof homeToday>, query = '', page = 0) {
+    const text = normalizeName(query);
+    const recent = new Set(profile.recentEvents?.map(event => normalizeName(event.name)));
+    const rows = [
+        ...profile.rooms.flatMap(room => room.items.map(item => ({
+            ...item, room: room.name, level: undefined, estimated: false,
+            days: item.expiryDate && status ? status.daysUntil(item.expiryDate) : undefined,
+        }))),
+        ...profile.supplies.map(supply => ({
+            ...supply, room: undefined, estimated: !!status?.estimates.get(supply.id)?.low, days: undefined,
+        })),
+    ].map(item => {
+        const name = normalizeName(item.name);
+        const relevance = !text ? 0 : name === text ? 4 : text.includes(name) ? 3
+            : name.includes(text) ? 2 : item.room && (text.includes(item.room) || item.room.includes(text)) ? 1 : 0;
+        const urgent = item.level === 'out' || item.level === 'low' || item.estimated || (item.days !== undefined && item.days <= 14);
+        return {item, relevance, priority: urgent ? 2 : recent.has(name) ? 1 : 0};
+    });
+    const matched = text ? rows.filter(row => row.relevance) : rows;
+    matched.sort((a,b) => b.relevance - a.relevance || b.priority - a.priority || (b.item.updatedAt ?? 0) - (a.item.updatedAt ?? 0));
+    const start = page * 12;
+    return { items: matched.slice(start, start + 12).map(row => row.item), total: matched.length };
+}
+
+export function buildHomeIntuition(profile: CharHomeProfile, status?: ReturnType<typeof homeToday>, query = '', page = 0): string {
     const parts: string[] = [];
     if (profile.homeName) parts.push(`住的是${profile.homeName}`);
 
-    // 给角色足够准确的目标名，后续“吃完/丢弃/补货”才能写回同一件物品。
-    const itemNames = profile.rooms.flatMap(room => room.items.map(item => item.name)).filter(Boolean);
-    if (itemNames.length > 0) parts.push(`家里放着${itemNames.slice(0, 24).join('、')}`);
-    const supplyNames = profile.supplies.map(supply => supply.name).filter(Boolean);
-    if (supplyNames.length > 0) parts.push(`日常补给有${supplyNames.slice(0, 12).join('、')}`);
+    let result = homeInventoryPage(profile, status, query, page);
+    if (query && !result.total && !page) result = homeInventoryPage(profile, status);
+    const {items,total} = result;
+    if (total > items.length) parts.push('仅列部分相关物品，未列出不代表没有');
+    const rooms = items.filter(item => item.room !== undefined);
+    const supplies = items.filter(item => item.level !== undefined);
+    if (rooms.length) parts.push('家里放着' + rooms.map(item => item.name + '（' + item.room + '）').join('、'));
+    if (supplies.length) parts.push('日常补给有' + supplies.map(s => s.name).join('、'));
 
-    const lows = profile.supplies.filter(s => s.level === 'low');
-    const outs = profile.supplies.filter(s => s.level === 'out');
+    const estimated = supplies.filter(s => s.estimated && s.level !== 'out' && s.level !== 'low');
+    if (estimated.length) parts.push('日常补给预计偏少（还没确认用完）：' + estimated.map(s=>s.name).join('、'));
+    const lows = supplies.filter(s => s.level === 'low');
+    const outs = supplies.filter(s => s.level === 'out');
     if (outs.length > 0) parts.push(`${outs.map(s => s.name).join('、')}已经用完了，该补了`);
     if (lows.length > 0) parts.push(`${lows.map(s => s.name).join('、')}快没了`);
-    if (outs.length === 0 && lows.length === 0 && profile.supplies.length > 0 && !Array.from(status?.estimates.values() ?? []).some(e => e.low)) parts.push('家里日常补给大体够用');
+    if (supplies.length && !profile.supplies.some(s => s.level === 'out' || s.level === 'low' || status?.estimates.get(s.id)?.low)) parts.push('家里日常补给大体够用');
 
     // 保质期钩子：14 天内到期 / 已过期的东西会浮上心头
-    if (!status) return parts.join('；');
-    for (const room of profile.rooms) {
-        for (const item of room.items) {
-            if (!item.expiryDate) continue;
-            const days = status.daysUntil(item.expiryDate);
-            if (days < 0) parts.push(`${item.name}好像已经过期了，还没来得及处理`);
-            else if (days === 0) parts.push(`${item.name}今天到期`);
-            else if (days <= 14) parts.push(`${item.name}快到保质期了，记得吃掉/用掉`);
-        }
+    for (const item of rooms) {
+        const {days} = item;
+        if (days === undefined) continue;
+        if (days < 0) parts.push(`${item.name}好像已经过期了，还没来得及处理`);
+        else if (days === 0) parts.push(`${item.name}今天到期`);
+        else if (days <= 14) parts.push(`${item.name}快到保质期了，记得吃掉/用掉`);
     }
     return parts.join('；');
 }
 
-const sameName = (a: string, b: string) => a.replace(/\s/g,'').toLowerCase() === b.replace(/\s/g,'').toLowerCase();
+const sameName = (a: string, b: string) => normalizeName(a) === normalizeName(b);
 
 // 生成器只给档案写时间，条目时间来自之后的实物记录和核对。
 export function recordedInventory(home: CharHomeProfile) {
@@ -99,5 +127,5 @@ export function preserveHomeRecords(next: CharHomeProfile, previous: CharHomePro
         }
     }
     const supplies = next.supplies.filter(s => !kept.supplies.some(old => sameName(old.name,s.name)));
-    return {...next, rooms, supplies:[...supplies,...kept.supplies], recordedIds: previous.recordedIds, recentEvents:previous.recentEvents};
+    return {...next, rooms, supplies:[...supplies,...kept.supplies], autoSupplySince: previous.autoSupplySince, recordedIds: previous.recordedIds, recentEvents:previous.recentEvents};
 }

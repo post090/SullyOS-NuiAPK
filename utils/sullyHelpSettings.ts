@@ -120,6 +120,8 @@ export async function readHelpDeskSettings(os: SettingsSource, char?: CharacterP
     const legacyPet = typeof pet?.version === 'number' && pet.version < 18;
     const input = loadChatInputPreferences();
     const lifeSettings = await DB.getLifeRecordSettings().catch(() => undefined);
+    const supplies = char ? await DB.getHomeProfile(char.id)
+        .then(home=>home ? !!home.autoSupplySince : '未建住所', ()=>'读取失败') : undefined;
     const job = char?.jobHuntEnabled
         ? await DB.getJobPlans().then(plans=>accessFor(activePlan(plans),char.id,true,loadJhSettings()),()=>null)
         : undefined;
@@ -216,6 +218,7 @@ export async function readHelpDeskSettings(os: SettingsSource, char?: CharacterP
         } : '未能读取',
         版本通道: { 当前: RELEASE_CHANNEL === 'canary' ? 'canary' : '正式版', 安装包内可切换: BUNDLED_ANDROID_CHANNELS },
         指定角色设置: char ? {
+            栖居自动补记: supplies,
             上岸计划: job === null ? '无法读取本轮委托' : !job?.enabled ? '未委托' : {
                 连续收件: !!job.collect, 岗位可读: !!job.inject.positions,
                 允许整理: !!(job.collect && job.inject.positions && job.aiPerms.posFields && job.aiPerms.posProgress),

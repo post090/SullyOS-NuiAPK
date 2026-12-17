@@ -3217,6 +3217,8 @@ export interface HomeLifeEventRecord {
     summary: string;
     timestamp: number;
     source: 'chat' | 'manual' | 'voyage';
+    speaker?: 'assistant' | 'user';
+    previousSupply?: HomeSupply;
     messageId?: number;
     occurredOn?: string;
     removed?: { room: Pick<HomeRoom, 'id' | 'name' | 'icon'>; item: HomeItem };
@@ -3234,6 +3236,8 @@ export interface CharHomeProfile {
     supplies: HomeSupply[];
     recentEvents?: HomeLifeEventRecord[];
     recordedIds?: string[];
+    reviewProgress?: { through: number; pending: number[] };
+    autoSupplySince?: number;
     intuition?: string;        // 直觉摘要（注入角色 prompt）
 }
 // ---------------------------------

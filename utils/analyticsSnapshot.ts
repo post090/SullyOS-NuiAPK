@@ -812,9 +812,11 @@ function customAppNoAskFlag(): Record<string, string> {
  */
 export async function collectFeatureFlagsAsync(
     src: Omit<FeatureSources, 'vrIndependentApi' | 'amsg2Global' | 'collaborationUsage' | 'customAppCount' | 'jobPlan'>,
+    activeCharacterId?:string | null,
 ): Promise<Record<string, string>> {
     // 读不出来就当没配。为一条统计去打断启动流程不值得。
-    const [vrIndependentApi, amsg2Global, collaborationUsage, customAppCount, jobPlan] = await Promise.all([
+    const [autoSupply, vrIndependentApi, amsg2Global, collaborationUsage, customAppCount, jobPlan] = await Promise.all([
+        activeCharacterId ? DB.getHomeProfile(activeCharacterId).then(home=>home ? onOff(!!home.autoSupplySince) : '未建住所',()=>'读取失败') : undefined,
         getVRApi().then(cfg => Boolean(cfg)).catch(() => false),
         ActiveMsgStore.getGlobalConfig().catch(() => ({ workerUrl: '' })),
         import('../features/collaboration/store')
@@ -825,5 +827,5 @@ export async function collectFeatureFlagsAsync(
         src.characters.some(c=>c.jobHuntEnabled) ? DB.getJobPlans().then(activePlan,()=>null) : undefined,
     ]);
     const pet = await import('./desktopPet/snapshot').then(m=>m.petSnapshot()).catch(()=>null);
-    return { ...collectFeatureFlags({ ...src, jobPlan, vrIndependentApi, amsg2Global, collaborationUsage, customAppCount }), ...pet };
+    return { ...collectFeatureFlags({ ...src, jobPlan, vrIndependentApi, amsg2Global, collaborationUsage, customAppCount }), ...pet, ...(autoSupply && {当前角色自动补记:autoSupply}) };
 }

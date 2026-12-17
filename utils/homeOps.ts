@@ -6,10 +6,12 @@
  * 旧档案没有 kind / updatedAt / recentEvents 也能直接使用。
  */
 
-import { CharHomeProfile, HomeItem, HomeLifeEventRecord, HomeSupplyLevel } from '../types';
+import { CharHomeProfile, HomeItem, HomeLifeEventRecord, HomeSupplyLevel, type Message } from '../types';
 import { normalizeHomeExpiryDate } from './assetGen';
 import { buildHomeIntuition, preserveHomeRecords } from './homeDaily';
 import { openDB } from './db';
+import { clearSupplyStatement, homeReviewForMessage, reviewId, type HomeReview } from './homeReview';
+import { inVoyagePaymentWindow } from './voyage/lifeClock';
 
 export type HomeLifeEventInput =
     | { type: 'buy'; name: string; roomName?: string; kind?: 'durable' | 'consumable'; expiryDate?: string }
@@ -21,6 +23,7 @@ export interface HomeLifeEventOptions {
     zone?: string;
     occurredOn?: string;
     messageId?: number;
+    review?: HomeReview;
     now?: number;
     /** 同一消息重放时保持稳定；完全相同的事件不会执行两次。 */
     eventId?: string;
@@ -65,6 +68,14 @@ export function applyHomeLifeEvent(
     if (profile.recordedIds?.includes(eventId) || (profile.recentEvents || []).some(event => event.id === eventId)) {
         return unchanged('这条生活事件已经记录过了');
     }
+    if (options.review && (options.source !== 'manual' || options.review.id !== eventId ||
+        options.review.action !== input.type || options.review.messageId !== options.messageId || !options.targetId ||
+        options.review.at !== now || (options.review.name && matchKey(options.review.name) !== matchKey(name)))) {
+        return unchanged('请重新核对物品和原话');
+    }
+    if ((options.review || options.source === 'chat' && input.type !== 'buy') && inVoyagePaymentWindow(profile.charId, now)) {
+        return unchanged('旅途中不自动变更家中库存');
+    }
 
     const rawExpiry = 'expiryDate' in input ? (input.expiryDate || '').trim() : '';
     const normalizedExpiry = rawExpiry ? normalizeHomeExpiryDate(rawExpiry, now, options.zone) : null;
@@ -74,7 +85,7 @@ export function applyHomeLifeEvent(
     const next = cloneProfile(profile);
     let summary = '';
     let removed: HomeLifeEventRecord['removed'];
-    const checkDate = options.source === 'chat' || !!options.occurredOn;
+    const checkDate = options.source === 'chat' || !!options.occurredOn || !!options.review;
     if ((options.source === 'chat' && now < profile.generatedAt) || (checkDate && profile.recentEvents?.some(e =>
         matchKey(e.name) === matchKey(name) && (e.restoredAt ?? e.timestamp) > now))) return unchanged('已有更新的记录');
     const selected = (row: {name: string; id: string}) =>
@@ -84,6 +95,11 @@ export function applyHomeLifeEvent(
             .map(item => ({room, item})));
     const supplies = expiryDate ? [] : next.supplies.filter(selected);
     if (input.type !== 'buy') {
+        if (options.source === 'chat' || options.review) {
+            const namesakes = [...next.supplies, ...next.rooms.flatMap(room => room.items)].filter(selected);
+            if (namesakes.length > 1) return unchanged('有多个同名条目，请选择房间或补给');
+            if (namesakes[0]?.id.startsWith('voyage/')) return unchanged('旅行纪念品请手动核对');
+        }
         if (matches.length + supplies.length > 1) return unchanged('有多个同名条目，请选择房间或补给');
         if (options.targetId && !matches.length && !supplies.length) return unchanged('条目已变化，请重新选择');
         if (checkDate && (matches[0]?.item.updatedAt ?? supplies[0]?.updatedAt ?? 0) > now) return unchanged('已有更新的记录');
@@ -178,11 +194,14 @@ export function applyHomeLifeEvent(
         }
     }
 
+    const previousSupply = input.type !== 'buy' && supplies[0] && profile.supplies.find(s => s.id === supplies[0].id);
     const record: HomeLifeEventRecord = {
+        ...(previousSupply && { previousSupply }),
         id: eventId, type: input.type, name, summary, timestamp: now, source: options.source,
+        ...(options.review ? {speaker:options.review.speaker} : options.source === 'chat' ? {speaker:'assistant' as const} : {}),
         ...(options.occurredOn && {occurredOn:options.occurredOn}), ...(options.messageId && {messageId:options.messageId}), ...(removed && {removed}),
     };
-    if (options.eventId) next.recordedIds = [eventId, ...(profile.recordedIds ?? (profile.recentEvents ?? []).map(e => e.id))].slice(0, 512);
+    if (options.eventId) next.recordedIds = [eventId, ...(profile.recordedIds ?? (profile.recentEvents ?? []).map(e => e.id))];
     next.recentEvents = [record, ...(next.recentEvents || [])].slice(0, 20);
     next.updatedAt = Math.max(profile.updatedAt ?? 0,now);
     next.intuition = buildHomeIntuition(next);
@@ -194,7 +213,7 @@ export function recordHomeLifeEvent(
     input: HomeLifeEventInput,
     options: HomeLifeEventOptions,
 ): Promise<HomeLifeEventResult | null> {
-    return changeHome(charId, home => applyHomeLifeEvent(home, input, options));
+    return changeHome(charId, home => applyHomeLifeEvent(home, input, options), options.review);
 }
 
 export interface HomeTurn {
@@ -205,46 +224,85 @@ export interface HomeTurn {
 
 export async function linkHomeTurn(charId: string, turn: HomeTurn, texts: {id: number; content: string}[]) {
     await changeHome(charId, home => {
-        const ids = new Map(turn.events.map(event => [
-            event.id, (texts.find(m => m.content.includes(event.name)) ?? texts[0]).id,
-        ]));
-        let changed = false;
+        const ids = new Map<string,number>();
+        const recorded = new Set(home.recordedIds ?? home.recentEvents?.map(event => event.id));
+        for (const event of turn.events) {
+            if (!recorded.has(event.id) || recorded.has('linked/'+event.id)) continue;
+            const messageId = home.recentEvents?.find(e => e.id === event.id)?.messageId
+                ?? (texts.find(m => m.content.includes(event.name)) ?? texts[0]).id;
+            ids.set(event.id, messageId);
+            recorded.add('linked/'+event.id);
+            recorded.add(reviewId(messageId, 'linked', event.name));
+        }
         const recentEvents = home.recentEvents?.map(event => {
             const messageId = ids.get(event.id);
             if (!messageId || event.messageId) return event;
-            changed = true;
             return {...event, messageId};
         });
-        return {profile:{...home,recentEvents}, changed, summary:''};
+        return {profile:{...home,recentEvents,recordedIds:[...recorded]}, changed:ids.size > 0, summary:''};
     });
+}
+
+export async function allowHomeSupplies(charId:string, enabled:boolean) {
+    const result = await changeHome(charId, home => ({
+        profile:{...home, autoSupplySince:enabled ? Date.now() : undefined},
+        changed:true, summary:'',
+    }));
+    if (!result) throw new Error('住所档案已变化，请重新读取');
+}
+
+export function settleHomeSupplies(charId:string, messageId:number) {
+    return changeHome(charId, (home, message) => {
+        const skip = {profile:home,changed:false,summary:''};
+        if (!home.autoSupplySince || !message || message.timestamp < home.autoSupplySince) return skip;
+        const rows = homeReviewForMessage(home, message);
+        if (rows.length !== 1 || !clearSupplyStatement(message, rows[0])) return skip;
+        const row = rows[0];
+        const supply = home.supplies.find(item => matchKey(item.name) === matchKey(row.name));
+        if (!supply) return skip;
+        return applyHomeLifeEvent(home, {type:row.action, name:row.name}, {
+            source:'chat', messageId, now:row.at, eventId:row.id, targetId:supply.id,
+        });
+    }, undefined, messageId);
 }
 
 export function dismissHomeReview(charId: string, id: string) {
     return changeHome(charId, home => {
         const previous = home.recordedIds ?? home.recentEvents?.map(event => event.id) ?? [];
-        return {profile:{...home, recordedIds:[id,...previous].slice(0,512)}, changed:!previous.includes(id), summary:''};
+        return {profile:{...home, recordedIds:[id,...previous]}, changed:!previous.includes(id), summary:''};
     });
 }
 
 export function restoreRemovedItem(charId: string, eventId: string) {
     return changeHome(charId, home => {
         const event = home.recentEvents?.find(e => e.id === eventId);
-        if (!event?.removed || event.restoredAt) throw new Error('这条记录已经变化，请重新读取');
-        const {item,room} = event.removed;
+        if (!event || event.restoredAt || !(event.removed || event.previousSupply)) throw new Error('这条记录已经变化，请重新读取');
         const next = cloneProfile(home);
-        const target = next.rooms.find(r => r.id === room.id || matchKey(r.name) === matchKey(room.name));
-        if (next.rooms.some(r => r.items.some(i => i.id === item.id)) ||
-            target?.items.some(i => matchKey(i.name) === matchKey(item.name) && (i.updatedAt ?? 0) > event.timestamp)) {
-            throw new Error('已有同名新记录，未重复恢复');
-        }
         const restoredAt = Date.now();
-        const restored = {...item,updatedAt:restoredAt};
-        if (target) target.items.push(restored);
-        else next.rooms.push({...room,items:[restored]});
+        if (event.previousSupply) {
+            const before = event.previousSupply;
+            const index = next.supplies.findIndex(s => s.id === before.id);
+            if (index < 0 || next.supplies[index].updatedAt !== event.timestamp ||
+                home.recentEvents?.slice(0,home.recentEvents.indexOf(event)).some(e=>e.previousSupply?.id===before.id)) {
+                throw new Error('补给已有新变化，未覆盖');
+            }
+            next.supplies[index] = {...before,updatedAt:restoredAt,baselineAt:before.baselineAt ?? before.updatedAt ?? home.generatedAt};
+        } else if (event.removed) {
+            const {item,room} = event.removed;
+            const target = next.rooms.find(r => r.id === room.id || matchKey(r.name) === matchKey(room.name));
+            if (next.rooms.some(r => r.items.some(i => i.id === item.id)) ||
+                target?.items.some(i => matchKey(i.name) === matchKey(item.name) && (i.updatedAt ?? 0) > event.timestamp)) {
+                throw new Error('已有同名新记录，未重复恢复');
+            }
+            const restored = {...item,updatedAt:restoredAt};
+            if (target) target.items.push(restored);
+            else next.rooms.push({...room,items:[restored]});
+        }
+        next.recordedIds = [...new Set([...(home.recordedIds ?? home.recentEvents!.map(e=>e.id)), eventId, 'restore/'+eventId])];
         next.recentEvents = next.recentEvents!.map(e=>e.id === eventId ? {...e,restoredAt} : e);
         next.updatedAt = restoredAt;
         next.intuition = buildHomeIntuition(next);
-        return {profile:next,changed:true,summary: '已恢复'+item.name};
+        return {profile:next,changed:true,summary: '已恢复'+event.name};
     });
 }
 
@@ -261,17 +319,22 @@ export async function replaceHome(expected: CharHomeProfile, next: CharHomeProfi
     if (!result) throw new Error('住所档案已不存在');
 }
 
-async function changeHome(charId: string, edit: (home: CharHomeProfile) => HomeLifeEventResult): Promise<HomeLifeEventResult | null> {
+async function changeHome(charId: string, edit: (home: CharHomeProfile, message?: Message) => HomeLifeEventResult, review?: HomeReview, messageId = review?.messageId): Promise<HomeLifeEventResult | null> {
     const db = await openDB();
     // Serialize with incoming voyage receipts, including receipts in a second window.
     return new Promise((resolve,reject) => {
-        const tx = db.transaction('char_homes','readwrite'), homes = tx.objectStore('char_homes');
+        const tx = db.transaction(messageId !== undefined ? ['char_homes','messages'] : 'char_homes','readwrite'), homes = tx.objectStore('char_homes');
         const read = homes.get(charId);
+        const source = messageId === undefined ? undefined : tx.objectStore('messages').get(messageId);
         let result:HomeLifeEventResult | null = null, cause:unknown;
-        read.onsuccess = () => {
+        (source || read).onsuccess = () => {
             if (!read.result) return;
             try {
-                result = edit(read.result);
+                if (review && (!source?.result || !homeReviewForMessage(read.result, source.result).some(row =>
+                    row.id === review.id && row.at === review.at && row.speaker === review.speaker && row.uncertain === review.uncertain))) {
+                    throw new Error('原话或库存已变化，请重新读取');
+                }
+                result = edit(read.result,source?.result);
                 if (result.changed) homes.put(result.profile);
             } catch (err) { cause = err; tx.abort(); }
         };

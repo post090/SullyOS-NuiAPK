@@ -37,6 +37,7 @@ import { extractContractDirectives } from './contractDirective';
 import { ChatParser, type CharPlaylistAddResult, type FrozenMusicSong } from './chatParser';
 import { residentTimeZone, resolveCharTimeZone } from './timezone';
 import type { HomeTurn } from './homeOps';
+import { homeSupplyChange } from './homeReview';
 import { NotionManager, FeishuManager, XhsNote } from './realtimeContext';
 import { enqueuePendingDiary, removePendingDiary } from './pendingDiary';
 import { parseMemoDirectives, applyMemoDirectives, stripMemoTags, mergeMemoDirectives } from './memos';
@@ -762,11 +763,13 @@ export async function applyAssistantPostProcessing(
     // 顺带记下当前这一轮最后落库的正文气泡，回复被截断时标在它上面（见 markOutputLimitTruncation）。
     let roundLastTextId: number | undefined;
     let homeTexts: {id: number; content: string}[] | undefined;
+    const supplyMessages: number[] = [];
     const persistMessage: typeof DB.saveMessage = async (msg) => {
         const id = await (ctx.replyRun?.saveMessage ?? DB.saveMessage)(messageTimestamp != null ? { ...msg, timestamp: messageTimestamp } : msg);
         if (msg.role === 'assistant' && msg.type === 'text') {
             roundLastTextId = id;
             homeTexts?.push({id,content:msg.content});
+            if (!homeTexts && homeSupplyChange.test(msg.content)) supplyMessages.push(id);
         }
         return id;
     };
@@ -2263,6 +2266,15 @@ export async function applyAssistantPostProcessing(
     // 话说到一半被输出上限截断：内容照常保留，只在这一轮最后一条正文气泡上记一笔，界面标一行小字。
     const roundTruncated = (ctx.outputLimitTruncated === true && toolRounds === 0)
         || (ctx.markOutputLimitTruncation && isTruncatedCompletionAtOutputLimit(finalOutputData));
+    if (!roundTruncated && supplyMessages.length) {
+        try {
+            const {settleHomeSupplies} = await import('./homeOps');
+            for (const id of supplyMessages) await replyStep(() => settleHomeSupplies(char.id,id));
+        } catch {
+            ctx.replyRun?.check();
+            addToast('补给未能自动记下，可在栖居核对原话','error');
+        }
+    }
     if (roundTruncated && roundLastTextId !== undefined) {
         const truncatedId = roundLastTextId;
         await replyStep(async () => DB.updateMessageMetadata(truncatedId, previous => ({ ...(previous || {}), outputLimitTruncated: true })));

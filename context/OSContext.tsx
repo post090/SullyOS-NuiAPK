@@ -1468,9 +1468,9 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
               apiConfig,
               apiPresetCount: apiPresets.length,
               characters,
-          }));
+          },activeCharacterId));
       })();
-  }, [isDataLoaded, realtimeConfig, cloudBackupConfig, memoryPalaceConfig, remoteVectorConfig, apiConfig, apiPresets, characters]);
+  }, [isDataLoaded, realtimeConfig, cloudBackupConfig, memoryPalaceConfig, remoteVectorConfig, apiConfig, apiPresets, characters, activeCharacterId]);
 
   useEffect(() => {
       if (!isDataLoaded || !shouldReportSnapshot('sar')) return;

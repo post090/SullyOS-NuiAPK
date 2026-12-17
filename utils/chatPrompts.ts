@@ -31,6 +31,7 @@ import { getFishVoiceActingGuide } from './fishAudioTts';
 import { getElevenLabsModel, getTtsProvider, getVoicePromptOverride } from './ttsProvider';
 import { getElevenLabsVoiceActingGuide } from './elevenLabsTts';
 import { buildHomeIntuition, homeToday } from './homeDaily';
+import { isVisibleChatMessage } from './chatMessageVisibility';
 import { resolveCharTimeZone, nowInTimeZone, tzAwarenessNote } from './timezone';
 import { buildLifeRecordInjection } from './lifeRecords';
 import { buildTaskSupervisionContext, buildTaskCommandGuide } from './taskContextInjector';
@@ -698,10 +699,15 @@ ${groupLogStr}\n`;
                 if (wallet?.intuition) lines.push(`- 钱的直觉：${wallet.intuition}。`);
                 if (home) {
                     const status = char.timeAwarenessEnabled !== false ? homeToday(home, char) : undefined;
-                    const summary = buildHomeIntuition(home, status);
+                    const queries: string[] = [];
+                    for (let i=currentMsgs.length-1;i>=0;i--) {
+                        const msg = currentMsgs[i];
+                        if (msg.metadata?.recalled || !isVisibleChatMessage(msg)) continue;
+                        if (msg.role === 'assistant') break;
+                        if (msg.role === 'user' && msg.type === 'text') queries.push(msg.content);
+                    }
+                    const summary = buildHomeIntuition(home, status, queries.join('，'));
                     if (summary) lines.push(`- 家里的直觉：${summary}。`);
-                    const low = home.supplies.filter(v => status?.estimates.get(v.id)?.low);
-                    if (low.length) lines.push('日常补给预计偏少（还没确认用完）：' + low.map(s => s.name).join('、'));
                 }
                 if (lines.length === 0) return '';
                 return `\n### 💰【你的经济与生活直觉】\n（这是你对自己经济状况和家里情况的日常感觉——你只有大概概念，记不清精确数字，聊天时就按这个感觉来，别报出精确金额。转账收钱/花钱后这份感觉会自己更新。）\n${lines.join('\n')}\n`;

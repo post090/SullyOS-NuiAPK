@@ -19,7 +19,7 @@ import { residentTimeZone } from '../utils/timezone';
 import { useConfirmDialog } from '../hooks/useConfirmDialog';
 import { useModalOpenMarker } from '../utils/modalOpenMarker';
 import { appShortcutLaunch } from '../utils/appShortcutLaunch';
-import { homeReviewForMessage, isHomeSource, type HomeReview } from '../utils/homeReview';
+import { isHomeSource, type HomeReview } from '../utils/homeReview';
 import { voyageLocalDate } from '../utils/voyage/lifeClock';
 import HomeChatReview from '../components/home/HomeChatReview';
 import { useOS } from '../context/OSContext';
@@ -192,13 +192,6 @@ const SmartHomeApp: React.FC = () => {
         })) return;
         setSavingEvent(true);
         try {
-            if (proposal) {
-                const source = await DB.getMessageById(proposal.messageId);
-                if (!source || source.timestamp !== proposal.at ||
-                    !homeReviewForMessage(profile,source).some(row=>row.id === proposal.id)) {
-                    throw new Error('原消息已变化，请重新读取');
-                }
-            }
             const dateTime = homeEventTime(eventDate,status.zone);
             const now = proposal?.at ?? dateTime;
             const input = editorAction === 'buy'
@@ -208,7 +201,7 @@ const SmartHomeApp: React.FC = () => {
                     : { type: editorAction, name: editorName };
             const result = await recordHomeLifeEvent(selId, input, {
                 source:'manual', targetId:target || undefined, level:audit, cycleDays:audit ? cycle : undefined,
-                occurredOn:eventDate, now, zone:status.zone, eventId:proposal?.id, messageId:proposal?.messageId,
+                occurredOn:eventDate, now, zone:status.zone, eventId:proposal?.id, messageId:proposal?.messageId, review:proposal,
             });
             if (!result) throw new Error('住所档案不存在，请重新读取');
             if (audit) trackEvent(result.changed ? '手动核对补给' : '手动核对补给失败');
@@ -241,8 +234,8 @@ const SmartHomeApp: React.FC = () => {
     const petLife = selChar?.home3D?.petLife;
     const sameName = (v: string) => v.replace(/\s/g,'').toLowerCase() === editorName.replace(/\s/g,'').toLowerCase();
     const candidates = profile && editorAction !== 'buy' ? [
-        ...profile.rooms.flatMap(room => room.items.filter(i => sameName(i.name) && (editorAction === 'discard' || i.kind === 'consumable' || i.expiryDate)).map(i => ({id:i.id, expiry:i.expiryDate, label:room.name+' '+(i.expiryDate ?? i.name)}))),
-        ...profile.supplies.filter(s => sameName(s.name) && !editorExpiry).map(s => ({id:s.id, expiry:undefined, label:'补给 '+s.name})),
+        ...profile.rooms.flatMap(room => room.items.filter(i => sameName(i.name) && (!proposal || !i.id.startsWith('voyage/')) && (editorAction === 'discard' || i.kind === 'consumable' || i.expiryDate)).map(i => ({id:i.id, expiry:i.expiryDate, label:room.name+' '+(i.expiryDate ?? i.name)}))),
+        ...profile.supplies.filter(s => sameName(s.name) && !editorExpiry && (!proposal || s.level !== 'out' || editorAction === 'restock')).map(s => ({id:s.id, expiry:undefined, label:'补给 '+s.name})),
     ] : [];
 
     const alerts = useMemo(() => {
@@ -396,7 +389,7 @@ const SmartHomeApp: React.FC = () => {
                             {profile.homeNote && <div className="text-[11px] text-slate-400 mt-1.5 leading-relaxed">{profile.homeNote}</div>}
                         </div>
 
-                        <HomeChatReview profile={profile} style={CARD} openSource={openSource}
+                        <HomeChatReview key={profile.charId} profile={profile} refresh={reload} style={CARD} openSource={openSource}
                             review={item=>openEventEditor(item.action,item.name,'',item)} />
 
                         {/* 今日提醒 */}
@@ -471,10 +464,10 @@ const SmartHomeApp: React.FC = () => {
                                         <div key={event.id} className="text-[11px] leading-relaxed">
                                             <div className="flex items-center gap-2 font-semibold text-slate-600">
                                                 <span className="flex-1">{event.summary}</span>
-                                                {event.removed && <button disabled={savingEvent || !!event.restoredAt} onClick={()=>restore(event.id)} className="rounded-xl bg-teal-50 px-3 py-2 text-teal-700 hover:bg-teal-100 focus-visible:ring-2 focus-visible:ring-teal-400 disabled:opacity-50">{event.restoredAt ? '已恢复' : '恢复物品'}</button>}
+                                                {(event.removed || event.previousSupply) && <button disabled={savingEvent || !!event.restoredAt} onClick={()=>restore(event.id)} className="rounded-xl bg-teal-50 px-3 py-2 text-teal-700 hover:bg-teal-100 focus-visible:ring-2 focus-visible:ring-teal-400 disabled:opacity-50">{event.restoredAt ? '已恢复' : event.previousSupply ? '撤销补给变动' : '恢复物品'}</button>}
                                             </div>
                                             <div className="flex flex-wrap items-center gap-2 text-[10px] text-slate-500 mt-1">
-                                                <span>{event.source === 'chat' ? '聊天自动记录' : event.source === 'voyage' ? '旅迹' : event.messageId ? '聊天补记' : '手动修正'}</span>
+                                                <span>{event.source === 'chat' ? 'TA 的聊天记录' : event.source === 'voyage' ? '旅迹' : event.messageId ? (event.speaker ? (event.speaker === 'user' ? '我的补记' : 'TA 的补记') : '聊天补记') : '手动修正'}</span>
                                                 <time>{event.occurredOn ?? new Date(event.timestamp).toLocaleString('zh-CN', { timeZone:status?.zone, month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit' })}</time>
                                                 {event.messageId && <button className="rounded-lg text-teal-700 py-1 px-2 hover:bg-teal-50" onClick={()=>openSource(event.messageId!)}>查看原话</button>}
                                             </div>
@@ -496,7 +489,7 @@ const SmartHomeApp: React.FC = () => {
                 <div className="absolute inset-0 z-50 flex items-center justify-center p-5 animate-fade-in" role="dialog" aria-modal="true" aria-label="记录生活事件">
                     <div className="absolute inset-0 bg-black/30" onClick={cancelEdit} />
                     <div onChange={()=>setDirty(true)} className="relative w-full max-h-[88%] overflow-y-auto no-scrollbar rounded-3xl p-5 bg-white shadow-2xl border border-slate-100">
-                        <div className="text-sm font-black text-slate-700">{audit ? '核对补给' : proposal ? '聊天补记' : '记录生活变化'}</div>
+                        <div className="text-sm font-black text-slate-700">{audit ? '核对补给' : proposal ? (proposal.speaker === 'user' ? '核对我的原话' : '核对 TA 的原话') : '记录生活变化'}</div>
                         <label className="block mt-3">
                             <span className="text-xs font-bold text-slate-500">发生日期</span>
                             <input type="date" required value={eventDate} readOnly={!!proposal} max={status?.today}
@@ -523,7 +516,7 @@ const SmartHomeApp: React.FC = () => {
 
                         <label className="block mt-3">
                             <span className="text-[10px] font-bold text-slate-400">物品或补给名称</span>
-                            <input readOnly={!!audit || !!proposal} value={editorName} onChange={event => { setEditorName(event.target.value); setTarget(''); }} list="home-life-targets" maxLength={40} placeholder="例如：牛奶、纸巾、咖啡机" className="mt-1.5 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-xs text-slate-600 outline-none focus:border-teal-300" />
+                            <input readOnly={!!audit || !!proposal?.name} value={editorName} onChange={event => { setEditorName(event.target.value); setTarget(''); }} list="home-life-targets" maxLength={40} placeholder="例如：牛奶、纸巾、咖啡机" className="mt-1.5 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-xs text-slate-600 outline-none focus:border-teal-300" />
                             <datalist id="home-life-targets">
                                 {Array.from(new Set([
                                     ...(profile?.rooms.flatMap(room => room.items.map(item => item.name)) || []),
@@ -532,7 +525,10 @@ const SmartHomeApp: React.FC = () => {
                             </datalist>
                         </label>
 
-                        {!audit && candidates.length > 1 && <div className="mt-3 flex flex-wrap gap-2">{candidates.map(c => <button key={c.id} aria-pressed={target===c.id} onClick={() => { setTarget(c.id); setDirty(true); }} className={'px-3 py-2 rounded-xl text-xs hover:opacity-80 '+(target===c.id?'bg-teal-500 text-white':'bg-slate-100 text-slate-600')}>{c.label}</button>)}</div>}
+                        {!audit && (proposal || candidates.length > 1) && <div className="mt-3 flex flex-wrap gap-2">
+                            {candidates.map((c,index) => <button key={c.id} aria-pressed={target===c.id} onClick={() => { setTarget(c.id); setDirty(true); }} className={'px-3 py-2 rounded-xl text-xs hover:opacity-80 focus-visible:ring-2 focus-visible:ring-teal-400 '+(target===c.id?'bg-teal-500 text-white':'bg-slate-100 text-slate-600')}>{candidates.length > 1 && (index+1)+' '}{c.label}</button>)}
+                            {!candidates.length && <span className="text-xs text-slate-500">暂无匹配物品</span>}
+                        </div>}
                         {!audit && (editorAction === 'buy' || editorAction === 'restock') && (
                             <label className="block mt-3">
                                 <span className="text-[10px] font-bold text-slate-400">所在房间</span>
@@ -560,7 +556,7 @@ const SmartHomeApp: React.FC = () => {
 
                         <div className="flex gap-2 mt-5">
                             <button onClick={cancelEdit} disabled={savingEvent} className="flex-1 py-2.5 rounded-xl text-xs font-bold bg-slate-100 text-slate-500 active:scale-95 transition-all disabled:opacity-50">取消</button>
-                            <button onClick={handleManualEvent} disabled={savingEvent || !editorName.trim() || !eventDate || (!target && candidates.length > 1)} className="flex-1 py-2.5 rounded-xl text-xs font-bold text-white bg-teal-500 hover:bg-teal-400 active:scale-95 transition-all disabled:opacity-50">
+                            <button onClick={handleManualEvent} disabled={savingEvent || !editorName.trim() || !eventDate || (!target && (!!proposal || candidates.length > 1))} className="flex-1 py-2.5 rounded-xl text-xs font-bold text-white bg-teal-500 hover:bg-teal-400 active:scale-95 transition-all disabled:opacity-50">
                                 {savingEvent ? '保存中…' : proposal ? '确认补记' : '保存'}
                             </button>
                         </div>

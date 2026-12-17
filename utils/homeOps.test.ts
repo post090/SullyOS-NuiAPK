@@ -28,6 +28,19 @@ describe('normalizeHomeExpiryDate', () => {
 });
 
 describe('applyHomeLifeEvent', () => {
+    it('事件编号与展示条数独立，确认、忽略和恢复标记均跨过 512 条',()=>{
+        const recordedIds = ['review/1/consume/牛奶','review/2/restock/纸巾','restore/old',...Array.from({length:513},(_,i)=>String(i))];
+        const saved = applyHomeLifeEvent({...oldProfile(),recordedIds},{type:'restock',name:'纸巾'},{...options,eventId:'new'}).profile;
+        expect(saved.recordedIds).toEqual(['new',...recordedIds]);
+        expect(saved.recentEvents).toHaveLength(1);
+        expect(applyHomeLifeEvent(saved,{type:'consume',name:'牛奶'},{...options,eventId:recordedIds[0]}).changed).toBe(false);
+    });
+    it('聊天不能自动丢弃旅行纪念品，也不能在同名的耐用品和补给中自选',()=>{
+        const home = oldProfile();
+        home.rooms[0].items.push({id:'voyage/gift',name:'纪念章'},{id:'paper-box',name:'纸巾'});
+        expect(applyHomeLifeEvent(home,{type:'discard',name:'纪念章'},options).changed).toBe(false);
+        expect(applyHomeLifeEvent(home,{type:'consume',name:'纸巾'},options).changed).toBe(false);
+    });
     it('购买耐用品会新增到指定房间，且不改动补给', () => {
         const profile = oldProfile();
         const result = applyHomeLifeEvent(profile, {

@@ -1113,6 +1113,20 @@ it('关了调模型逐次询问的自定义 App 只报档位，安装列表没�
     }
 });
 
+it('栖居只汇总当前角色的自动补记开关，物品、消息进度和授权时间不上报',async()=>{
+    const read=vi.spyOn(DB,'getHomeProfile').mockResolvedValue({charId:'private-home',generatedAt:0,autoSupplySince:123456789,
+        reviewProgress:{through:67890,pending:[]},rooms:[],supplies:[{id:'private-thing',name:'secret-item',level:'ok'}]});
+    try {
+        expect((await collectFeatureFlagsAsync(poisonedSources())).当前角色自动补记).toBeUndefined();
+        expect(read).not.toHaveBeenCalled();
+        const flags=await collectFeatureFlagsAsync(poisonedSources(),'private-home');
+        expect(read).toHaveBeenCalledTimes(1);
+        expect(read).toHaveBeenCalledWith('private-home');
+        expect(flags.当前角色自动补记).toBe('开');
+        expect(JSON.stringify(flags)).not.toMatch(/private-home|private-thing|secret-item|123456789|67890/);
+    } finally {read.mockRestore();}
+});
+
 it('自定义 App 数用 count() 取，不把带代码的包整表读出来', async () => {
     const count = vi.spyOn(DB, 'countStoreRows').mockResolvedValue(5);
     const getAll = vi.spyOn(DB, 'getCustomApps');

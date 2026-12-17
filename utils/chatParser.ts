@@ -26,6 +26,7 @@ import { syncTaskReminders } from './taskReminderScheduler';
 import { wallClockToTimestamp } from './timezone';
 import { settleTransfer, settleCharExpense } from './walletOps';
 import { recordHomeLifeEvent, HomeLifeEventInput, type HomeTurn } from './homeOps';
+import { contradictedHomeAction } from './homeReview';
 import { CollaborationStore } from '../features/collaboration/store';
 import {
     collaborationFileMessageMetadata,
@@ -447,6 +448,7 @@ export const ChatParser = {
                 input = { type: action === 'CONSUME' ? 'consume' : 'discard', name: fields[0] || '' };
             }
             try {
+                if (contradictedHomeAction(content, input.name)) continue;
                 const eventId = `${homeSourceId}:HOME:${homeMatch[0].replace(/\s+/g, '')}`;
                 const result = await replyStep(() => recordHomeLifeEvent(charId, input, {
                     source: 'chat', now: homeAt, zone: homeTurn?.zone, eventId,

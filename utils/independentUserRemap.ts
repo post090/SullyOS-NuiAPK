@@ -180,6 +180,10 @@ export function createIndependentUserRemap(blobIds: Map<string, string>) {
                     copy.accounts = copy.accounts.filter((account:{id:string}) => !account.id.startsWith('voyage-reserve/'));
                 }
             }
+            if (store === 'char_homes') {
+                delete copy.autoSupplySince;
+                delete copy.reviewProgress;
+            }
             if (store === 'assets' && typeof row.id === 'string' && row.id.startsWith(VOYAGE_INVITE_PREFIX)
                 && typeof copy.data === 'string') {
                 const letter: TravelInvitation = JSON.parse(copy.data);
