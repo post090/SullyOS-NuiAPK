@@ -21,7 +21,6 @@ export class CallCapture {
       this.discard();
       return false;
     }
-    this.session = undefined;
     session.stop();
     return true;
   }

@@ -782,7 +782,7 @@ const JobWorkspace: React.FC<{plans: JobPlans; onChange: (plans: JobPlans) => vo
                     if (m === 'off') return undefined;
                     if (m === 'follow') {
                         return g?.baseUrl
-                            ? { enabled: true, api: { baseUrl: g.baseUrl, apiKey: g.apiKey, model: g.model }, transcribeMode: jhSettings.api.transcribeMode, mode: 'follow' as const }
+                            ? { enabled: true, api: { baseUrl: g.baseUrl, apiKey: g.apiKey, model: g.model }, transcribeMode: 'stt' as const, mode: 'follow' as const }
                             : undefined;
                     }
                     return jhSettings.api.audio?.baseUrl
@@ -1646,12 +1646,12 @@ const JobWorkspace: React.FC<{plans: JobPlans; onChange: (plans: JobPlans) => vo
                                 </div>
                             </div>
                             <div>
-                                <div className="text-xs font-bold text-slate-700">说话状态分析（语音面试）</div>
-                                <div className="text-[11px] text-slate-500 mt-0.5 mb-2">录音会发给分析模型，结果用于面试和复盘</div>
+                                <div className="text-xs font-bold text-slate-700">面试录音</div>
+                                <div className="text-[11px] text-slate-500 mt-0.5 mb-2">独立分析可生成表达复盘</div>
                                 <div className="space-y-1.5">
                                     {([
-                                        ['off', '不使用', '关掉音频理解。你说的话只做语音转写后直接发，不分析说话状态'] as const,
-                                        ['follow', '跟随全局（主模型自带）', '不另配模型，用上面配的面试主对话模型来听音频（需该模型支持音频输入）；仍会转写文字，音频交给它一起理解'] as const,
+                                        ['off', '不使用', '只发送转写文字'] as const,
+                                        ['follow', '跟随面试模型', '语音识别负责转写，面试模型同时接收录音和文字'] as const,
                                         ['dedicated', '独立音频模型', '单独配一个多模态模型专门听你的回答'] as const,
                                     ]).map(([v, label, desc]) => {
                                         const on = (jhSettings.api.audioMode || 'off') === v;
@@ -1671,12 +1671,12 @@ const JobWorkspace: React.FC<{plans: JobPlans; onChange: (plans: JobPlans) => vo
                                         <div className="text-[11px] text-slate-500 mt-1 px-1">需支持音频输入</div>
                                     </div>
                                 )}
-                                {(jhSettings.api.audioMode === 'dedicated' || jhSettings.api.audioMode === 'follow') && (
+                                {jhSettings.api.audioMode === 'dedicated' && (
                                     <div className="mt-2">
                                         <div className="text-[11px] font-bold text-slate-600 mb-1">转写方式</div>
                                         <div className="space-y-1.5">
                                             {([
-                                                ['stt', '双轨（推荐）', '先转成文字，再分析录音'] as const,
+                                                ['stt', '双轨（推荐）', '分别转写和分析录音'] as const,
                                                 ['audioModel', '一体', '一次完成转写和分析'] as const,
                                             ]).map(([v, label, desc]) => (
                                                 <button key={v} aria-pressed={jhSettings.api.transcribeMode===v} onClick={() => patchJhSettings({ api: { ...jhSettings.api, transcribeMode: v } })}

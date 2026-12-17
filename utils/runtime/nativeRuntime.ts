@@ -263,35 +263,41 @@ export async function clearNativeJob(jobId: string, expected?: NativeJobRecord):
   await NativeRuntime.clearJob({ jobId, expectedStatus: expected?.status, expectedToken: expected?.enqueueToken, expectedUpdatedAt: expected?.updatedAt });
 }
 
-export async function startNativeCallNotification(input: { charName: string; charId: string; startedAt?: number; avatar?: string }): Promise<void> {
+type CallNotification = { charName: string; charId: string; startedAt?: number; avatar?: string };
+let callRevision = 0;
+let pendingCallStart: number | undefined;
+
+export async function startNativeCallNotification(input: CallNotification): Promise<void> {
   if (!isNativeRuntimePlatform()) return;
-  try {
-    await NativeRuntime.startCallNotification({
-      charName: input.charName,
-      charId: input.charId,
-      startedAt: input.startedAt || Date.now(),
-      avatar: await prepareCallAvatar(input.avatar),
-    });
-  } catch {}
+  pendingCallStart = input.startedAt || Date.now();
+  await sendCallNotification(input, false);
 }
 
-export async function updateNativeCallNotification(input: { charName: string; charId: string; startedAt?: number; avatar?: string }): Promise<void> {
+export async function updateNativeCallNotification(input: CallNotification): Promise<void> {
   if (!isNativeRuntimePlatform()) return;
-  try {
-    await NativeRuntime.updateCallNotification({
-      charName: input.charName,
-      charId: input.charId,
-      startedAt: input.startedAt || 0,
-      avatar: await prepareCallAvatar(input.avatar),
-    });
-  } catch {}
+  await sendCallNotification(input, true);
+}
+
+async function sendCallNotification(input: CallNotification, update: boolean) {
+  const revision = ++callRevision;
+  const avatar = await prepareCallAvatar(input.avatar, revision);
+  if (revision !== callRevision) return;
+  // CallApp 连续调用 start 和 update，只有 START 会持久化通话并启动前台服务。
+  const payload = { charName: input.charName, charId: input.charId, avatar, startedAt: input.startedAt || pendingCallStart || 0 };
+  if (pendingCallStart !== undefined) {
+    pendingCallStart = undefined;
+    try { await NativeRuntime.startCallNotification(payload); } catch {}
+  }
+  if (update && revision === callRevision) {
+    try { await NativeRuntime.updateCallNotification(payload); } catch {}
+  }
 }
 
 // 头像压缩成 384px JPEG dataURL 再传给原生 —— Intent extras 受 Binder 1MB 硬上限约束，
 // 几 MB 的原图直接传会抛 TransactionTooLargeException 崩 App。data URI 走 canvas 不会
 // 被 tainted（只有跨域 http URL 才会），压缩是安全的；远程 http(s) 头像交给原生自己下载。
 const avatarCache = new Map<string, string>();
-async function prepareCallAvatar(avatar?: string): Promise<string> {
+async function prepareCallAvatar(avatar: string | undefined, revision: number): Promise<string> {
   const src = (avatar || '').trim();
   if (!src) return '';
   if (/^https?:\/\//i.test(src)) return src.length < 2000 ? src : '';
@@ -306,6 +312,7 @@ async function prepareCallAvatar(avatar?: string): Promise<string> {
       img.onerror = () => reject(new Error('avatar load failed'));
       img.src = src;
     });
+    if (revision !== callRevision) return '';
     const size = 384;
     const canvas = document.createElement('canvas');
     canvas.width = size; canvas.height = size;
@@ -317,13 +324,17 @@ async function prepareCallAvatar(avatar?: string): Promise<string> {
       out = canvas.toDataURL('image/jpeg', 0.85);
     }
   } catch { /* 取不到就不带头像 */ }
-  avatarCache.clear();
-  avatarCache.set(src, out);
+  if (revision === callRevision) {
+    avatarCache.clear();
+    avatarCache.set(src, out);
+  }
   return out;
 }
 
 export async function stopNativeCallNotification(): Promise<void> {
   if (!isNativeRuntimePlatform()) return;
+  callRevision++;
+  pendingCallStart = undefined;
   try { await NativeRuntime.stopCallNotification(); } catch {}
 }
 

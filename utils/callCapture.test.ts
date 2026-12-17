@@ -17,6 +17,15 @@ describe('call microphone ownership', () => {
     expect(b.stop).toHaveBeenCalledOnce();
     capture.discard();
     expect(live.aborted).toBe(true);
+    expect(b.cancel).toHaveBeenCalledOnce();
+  });
+  it('does not cancel a session whose final callback already ran', () => {
+    const capture = new CallCapture();
+    const take = { stop: () => capture.ended(), cancel: vi.fn() };
+    capture.attach(capture.begin(), take);
+    capture.finish();
+    capture.discard();
+    expect(take.cancel).not.toHaveBeenCalled();
   });
   it('hangup cancels recording without transcription', () => {
     const capture = new CallCapture();

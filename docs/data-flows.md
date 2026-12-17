@@ -378,6 +378,7 @@ ElevenLabs、Fish Audio、MiniMax（识别）、Replicate、Brave Search、Notio
 |---|---|---|---|
 | ElevenLabs、Fish Audio（原生包普通合成） | 用户配置语音后 | 文本、Key | `utils/elevenLabsTts.ts:304-326`，`utils/fishAudioTts.ts:356-359` |
 | MiniMax 合成（官方网页版和原生包都直连） | 用户配置语音后 | 文本、Key | `utils/minimaxEndpoint.ts:145-197` |
+| 通话和面试录音 | 在通话或练习中启用并录音 | 普通通话音频模型只转写。面试跟随模式将录音和转写交给面试模型，独立双轨分别发送给识别和分析服务，一体模式只交给分析服务。独立分析不附带题目或求职资料，录音本身可能含有敏感信息 | `apps/CallApp.tsx`、`utils/interviewAudioAnalysis.ts` |
 | 浏览器或系统语音识别 | 通话里选免费识别 | 音频交给浏览器或系统处理 | `utils/speechToText.ts:691-715` |
 | BigDataCloud | 开启真实定位，选免费档 | 设备坐标（URL 参数）；`credentials: 'omit'`，不带 Referer | `utils/userLocation.ts:85-89` |
 | 高德 | 开启真实定位，选高德 | 用户的高德 Key、GCJ02 坐标（URL 参数） | `utils/amapUserLocation.ts:32-47` |

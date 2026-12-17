@@ -1,4 +1,5 @@
 import { startDoubaoListening } from './companion/doubaoListening';
+import { throwIfAborted } from './abortSignal';
 /**
  * Unified speech-to-text (STT) — used by the Call app for voice input.
  *
@@ -268,37 +269,22 @@ const postSttMultipart = async (
   workerPath: string,
   buildFormData: () => FormData,
   headers: Record<string, string>,
+  signal?: AbortSignal,
 ): Promise<Response> => {
   const workerUrl = `${getProxyWorkerUrl()}${workerPath}`;
-  if (isNative() || useStaticWorker()) {
-    return fetch(workerUrl, {
-      method: 'POST',
-      headers,
-      body: buildFormData(),
-    });
-  }
+  const post = (url: string) => {
+    throwIfAborted(signal);
+    return fetch(url, { method: 'POST', headers, body: buildFormData(), signal });
+  };
+  if (isNative() || useStaticWorker()) return post(workerUrl);
 
+  let res: Response;
   try {
-    const res = await fetch(localProxyPath, {
-      method: 'POST',
-      headers,
-      body: buildFormData(),
-    });
-    if (shouldRetryWithWorker(res)) {
-      return fetch(workerUrl, {
-        method: 'POST',
-        headers,
-        body: buildFormData(),
-      });
-    }
-    return res;
+    res = await post(localProxyPath);
   } catch {
-    return fetch(workerUrl, {
-      method: 'POST',
-      headers,
-      body: buildFormData(),
-    });
+    return post(workerUrl);
   }
+  return shouldRetryWithWorker(res) ? post(workerUrl) : res;
 };
 
 const extractApiErrorDetail = (rawText: string): string => {
@@ -352,6 +338,7 @@ export async function transcribeAudioWithProvider(
   provider: 'minimax' | 'fishaudio' | 'elevenlabs',
   lang: string,
   apiConfig?: Partial<APIConfig> | null,
+  signal?: AbortSignal,
 ): Promise<string> {
   const normalizedLang = (lang || '').trim().toLowerCase();
 
@@ -380,6 +367,7 @@ export async function transcribeAudioWithProvider(
         return form;
       },
       headers,
+      signal,
     );
 
     const rawText = await res.text();
@@ -425,6 +413,7 @@ export async function transcribeAudioWithProvider(
         Authorization: `Bearer ${apiKey}`,
         model,
       },
+      signal,
     );
 
     const rawText = await res.text();
@@ -463,6 +452,7 @@ export async function transcribeAudioWithProvider(
     {
       'xi-api-key': apiKey,
     },
+    signal,
   );
 
   const rawText = await res.text();
@@ -491,12 +481,13 @@ const MIC_READY_TIMEOUT_MS = 3000;
  * 运行时已授予）。这里在录音前用原生插件主动请求一次 RECORD_AUDIO，把权限当场落到进程上，
  * 再交给 getUserMedia。非原生环境（普通浏览器）直接跳过，交给浏览器自身的权限流程。
  */
-const ensureNativeMicPermission = async (): Promise<void> => {
+const ensureNativeMicPermission = async (signal?: AbortSignal): Promise<void> => {
   try {
     const { SpeechRecognition } = await import('@capacitor-community/speech-recognition');
+    if (signal?.aborted) return;
     let st: string | undefined;
     try { st = (await SpeechRecognition.checkPermissions())?.speechRecognition; } catch { st = undefined; }
-    if (st !== 'granted') {
+    if (!signal?.aborted && st !== 'granted') {
       // 请求本身失败也不拦（个别 ROM 返回非标准状态），继续交给 getUserMedia 实测
       try { await SpeechRecognition.requestPermissions(); } catch { /* noop */ }
     }
@@ -526,8 +517,11 @@ const startApiStt = async (
   // 再建，AudioContext 常停在 suspended，整段录音一帧都收不到，松手只得到「录音时间太短」。
   const audioCtx: AudioContext = new AudioCtx();
   audioCtx.resume().catch(() => {});
+  const closeContext = () => { void audioCtx.close(); };
+  cb.signal?.addEventListener('abort', closeContext, { once: true });
   // 原生 App：录音前先把 RECORD_AUDIO 真正落到进程上（见 ensureNativeMicPermission 注释）
-  if (isNative()) await ensureNativeMicPermission();
+  if (isNative()) await ensureNativeMicPermission(cb.signal);
+  if (cb.signal?.aborted) return { stop() {} };
 
   let stream: MediaStream;
   try {
@@ -539,26 +533,51 @@ const startApiStt = async (
       },
     });
   } catch (e: any) {
-    audioCtx.close().catch(() => {});
+    if (cb.signal?.aborted) return { stop() {} };
+    cb.signal?.removeEventListener('abort', closeContext);
+    closeContext();
     cb.onError?.(microphoneError(e?.name || e?.message || 'unknown'));
     cb.onEnd?.();
     return { stop: () => {} };
   }
-  // 授权弹窗、开麦切换音频会话都可能把它打断。不 await：处于打断状态时 resume 可能一直不返回。
-  if (audioCtx.state !== 'running') audioCtx.resume().catch(() => {});
-
+  cb.signal?.removeEventListener('abort', closeContext);
   if (cb.signal?.aborted) {
     stream.getTracks().forEach(track => track.stop());
-    void audioCtx.close();
     return { stop() {} };
   }
+  // 授权弹窗、开麦切换音频会话都可能把它打断。不 await：处于打断状态时 resume 可能一直不返回。
+  if (audioCtx.state !== 'running') audioCtx.resume().catch(() => {});
+  const upload = new AbortController();
+  let timer: number;
+  let stopped = false;
+  let finishWaiting: ((flowing: boolean) => void) | undefined;
+  let disconnect: (() => void) | undefined;
+  const release = () => {
+    if (stopped) return;
+    stopped = true;
+    window.clearTimeout(timer);
+    finishWaiting?.(false);
+    stream.getTracks().forEach(track => track.stop());
+    closeContext();
+    disconnect?.();
+  };
+  const cancel = () => {
+    cb.signal?.removeEventListener('abort', cancel);
+    upload.abort();
+    release();
+  };
+  cb.signal?.addEventListener('abort', cancel, { once: true });
   try {
     const source = audioCtx.createMediaStreamSource(stream);
     const processor = audioCtx.createScriptProcessor(4096, 1, 1);
+    disconnect = () => {
+      processor.onaudioprocess = null;
+      processor.disconnect();
+      source.disconnect();
+    };
     const track = stream.getAudioTracks()[0];
     const recordedChunks: Float32Array[] = [];
     let totalSamples = 0;
-    let stopped = false;
     let markFlowing: (() => void) | undefined;
 
     processor.onaudioprocess = (event: AudioProcessingEvent) => {
@@ -579,19 +598,10 @@ const startApiStt = async (
     source.connect(processor);
     processor.connect(audioCtx.destination);
 
-    const release = () => {
-      stopped = true;
-      try {
-        processor.disconnect();
-        source.disconnect();
-      } catch { /* ignore */ }
-      stream.getTracks().forEach((t) => t.stop());
-      audioCtx.close().catch(() => {});
-    };
-
     // 收到第一帧真实声音才告诉界面「在录了」，免得用户对着一条没在收音的管线说完一整段。
     const flowing = await new Promise<boolean>((resolve) => {
-      const timer = window.setTimeout(() => resolve(false), MIC_READY_TIMEOUT_MS);
+      finishWaiting = resolve;
+      timer = window.setTimeout(() => resolve(false), MIC_READY_TIMEOUT_MS);
       markFlowing = () => {
         // iOS 音频会话被打断后可能交出静音或已结束的轨道，帧照样会来，但全是空的。
         if (track?.readyState !== 'live' || track.muted) return;
@@ -600,22 +610,20 @@ const startApiStt = async (
         resolve(true);
       };
     });
+    finishWaiting = undefined;
+    if (upload.signal.aborted) return { stop() {} };
     if (!flowing) {
       console.warn('[STT] 麦克风没有送来声音', { context: audioCtx.state, track: track?.readyState, muted: track?.muted });
-      release();
+      cancel();
       cb.onError?.('麦克风没有开始收音，请再试一次');
       cb.onEnd?.();
       return { stop: () => {} };
     }
-    cb.onListening?.();
-
-    const stopRecordingAndTranscribe = async (discard = false) => {
+    const stopRecordingAndTranscribe = async () => {
       if (stopped) return;
-      window.clearTimeout(autoStopTimer);
       const sampleRate = audioCtx.sampleRate || 48000;
       release();
 
-      if (discard) return;
       const merged = new Float32Array(totalSamples);
       let offset = 0;
       for (const chunk of recordedChunks) {
@@ -625,6 +633,7 @@ const startApiStt = async (
 
       const estimated16kSamples = Math.round((totalSamples / sampleRate) * 16000);
       if (estimated16kSamples < MIN_RECORDING_SAMPLES_AT_16K) {
+        cb.signal?.removeEventListener('abort', cancel);
         cb.onError?.('录音时间太短，请再说一次');
         cb.onEnd?.();
         return;
@@ -633,34 +642,38 @@ const startApiStt = async (
       cb.onTranscribing?.(true);
       try {
         const wavBlob = encodeWavFromFloat32(merged, sampleRate, 16000);
-        const transcript = await transcribeAudioWithProvider(wavBlob, provider, lang, apiConfig);
+        const transcript = await transcribeAudioWithProvider(wavBlob, provider, lang, apiConfig, upload.signal);
+        if (upload.signal.aborted) return;
         if (transcript) {
           cb.onRecording?.(wavBlob);
-          cb.onFinal?.(transcript);
+          if (!upload.signal.aborted) cb.onFinal?.(transcript);
         } else {
           cb.onError?.('没听清刚才那句话，请靠近麦克风再试一次');
         }
       } catch (err: any) {
-        cb.onError?.(err?.message || '语音转写失败');
+        if (!upload.signal.aborted) cb.onError?.(err?.message || '语音转写失败');
       } finally {
-        cb.onTranscribing?.(false);
-        cb.onEnd?.();
+        cb.signal?.removeEventListener('abort', cancel);
+        if (!upload.signal.aborted) {
+          cb.onTranscribing?.(false);
+          cb.onEnd?.();
+        }
       }
     };
 
-    const autoStopTimer = window.setTimeout(() => {
+    timer = window.setTimeout(() => {
       void stopRecordingAndTranscribe();
     }, MAX_RECORDING_MS);
+    cb.onListening?.();
 
     return {
-      cancel: () => { void stopRecordingAndTranscribe(true); },
+      cancel,
       stop: () => {
         void stopRecordingAndTranscribe();
       },
     };
   } catch (error) {
-    stream.getTracks().forEach(track => track.stop());
-    void audioCtx.close();
+    cancel();
     throw error;
   }
 };
@@ -670,6 +683,7 @@ export const startStt = async (
   cb: SttCallbacks,
   apiConfig?: Partial<APIConfig> | null,
 ): Promise<SttSession> => {
+  if (cb.signal?.aborted) return { stop() {} };
   const language = lang || 'zh-CN';
   const provider = resolveSttProvider(apiConfig);
   if (provider === 'doubao') {
@@ -681,10 +695,19 @@ export const startStt = async (
     let ended = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const chunks: ArrayBuffer[] = [];
-    const complete = (snapshot?: string) => {
-      if (ended) return;
+    function end() {
       ended = true;
       clearTimeout(timer);
+      cb.signal?.removeEventListener('abort', cancel);
+    }
+    function cancel() {
+      if (ended) return;
+      end();
+      release();
+    }
+    const complete = (snapshot?: string) => {
+      if (ended) return;
+      end();
       const text = (snapshot || confirmed + partial).trim();
       if (text && (!cb.onRecording || chunks.length)) {
         if (cb.onRecording) cb.onRecording(pcmWave(chunks, 16000));
@@ -695,12 +718,12 @@ export const startStt = async (
     const publish = () => cb.onPartial?.(confirmed + partial);
     const release = startDoubaoListening(apiConfig.companionStt, {
       speech() {},
-      state(label) { if (label === '豆包正在听') cb.onListening?.(); },
+      state(label) { if (!ended && label === '豆包正在听') cb.onListening?.(); },
       partial(text) { if (!ended) { partial = text; publish(); } },
       final(text) { if (!ended) { confirmed += text; publish(); } },
       error(message) {
         if (ended) return;
-        ended = true; clearTimeout(timer); cb.onError?.(message); cb.onEnd?.();
+        end(); cb.onError?.(message); cb.onEnd?.();
       },
     }, cb.onRecording ? { onPcm: bytes => chunks.push(bytes), onFinished: complete } : undefined);
     const stop = () => {
@@ -709,7 +732,8 @@ export const startStt = async (
       else { release(); complete(); }
     };
     if (cb.onRecording) timer = setTimeout(stop, MAX_RECORDING_MS);
-    return { stop, cancel() { ended = true; clearTimeout(timer); release(); } };
+    cb.signal?.addEventListener('abort', cancel, { once: true });
+    return { stop, cancel };
   }
   if (!provider) throw new Error('请先在「语音与写歌」填写平台 Key，并选择通话语音转文字平台');
   return startApiStt(provider, language, apiConfig, cb);
@@ -733,6 +757,7 @@ const resolveTranscriptionUrl = (baseUrl: string): string => {
 const DEFAULT_CLOUD_STT_BASE = 'https://api.siliconflow.cn/v1';
 
 export const startCloudStt = async (lang: string, cb: SttCallbacks, cfg: SttProviderConfig): Promise<SttSession> => {
+  if (cb.signal?.aborted) return { stop() {} };
   // Base URL 留空 → 默认 SiliconFlow（与设置页文案一致）
   const url = resolveTranscriptionUrl(cfg.baseUrl?.trim() || DEFAULT_CLOUD_STT_BASE);
   if (!cb.captureOnly && !cfg.apiKey) throw new Error('先在设置→其他 API 里填云端 STT 的 API Key');
@@ -742,9 +767,11 @@ export const startCloudStt = async (lang: string, cb: SttCallbacks, cfg: SttProv
 
   // 关键修复：录音前先确保原生 RECORD_AUDIO 真正落到进程上，规避“设置里已允许、
   // getUserMedia 仍秒拒 NotAllowed”的机型坑（见 ensureNativeMicPermission 注释）。
-  if (isNative()) await ensureNativeMicPermission();
+  if (isNative()) await ensureNativeMicPermission(cb.signal);
+  if (cb.signal?.aborted) return { stop() {} };
 
   const stream = await navigator.mediaDevices.getUserMedia({ audio: true }).catch((err: any) => {
+    if (cb.signal?.aborted) return null;
     // 不能把所有失败都说成"权限被拒绝"。按错误名区分，给准确可操作文案；
     // 附 [错误名/平台/安全上下文] 诊断尾巴，别再掩盖真因。
     const name = err?.name || '';
@@ -755,6 +782,7 @@ export const startCloudStt = async (lang: string, cb: SttCallbacks, cfg: SttProv
     if (/NotReadable|AbortError/i.test(name)) throw new Error('麦克风被其它应用占用了，关掉那边再试' + diag);
     throw new Error(`无法开启录音（${name || '未知错误'}）` + diag);
   });
+  if (!stream) return { stop() {} };
 
   // ── 实时音量：AnalyserNode 取时域 RMS，~100ms 一次推给 UI 画波形 ──
   let audioCtx: AudioContext | null = null;
@@ -790,10 +818,12 @@ export const startCloudStt = async (lang: string, cb: SttCallbacks, cfg: SttProv
     .find(m => !m || (typeof MediaRecorder.isTypeSupported === 'function' && MediaRecorder.isTypeSupported(m))) ?? '';
 
   const chunks: Blob[] = [];
-
-
+  const upload = new AbortController();
+  let released = false;
   let stopped = false;
   const releaseMic = () => {
+    if (released) return;
+    released = true;
     if (levelTimer) { clearInterval(levelTimer); levelTimer = null; }
     try { audioCtx?.close(); } catch { /* ignore */ }
     audioCtx = null;
@@ -803,12 +833,16 @@ export const startCloudStt = async (lang: string, cb: SttCallbacks, cfg: SttProv
   let recorder: MediaRecorder;
   let timer: ReturnType<typeof setTimeout>;
   const discard = () => {
+    if (upload.signal.aborted) return;
+    cb.signal?.removeEventListener('abort', discard);
+    upload.abort();
+    if (released) return;
     stopped = true;
     clearTimeout(timer);
     recorder.onstop = null;
     recorder.ondataavailable = null;
-    if (recorder.state !== 'inactive') recorder.stop();
-    releaseMic();
+    try { if (recorder.state !== 'inactive') recorder.stop(); }
+    finally { releaseMic(); }
   };
   try {
     recorder = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined);
@@ -821,25 +855,25 @@ export const startCloudStt = async (lang: string, cb: SttCallbacks, cfg: SttProv
     stopped = true;
     clearTimeout(timer);
     releaseMic();
-    if (cb.signal?.aborted) return;
+    if (upload.signal.aborted) return;
     // 录音结束 → 进入「识别中」，UI 据此显示思考态而不是瞎等
     cb.onRecognizing?.();
+    if (upload.signal.aborted) return;
     try {
       const blob = new Blob(chunks, { type: mime || 'audio/webm' });
       if (blob.size < 1024) {
         cb.onError?.('没录到声音，再试一次？');
-        cb.onEnd?.();
         return;
       }
       // 把完整音频交给调用方（面试场景后台分析说话状态）；不影响下方 STT 转写
       cb.onAudioBlob?.(blob);
-      if (cb.captureOnly) { cb.onEnd?.(); return; }
+      if (cb.captureOnly || upload.signal.aborted) return;
       const fd = new FormData();
       const ext = /mp4/.test(mime) ? 'm4a' : 'webm';
       fd.append('file', blob, `voice.${ext}`);
       fd.append('model', cfg.model?.trim() || 'FunAudioLLM/SenseVoiceSmall');
       const resp = await fetch(url, {
-        signal: cb.signal,
+        signal: upload.signal,
         method: 'POST',
         headers: { Authorization: `Bearer ${cfg.apiKey}` },
         body: fd,
@@ -849,14 +883,18 @@ export const startCloudStt = async (lang: string, cb: SttCallbacks, cfg: SttProv
         throw new Error(`识别接口返回 ${resp.status}：${body.slice(0, 160) || '无详情'}`);
       }
       const data = await resp.json().catch(() => ({}));
+      if (upload.signal.aborted) return;
       const text = typeof data?.text === 'string' ? data.text.trim() : '';
       if (text) cb.onFinal?.(text);
       else cb.onError?.('没有识别到内容，再说一次？');
     } catch (e: any) {
+      if (upload.signal.aborted) return;
       const raw = (e && (e.message || String(e))) || '识别失败';
       cb.onError?.(typeof raw === 'string' ? raw : String(raw));
+    } finally {
+      cb.signal?.removeEventListener('abort', discard);
+      if (!upload.signal.aborted) cb.onEnd?.();
     }
-    cb.onEnd?.();
   };
 
   // timeslice：定期落盘，录很长也不丢数据
@@ -871,9 +909,15 @@ export const startCloudStt = async (lang: string, cb: SttCallbacks, cfg: SttProv
     stopped = true;
     clearTimeout(timer);
     try { recorder.stop(); }
-    catch { releaseMic(); cb.onError?.('结束录音失败，请重新录制'); cb.onEnd?.(); }
+    catch {
+      cb.signal?.removeEventListener('abort', discard);
+      releaseMic();
+      cb.onError?.('结束录音失败，请重新录制');
+      cb.onEnd?.();
+    }
   };
   timer = setTimeout(stop, MAX_RECORDING_MS);
+  cb.signal?.addEventListener('abort', discard, { once: true });
   cb.onListening?.();
   return { stop, cancel: discard };
 };
