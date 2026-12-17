@@ -32,12 +32,23 @@ it('reopens the same chat, memory, pairing and travel invitation in both directi
   await MemoryNodeDB.save(memory);
   await DB.saveMessage({ charId: id, role: 'user', type: 'text', content: '出发前见。' });
   const letter = await sendInvitation('channel-test-letter', id, 'gift', '去看看海。');
+  const date = '2026-12-17';
+  const schedule = {
+    id: id + '_' + date, charId: id, date, generatedAt: Date.parse(date + 'T08:00:00Z'),
+    slots: [{ startTime: '09:00', activity: '去码头' }], coverImage: 'blobref:b_channel',
+  };
+  await DB.saveDailySchedule(schedule);
   localStorage.setItem(VOYAGE_PAIRING_KEY, 'test-device-pairing');
   const stable = await openDB();
 
   const reopened = await preview.openDB();
   expect(reopened.name).toBe(stable.name);
   expect(reopened.version).toBe(stable.version);
+  expect(await preview.DB.getDailySchedule(id, date)).toMatchObject(schedule);
+  await preview.DB.saveDailySchedule({ ...schedule, coverImage: '', slots: [{ startTime: '10:00', activity: '登船' }] });
+  expect(await DB.getDailySchedule(id, date)).toMatchObject({
+    coverImage: '', slots: [{ startTime: '10:00', activity: '登船' }],
+  });
   expect(await preview.DB.getCharacter(id)).toMatchObject({ name: '旅人' });
   expect(await memories.MemoryNodeDB.getByCharId(id)).toContainEqual(memory);
   expect(await letters.listInvitations()).toContainEqual(letter);

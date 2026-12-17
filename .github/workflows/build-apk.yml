@@ -84,6 +84,11 @@ jobs:
           pnpm --dir "$APK_CANARY_DIR" exec tsc --noEmit --incremental false --pretty false
       - name: Check shared storage across both frontends
         run: pnpm exec vitest run utils/androidChannelStorage.test.ts --minWorkers=1 --maxWorkers=1
+      - name: Check launcher refresh and locked media in both channels
+        run: |
+          for source in "$GITHUB_WORKSPACE" "$APK_CANARY_DIR"; do
+            pnpm --dir "$source" exec vitest run utils/spaceManagerLock.test.ts utils/launcherSchedule.test.ts utils/launcherCharacterCard.test.ts utils/launcherIconPerf.test.ts --minWorkers=1 --maxWorkers=1
+          done
       - name: Check font backup compatibility
         run: |
           for source in "$GITHUB_WORKSPACE" "$APK_CANARY_DIR"; do

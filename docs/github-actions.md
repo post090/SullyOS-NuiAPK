@@ -6,6 +6,7 @@
 
 | 文件 | 触发时机 | 作用 |
 |------|----------|------|
+| `build-apk.yml` | 维护者手动触发 | Nui 双通道 APK。核对正式版和预览版的同库读写、桌面组件刷新、受锁图片、数据库迁移及包内文件树，上传草稿附件 |
 | `pr-labeler.yml` | `pull_request`（打开、更新、重开） | 按改动路径贴模块与平台标签，按有效改动行数贴五档规模标签 |
 | `on-close-cleanup.yml` | `issues` / `pull_request`（关闭） | 摘除 `needs triage`、`needs info`、`needs design` 流程标签 |
 | `pr-lockfile-guard.yml` | `pull_request`（动到 `pnpm-lock.yaml`） | 拦截指向仓库外部目录的本地 `link:` 依赖 |
