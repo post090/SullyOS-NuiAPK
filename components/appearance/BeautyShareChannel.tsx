@@ -82,7 +82,7 @@ interface Props {
   initialMaker?: DecorationWorkshop; initialCategory?: BeautyCategory;
 }
 export default function BeautyShareChannel({ presets, onExport, onImport, onBusyChange, onBack, targetCharacterId, onCustomize, onApplied, onCollaborationApplied, createDraft, onOpenWorkshop, initialMaker, initialCategory, onTrial, trialActive }: Props) {
-  const { characters, activeCharacterId, theme, updateTheme, customIcons, setCustomIcon, deleteAppearancePreset, removeCustomTheme, replaceAppearancePreset, customThemes=[], applyAppearancePreset, addCustomTheme, updateCharacter, setActiveCharacterId, openApp, closeApp } = useOS();
+  const { characters, activeCharacterId, theme, commitTheme, customIcons, setCustomIcon, deleteAppearancePreset, removeCustomTheme, replaceAppearancePreset, customThemes=[], applyAppearancePreset, addCustomTheme, updateCharacter, setActiveCharacterId, openApp, closeApp } = useOS();
   const libraryContext=targetCharacterId||initialCategory==='date'||initialCategory==='story'||initialCategory==='collaboration'?'chat':'appearance';
   const updateHints=useBeautyUpdateHints();
   const trackedOpen=useRef(false);
@@ -133,12 +133,12 @@ export default function BeautyShareChannel({ presets, onExport, onImport, onBusy
     setBusy(true); onBusyChange(true); setError('');
     try {
       if (category === 'collaboration') {await applyCollaboration(validateCollaborationAppearance({}));await DB.saveAsset('decoration_global_collaboration','');}
-      else if (category === 'story') await updateTheme({ storyAppearance: { preset: 'none' } });
+      else if (category === 'story') await commitTheme({ storyAppearance: { preset: 'none' } });
       else if (category === 'date' && targetCharacter) await updateCharacter(targetCharacter.id, { dateAppearance: { preset: 'none' } });
-      else if (category === 'schedule') await updateTheme({ scheduleCardAppearance: { preset: 'original', customCss: '' } });
-      else if (category === 'journal') await updateTheme({ journalAppearance: { preset: 'original', customCss: '' } });
+      else if (category === 'schedule') await commitTheme({ scheduleCardAppearance: { preset: 'original', customCss: '' } });
+      else if (category === 'journal') await commitTheme({ journalAppearance: { preset: 'original', customCss: '' } });
       else if (category === 'appearance') {
-        await updateTheme({ ...DEFAULT_PAPER_APPEARANCE, wallpaper: DEFAULT_WALLPAPER, skin: 'default', darkMode: false, launcherWidgets: {}, desktopDecorations: [], customFont: '', preserveCustomIconOutlines: false, nowPlayingWidgetLight: true });
+        await commitTheme({ ...DEFAULT_PAPER_APPEARANCE, wallpaper: DEFAULT_WALLPAPER, skin: 'default', darkMode: false, launcherWidgets: {}, desktopDecorations: [], customFont: '', preserveCustomIconOutlines: false, nowPlayingWidgetLight: true });
         for (const id of Object.keys(customIcons)) await setCustomIcon(id, undefined);
       } else if (targetCharacter) {
         const activeBubble = [...customThemes, ...Object.values(PRESET_THEMES)].find(item => item.id === (targetCharacter.bubbleStyle || theme.chatDefaultBubbleStyle || 'default')) || PRESET_THEMES.default;
@@ -393,10 +393,10 @@ export default function BeautyShareChannel({ presets, onExport, onImport, onBusy
         const key=await decorationSourceKey(received.preset);await DB.saveAsset('decoration_global_collaboration',key);await startBeautyUsage(key,'collaboration');
         setNotice('已应用到协同工作，所有协同窗口共用此外观');
       } else if(received.preset.parts.story){
-        await updateTheme({storyAppearance:{...received.preset.parts.story,name:received.name}});
+        await commitTheme({storyAppearance:{...received.preset.parts.story,name:received.name}});
         setNotice('已应用剧情界面美化');
       } else if(isAppDecoration(received.preset)){
-        const p=validateDecoration(received.preset).parts;await updateTheme({...p.schedule?{scheduleCardAppearance:p.schedule}:{},...p.journal?{journalAppearance:p.journal}:{}});
+        const p=validateDecoration(received.preset).parts;await commitTheme({...p.schedule?{scheduleCardAppearance:p.schedule}:{},...p.journal?{journalAppearance:p.journal}:{}});
         const key=await decorationSourceKey(received.preset);for(const part of ['schedule','journal'] as const)if(p[part]){await DB.saveAsset('decoration_global_'+part,key);await startBeautyUsage(key,'appearance:'+part);}setNotice('已同步全局 App 样式，内容保持不变');
       } else {
         const targets=applyAll?characters:characters.filter(item=>item.id===target);

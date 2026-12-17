@@ -1604,15 +1604,12 @@ const GroupChat: React.FC = () => {
     const triggerRoundRobin = async (currentMsgs: Message[], rerollOriginals?: Message[]) => {
 
         if (!activeGroup) return;
-        if (!apiConfig.apiKey) {
-            addToast('请先在设置里填好 API', 'error');
-            return;
-        }
         setIsTyping(true);
         const abort = new AbortController();
         abortRef.current = abort;
 
         const failed: string[] = [];
+        const unconfigured: string[] = [];
         let outputLimitNotice = '';
         let tokenPrompt = 0;
         let tokenCompletion = 0;
@@ -1625,6 +1622,11 @@ const GroupChat: React.FC = () => {
 
             for (const member of groupMembers) {
                 if (abort.signal.aborted) break;
+                const dialogueApi = resolveDialogueApi(apiConfig, member);
+                if (!isRunnableLlmApi(dialogueApi)) {
+                    unconfigured.push(member.name);
+                    continue;
+                }
                 const psycheActive = isGroupPsycheActive(activeGroup, member);
                 try {
                     // 每位成员基于"此刻"的群历史构建上下文——包含本轮先发言成员的新消息
@@ -1665,7 +1667,6 @@ const GroupChat: React.FC = () => {
                     const voicePrompt = voiceActive ? buildChatVoicePrompt(member) : '';
                     const prompt = `${header}${memberBlock.stable}\n\n${buildRoundRobinInstruction(member.name, { ...history, text: '（见下方独立消息历史）' }, emojiContextStr)}${htmlPromptExt}${psychePrompt ? `\n\n${psychePrompt}` : ''}${outputStylePrompt}${voicePrompt}\n`;
 
-                    const dialogueApi = resolveDialogueApi(apiConfig, member);
                     const memberStream = !!(dialogueApi.stream ?? apiConfig.stream ?? false);
                     const preview = memberStream && !groupMcpActive
                         ? startStreamPreview(abort.signal, (text, reasoning) => {
@@ -1775,11 +1776,16 @@ const GroupChat: React.FC = () => {
 
             if (abort.signal.aborted) {
                 addToast('已停止生成', 'info');
-            } else if (failed.length > 0) {
-                addToast(`${failed.join('、')} 本轮回复失败（已跳过）${outputLimitNotice ? `。${outputLimitNotice}` : ''}`, 'error');
+            } else if (failed.length || unconfigured.length) {
+                const problems = [
+                    unconfigured.length && `${unconfigured.join('、')} 缺少接口地址或模型`,
+                    failed.length && `${failed.join('、')} 本轮回复失败`,
+                    outputLimitNotice,
+                ];
+                addToast(problems.filter(Boolean).join('。'), 'error');
             }
             // 整轮跑完（未被手动停止）→ 触发成员日程修订（受 10 分钟 debounce 管）
-            if (!abort.signal.aborted) fireGroupScheduleRevisions();
+            if (!abort.signal.aborted && unconfigured.length + failed.length < groupMembers.length) fireGroupScheduleRevisions();
         } finally {
             setIsTyping(false);
             setStreamPreview(null);

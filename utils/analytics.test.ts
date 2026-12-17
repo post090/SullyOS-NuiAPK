@@ -15,6 +15,29 @@ const WEBSITE_ID = '00000000-0000-0000-0000-000000000000';
 const NOTICE_KEY = 'sullyos_notice_analytics_v1';
 const DISCLAIMER_KEY = 'sullyos_disclaimer_accepted';
 
+it('家园入住只记录生成与补全结果，不上传房间和活动', () => {
+    const code = readFileSync(path.resolve(__dirname, '../apps/room3d/Home3DSetupEntry.tsx'), 'utf8');
+    expect(code.match(/trackEvent\([^)]*\)/g)).toEqual([
+        "trackEvent(repair ? '家园补全日程位置' : '家园生成日程')",
+        "trackEvent(repair ? '家园补全日程位置失败' : '家园生成日程失败')",
+    ]);
+});
+
+it('日程跳转旅迹不上传行程编号或角色',()=>{
+    const source=readFileSync(path.resolve(__dirname,'../components/schedule/ScheduleCard.tsx'),'utf8');
+    expect(source.match(/trackEvent\([^)]*\)/g)).toEqual(["trackEvent('从日程打开行程册')"]);
+});
+
+it('栖居补记和来源只记录固定动作与结果，不带原话、物品或日期',()=>{
+    const code=['../apps/SmartHomeApp.tsx','../components/home/HomeChatReview.tsx']
+        .map(file=>readFileSync(path.resolve(__dirname,file),'utf8')).join('\n');
+    expect(code.match(/trackEvent\([^)]*\)/g)?.sort()).toEqual([
+        ...['手动核对补给失败','保存栖居记录失败','查看栖居来源','查看栖居来源失败','查看栖居来源失败','忽略栖居补记','忽略栖居补记失败'].map(name=>"trackEvent('"+name+"')"),
+        "trackEvent(result.changed ? '手动核对补给' : '手动核对补给失败')",
+        "trackEvent(result.changed ? '保存栖居记录' : '保存栖居记录失败')",
+    ].sort());
+});
+
 it('求职委托和练习事件限固定动作与结果，不携带岗位、正文、用户标识或错误原文',()=>{
     const code=['../apps/JobHuntApp.tsx','./jobDirectives.ts','./jobCheckIn.ts','./jobPractice.ts','./jobArchive.ts',
         ...['JobHuntPanelModal','JobAgenda','JobInbox','JobReview','JobArchivePanel','JobPositionRecords'].map(f=>'../components/chat/'+f+'.tsx')]

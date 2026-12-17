@@ -13,7 +13,7 @@ export function getHomeScheduleRooms(char?: HomeScheduleCharacter | null): reado
 
 export function homePositionLabel(slot: ScheduleSlot, char?: HomeScheduleCharacter | null): string {
     const position = slot.homePosition;
-    if (position?.kind === 'away') return `外出${slot.location && slot.location !== '外出' ? ` · ${slot.location}` : ''}`;
+    if (position?.kind === 'away') return `外出${slot.location && slot.location !== '外出' ? `　${slot.location}` : ''}`;
     if (position?.kind === 'home') {
         const rooms = char?.home3D?.rooms.length ? char.home3D.rooms : getHomeScheduleRooms(char);
         return rooms.find(room => room.id === position.roomId)?.name ?? '房间已变更，待补全';
@@ -31,10 +31,29 @@ export function parseHomePosition(value: unknown, rooms: readonly HomeScheduleRo
     return undefined;
 }
 
+export function needsHomePosition(slot: ScheduleSlot, rooms: readonly HomeScheduleRoom[]) {
+    return !slot.contractSourceId && !parseHomePosition(slot.homePosition, rooms)
+        && !(slot.unplanned && slot.activity === UNPLANNED_MIDNIGHT_SLOT.activity && !slot.homePosition);
+}
+
 export function hasHomeSchedulePositions(schedule: DailySchedule | null, char: HomeScheduleCharacter): boolean {
-    return !!schedule?.slots.length && schedule.slots.every(slot =>
-        !!parseHomePosition(slot.homePosition, char.home3D?.rooms.length ? char.home3D.rooms : getHomeScheduleRooms(char))
-        || (slot.unplanned === true && slot.activity === UNPLANNED_MIDNIGHT_SLOT.activity && !slot.homePosition));
+    if (schedule?.voyage) return true;
+    const rooms = getHomeScheduleRooms(char);
+    return !!schedule?.slots.length && !schedule.slots.some(slot => needsHomePosition(slot, rooms));
+}
+
+export function fillHomePositions(schedule: DailySchedule, rooms: readonly HomeScheduleRoom[], rows: unknown) {
+    if (!Array.isArray(rows)) return null;
+    const slots = [...schedule.slots];
+    const missing = new Set(slots.flatMap((slot,i) => needsHomePosition(slot, rooms) ? [i] : []));
+    for (const row of rows) {
+        if (!missing.delete(row?.index)) return null;
+        const slot = slots[row.index];
+        const place = resolveHomeSchedulePlace(rooms, row.homePosition, slot.location);
+        if (!place) return null;
+        slots[row.index] = { ...slot, homePosition: place.homePosition, location: slot.location || place.location };
+    }
+    return missing.size ? null : { ...schedule, slots };
 }
 
 export function resolveHomeSchedulePlace(

@@ -3,6 +3,7 @@ import {
   cfTokenRejectedMessage,
   describeAmsgSelfUpdate,
   explainCfTokenRejection,
+  isWorkerStartupRejection,
   parseAmsgSelfUpdateState,
   type AmsgSelfUpdateState,
 } from './amsgSelfUpdateState';
@@ -45,6 +46,18 @@ describe('parseAmsgSelfUpdateState', () => {
 });
 
 describe('describeAmsgSelfUpdate', () => {
+  it('启动校验失败只在详情保留堆栈，不把上次更新失败当作当前停机', () => {
+    const error = { code: 'UPLOAD_FAILED', message: '上传失败（10021: Uncaught ReferenceError: process is not defined at worker.bundle.js:4868:5）' };
+    const report = { supported: true, state: state({ lastOutcome: 'failed', lastError: error }) };
+    const line = describeAmsgSelfUpdate(report, NOW);
+    expect(line).toContain('上次检查 2 小时前');
+    expect(line).toContain('新版未通过启动校验（10021）');
+    expect(line).not.toContain('worker.bundle.js');
+    expect(report.state.lastError?.message).toContain('worker.bundle.js');
+    expect(isWorkerStartupRejection({ code: 'UPLOAD_FAILED', message: '110021' })).toBe(false);
+    expect(isWorkerStartupRejection({ code: 'FETCH_FAILED', message: '10021' })).toBe(false);
+  });
+
   it('没有自更新能力 → null，界面沿用原来的说明', () => {
     expect(describeAmsgSelfUpdate(null, NOW)).toBeNull();
     expect(describeAmsgSelfUpdate({ supported: false, state: null }, NOW)).toBeNull();

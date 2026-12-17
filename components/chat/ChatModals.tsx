@@ -160,10 +160,11 @@ interface ChatModalsProps {
     // Schedule
     scheduleData?: DailySchedule | null;
     isScheduleGenerating?: boolean;
-    onScheduleEdit?: (index: number, slot: ScheduleSlot) => void;
-    onScheduleDelete?: (index: number) => void;
+    scheduleEmptyLabel?: string;
+    onScheduleEdit?: (index: number, slot: ScheduleSlot) => void | Promise<void>;
+    onScheduleDelete?: (index: number) => void | Promise<void>;
     onScheduleReroll?: () => void;
-    onScheduleCoverChange?: (dataUrl: string) => void;
+    onScheduleCoverChange?: (dataUrl: string) => void | Promise<void>;
     onScheduleStyleChange?: (style: 'lifestyle' | 'mindful') => void;
     onPlayTheater?: (index: number) => void;
     // Schedule master toggle
@@ -319,7 +320,7 @@ const ChatModals: React.FC<ChatModalsProps> = ({
     chatVoiceEnabled, onToggleChatVoice, chatVoiceAutoPlay, onToggleChatVoiceAutoPlay, chatVoiceLang, onSetChatVoiceLang,
     memoEnabled, onToggleMemo,
     onGenerateVoice, voiceAvailable, onDownloadVoice, voiceDownloadable, voiceCollectable, onToggleVoiceFavorite, voiceFavorited,
-    scheduleData, isScheduleGenerating, onScheduleEdit, onScheduleDelete, onScheduleReroll, onScheduleCoverChange,
+    scheduleData, scheduleEmptyLabel, isScheduleGenerating, onScheduleEdit, onScheduleDelete, onScheduleReroll, onScheduleCoverChange,
     onScheduleStyleChange, onPlayTheater,
     isScheduleFeatureEnabled, onToggleScheduleFeature,
     isMemoryPalaceEnabled, isVectorizing, vectorizePendingCount, vectorizeProgress,
@@ -1209,31 +1210,12 @@ const ChatModals: React.FC<ChatModalsProps> = ({
 
             {/* Schedule Modal */}
             <Modal
-                isOpen={modalType === 'schedule'} title={`${activeCharacter?.name || '角色'}の日程/情绪`} onClose={() => setModalType('none')}
+                isOpen={modalType === 'schedule'} title={`${activeCharacter?.name || '角色'}的日程与情绪`} onClose={() => setModalType('none')}
             >
-                <div className="max-h-[70vh] overflow-y-auto -mx-2 px-2">
-                    {/* 总开关：关闭时不调副 API、不生成日程、不注入情绪 buff */}
-                    {onToggleScheduleFeature && (
-                        <div className="mb-4 bg-slate-50 border border-slate-200 rounded-2xl p-3">
-                            <div className="flex items-center justify-between">
-                                <div className="flex-1 min-w-0 pr-3">
-                                    <p className="text-xs font-bold text-slate-700">日程与情绪 Buff</p>
-                                    <p className="text-[10px] text-slate-500 leading-relaxed mt-0.5">
-                                        {isScheduleFeatureEnabled
-                                            ? '已开启：角色会有今日日程，并在聊天中带上当下情绪。'
-                                            : '已关闭：不调副 API，不生成日程，不注入情绪 buff。'}
-                                    </p>
-                                </div>
-                                <button
-                                    onClick={onToggleScheduleFeature}
-                                    aria-label="切换日程与情绪总开关"
-                                    className={`w-10 h-6 rounded-full p-1 transition-colors flex items-center flex-shrink-0 ${isScheduleFeatureEnabled ? 'bg-primary' : 'bg-slate-300'}`}
-                                >
-                                    <div className={`w-4 h-4 bg-white rounded-full shadow-sm transition-transform ${isScheduleFeatureEnabled ? 'translate-x-4' : ''}`}></div>
-                                </button>
-                            </div>
-                        </div>
-                    )}
+                <div className="max-h-[70vh] overflow-y-auto no-scrollbar -mx-2 px-2 [&_button:focus-visible]:ring-2 [&_button:focus-visible]:ring-primary [&_button:disabled]:opacity-50">
+                    {onToggleScheduleFeature && <div className="mb-4 rounded-2xl bg-slate-50 border border-slate-200 p-3">
+                        <SettingSwitchRow label="日程与情绪" checked={isScheduleFeatureEnabled} onToggle={onToggleScheduleFeature} />
+                    </div>}
 
                     {scheduleData?.voyage ? (
                         <ScheduleCard schedule={scheduleData} character={activeCharacter} />
@@ -1242,28 +1224,23 @@ const ChatModals: React.FC<ChatModalsProps> = ({
                             {/* Schedule Style Selector */}
                             {onScheduleStyleChange && (
                                 <div className="mb-4">
-                                    {!activeCharacter?.scheduleStyle && (
-                                        <div className="bg-amber-50 border border-amber-200 rounded-2xl p-3 mb-3">
-                                            <p className="text-xs text-amber-700 font-bold mb-1">请选择日程风格</p>
-                                            <p className="text-[11px] text-amber-600 leading-relaxed">
-                                                不同风格会影响角色的内心独白生成方式。选择后会自动重新生成今日日程。
-                                            </p>
-                                        </div>
-                                    )}
+                                    <h3 className="mb-2 text-xs font-semibold text-slate-600">日程风格</h3>
                                     <div className="flex gap-2">
                                         <button
+                                            aria-pressed={activeCharacter?.scheduleStyle === 'lifestyle'}
                                             onClick={() => onScheduleStyleChange('lifestyle')}
                                             disabled={isScheduleGenerating}
                                             className={`flex-1 py-2 px-3 rounded-xl text-xs font-bold transition-all border ${
-                                                (activeCharacter?.scheduleStyle || 'lifestyle') === 'lifestyle'
+                                                activeCharacter?.scheduleStyle === 'lifestyle'
                                                     ? 'bg-primary/10 border-primary/40 text-primary'
                                                     : 'bg-slate-50 border-slate-200 text-slate-500 hover:bg-slate-100'
                                             }`}
                                         >
                                             <span className="block text-sm mb-0.5">生活系</span>
-                                            <span className="block text-[10px] opacity-70 font-normal">虚构日常 · 跑步做饭逛街</span>
+                                            <span className="block text-[10px] opacity-70 font-normal">日常活动</span>
                                         </button>
                                         <button
+                                            aria-pressed={activeCharacter?.scheduleStyle === 'mindful'}
                                             onClick={() => onScheduleStyleChange('mindful')}
                                             disabled={isScheduleGenerating}
                                             className={`flex-1 py-2 px-3 rounded-xl text-xs font-bold transition-all border ${
@@ -1273,7 +1250,7 @@ const ChatModals: React.FC<ChatModalsProps> = ({
                                             }`}
                                         >
                                             <span className="block text-sm mb-0.5">意识系</span>
-                                            <span className="block text-[10px] opacity-70 font-normal">真实内心 · 不虚构不说谎</span>
+                                            <span className="block text-[10px] opacity-70 font-normal">内心独白</span>
                                         </button>
                                     </div>
                                 </div>
@@ -1288,23 +1265,22 @@ const ChatModals: React.FC<ChatModalsProps> = ({
                                     <div className="mb-4 bg-slate-50 border border-slate-200 rounded-2xl p-3">
                                         <div className="flex items-center justify-between mb-2">
                                             <span className="text-xs font-bold text-slate-600">每日时段数量</span>
-                                            <span className="text-xs font-black text-violet-600 tabular-nums">{sMin} ~ {sMax} 个</span>
+                                            <span className="text-xs font-black text-violet-600 tabular-nums">{sMin} 至 {sMax} 个</span>
                                         </div>
                                         <div className="space-y-2">
                                             <div className="flex items-center gap-2">
                                                 <span className="text-[10px] text-slate-400 w-7 shrink-0">最少</span>
-                                                <input type="range" min={5} max={15} step={1} value={sMin}
+                                                <input aria-label="最少时段" type="range" min={5} max={15} step={1} value={sMin}
                                                     onChange={e => { const v = parseInt(e.target.value); onScheduleConfigChange({ ...cfg, minSlots: v, maxSlots: Math.max(v, sMax) }); }}
                                                     className="flex-1 accent-violet-500" />
                                             </div>
                                             <div className="flex items-center gap-2">
                                                 <span className="text-[10px] text-slate-400 w-7 shrink-0">最多</span>
-                                                <input type="range" min={5} max={15} step={1} value={sMax}
+                                                <input aria-label="最多时段" type="range" min={5} max={15} step={1} value={sMax}
                                                     onChange={e => { const v = parseInt(e.target.value); onScheduleConfigChange({ ...cfg, minSlots: Math.min(sMin, v), maxSlots: v }); }}
                                                     className="flex-1 accent-violet-500" />
                                             </div>
                                         </div>
-                                        <p className="text-[10px] text-slate-400 mt-1.5">影响下一次生成 / 重新生成的日程时段条数（默认 5~7）。</p>
                                     </div>
                                 );
                             })()}
@@ -1313,39 +1289,38 @@ const ChatModals: React.FC<ChatModalsProps> = ({
                             {onScheduleConfigChange && (() => {
                                 const cfg = activeCharacter?.scheduleConfig || {};
                                 const mode = cfg.revisionMode === 'merged' || cfg.revisionMode === 'standalone' ? cfg.revisionMode : 'off';
-                                const MODES: { key: 'off' | 'merged' | 'standalone'; label: string; desc: string }[] = [
-                                    { key: 'off', label: '关闭', desc: '日程生成后一整天不变。' },
-                                    { key: 'merged', label: '顺风车', desc: '单聊搭情绪评估的车，零额外调用（推荐，需开启情绪评估）。', },
-                                    { key: 'standalone', label: '独立', desc: '单聊也走独立轻量调用，不依赖情绪评估。' },
+                                const MODES: { key: 'off' | 'merged' | 'standalone'; label: string }[] = [
+                                    { key: 'off', label: '关闭' },
+                                    { key: 'merged', label: '随情绪评估' },
+                                    { key: 'standalone', label: '独立评估' },
                                 ];
                                 return (
                                     <div className="mb-4 bg-slate-50 border border-slate-200 rounded-2xl p-3">
                                         <div className="flex items-center justify-between mb-2">
-                                            <span className="text-xs font-bold text-slate-600">事件改日程</span>
-                                            <span className="text-[10px] text-slate-400">聊天/群聊/通话/见面后自动微调</span>
+                                            <span className="text-xs font-bold text-slate-600">自动调整后续日程</span>
                                         </div>
                                         <div className="grid grid-cols-3 gap-1.5 mb-1.5">
                                             {MODES.map(m => (
-                                                <button key={m.key}
+                                                <button key={m.key} aria-pressed={mode === m.key}
                                                     onClick={() => onScheduleConfigChange({ ...cfg, revisionMode: m.key })}
                                                     className={`py-1.5 rounded-xl text-xs font-bold border transition ${mode === m.key ? 'bg-violet-500 text-white border-violet-500' : 'bg-white text-slate-500 border-slate-200'}`}>
                                                     {m.label}
                                                 </button>
                                             ))}
                                         </div>
-                                        <p className="text-[10px] text-slate-400 leading-relaxed">{MODES.find(m => m.key === mode)?.desc}只会调整今天「当前时刻之后」的时段，过去的不动。</p>
-                                        <label className="flex items-center justify-between mt-2 pt-2 border-t border-slate-200">
-                                            <span className="text-xs text-slate-600">家园世界的事也影响日程</span>
-                                            <input type="checkbox" checked={!!cfg.worldAffectsSchedule}
-                                                onChange={e => onScheduleConfigChange({ ...cfg, worldAffectsSchedule: e.target.checked })}
-                                                className="w-4 h-4 accent-violet-500" />
-                                        </label>
-                                        <p className="text-[10px] text-slate-400 mt-1">上面的模式是总开关：选「关闭」时，家园这个开关也不会生效。</p>
+                                        {mode === 'standalone' && <p className="text-[11px] text-slate-600 mt-2">单聊将单独调用模型</p>}
+                                        {mode === 'merged' && !activeCharacter?.emotionConfig?.enabled && <p className="text-[11px] text-amber-700 mt-2">单聊情绪评估未开启</p>}
+                                        {mode !== 'off' && <div className="mt-2 pt-2 border-t border-slate-200">
+                                            <SettingSwitchRow small label="家园事件也可调整日程" checked={cfg.worldAffectsSchedule}
+                                                onToggle={() => onScheduleConfigChange({ ...cfg, worldAffectsSchedule: !cfg.worldAffectsSchedule })} />
+                                        </div>}
                                     </div>
                                 );
                             })()}
 
                             <ScheduleCard
+                                key={scheduleData?.id || activeCharacter?.id}
+                                emptyLabel={scheduleEmptyLabel}
                                 schedule={scheduleData || null}
                                 character={activeCharacter}
                                 compact={false}
@@ -1356,9 +1331,6 @@ const ChatModals: React.FC<ChatModalsProps> = ({
                                 onPlayTheater={onPlayTheater}
                                 isGenerating={isScheduleGenerating}
                             />
-                            <p className="text-[10px] text-slate-400 text-center mt-3 leading-relaxed">
-                                点击日程项可编辑 · 长按可删除
-                            </p>
 
                             {/* 情绪 / 意识流 API — 与日程强制同步 */}
                             {activeCharacter && apiPresets && onAddApiPreset && onSaveEmotion && onClearBuffs && (

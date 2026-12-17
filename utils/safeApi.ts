@@ -27,7 +27,7 @@ import { fetchLlm } from './anthropicApi';
 import { isAnthropicEndpoint, readLlmResponseText, type LlmRequestInit, type LlmResponseInfo } from './llmEndpoint';
 import { normalizeAssistantCompletion, readAssistantMessage, splitInlineThinking } from './assistantThinking';
 import { summarizeHtmlErrorBody } from './networkFailureDiagnosis';
-import { createOutputLimitError, isEmptyCompletionAtOutputLimit, isOutputLimitError, readFinishReason, readRequestMaxTokens } from './outputLimit';
+import { createOutputLimitError, isEmptyCompletionAtOutputLimit, isOutputLimitError, isTruncatedCompletionAtOutputLimit, outputLimitIncompleteMessage, readFinishReason, readRequestMaxTokens } from './outputLimit';
 
 const log = makeDebugLogger('api', 'SafeAPI');
 
@@ -924,6 +924,14 @@ export async function safeFetchJson(
 export function extractContent(data: any): string {
     const msg = data?.choices?.[0]?.message;
     return splitInlineThinking(readAssistantMessage(msg).content).content.trim();
+}
+
+/** 会改动档案或日程的请求不能从半截正文中提取指令。 */
+export function extractCompleteContent(data: unknown, fixed = false): string {
+    if (isTruncatedCompletionAtOutputLimit(data)) {
+        throw createOutputLimitError({ finishReason: readFinishReason(data), fixed, message: outputLimitIncompleteMessage(fixed) });
+    }
+    return extractContent(data);
 }
 
 /**

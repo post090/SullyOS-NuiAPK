@@ -9,11 +9,11 @@ import catalogData from '../public/room3d/catalog.json';
 import {validateHome,type HomeAsset} from '../apps/room3d/model.js';
 const catalog=catalogData as HomeAsset[];
 const mocks = vi.hoisted(() => ({generate: vi.fn(), load: vi.fn(), generating: vi.fn(() => false), user: {name: '用户', chibiStudio: {home3D: {state: {selected: {}}, hair: {layers: {}, extras: []}}}}}));
-vi.mock('../context/OSContext', () => ({useOS: () => ({userProfile: mocks.user, apiConfig: {apiKey: 'test', baseUrl: 'https://test.invalid', model: 'test'}})}));
+vi.mock('../context/OSContext', () => ({useOS: () => ({userProfile: mocks.user, apiConfig: {apiKey: '', baseUrl: 'https://test.invalid', model: 'test'}})}));
 vi.mock('../components/character/HomeFigureStudio', () => ({default: () => null}));
 vi.mock('../apps/room3d/Home3DView', () => ({default: () => React.createElement('p', {'data-testid': 'scene'}, '家园')}));
 vi.mock('./dailySchedule', () => ({getDailyScheduleForChar: mocks.load}));
-vi.mock('./scheduleGenerator', () => ({isScheduleFeatureOn: (char: CharacterProfile) => !!char.scheduleFeatureEnabled, generateDailyScheduleForChar: mocks.generate, isScheduleGeneratingFor: mocks.generating}));
+vi.mock('./scheduleGenerator', () => ({isScheduleFeatureOn: (char: CharacterProfile) => !!char.scheduleFeatureEnabled, requestDailySchedule: mocks.generate, isScheduleGeneratingFor: mocks.generating}));
 vi.mock('./amsgStateSync', () => ({markAmsgStateDirty: vi.fn()}));
 (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
 const host = document.createElement('div'); document.body.appendChild(host);
@@ -47,12 +47,34 @@ describe('first home entry', () => {
         } finally {mocks.user.chibiStudio=saved;}
     });
     it('reminds for legacy schedules without automatically calling the API and allows postponing', async () => {
-        mocks.load.mockResolvedValue({slots: [{activity: '休息'}]});
+        mocks.load.mockResolvedValue({generatedAt: 1, slots: [{activity: '休息'}]});
         await render();
-        expect(host.textContent).toContain('重新生成并补全位置');
+        expect(host.textContent).toContain('补全房间位置');
         expect(mocks.generate).not.toHaveBeenCalled();
         const skip = [...host.querySelectorAll('button')].find(button => button.textContent?.includes('稍后'))!;
         act(() => skip.click()); expect(host.querySelector('[data-testid="scene"]')).not.toBeNull();
+    });
+    it('旅行时直接进入，不重做旅行日程',async()=>{
+        mocks.load.mockResolvedValue({voyage:{letterId:'travel'}, slots:[]});
+        await render();
+        expect(host.querySelector('[data-testid="scene"]')).not.toBeNull();
+        expect(mocks.generate).not.toHaveBeenCalled();
+    });
+    it('收到云端生成的房间位置后自动结束引导', async () => {
+        mocks.load.mockResolvedValueOnce(null).mockResolvedValueOnce({generatedAt: 1,slots:[{homePosition:{kind:'away'}}]});
+        await render();
+        expect(host.textContent).toContain('生成今日日程');
+        const {notifyDailyScheduleSaved} = await import('./scheduleEvents');
+        await act(async()=>notifyDailyScheduleSaved(character.id));
+        expect(host.querySelector('[data-testid="scene"]')).not.toBeNull();
+        expect(mocks.generate).not.toHaveBeenCalled();
+    });
+    it('读取失败时仍可先进入家园', async () => {
+        mocks.load.mockRejectedValue(new Error('read failed'));
+        await render();
+        expect(host.textContent).toContain('日程读取失败');
+        act(()=>[...host.querySelectorAll('button')].find(b=>b.textContent?.includes('稍后'))!.click());
+        expect(host.querySelector('[data-testid="scene"]')).not.toBeNull();
     });
     it('does not prompt for a disabled schedule', async () => {
         await render({...character, scheduleFeatureEnabled: false});
@@ -60,7 +82,7 @@ describe('first home entry', () => {
         expect(host.querySelector('[data-testid="scene"]')).not.toBeNull();
     });
     it('keeps the reminder visible when regeneration fails', async () => {
-        mocks.load.mockResolvedValue(null); mocks.generate.mockResolvedValue(null);
+        mocks.load.mockResolvedValue({generatedAt:1,slots:[{activity:'工作'}]}); mocks.generate.mockResolvedValue(null);
         await render();
         await act(async () => {host.querySelector<HTMLButtonElement>('.home-definition-submit')!.click();});
         expect(host.textContent).toContain('原日程已保留');
@@ -76,7 +98,7 @@ describe('first home entry', () => {
     it('requires a dedicated confirmed home figure instead of silently adopting the old chibi', async () => {
         mocks.load.mockResolvedValue(null);
         await render({...character, chibiStudio: {room: {state: {selected: {}}}}});
-        expect(host.querySelector('[aria-label="A的形象 · 去捏人"]')).not.toBeNull();
+        expect(host.querySelector('[aria-label="A的形象，去捏人"]')).not.toBeNull();
         expect(host.querySelector('[data-testid="scene"]')).toBeNull();
     });
 });

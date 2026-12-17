@@ -1,6 +1,9 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import type { OSTheme } from '../types';
+import { DB } from './db';
+import { saveThemeChange } from './themeStorage';
 
 // 桌面小组件图（OSTheme.launcherWidgets，槽位 tl / tr / wide；dsq 是方图的旧槽位，迁移成照片组件后清空）存的是 `blobref:` 令牌
 // （见 utils/blobRef.ts），二进制在 IndexedDB 里。令牌塞进裸 <img src> 就是一张裂图，所以：
@@ -19,13 +22,13 @@ const launcherWidgetSources = readdirSync(launcherWidgetDir, { recursive: true, 
 const imageWidgetsSource = readFileSync(path.join(launcherWidgetDir, 'builtin/ImageWidgets.tsx'), 'utf8');
 const widgetRegistrySource = readFileSync(path.join(launcherWidgetDir, 'widgetRegistry.tsx'), 'utf8');
 const appearanceSource = readFileSync(path.resolve(__dirname, '../apps/Appearance.tsx'), 'utf8');
-const osContextSource = readFileSync(path.resolve(__dirname, '../context/OSContext.tsx'), 'utf8');
+const base: OSTheme = {wallpaper:'old', hue:10, saturation:40, lightness:55, contentColor:'#fff', darkMode:false};
 
 describe('桌面小组件图的 blobref 读写路径', () => {
   it('上传后存的是令牌，不是 base64', () => {
     expect(appearanceSource).toContain('const blob = await processImageToBlob(file, { maxWidth: maxW, quality: 0.9 });');
     expect(appearanceSource).toContain('const ref = await putImageBlob(blob);');
-    expect(appearanceSource).toContain('updateTheme({ launcherWidgets: { ...current, [activeWidgetSlot]: ref } });');
+    expect(appearanceSource).toContain('await commitTheme({ launcherWidgets: { ...current, [activeWidgetSlot]: ref } });');
     expect(appearanceSource).not.toContain('const dataUrl = await processImage(file, { maxWidth: maxW, quality: 0.9 });');
   });
 
@@ -69,25 +72,57 @@ describe('桌面小组件图的 blobref 读写路径', () => {
     expect(appearanceSource).not.toContain('<img src={w[k]}');
   });
 
-  it('assets 表的 widget_<slot> 一律原样落库，不按 data: 前缀挑', () => {
-    expect(osContextSource).toContain('DB.saveAsset(`widget_${slot}`, val)');
-    // 旧写法：令牌不带 data: 前缀，会被这道判断整个跳过，assets 里一行都不落
-    expect(osContextSource).not.toContain("if (val && val.startsWith('data:'))");
-    const block = osContextSource.slice(
-      osContextSource.indexOf('// Save widget images to IndexedDB'),
-      osContextSource.indexOf("await DB.deleteAsset('widget_bl');"),
-    );
-    expect(block).toContain('if (val) {');
-    expect(block).not.toContain("startsWith('data:')");
+  it('槽位令牌原样写入素材表和主题，移除最后一张图片不会在重启后复活', async () => {
+    const widgets = { tl:'blobref:b_left', tr:'blobref:b_right', wide:'blobref:b_wide' };
+    const {next} = await saveThemeChange(base,{launcherWidgets:{...widgets,bl:'old',br:'old'}});
+    expect(next.launcherWidgets).toEqual(widgets);
+    for (const [slot,value] of Object.entries(widgets)) expect(await DB.getAsset('widget_'+slot)).toBe(value);
+    expect(JSON.parse(localStorage.getItem('os_theme')!).launcherWidgets).toEqual(widgets);
+    await saveThemeChange(next,{launcherWidgets:undefined});
+    for (const slot of ['tl','tr','wide','bl','br']) expect(await DB.getAsset('widget_'+slot)).toBeNull();
+    expect(JSON.parse(localStorage.getItem('os_theme')!).launcherWidgets).toBeUndefined();
   });
 
-  it('应用外观预设时把小组件图写进 assets（不写的话下次启动会被上一套主题盖回去）', () => {
-    expect(osContextSource).toContain('await DB.saveAsset(`widget_${slot}`, stored);');
+  it('应用外观预设替换图片，旧的锁屏指针、旧贴纸和未选中的槽位不再盖回去', async () => {
+    await DB.saveAsset('widget_tr','blobref:b_previous');
+    await DB.saveAsset('lock_wallpaper','https://example.test/old');
+    await DB.saveAsset('deco_old','data:image/png;base64,AA');
+    await saveThemeChange(base,{...base,launcherWidgets:{tl:'blobref:b_new'}},{name:'星空'});
+    expect(await DB.getAsset('widget_tl')).toBe('blobref:b_new');
+    for (const key of ['widget_tr','lock_wallpaper','deco_old']) expect(await DB.getAsset(key)).toBeNull();
   });
 
-  it('localStorage 镜像不剥令牌（os_theme 是孤儿清理的引用面之一）', () => {
-    // 剥 data: 是防 base64 撑爆 quota 的运行时兜底，令牌必须原样留在 os_theme 里，
-    // 否则这一面就没人引用了。
-    expect(osContextSource).toContain("cleanWidgets[k] = (v && v.startsWith('data:')) ? '' : v;");
+  it('主题空间不足时保留旧锁屏、图标与小组件，不动其它素材', async () => {
+    const keys = ['widget_tl','lock_wallpaper','icon_music','deco_a','chat_sound'];
+    for (const key of keys) await DB.saveAsset(key,'prior');
+    const prior = localStorage.getItem('os_theme');
+    const setItem = vi.spyOn(localStorage,'setItem').mockImplementationOnce(()=>{throw new Error('quota');});
+    try {
+      await expect(saveThemeChange(base, {...base, launcherWidgets:{tl:'blobref:b_changed'}}, {
+        name:'替换测试', icons:{music:'blobref:b_icon'}, clearIcons:true,
+      })).rejects.toThrow('主题保存失败');
+    } finally {
+      setItem.mockRestore();
+    }
+    for (const key of keys) expect(await DB.getAsset(key)).toBe('prior');
+    expect(localStorage.getItem('os_theme')).toBe(prior);
+  });
+
+  it('写入过程中素材事务中止，撤回本次设置，旧数据可继续使用', async () => {
+    await DB.saveAsset('widget_tl','before');
+    const prior = localStorage.getItem('os_theme');
+    const put = IDBObjectStore.prototype.put;
+    const abort = vi.spyOn(IDBObjectStore.prototype,'put').mockImplementationOnce(function(this:IDBObjectStore,value) {
+      const request = put.call(this,value);
+      request.addEventListener('success',()=>this.transaction.abort());
+      return request;
+    });
+    try {
+      await expect(saveThemeChange(base,{hue:37,launcherWidgets:{tl:'blobref:b_new'}})).rejects.toThrow();
+    } finally {
+      abort.mockRestore();
+    }
+    expect(localStorage.getItem('os_theme')).toBe(prior);
+    expect(await DB.getAsset('widget_tl')).toBe('before');
   });
 });

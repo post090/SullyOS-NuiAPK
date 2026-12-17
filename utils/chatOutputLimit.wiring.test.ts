@@ -17,17 +17,24 @@ const src = readFileSync(fileURLToPath(new URL('../hooks/useChatAI.ts', import.m
 
 /** 取某个 purpose 的那次 safeFetchJson 调用（往前看到最近的 safeFetchJson 开头）。 */
 const callFor = (purpose: string): string => {
-    const at = src.indexOf(`purpose: ${purpose} }`);
+    const label = `purpose: ${purpose}`;
+    const at = src.indexOf(label);
     expect(at, purpose).toBeGreaterThan(0);
+    expect(src.slice(at + label.length)).toMatch(/^\s*[,}]/);
+    expect(src.lastIndexOf('safeFetchJson(', at)).toBeGreaterThan(0);
     return src.slice(src.lastIndexOf('safeFetchJson(', at), at);
 };
 
 describe('私聊：达到输出上限没写出正文', () => {
     it('首轮回复不放行，外层 catch 弹出报错自检，聊天里只落一句短的', () => {
         expect(callFor("'聊天回复'")).not.toContain('__sullyAllowEmptyOutput');
-        expect(src).toMatch(/showError && \(\(e as any\)\?\.__sullyUpstreamStreamError \|\| isOutputLimitError\(e\)/);
+        expect(src).toContain('showError && (isOutputLimitError(e) || e?.__sullyUpstreamStreamError)');
+        expect(src).toContain("showError('聊天回复失败', errMsg, effectiveApi)");
         // 输出上限落短句，其它错误照旧
-        expect(src).toContain('showError && isOutputLimitError(e) ? outputLimitChatNote() : `[回复处理失败: ${errMsg}]`');
+        const failure = src.slice(src.indexOf("showError('聊天回复失败'"));
+        expect(failure).toMatch(/if \(isOutputLimitError\(e\)\) \{\s*const content = showError \? outputLimitChatNote\(\) : errMsg;/);
+        expect(failure.indexOf('outputLimitChatNote()')).toBeLessThan(failure.indexOf('[回复请求失败]'));
+        expect(failure).toContain('`[回复处理失败: ${errMsg}]`');
         // 自检看到的是完整的统一文案
         expect(formatUnknownError(createOutputLimitError({ maxTokens: 2000 }), '')).toContain(OUTPUT_LIMIT_MARKER);
     });

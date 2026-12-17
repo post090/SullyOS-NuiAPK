@@ -42,17 +42,8 @@ async function readGeneratedSchedule(
         const legacy = await DB.getDailySchedule(charId, legacyKey);
         if (!legacy || !belongsToToday(legacy)) continue;
 
-        const migrated: DailySchedule = {
-            ...legacy,
-            id: `${charId}_${localKey}`,
-            charId,
-            date: localKey,
-        };
-        await DB.saveDailySchedule(migrated);
-        // 搬走而不是复制：留着旧 key 的话，等角色当地日历翻到那个日期时会被
-        // 上面的命中分支再取一次，同一份日程就被当成两天用了。
-        await DB.deleteDailySchedule(charId, legacyKey);
-        return migrated;
+        const migrated = await DB.rekeyDailySchedule(charId, legacyKey, localKey, belongsToToday);
+        if (migrated) return migrated;
     }
     return null;
 }

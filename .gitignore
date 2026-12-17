@@ -122,3 +122,10 @@ AGENTS.md
 /art/chibi/princess-carry-2026/**/*.png
 /art/photo-mode-2026/**/*.png
 /art/toon-style-2026/**/*.png
+
+# Local attachments, notes, material packs and generated native projects
+/.codex-attachments/
+/HANDOFF-*-LOCAL.md
+/*.zip
+/.scan-*-tmp.mjs
+/android/

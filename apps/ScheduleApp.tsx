@@ -49,7 +49,7 @@ const notifyAI = () => window.dispatchEvent(new Event(AI_CHANGED));
 const rowId = (kind: string, id: string) => 'time-contract-' + kind + '-' + id;
 
 export default function ScheduleApp() {
-    const { closeApp, openApp, theme, updateTheme, characters, characterGroups, activeCharacterId, userProfile, apiConfig, addToast } = useOS();
+    const { closeApp, openApp, theme, commitTheme, characters, characterGroups, activeCharacterId, userProfile, apiConfig, addToast } = useOS();
     const { requestConfirm, confirmDialog } = useConfirmDialog();
     const today = useLocalDateKey();
     const appearance = resolveTimeContractTheme(theme.scheduleAppTheme);
@@ -299,7 +299,7 @@ export default function ScheduleApp() {
                 <strong>{proposal ? '待确认的约定' : '角色日程约定'} · {char?.name || '角色已移除'}</strong>
             </div>
             <div className="tc-appointment-body">
-                <span>{appt.activity} · {date} <span className="tc-appointment-zone">{appt.time}（{tzShortLabel(appt.timeZone)}）</span></span>
+                <span>{appt.activity} <span className="ml-1">{date}</span> <span className="tc-appointment-zone">{appt.time}（{tzShortLabel(appt.timeZone)}）</span></span>
                 {preview && (preview.date !== date || preview.time !== appt.time) && <span className="tc-appointment-local">角色当地 {preview.date} {preview.time}{preview.date !== date && '（跨日）'}</span>}
             </div>
             {proposal && <div className="tc-actions">
@@ -315,7 +315,7 @@ export default function ScheduleApp() {
                 const pins = {...theme.timeContractPinnedCovers};
                 if (pins[scope] === entry.record.id) delete pins[scope]; else pins[scope] = entry.record.id;
                 try {
-                    await updateTheme({timeContractPinnedCovers:pins});
+                    await commitTheme({timeContractPinnedCovers:pins});
                     trackDiaryEvent('选择分册封面',{mode:pins[scope] ? 'pinned' : 'auto',outcome:'success'}); setMenu(null);
                 }
                 catch { trackDiaryEvent('选择分册封面',{mode:pins[scope] ? 'pinned' : 'auto',outcome:'failed'}); addToast('封面选择未保存，请再试一次','error'); }

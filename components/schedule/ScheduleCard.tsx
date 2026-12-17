@@ -1,6 +1,9 @@
 
-import React, { useState, useRef } from 'react';
-import { DailySchedule, ScheduleSlot, ScheduleRevision, CharacterProfile, OSTheme } from '../../types';
+import React, { useState, useRef, useEffect } from 'react';
+import ScheduleItemDialog from './ScheduleItemDialog';
+import { appShortcutLaunch } from '../../utils/appShortcutLaunch';
+import { trackEvent } from '../../utils/analytics';
+import { AppID, DailySchedule, ScheduleSlot, ScheduleRevision, CharacterProfile, OSTheme } from '../../types';
 import { getCurrentScheduleSlotIndex, getScheduleWallClock } from '../../utils/scheduleTime';
 import { useTickingNow } from '../../hooks/useTickingNow';
 import { resolveCharTimeZone, tzShortLabel } from '../../utils/timezone';
@@ -20,8 +23,8 @@ interface ScheduleCardProps {
     character: CharacterProfile | null;
     contentColor?: string;
     compact?: boolean; // widget mode (no editing)
-    onEdit?: (index: number, slot: ScheduleSlot) => void;
-    onDelete?: (index: number) => void;
+    onEdit?: (index: number, slot: ScheduleSlot) => void | Promise<void>;
+    onDelete?: (index: number) => void | Promise<void>;
     onReroll?: () => void;
     onCoverImageChange?: (imageRef: string) => void | Promise<void>;
     onPlayTheater?: (index: number) => void; // 点某个「已过去/正在进行」时段的播放按钮 → 小剧场
@@ -53,17 +56,13 @@ const lightSurfacePalette = (hue: number): ScheduleCardPalette => ({
     isOriginal: true,
 });
 
-const formatDate = (now: Date): string => {
-    const days = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
-    const months = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
-    return `${months[now.getMonth()]} ${now.getDate()} · ${days[now.getDay()]}`;
-};
+const formatDate = (now: Date) => now.toLocaleDateString('zh-CN', {month:'short',day:'numeric',weekday:'short'});
 
 const formatClock = (now: Date): string =>
     `${now.getHours().toString().padStart(2, '0')}:${now.getMinutes().toString().padStart(2, '0')}`;
 
-export const ScheduleCardView: React.FC<ScheduleCardProps & {theme:OSTheme;previewNow?:Date}> = ({
-    theme,previewNow,
+export const ScheduleCardView: React.FC<ScheduleCardProps & {theme:OSTheme;previewNow?:Date;openVoyage?:()=>void}> = ({
+    theme,previewNow,openVoyage,
     schedule,
     emptyLabel = '暂无日程',
     character,
@@ -78,29 +77,23 @@ export const ScheduleCardView: React.FC<ScheduleCardProps & {theme:OSTheme;previ
     lightSurface = false,
 }) => {
     const { requestConfirm, confirmDialog } = useConfirmDialog({ portal: true });
-    const [editingIdx, setEditingIdx] = useState<number | null>(null);
+    const [selection, setSelection] = useState<{ slot: ScheduleSlot; edit: boolean } | null>(null);
     const [openRevKey, setOpenRevKey] = useState<string | null>(null);
     const [showRevLog, setShowRevLog] = useState(false);
-    const [editTime, setEditTime] = useState('');
-    const [editActivity, setEditActivity] = useState('');
-    const [editDesc, setEditDesc] = useState('');
-    const [editEmoji, setEditEmoji] = useState('');
-    const [editHomePosition, setEditHomePosition] = useState<string | null>(null);
     const coverInputRef = useRef<HTMLInputElement>(null);
     const [coverUploadError, setCoverUploadError] = useState('');
 
-    // 长按菜单状态：记录哪一条日程被长按触发 action sheet（修改 / 删除）
-    const [actionIdx, setActionIdx] = useState<number | null>(null);
     const longPressTimerRef = useRef<number | null>(null);
     const longPressTriggeredRef = useRef(false);
     const LONG_PRESS_MS = 500;
+    useEffect(() => () => cancelLongPress(),[schedule]);
 
-    const startLongPress = (idx: number) => {
+    const startLongPress = (slot: ScheduleSlot) => {
         longPressTriggeredRef.current = false;
         if (longPressTimerRef.current) window.clearTimeout(longPressTimerRef.current);
         longPressTimerRef.current = window.setTimeout(() => {
             longPressTriggeredRef.current = true;
-            setActionIdx(idx);
+            setSelection({slot,edit:false});
         }, LONG_PRESS_MS);
     };
 
@@ -125,31 +118,6 @@ export const ScheduleCardView: React.FC<ScheduleCardProps & {theme:OSTheme;previ
     const coverImage = schedule?.coverImage;
     const homeRooms = character?.home3D?.rooms.length ? character.home3D.rooms : getHomeScheduleRooms(character);
 
-    const startEdit = (idx: number, slot: ScheduleSlot) => {
-        setEditingIdx(idx);
-        setEditTime(slot.startTime);
-        setEditActivity(slot.activity);
-        setEditDesc(slot.description || '');
-        setEditHomePosition(null);
-        setEditEmoji(slot.emoji || '');
-    };
-
-    const saveEdit = () => {
-        if (editingIdx !== null && onEdit) {
-            const room = homeRooms.find(room => room.id === editHomePosition);
-            onEdit(editingIdx, {
-                startTime: editTime,
-                activity: editActivity,
-                description: editDesc || undefined,
-                emoji: editEmoji || undefined,
-                ...(editHomePosition !== null && {
-                homePosition: editHomePosition === '__away' ? {kind: 'away'} : room ? {kind: 'home', roomId: room.id} : undefined,
-                location: editHomePosition === '__away' ? '外出' : room?.name,
-                }),
-            });
-        }
-        setEditingIdx(null);
-    };
 
     const handleCoverUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
         const file = e.target.files?.[0];
@@ -178,7 +146,6 @@ export const ScheduleCardView: React.FC<ScheduleCardProps & {theme:OSTheme;previ
     // 用户本来就选了浅色配色时照用；深色配色嵌进浅色面板太突兀，换成浅色版
     const useLightSurface = lightSurface && isDarkChosenPalette;
     const palette = useLightSurface ? lightSurfacePalette(theme.hue || 260) : chosenPalette;
-    const isDarkScheduleSurface = !useLightSurface && isDarkChosenPalette;
     const contentColor = palette.text;
     const accentHsl = palette.accent;
     const accentBg = palette.accentSoft;
@@ -194,7 +161,7 @@ export const ScheduleCardView: React.FC<ScheduleCardProps & {theme:OSTheme;previ
 
     return (
         <div
-            className="sully-schedule-root sully-schedule-card relative rounded-3xl overflow-hidden shadow-2xl"
+            className="sully-schedule-root sully-schedule-card relative rounded-3xl overflow-hidden shadow-2xl [&_button:focus-visible]:ring-2 [&_button:focus-visible]:ring-current [&_button:disabled]:opacity-50 [&_input:focus-visible]:ring-2 [&_input:focus-visible]:ring-current"
             style={{
                 ...scheduleVars,
                 background: palette.background,
@@ -207,10 +174,10 @@ export const ScheduleCardView: React.FC<ScheduleCardProps & {theme:OSTheme;previ
             <div className="sully-schedule-header relative px-5 pt-5 pb-3 flex items-start justify-between">
                 <div>
                     <div className="flex items-center gap-2 mb-1">
-                        <span className="text-[10px] font-bold tracking-[0.2em] uppercase opacity-50">Daily</span>
+                        <span className="text-[10px] font-bold tracking-[0.2em] uppercase opacity-50">{schedule?.voyage ? '旅迹' : '今日'}</span>
                         <div className="h-px flex-1 opacity-20" style={{ background: contentColor }}></div>
                     </div>
-                    <h2 className="text-2xl font-black tracking-tight" style={{ color: accentHsl }}>Schedule</h2>
+                    <h2 className="text-2xl font-black tracking-tight" style={{ color: accentHsl }}>{schedule?.voyage ? '行程' : '日程'}</h2>
                     {/* 时段行写的是「这件事几点开始」，这里补一个真正的当前时间，
                         否则只能拿 NOW 那行的数字当钟读 */}
                     <div className="flex items-baseline gap-1.5 mt-0.5">
@@ -238,13 +205,14 @@ export const ScheduleCardView: React.FC<ScheduleCardProps & {theme:OSTheme;previ
                             {charTzName}
                         </span>
                     )}
-                    {!compact && onReroll && (
+                    {schedule?.voyage && openVoyage && <button onClick={openVoyage} className="rounded-full text-xs font-semibold px-3 py-1.5 border hover:opacity-80 active:scale-95" style={{background:accentBg,borderColor:palette.line}}>查看行程册</button>}
+                    {!schedule?.voyage && !compact && onReroll && !!schedule?.slots.length && (
                         <button
                             onClick={async () => {
-                                if (schedule?.slots?.length) {
+                                if (schedule?.generatedAt && schedule.slots.length) {
                                     const confirmed = await requestConfirm({
                                         title: '重新生成今日日程？',
-                                        message: `当前的 ${schedule.slots.length} 条日程安排将被覆盖。`,
+                                        message: '今日已生成的安排将被替换，固定约定保留。',
                                         confirmText: '重新生成',
                                         variant: 'warning',
                                     });
@@ -252,7 +220,7 @@ export const ScheduleCardView: React.FC<ScheduleCardProps & {theme:OSTheme;previ
                                 }
                                 onReroll();
                             }}
-                            disabled={isGenerating}
+                            disabled={isGenerating || !!selection}
                             className="text-[10px] font-bold px-2 py-0.5 rounded-full border transition-all active:scale-95 disabled:opacity-30"
                             style={{ background: accentBg, borderColor: palette.line }}
                         >
@@ -294,11 +262,11 @@ export const ScheduleCardView: React.FC<ScheduleCardProps & {theme:OSTheme;previ
                     </div>
 
                     {/* Cover image upload (non-compact) */}
-                    {!compact && !!schedule?.generatedAt && onCoverImageChange && (
+                    {!compact && !schedule?.voyage && !!schedule?.generatedAt && onCoverImageChange && (
                         <button
                             onClick={() => coverInputRef.current?.click()}
                             className="absolute top-2 right-2 z-20 w-6 h-6 rounded-full bg-black/40 flex items-center justify-center text-white/60 hover:text-white/90 transition-colors text-[10px]"
-                            title="更换看板图"
+                            aria-label="更换看板图" title="更换看板图"
                         >
                             ✎
                         </button>
@@ -318,58 +286,15 @@ export const ScheduleCardView: React.FC<ScheduleCardProps & {theme:OSTheme;previ
                             const isCurrent = idx === currentIdx;
                             const isPast = currentIdx >= 0 && idx < currentIdx;
                             const isFuture = !isPast && !isCurrent; // 还没到的时段：按钮灰着，点了给提示
-                            const isEditing = editingIdx === idx && !slot.contractSourceId;
                             // ⑦ 该时段命中的修订（被事件改过/新增的时段打角标）
                             const slotRevs = revisionsForSlot(schedule.revisions, slot.startTime);
 
-                            if (isEditing && !compact) {
-                                return (
-                                    <div key={idx} className="sully-schedule-item p-3 rounded-xl border" style={{ background: accentBg, borderColor: palette.line }}>
-                                        <div className="flex gap-2 mb-2">
-                                            <input
-                                                type="time"
-                                                value={editTime}
-                                                onChange={e => setEditTime(e.target.value)}
-                                                style={{ background: cardBg, color: palette.text, borderColor: palette.line, colorScheme: isDarkScheduleSurface ? 'dark' : 'light' }}
-                                                className="rounded-lg px-2 py-1 text-xs font-mono w-24 border focus:outline-none"
-                                            />
-                                            <input
-                                                value={editEmoji}
-                                                onChange={e => setEditEmoji(e.target.value)}
-                                                placeholder="emoji"
-                                                style={{ background: cardBg, color: palette.text, borderColor: palette.line }}
-                                                className="rounded-lg px-2 py-1 text-xs w-14 border focus:outline-none text-center placeholder:text-current placeholder:opacity-45"
-                                            />
-                                        </div>
-                                        <input
-                                            value={editActivity}
-                                            onChange={e => setEditActivity(e.target.value)}
-                                            placeholder="活动"
-                                            style={{ background: cardBg, color: palette.text, borderColor: palette.line }}
-                                            className="w-full rounded-lg px-2 py-1 text-sm font-bold mb-1 border focus:outline-none placeholder:text-current placeholder:opacity-45"
-                                        />
-                                        <input
-                                            value={editDesc}
-                                            onChange={e => setEditDesc(e.target.value)}
-                                            placeholder="描述 (可选)"
-                                            style={{ background: cardBg, color: palette.text, borderColor: palette.line }}
-                                            className="w-full rounded-lg px-2 py-1 text-xs border focus:outline-none opacity-80 placeholder:text-current placeholder:opacity-45"
-                                        />
-                                        {homeRooms.length > 0 && <select aria-label="日程所在房间" value={editHomePosition ?? (slot.homePosition?.kind === 'away' ? '__away' : slot.homePosition?.roomId || '')} onChange={event => setEditHomePosition(event.target.value)} style={{ background: cardBg, color: palette.text, borderColor: palette.line, colorScheme: isDarkScheduleSurface ? 'dark' : 'light' }} className={`w-full rounded-lg border px-2 py-2 text-xs mt-2 focus:outline-none ${isDarkScheduleSurface ? '[&_option]:bg-[#161428] [&_option]:text-white' : '[&_option]:bg-white [&_option]:text-slate-800'}`}><option value="">位置待补全</option><option value="__away">外出</option>{homeRooms.map(room => <option key={room.id} value={room.id}>{room.name}</option>)}</select>}
-                                        <div className="flex gap-2 mt-2">
-                                            <button onClick={saveEdit} style={{ background: cardBg, color: palette.text, borderColor: palette.line }} className="text-[10px] font-bold px-3 py-1 rounded-lg border hover:opacity-90 transition-opacity">保存</button>
-                                            <button onClick={() => setEditingIdx(null)} style={{ background: cardBg, color: palette.text, borderColor: palette.line }} className="text-[10px] font-bold px-3 py-1 rounded-lg border opacity-75 hover:opacity-100 transition-opacity">取消</button>
-                                        </div>
-                                    </div>
-                                );
-                            }
-
-                            const editable = !compact && !!onEdit && !slot.contractSourceId;
+                            const editable = !compact && !!onEdit && !slot.contractSourceId && !schedule.voyage && !selection && !isGenerating;
                             const pressHandlers = editable ? {
                                 onPointerDown: (e: React.PointerEvent) => {
                                     // 只对主指针（鼠标左键 / 触屏首指）起反应，忽略右键
                                     if (e.button !== undefined && e.button !== 0) return;
-                                    startLongPress(idx);
+                                    startLongPress(slot);
                                 },
                                 onPointerUp: () => cancelLongPress(),
                                 onPointerLeave: () => cancelLongPress(),
@@ -380,7 +305,7 @@ export const ScheduleCardView: React.FC<ScheduleCardProps & {theme:OSTheme;previ
                                         longPressTriggeredRef.current = false;
                                         return;
                                     }
-                                    startEdit(idx, slot);
+                                    setSelection({slot,edit:true});
                                 },
                                 // 屏蔽原生长按右键菜单，避免与自定义长按冲突
                                 onContextMenu: (e: React.MouseEvent) => e.preventDefault(),
@@ -401,7 +326,7 @@ export const ScheduleCardView: React.FC<ScheduleCardProps & {theme:OSTheme;previ
                                         </span>
                                         {isCurrent && (
                                             <span className="text-[8px] font-bold px-1.5 py-0.5 rounded-full mt-0.5 animate-pulse" style={{ background: accentHsl, color: cardBg }}>
-                                                NOW
+                                                此刻
                                             </span>
                                         )}
                                     </div>
@@ -449,7 +374,7 @@ export const ScheduleCardView: React.FC<ScheduleCardProps & {theme:OSTheme;previ
                                                 <span className="flex-shrink-0 text-[9px] opacity-60" title="按计划完成">✓</span>
                                             )}
                                         </div>
-                                        {slot.contractSourceId && <p className="text-[11px] opacity-70 mt-1">固定约定 · 在时光契约中编辑</p>}
+                                        {slot.contractSourceId && <p className="text-[11px] opacity-70 mt-1">时光契约</p>}
                                         {slot.homePosition && <p className="text-[11px] opacity-60 mt-1">{homePositionLabel(slot, character)}</p>}
                                         {slot.description && (
                                             <p className="sully-schedule-description text-[11px] opacity-50 mt-0.5 leading-tight">{slot.description}</p>
@@ -458,7 +383,10 @@ export const ScheduleCardView: React.FC<ScheduleCardProps & {theme:OSTheme;previ
 
                                     {/* 小剧场播放按钮：全程都在，已过去/正在进行的可点（▶ 生成 / ↻ 重看）；
                                         还没到的时段灰着，点了冒个「还没到这个时间哦」的小提示。 */}
-                                    {!compact && !slot.contractSourceId && onPlayTheater && (
+                                    {editable && <button aria-label={'编辑或删除 '+slot.startTime+' '+slot.activity} aria-haspopup="dialog"
+                                        className="shrink-0 rounded-xl px-2 py-1 font-bold hover:bg-white/10 active:scale-95"
+                                        onPointerDown={event=>event.stopPropagation()} onClick={event=>{event.stopPropagation(); setSelection({slot,edit:false});}}>⋯</button>}
+                                    {!schedule.voyage && !compact && !slot.contractSourceId && onPlayTheater && (
                                         <ScheduleTheaterButton slot={slot} future={isFuture} onPress={cancelLongPress}
                                             onPlay={() => { longPressTriggeredRef.current = false; onPlayTheater(idx); }} />
                                     )}
@@ -473,7 +401,7 @@ export const ScheduleCardView: React.FC<ScheduleCardProps & {theme:OSTheme;previ
                                                     <div className="flex items-center gap-1 mb-1">
                                                         <span className="text-[10px]">{REVISION_SOURCE_ICON[rev.source]}</span>
                                                         <span className="text-[9px] opacity-50">
-                                                            {REVISION_SOURCE_LABEL[rev.source]}{rev.sourceLabel ? ` · ${rev.sourceLabel}` : ''} · {new Date(rev.at).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })}
+                                                            {REVISION_SOURCE_LABEL[rev.source]}{rev.sourceLabel ? `　${rev.sourceLabel}` : ''}　{new Date(rev.at).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })}
                                                         </span>
                                                     </div>
                                                     {hits.map((c, ci) => (
@@ -503,19 +431,11 @@ export const ScheduleCardView: React.FC<ScheduleCardProps & {theme:OSTheme;previ
                     ) : (
                         <div className="py-12 text-center">
                             <p className="text-xs opacity-60">{emptyLabel}</p>
-                            {onReroll && (
-                                <button onClick={onReroll} className="mt-2 text-xs font-bold opacity-50 hover:opacity-80 transition-opacity" style={{ color: accentHsl }}>
+                            {onReroll && !schedule?.voyage && (
+                                <button disabled={isGenerating} onClick={onReroll} className="mt-2 text-xs font-bold opacity-50 hover:opacity-80 transition-opacity" style={{ color: accentHsl }}>
                                     生成今日日程
                                 </button>
                             )}
-                        </div>
-                    )}
-
-                    {/* OFFLINE footer */}
-                    {schedule && schedule.slots.length > 0 && (
-                        <div className="pt-2 pl-3">
-                            <span className="text-[10px] font-bold tracking-widest opacity-20">OFFLINE</span>
-                            <p className="text-[10px] opacity-15">就寝</p>
                         </div>
                     )}
 
@@ -535,7 +455,7 @@ export const ScheduleCardView: React.FC<ScheduleCardProps & {theme:OSTheme;previ
                                         <div key={rev.id} className="px-3 py-2 rounded-xl border border-white/10" style={{ background: 'rgba(255,255,255,0.04)' }}>
                                             <div className="flex items-center gap-1.5 mb-0.5">
                                                 <span className="text-[10px]">{REVISION_SOURCE_ICON[rev.source]}</span>
-                                                <span className="text-[9px] font-bold opacity-60">{REVISION_SOURCE_LABEL[rev.source]}{rev.sourceLabel ? ` · ${rev.sourceLabel}` : ''}</span>
+                                                <span className="text-[9px] font-bold opacity-60">{REVISION_SOURCE_LABEL[rev.source]}{rev.sourceLabel ? `　${rev.sourceLabel}` : ''}</span>
                                                 <span className="text-[9px] opacity-35 ml-auto">{new Date(rev.at).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })}</span>
                                             </div>
                                             <p className="text-[10px] opacity-70 leading-snug mb-1">「{rev.reason}」</p>
@@ -563,63 +483,9 @@ export const ScheduleCardView: React.FC<ScheduleCardProps & {theme:OSTheme;previ
                 </div>
 
             </div>
-
-            {/* 长按菜单：修改 / 删除 */}
-            {actionIdx !== null && schedule && schedule.slots[actionIdx] && (
-                <div
-                    className="absolute inset-0 z-30 flex items-end sm:items-center justify-center bg-black/40 backdrop-blur-sm"
-                    onClick={() => setActionIdx(null)}
-                >
-                    <div
-                        className="w-full sm:w-64 bg-white text-slate-800 rounded-t-2xl sm:rounded-2xl shadow-2xl overflow-hidden"
-                        onClick={(e) => e.stopPropagation()}
-                    >
-                        <div className="px-4 py-3 border-b border-slate-100">
-                            <p className="text-xs text-slate-400">日程项</p>
-                            <p className="text-sm font-bold text-slate-700 truncate">
-                                {schedule.slots[actionIdx].startTime} · {schedule.slots[actionIdx].activity}
-                            </p>
-                        </div>
-                        <button
-                            className="w-full py-3 text-sm font-bold text-slate-700 hover:bg-slate-50 transition-colors"
-                            onClick={() => {
-                                const i = actionIdx;
-                                setActionIdx(null);
-                                if (i !== null && schedule) startEdit(i, schedule.slots[i]);
-                            }}
-                        >
-                            修改
-                        </button>
-                        <button
-                            className="w-full py-3 text-sm font-bold text-red-500 border-t border-slate-100 hover:bg-red-50 transition-colors"
-                            onClick={async () => {
-                                const i = actionIdx;
-                                setActionIdx(null);
-                                if (i !== null && onDelete) {
-                                    const targetSlot = schedule.slots[i];
-                                    const confirmed = await requestConfirm({
-                                        title: '删除这条日程？',
-                                        message: targetSlot
-                                            ? `确定删除「${targetSlot.startTime} · ${targetSlot.activity}」吗？`
-                                            : '确定删除这条日程安排吗？',
-                                        confirmText: '删除',
-                                        variant: 'danger',
-                                    });
-                                    if (confirmed) onDelete(i);
-                                }
-                            }}
-                        >
-                            删除
-                        </button>
-                        <button
-                            className="w-full py-3 text-sm text-slate-400 border-t border-slate-100 hover:bg-slate-50 transition-colors"
-                            onClick={() => setActionIdx(null)}
-                        >
-                            取消
-                        </button>
-                    </div>
-                </div>
-            )}
+            {selection && schedule && !schedule.voyage && onEdit && <ScheduleItemDialog
+                {...selection} schedule={schedule} rooms={homeRooms} onEdit={onEdit} onDelete={onDelete} onClose={() => setSelection(null)}
+            />}
 
             {/* Decorative elements */}
             <div className="absolute top-3 left-3 opacity-10 pointer-events-none">
@@ -635,5 +501,15 @@ export const ScheduleCardView: React.FC<ScheduleCardProps & {theme:OSTheme;previ
     );
 };
 
-const ScheduleCard:React.FC<ScheduleCardProps> = props => {const {theme}=useOS();return <><ScheduleCustomCssStyle/><ScheduleCardView {...props} theme={theme}/></>;};
+const ScheduleCard: React.FC<ScheduleCardProps> = props => {
+    const {theme,openApp} = useOS();
+    const schedule = props.schedule;
+    const openVoyage = () => {
+        if (!schedule?.voyage) return;
+        appShortcutLaunch.request({appId:AppID.Voyage, characterId:schedule.charId, resourceId:schedule.voyage.letterId});
+        openApp(AppID.Voyage);
+        trackEvent('从日程打开行程册');
+    };
+    return <><ScheduleCustomCssStyle/><ScheduleCardView {...props} theme={theme} openVoyage={openVoyage}/></>;
+};
 export default ScheduleCard;

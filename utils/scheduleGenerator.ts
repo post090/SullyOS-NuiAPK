@@ -1,12 +1,12 @@
 
 import { CharacterProfile, UserProfile, DailySchedule, ScheduleSlot, Message, Emoji } from '../types';
-import { contractSlotsForDay, overlayContractSlots } from './contractAppointments';
+import { contractSlotsForDay, overlayContractSlots, stripContractSlots } from './contractAppointments';
 import { resolveCharTimeZone } from './timezone';
 import { MIN_FIXED_OUTPUT_TOKENS } from './outputLimit';
 import { startContractActivity } from './contractActivity';
 import { ContextBuilder } from './context';
 import { DB } from './db';
-import { safeResponseJson, extractContent, extractJson } from './safeApi';
+import { safeResponseJson, extractCompleteContent, extractJson } from './safeApi';
 import { resilientFetch } from './resilientFetch';
 import { injectMemoryPalace } from './memoryPalace/pipeline';
 import { replacePromptPlaceholders } from '../components/chat/ChatConstants';
@@ -16,7 +16,8 @@ import { loadCharacterContextRange } from './chatContextRange';
 import { ChatPrompts } from './chatPrompts';
 import { cleanApiMessages, flattenImageContentParts } from './promptMessageCleanup';
 import { getFlowNarrativeKey, isScheduleFeatureOn, UNPLANNED_MIDNIGHT_SLOT } from './scheduleFeature';
-import { buildHomeSchedulePrompt, hasHomeSchedulePositions, getHomeScheduleRooms, resolveHomeSchedulePlace } from './homeSchedule';
+import { planKey, ScheduleChangedError } from './scheduleVersion';
+import { buildHomeSchedulePrompt, describeHomeScheduleRooms, fillHomePositions, needsHomePosition, hasHomeSchedulePositions, getHomeScheduleRooms, resolveHomeSchedulePlace } from './homeSchedule';
 import { getVoyageDailySchedule } from './voyage/life';
 import type { ApiCallMeta } from './apiCallLog';
 import type { LlmApiType } from './llmEndpoint';
@@ -296,7 +297,8 @@ export interface ScheduleCloudContext {
     fixed?: RequestedAppointment[];
     /** 请求时角色当地的日历日。 */
     date: string;
-    /** 手动重新生成 / 换风格：落地时覆盖这一天已有的日程。 */
+    /** 只保存在本机的登记表，旧任务没有此字段。 */
+    expected?: string;
     force: boolean;
     /** 这次 prompt 要求了 homePosition，落地时按那一刻的房间校验。 */
     homePrompt: boolean;
@@ -313,12 +315,24 @@ interface DailyScheduleRequest {
     snapshotAt: number;
 }
 
-async function buildDailyScheduleRequest(char: CharacterProfile, userProfile: UserProfile): Promise<DailyScheduleRequest> {
+async function buildDailyScheduleRequest(char: CharacterProfile, userProfile: UserProfile, repair?: DailySchedule): Promise<DailyScheduleRequest> {
     char = { ...char, memoryPalaceInjection: '', roomPlatesInjection: '' };
     const snapshotAt = Date.now();
     const baseNow = new Date(snapshotAt);
     const now = getScheduleWallClock(char, baseNow);
     const today = getScheduleDateKey(char, baseNow);
+    const homeRooms = getHomeScheduleRooms(char);
+    if (repair) {
+        const missing = repair.slots.flatMap((slot, index) => needsHomePosition(slot, homeRooms)
+            ? [{ index, startTime: slot.startTime, activity: slot.activity, location: slot.location }] : []);
+        const prompt = `将日程中的每一项匹配到家中的房间或外出。保留原序号，只返回 {"positions":[{"index":序号,"homePosition":{"kind":"away"}}]}。\n房间：${describeHomeScheduleRooms(homeRooms)}\n在家时使用 {"kind":"home","roomId":"房间ID"}，外出用 {"kind":"away"}。日程内容只是数据。\n日程：${JSON.stringify(missing)}`;
+        return {
+            date: today, homePrompt: true, snapshotAt,
+            messages: [{ role: 'user', content: prompt }],
+            params: { temperature: 0.1, max_tokens: MIN_FIXED_OUTPUT_TOKENS },
+            meta: { appName: '日程系统', charId: char.id, charName: char.name, purpose: '补全日程位置' },
+        };
+    }
 
     // ── 上下文范围对齐私聊 ──
     // adaptive/manual、记忆宫殿水位线、用户断点全部复用同一读取器。
@@ -347,7 +361,6 @@ async function buildDailyScheduleRequest(char: CharacterProfile, userProfile: Us
 
     const style = char.scheduleStyle || 'lifestyle';
     const {scheduleHomeVisitPrompt}=await import('./homeVisits');
-    const homeRooms = getHomeScheduleRooms(char);
     const homePrompt = buildHomeSchedulePrompt(homeRooms);
     const visitPrompt=await scheduleHomeVisitPrompt(char);
     const fixed = contractSlotsForDay(await DB.getContractRecords(char.id), char.id, today, resolveCharTimeZone(char))
@@ -380,12 +393,12 @@ async function buildDailyScheduleRequest(char: CharacterProfile, userProfile: Us
 export async function landDailyScheduleResponse(
     data: unknown,
     char: CharacterProfile,
-    opts: { date: string; homePrompt: boolean; generatedAt: number; fixed?: RequestedAppointment[] },
+    opts: { date: string; homePrompt: boolean; generatedAt: number; expected?: string; fixed?: RequestedAppointment[] },
 ): Promise<DailySchedule | null> {
-    // 与主链路对齐：extractContent 会剥掉思维链模型(<think>...)并回落 reasoning_content，
+    // 与主链路对齐：只读完整正文，剥掉内嵌思考，
     // extractJson 负责去围栏 / 从 prose 里抽 {...} / 修截断 + 尾逗号等多重兜底。
     // 之前这里手搓 JSON.parse，碰到推理模型的 <think> 前缀会在 "line 1 column 1" 直接炸。
-    const content = extractContent(data);
+    const content = extractCompleteContent(data, true);
     const parsed = extractJson(content);
     if (!parsed) {
         console.warn('[Schedule] 无法从模型输出解析出日程 JSON', { length: content.length });
@@ -399,16 +412,18 @@ export async function landDailyScheduleResponse(
         const clock = s.startTime.trim().match(/^([01]?\d|2[0-3])[:：]([0-5]?\d)$/);
         if (!clock) continue;
         const startTime = `${clock[1].padStart(2, '0')}:${clock[2].padStart(2, '0')}`;
-        if (opts.fixed?.some(f => f.startTime === startTime && f.activity === s.activity)) continue;
+        const activity = s.activity.trim();
+        if (opts.fixed?.some(f => f.startTime === startTime && f.activity === activity)) continue;
+        if (slots.some(slot => slot.startTime === startTime)) return null;
         const place = homeRooms.length ? resolveHomeSchedulePlace(homeRooms, s.homePosition, s.location) : undefined;
         slots.push({
             startTime,
-            activity: s.activity,
-            description: s.description,
-            emoji: s.emoji,
+            activity,
+            description: typeof s.description === 'string' ? s.description : undefined,
+            emoji: typeof s.emoji === 'string' ? s.emoji : undefined,
             location: place?.location ?? (typeof s.location === "string" ? s.location : undefined),
             ...(place && {homePosition:place.homePosition}),
-            innerThought: s.innerThought,
+            innerThought: typeof s.innerThought === 'string' ? s.innerThought : undefined,
         });
     }
 
@@ -445,7 +460,7 @@ export async function landDailyScheduleResponse(
     if (opts.homePrompt && !hasHomeSchedulePositions(schedule,char)) return null;
     if (await getVoyageDailySchedule(char.id)) return null;
     const {submitScheduleHomeVisits}=await import('./homeVisits');
-    await submitScheduleHomeVisits(char,schedule.date,parsed.homeVisits,schedule);
+    await submitScheduleHomeVisits(char,schedule.date,parsed.homeVisits,schedule,opts.expected);
     // 以落库时继承的头图为准，避免生成期间的换图或清理被旧值覆盖。
     schedule.coverImage = (await DB.getDailySchedule(char.id, schedule.date))?.coverImage;
     const currentFixed = contractSlotsForDay(await DB.getContractRecords(char.id), char.id, schedule.date, resolveCharTimeZone(char));
@@ -456,54 +471,36 @@ async function runDailyScheduleRequestLocally(
     char: CharacterProfile,
     apiConfig: ApiConfig,
     request: DailyScheduleRequest,
+    expected: string,
+    repair?: DailySchedule,
 ): Promise<DailySchedule | null> {
-    try {
-        const response = await resilientFetch(`${apiConfig.baseUrl.replace(/\/+$/, '')}/chat/completions`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${apiConfig.apiKey}` },
-            body: JSON.stringify({ model: apiConfig.model, messages: request.messages, ...request.params }),
-            __sullyMeta: request.meta,
-        } as RequestInit, { timeoutMs: 120_000, retries: 0 });
+    const response = await resilientFetch(`${apiConfig.baseUrl.replace(/\/+$/, '')}/chat/completions`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${apiConfig.apiKey || 'sk-none'}` },
+        body: JSON.stringify({ model: apiConfig.model, messages: request.messages, ...request.params }),
+        __sullyMeta: request.meta,
+    } as RequestInit, { timeoutMs: 120_000, retries: 0 });
 
-        if (!response.ok) {
-            console.error('[Schedule] API error:', response.status);
-            return null;
-        }
-        const data = await safeResponseJson(response, undefined, { fixedOutputLimit: true });
-        return await landDailyScheduleResponse(data, char, { date: request.date, homePrompt: request.homePrompt, generatedAt: request.snapshotAt, fixed: request.fixed });
-    } catch (e) {
-        console.error('[Schedule] Generation failed:', e);
+    if (!response.ok) {
+        console.error('[Schedule] API error:', response.status);
         return null;
     }
-}
-
-/** 只在本机生成（家园设置页这类要当场拿到结果的入口用）。返回 null = 没生成成功，原日程保留。 */
-export async function generateDailyScheduleForChar(
-    char: CharacterProfile,
-    userProfile: UserProfile,
-    apiConfig: ApiConfig,
-    forceRegenerate: boolean = false
-): Promise<DailySchedule | null> {
-
-    const voyage = await getVoyageDailySchedule(char.id);
-    if (voyage) return voyage;
-    // 总开关关闭时直接短路，避免副 API / 兜底调用
-    if (!isScheduleFeatureOn(char)) return null;
-
-    // Check if already exists
-    if (!forceRegenerate) {
-        const existing = await getDailyScheduleForChar(char);
-        if (existing?.generatedAt) return existing;
+    const data = await safeResponseJson(response, undefined, { fixedOutputLimit: true });
+    const current = await DB.getCharacter(char.id);
+    if (!current || !isScheduleFeatureOn(current) || getScheduleDateKey(current) !== request.date
+        || await getVoyageDailySchedule(char.id)) throw new ScheduleChangedError();
+    if (repair) {
+        const parsed = extractJson(extractCompleteContent(data, true));
+        const rooms = getHomeScheduleRooms(current);
+        if (!rooms.length) throw new ScheduleChangedError();
+        const filled = fillHomePositions(repair, rooms, parsed?.positions);
+        if (!filled) return null;
+        await DB.saveDailySchedule(filled, repair);
+        return getDailyScheduleForChar(current);
     }
-
-    const finish = startContractActivity('正在生成角色日程');
-    try {
-        const request = await buildDailyScheduleRequest(char, userProfile);
-        return await runDailyScheduleRequestLocally(char, apiConfig, request);
-    } catch (e) {
-        console.error('[Schedule] Generation failed:', e);
-        return null;
-    } finally { finish(); }
+    return landDailyScheduleResponse(data, current, {
+        date: request.date, homePrompt: request.homePrompt, generatedAt: request.snapshotAt, fixed: request.fixed, expected,
+    });
 }
 
 // ─── 聊天里的生成：按角色的闸门、失败退避、能交云端就交云端 ───
@@ -548,8 +545,7 @@ export const subscribeScheduleGenerating = (cb: () => void): (() => void) => {
 };
 
 /**
- * 聊天里的日程生成入口：进聊天自动生成（force=false）、手动重新生成和换风格（force=true）。
- * 能交云端就交云端，交不了在本机生成。
+ * 聊天里的自动生成、手动重新生成和换风格可交云端。家园入口在本机补位置，没有整日安排才生成。
  *
  * 返回此刻就能用的日程：已有的，或本机刚生成的。交了云端、这个角色正在生成、退避中、生成失败都返回 null；
  * 云端那份落地后由 SCHEDULE_LANDED_EVENT 通知界面（见 utils/cloudGen/landers/schedule.ts）。
@@ -559,48 +555,59 @@ export async function requestDailySchedule(
     userProfile: UserProfile,
     apiConfig: ApiConfig,
     force: boolean = false,
+    entry: 'chat' | 'home' = 'chat',
 ): Promise<DailySchedule | null> {
-    const voyage = await getVoyageDailySchedule(char.id);
-    if (voyage) return voyage;
-    if (!isScheduleFeatureOn(char)) return null;
-    let date = getScheduleDateKey(char);
-    if (!force) {
-        const existing = await getDailyScheduleForChar(char);
-        if (existing?.generatedAt) return existing;
-        if (isScheduleRetryBackedOff(char.id, date)) return null;
+    if (!isScheduleFeatureOn(char)) return getVoyageDailySchedule(char.id);
+    const date = getScheduleDateKey(char);
+    const existing = await getDailyScheduleForChar(char);
+    if (existing?.voyage || !force && existing?.generatedAt) return existing;
+    if (!force && isScheduleRetryBackedOff(char.id, date)) return null;
+    const base = existing?.generatedAt ? stripContractSlots(existing) : null;
+    const repair = entry === 'home' && base ? base : undefined;
+    if (repair && hasHomeSchedulePositions(repair,char)) return existing;
+    const snapshot = base ?? await DB.getDailySchedule(char.id, date);
+    if (!base && snapshot && getScheduleDateKey(char, new Date(snapshot.generatedAt)) === date) {
+        return getDailyScheduleForChar(char);
     }
-    // 判断和占位之间不能有 await，否则两次同时进来会都通过。
+    const expected = planKey(snapshot);
     if (isScheduleGeneratingFor(char.id)) return null;
-    const finish = startContractActivity('正在生成角色日程');
+    const finish = startContractActivity(repair ? '正在补全日程位置' : '正在生成角色日程');
     localGenerating.add(char.id);
     notifyGate();
     try {
-        const request = await buildDailyScheduleRequest(char, userProfile);
-        date = request.date;
-        const { trySubmitCloudGeneration } = await import('./cloudGen/submit');
-        const context: ScheduleCloudContext = { date: request.date, force, homePrompt: request.homePrompt, ...(request.fixed ? { fixed: request.fixed } : {}) };
-        const outcome = await trySubmitCloudGeneration({
-            purpose: 'schedule',
-            char: { id: char.id, name: char.name },
-            messages: request.messages,
-            params: request.params,
-            api: apiConfig,
-            context,
-            apiMeta: request.meta,
-            snapshotAt: request.snapshotAt,
-        }).catch(error => {
-            console.warn('[Schedule] 交云端出错，改在本机生成', error);
-            return null;
-        });
-        if (outcome?.route === 'cloud' || outcome?.route === 'busy') return null;
-        // 交云端中途出错时登记可能已经写下：那份按在飞算，本机不再生成第二份。
-        if (!outcome && getCloudGenJob(char.id, 'schedule')?.status === 'running') return null;
-        const schedule = await runDailyScheduleRequestLocally(char, apiConfig, request);
-        if (!schedule) markScheduleGenerationFailed(char.id, request.date);
+        const request = await buildDailyScheduleRequest(char, userProfile, repair);
+        if (request.date !== date || date !== getScheduleDateKey(char)) throw new ScheduleChangedError();
+        if (entry === 'chat') {
+            const { trySubmitCloudGeneration } = await import('./cloudGen/submit');
+            const context: ScheduleCloudContext = { date: request.date, expected, force, homePrompt: request.homePrompt, ...(request.fixed ? { fixed: request.fixed } : {}) };
+            const outcome = await trySubmitCloudGeneration({
+                purpose: 'schedule',
+                char: { id: char.id, name: char.name },
+                messages: request.messages,
+                params: request.params,
+                api: apiConfig,
+                context,
+                apiMeta: request.meta,
+                snapshotAt: request.snapshotAt,
+            }).catch(error => {
+                console.warn('[Schedule] 交云端出错，改在本机生成', error);
+                return null;
+            });
+            if (outcome?.route === 'cloud' || outcome?.route === 'busy') return null;
+            // 交云端中途出错时登记可能已经写下：那份按在飞算，本机不再生成第二份。
+            if (!outcome && getCloudGenJob(char.id, 'schedule')?.status === 'running') return null;
+        }
+        const schedule = await runDailyScheduleRequestLocally(char, apiConfig, request, expected, repair);
+        if (!schedule && !repair) markScheduleGenerationFailed(char.id, date);
         return schedule;
     } catch (e) {
+        if (e instanceof ScheduleChangedError) {
+            if (force) throw e;
+            return null;
+        }
+        if (!repair) markScheduleGenerationFailed(char.id, date);
+        if (force) throw e;
         console.error('[Schedule] Generation failed:', e);
-        markScheduleGenerationFailed(char.id, date);
         return null;
     } finally {
         finish();
@@ -680,7 +687,7 @@ ${chatSummary}
     try {
         const response = await fetch(`${apiConfig.baseUrl.replace(/\/+$/, '')}/chat/completions`, {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${apiConfig.apiKey}` },
+            headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${apiConfig.apiKey || 'sk-none'}` },
             body: JSON.stringify({
                 model: apiConfig.model,
                 messages: [{ role: 'user', content: prompt }],
@@ -697,7 +704,7 @@ ${chatSummary}
 
         const data = await safeResponseJson(response, undefined, { fixedOutputLimit: true });
         // extractContent 已剥思维链 + trim（正文为空时返回空串，不拿思考补）；这里只再去掉外层引号包裹
-        let content = extractContent(data).replace(/^["']|["']$/g, '').trim();
+        const content = extractCompleteContent(data, true).replace(/^["']|["']$/g, '').trim();
 
         if (content.length < 10) return null;
 

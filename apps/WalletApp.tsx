@@ -94,7 +94,6 @@ const WalletApp: React.FC = () => {
 
     const handleGenerate = useCallback(async (isReroll: boolean) => {
         if (!selChar) return;
-        if (!apiConfig?.apiKey) { addToast('先去系统设置配置 API 才能生成', 'error'); return; }
         setGenerating(true);
         setConfirmReroll(false);
         try {

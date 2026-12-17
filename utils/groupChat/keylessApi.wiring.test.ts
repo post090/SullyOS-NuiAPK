@@ -12,6 +12,12 @@ describe('群聊不因为密钥留空拦下请求', () => {
     // 导演模式看解析后的全局主 API，话题盒看解析后的总结 API
     expect(source).toContain('!isRunnableLlmApi(mainApi)');
     expect(source).toContain('!isRunnableLlmApi(summaryApi)');
+    const member = source.slice(source.indexOf('const triggerRoundRobin'), source.indexOf('const triggerGroupAI'));
+    const resolved = member.indexOf('resolveDialogueApi(apiConfig, member)');
+    const checked = member.indexOf('!isRunnableLlmApi(dialogueApi)');
+    expect(resolved).toBeGreaterThan(0);
+    expect(checked).toBeGreaterThan(resolved);
+    expect(checked).toBeLessThan(member.indexOf('await buildMemberBlock'));
   });
 
   it('密钥留空时请求头里放占位值，导演、轮流、话题盒三处一致', () => {

@@ -1,10 +1,10 @@
 import type { APIConfig, CharacterProfile, UserProfile } from '../../types';
-import { resolveDialogueApi } from '../characterApi';
+import { dialogueMaxTokens, resolveDialogueApi } from '../characterApi';
 import { ContextBuilder } from '../context';
 import { getLocalDateKey } from '../localDate';
 import { normalizeLlmBaseUrl } from '../llmEndpoint';
 import { injectMemoryPalace } from '../memoryPalace/pipeline';
-import { extractContent, extractJson, safeFetchJson } from '../safeApi';
+import { extractCompleteContent, extractJson, safeFetchJson } from '../safeApi';
 import { getScheduleDateKey } from '../scheduleTime';
 import { nowInTimeZone } from '../timezone';
 import { resolveCharacterUser } from '../userPersona';
@@ -87,11 +87,11 @@ async function askReviewer(letter: TravelInvitation, draft: TripDraft, reviewer:
     signal.throwIfAborted();
     const data = await safeFetchJson(normalizeLlmBaseUrl(api.baseUrl,api.apiType) + '/chat/completions', {
         method:'POST', signal, headers: { 'Content-Type':'application/json', Authorization:'Bearer ' + (api.apiKey || 'sk-none') },
-        body:JSON.stringify({model:api.model, messages, stream:api.stream ?? false, max_tokens:api.maxTokens ?? 1200})
+        body:JSON.stringify({model:api.model, messages, stream:api.stream ?? false, max_tokens:dialogueMaxTokens(api)})
     }, 0, 0, {appId:'voyage', appName:'旅迹', purpose:'旅行行程审阅', charId:char.id, charName:char.name});
     await saveVoyageReviewEvent(letter,draft,'received',`已收到第 ${draft.version} 版行程。`,{roleText:content});
     signal.throwIfAborted();
-    const decision = readCharacterDecision(extractJson(extractContent(data), {silent:true}), draft);
+    const decision = readCharacterDecision(extractJson(extractCompleteContent(data), {silent:true}), draft);
     if (decision.decision === 'approve' && budgetIssue) return {version:draft.version,digest:draft.digest,decision:'return' as const,feedback:'旅费核对：' + budgetIssue};
     if (decision.startDate && decision.startDate < todayAtDestination) throw new Error('角色选择的出发日期已过，请再请对方确认。');
     return decision;

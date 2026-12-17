@@ -10,7 +10,7 @@ describe('世界书生效场景 · 界面摘要', () => {
 
     it('只剩 App 自管或认不出的令牌算警示态；隐藏场景按「其他」计入', () => {
         expect(summarizeWorldbookScenes(['apps.storyTheater', 'future.x']).kind).toBe('none');
-        expect(summarizeWorldbookScenes(['chat.qqBridge'])).toEqual({ kind: 'some', text: '线上私聊·其他' });
+        expect(summarizeWorldbookScenes(['chat.qqBridge'])).toEqual({ kind: 'some', text: '线上私聊 其他' });
     });
 
     it('全选关后只开跑团，摘要直接写跑团', () => {
@@ -22,6 +22,7 @@ describe('世界书生效场景 · 界面摘要', () => {
     it('整类开着且不多时列分类名，多了只报个数', () => {
         expect(summarizeWorldbookScenes(['offline', 'group']).text).toBe('多人、线下在场');
         const mixed = setWorldbookSceneCategory(['apps.trpg', 'apps.spark', 'apps.dream'], 'offline', true);
-        expect(summarizeWorldbookScenes(mixed).text).toBe('已选 9 个场景');
+        expect(summarizeWorldbookScenes(mixed).text).toBe('已选 10 个场景');
+        expect(summarizeWorldbookScenes(['offline.desktopPet']).text).toBe('随行桌宠');
     });
 });

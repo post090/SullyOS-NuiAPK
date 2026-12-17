@@ -39,7 +39,7 @@ describe('reading appearance cloud handoff',()=>{
   const host=document.createElement('div');document.body.append(host);const root=createRoot(host);
   const network=vi.spyOn(globalThis,'fetch').mockRejectedValue(Error('No network during handoff'));
   vi.stubGlobal('IntersectionObserver',class {observe(){}disconnect(){}});
-  const os={theme:{},characters:[],customThemes:[],customIcons:{},appearancePresets:[],registerBackHandler:()=>()=>{},closeApp:()=>{},exportAppearancePreset:async()=>new Blob(),importAppearancePreset:async()=>'',updateTheme:async()=>{}} as any;
+  const os={theme:{},characters:[],customThemes:[],customIcons:{},appearancePresets:[],registerBackHandler:()=>()=>{},closeApp:()=>{},exportAppearancePreset:async()=>new Blob(),importAppearancePreset:async()=>'',commitTheme:async()=>{}} as any;
   const button=(text:string)=>Array.from(document.querySelectorAll('button')).find(item=>item.textContent?.includes(text))!;
   try{
    await act(async()=>root.render(React.createElement(OSPreviewProvider,{value:os},React.createElement(BeautyShareChannel,{presets:[],onExport:os.exportAppearancePreset,onImport:os.importAppearancePreset,onBusyChange:()=>{},initialCategory:'story',initialMaker:'story'}))));

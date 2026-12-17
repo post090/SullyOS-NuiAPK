@@ -4,7 +4,7 @@ import { AppID } from '../../../types';
 import { useOS } from '../../../context/OSContext';
 import { ScheduleHomeWidget, ScheduleFullscreenViewer } from '../../schedule/ScheduleHomeWidget';
 import { useDesktopSchedule } from '../../../hooks/useDesktopSchedule';
-import { resolveWidgetCharacter } from '../../../utils/launcherWidgetData';
+import { PREVIEW_SCHEDULE_DAY, resolveWidgetCharacter } from '../../../utils/launcherWidgetData';
 import { trackEvent } from '../../../utils/analytics';
 import { useLauncherLook, type LauncherWidgetProps } from '../widgetTypes';
 import { LauncherOverlayContext } from './overlayHost';
@@ -14,7 +14,7 @@ import { LauncherOverlayContext } from './overlayHost';
  * 显示谁：面板里临时切到的角色 > config.charId 指定的角色 > 当前角色。
  * 固定角色的卡关掉面板后复原，跟随当前聊天的卡可以临时切到别的角色，直到离开桌面。
  */
-export const ScheduleWidget = ({ config, editing }: LauncherWidgetProps) => {
+export const ScheduleWidget = ({ config, editing, staticPreview }: LauncherWidgetProps) => {
     const { characters, activeCharacterId, activeApp } = useOS();
     const { contentColor, acnh, paper } = useLauncherLook();
     const overlayHost = useContext(LauncherOverlayContext);
@@ -28,18 +28,19 @@ export const ScheduleWidget = ({ config, editing }: LauncherWidgetProps) => {
         }
     }, [activeApp]);
 
-    const scheduleChar = resolveWidgetCharacter(characters, pinnedId && !viewerOpen ? pinnedId : viewerCharId ?? undefined, pinnedId || activeCharacterId);
+    const scheduleChar = staticPreview ? null : resolveWidgetCharacter(characters, pinnedId && !viewerOpen ? pinnedId : viewerCharId ?? undefined, pinnedId || activeCharacterId);
     const { schedule, notice } = useDesktopSchedule(scheduleChar);
 
     return (
         <>
-            {scheduleChar ? (
+            {scheduleChar || staticPreview ? (
                 <ScheduleHomeWidget
-                    schedule={schedule}
-                    notice={notice}
+                    schedule={staticPreview ? PREVIEW_SCHEDULE_DAY : schedule}
+                    notice={staticPreview ? undefined : notice}
                     character={scheduleChar}
+                    staticPreview={staticPreview}
                     contentColor={contentColor}
-                    onOpen={() => { if (editing) return; setViewerOpen(true); trackEvent('打开角色日程面板'); }}
+                    onOpen={() => { if (editing || staticPreview) return; setViewerOpen(true); trackEvent('打开角色日程面板'); }}
                     acnh={acnh}
                     paper={paper}
                 />
@@ -47,7 +48,7 @@ export const ScheduleWidget = ({ config, editing }: LauncherWidgetProps) => {
                 // 没有角色时不渲染内容，格子照样占着；整理模式下给个虚线占位好让人能拖
                 <div className="launcher-widget-placeholder" style={{ color: contentColor }}>日程</div>
             ) : null}
-            {overlayHost && createPortal(
+            {!staticPreview && overlayHost && createPortal(
                 <ScheduleFullscreenViewer
                     open={viewerOpen}
                     onClose={() => {

@@ -26,6 +26,16 @@ describe('requestEmotionEval', () => {
         expect((await requestEmotionEval(api, 'prompt')).raw).toBe('{"changed": false}');
     });
 
+    it('完整外观的截断回复和思考里的操作都不能落地', async () => {
+        const action = '{"changed":false,"scheduleRevision":{"plan":"old","changes":[]}}';
+        respond('length', { content: action });
+        expect((await requestEmotionEval(api, 'prompt')).raw).toBeNull();
+        respond('stop', { content: '', reasoning_content: action });
+        expect((await requestEmotionEval(api, 'prompt')).raw).toBeNull();
+        respond('stop', { content: [{type:'text', text:'<think>'+action+'</think>{"changed":false}'}] });
+        expect((await requestEmotionEval(api, 'prompt')).raw).toBe('{"changed":false}');
+    });
+
     it('有正文时用正文；什么都没有时报原来那句', async () => {
         respond('stop', { role: 'assistant', content: '{"changed": false}' });
         expect((await requestEmotionEval(api, 'prompt')).raw).toBe('{"changed": false}');

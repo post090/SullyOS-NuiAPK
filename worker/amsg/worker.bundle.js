@@ -133,6 +133,9 @@ function isTruncatedCompletionAtOutputLimit(data) {
 function outputLimitTruncatedNote() {
   return "\u8FBE\u5230\u8F93\u51FA\u4E0A\u9650\uFF08max_tokens\uFF09\uFF0C\u56DE\u590D\u88AB\u622A\u65AD";
 }
+function outputLimitIncompleteMessage(fixed = false) {
+  return `${outputLimitTruncatedNote()}\uFF0C\u5185\u5BB9\u4E0D\u5B8C\u6574\u3002` + (fixed ? `${OUTPUT_LIMIT_FIXED_MARKER}\uFF0C\u53EF\u4EE5\u8C03\u4F4E\u6216\u5173\u95ED\u601D\u8003\u3002` : "\u53EF\u4EE5\u8C03\u4F4E\u601D\u8003\u6216\u8C03\u5927\u300C\u79C1\u804A\u6700\u5927\u751F\u6210 Token\u300D\u3002");
+}
 function describeOutputLimit(data) {
   const message = data?.choices?.[0]?.message ?? data?.choices?.[0]?.delta;
   if (!isOutputLimitReason(readFinishReason(data))) return "";
@@ -1046,7 +1049,7 @@ var init_worldbookScenes = __esm({
         id: "apps",
         label: "\u5176\u4ED6 App \u73A9\u6CD5",
         subs: [
-          { id: "apps.storyTheater", label: "\u89C1\u9762\xB7\u5267\u60C5", appManaged: true },
+          { id: "apps.storyTheater", label: "\u89C1\u9762 \u5267\u60C5", appManaged: true },
           { id: "apps.trpg", label: "\u8DD1\u56E2" },
           { id: "apps.spark", label: "Spark" },
           { id: "apps.friendFeed", label: "\u54D4\u54D4" },
@@ -1066,15 +1069,15 @@ var init_worldbookScenes = __esm({
           { id: "apps.novel", label: "\u7B14\u53CB\u4F1A" },
           { id: "apps.lifeSim", label: "\u90FD\u5E02\u4EBA\u751F" },
           { id: "apps.freeRoam", label: "\u81EA\u7531\u6D3B\u52A8" },
-          { id: "apps.vrFreeRoam", label: "\u5F7C\u65B9\xB7\u81EA\u7531\u6D3B\u52A8" },
-          { id: "apps.vrTheater", label: "\u5F7C\u65B9\xB7\u5267\u9662" },
-          { id: "apps.vrChipNote", label: "\u5F7C\u65B9\xB7\u82AF\u7247\u968F\u7B14" },
+          { id: "apps.vrFreeRoam", label: "\u5F7C\u65B9 \u81EA\u7531\u6D3B\u52A8" },
+          { id: "apps.vrTheater", label: "\u5F7C\u65B9 \u5267\u9662" },
+          { id: "apps.vrChipNote", label: "\u5F7C\u65B9 \u82AF\u7247\u968F\u7B14" },
           { id: "apps.worldHome", label: "\u5BB6\u56ED" },
           { id: "apps.memoryDive", label: "\u8BB0\u5FC6\u6F5C\u884C" },
-          { id: "apps.like520", label: "\u7279\u522B\u65F6\u5149\xB7520" },
-          { id: "apps.qixi", label: "\u7279\u522B\u65F6\u5149\xB7\u4E03\u5915" },
-          { id: "apps.valentine", label: "\u7279\u522B\u65F6\u5149\xB7\u60C5\u4EBA\u8282" },
-          { id: "apps.whiteDay", label: "\u7279\u522B\u65F6\u5149\xB7\u767D\u8272\u60C5\u4EBA\u8282" },
+          { id: "apps.like520", label: "\u7279\u522B\u65F6\u5149 520" },
+          { id: "apps.qixi", label: "\u7279\u522B\u65F6\u5149 \u4E03\u5915" },
+          { id: "apps.valentine", label: "\u7279\u522B\u65F6\u5149 \u60C5\u4EBA\u8282" },
+          { id: "apps.whiteDay", label: "\u7279\u522B\u65F6\u5149 \u767D\u8272\u60C5\u4EBA\u8282" },
           { id: "apps.customApps", label: "\u81EA\u5B9A\u4E49 App" },
           { id: "apps.bank", label: "\u5B58\u94B1\u7F50", hidden: true },
           { id: "apps.handbook", label: "\u624B\u8D26", hidden: true }
@@ -18856,7 +18859,7 @@ function buildScheduledPush(message, build, extraMeta, bannerBody) {
 
 // utils/amsgBundleVersion.ts
 init_define_import_meta_env();
-var AMSG_BUNDLE_VERSION = "2026-12-17.2";
+var AMSG_BUNDLE_VERSION = "2026-12-17.3";
 
 // worker/amsg/src/reproduction.ts
 async function writeDiagnosticStage(writeState, runId, event, fields = {}) {
@@ -22737,8 +22740,26 @@ init_define_import_meta_env();
 
 // utils/emotionEvalCore.ts
 init_define_import_meta_env();
+init_assistantThinking();
 init_outputLimit();
 var EVAL_MAX_TOKENS = 8e3;
+function readEmotionEvalReply(data) {
+  if (isEmptyCompletionAtOutputLimit(data)) return { raw: null, error: outputLimitMessageFixed(EVAL_MAX_TOKENS) };
+  if (isTruncatedCompletionAtOutputLimit(data)) return { raw: null, error: outputLimitIncompleteMessage(true) };
+  const message = data?.choices?.[0]?.message;
+  const raw = splitInlineThinking(readAssistantMessage(message).content).content;
+  if (raw.trim()) return { raw, error: null };
+  if (typeof message?.reasoning_content === "string" && !message.content) {
+    try {
+      const evaluation = JSON.parse(message.reasoning_content);
+      if (evaluation && typeof evaluation.changed === "boolean" && Object.keys(evaluation).every((key) => ["changed", "buffs", "injection", "innerState"].includes(key))) {
+        return { raw: message.reasoning_content, error: null };
+      }
+    } catch {
+    }
+  }
+  return { raw: null, error: `\u8BC4\u4F30\u6A21\u578B\u6CA1\u6709\u8F93\u51FA\u5185\u5BB9\uFF08finish_reason: ${readFinishReason(data) ?? "?"}\uFF09` };
+}
 var EMOTION_EVAL_SYSTEM_SLOT = "__EMOTION_EVAL_SYSTEM_PROMPT__";
 var EMOTION_EVAL_HISTORY_SLOT = "__EMOTION_EVAL_HISTORY__";
 var tagHomeSecretEval = (raw, requestId) => requestId && /^[\w-]+$/.test(requestId) ? `HOME_SECRET_REQUEST:${requestId}
@@ -22819,19 +22840,7 @@ var requestEmotionEval = async (api, promptContent, timeoutMs = EMOTION_EVAL_TIM
       ...promptTokens !== void 0 ? { promptTokens } : {},
       ...completionTokens !== void 0 ? { completionTokens } : {}
     } : void 0;
-    if (isEmptyCompletionAtOutputLimit(data)) {
-      return { raw: null, error: outputLimitMessageFixed(EVAL_MAX_TOKENS), ...usage ? { usage } : {} };
-    }
-    const message = data?.choices?.[0]?.message;
-    const raw = flattenEvalContent(message?.content) || (typeof message?.reasoning_content === "string" ? message.reasoning_content : "");
-    if (!raw.trim()) {
-      return {
-        raw: null,
-        error: `\u8BC4\u4F30\u6A21\u578B\u6CA1\u6709\u8F93\u51FA\u5185\u5BB9\uFF08finish_reason: ${readFinishReason(data) ?? "?"}\uFF09`,
-        ...usage ? { usage } : {}
-      };
-    }
-    return { raw, error: null, ...usage ? { usage } : {} };
+    return { ...readEmotionEvalReply(data), ...usage ? { usage } : {} };
   } catch (error) {
     if (signal?.aborted) return { raw: null, error: null };
     console.warn("[emotion-eval] \u8BC4\u4F30\u5931\u8D25\uFF08\u4E3B\u6D41\u7A0B\u4E0D\u53D7\u5F71\u54CD\uFF09", error);

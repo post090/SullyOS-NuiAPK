@@ -635,7 +635,7 @@ const Settings: React.FC = () => {
   const section = entry && settingsShortcutSection(entry);
   const {
       apiConfig, updateApiConfig, closeApp, availableModels, setAvailableModels,
-      theme, updateTheme, resetAppearance,
+      theme, commitTheme, resetAppearance,
       exportSystem, importSystem, addToast, showError, resetSystem, updateCharacter,
       apiPresets, addApiPreset, updateApiPreset, removeApiPreset, savePresets,
       sysOperation, // Get progress state
@@ -852,7 +852,10 @@ const Settings: React.FC = () => {
     if (!ok) return;
     trackEvent('使用外观急救', { 操作: '还原全部聊天白框' });
     let n = 0;
-    if (theme.chatChromeCustomCss) { updateTheme({ chatChromeCustomCss: '' }); n++; }
+    if (theme.chatChromeCustomCss) {
+      try { await commitTheme({ chatChromeCustomCss: '' }); n++; }
+      catch { addToast('全局白框未能还原，请检查本机存储空间', 'error'); return; }
+    }
     (characters || []).forEach((c: any) => {
       if (c?.chromeCustomCss) { updateCharacter(c.id, { chromeCustomCss: '' } as any); n++; }
     });
@@ -867,7 +870,8 @@ const Settings: React.FC = () => {
     });
     if (!ok) return;
     trackEvent('使用外观急救', { 操作: '重置交换日记美化' });
-    await updateTheme({ journalAppearance: undefined });
+    try { await commitTheme({ journalAppearance: undefined }); }
+    catch { addToast('日记样式未能还原，请检查本机存储空间', 'error'); return; }
     addToast('已从系统设置还原交换日记原版样式', 'success');
   };
 

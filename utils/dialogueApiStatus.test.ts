@@ -29,18 +29,18 @@ it('keeps saving separate from validation and tests only on an explicit click', 
     const network = vi.fn(async () => response('Hello'));
     vi.stubGlobal('fetch', network);
     await render();
-    expect(host.textContent).toContain('已保存 · 尚未验证');
+    expect(host.textContent).toMatch(/已保存\s*尚未验证/);
     expect(network).not.toHaveBeenCalled();
     await testConnection();
-    expect(host.textContent).toContain('已保存 · 本次打开已验证');
+    expect(host.textContent).toMatch(/已保存\s*本次打开已验证/);
     expect(network).toHaveBeenCalledTimes(1);
     expect(host.textContent).not.toContain('private-key');
     for (const patch of [
         { apiKey: 'different-key' }, { model: 'different-model' },
-        { baseUrl: 'https://different.test/v1' }, { apiType: 'anthropic' as const }, { stream: true },
+        { baseUrl: 'https://different.test/v1' }, { apiType: 'anthropic' as const }, { stream: true }, { maxTokens: 1500 },
     ]) {
         await render({ ...api, ...patch });
-        expect(host.textContent).toContain('有修改待保存 · 尚未验证');
+        expect(host.textContent).toMatch(/有修改待保存\s*尚未验证/);
         expect(host.textContent).not.toContain('连接成功');
     }
     expect(network).toHaveBeenCalledTimes(1);
@@ -55,7 +55,7 @@ it('does not accept an old in-flight result after the draft changes', async () =
     expect(host.textContent).toContain('尚未验证');
     expect(host.textContent).not.toContain('连接成功');
     await render();
-    expect(host.textContent).toContain('已保存 · 尚未验证');
+    expect(host.textContent).toMatch(/已保存\s*尚未验证/);
 });
 
 it('requires actual model output before marking an HTTP success as verified', async () => {
@@ -65,6 +65,23 @@ it('requires actual model output before marking an HTTP success as verified', as
     expect(host.textContent).toContain('没有返回回复');
 });
 
+it('测试连接遵循自填上限，只有思考被截断时说明接口已通但不标成已验证', async () => {
+    api = { ...api, maxTokens: 345 };
+    const network = vi.fn(async (_url: RequestInfo, _init: RequestInit) => Response.json({
+        choices: [{ finish_reason: 'length', message: { content: '', reasoning_content: '不可展示' } }],
+    }));
+    vi.stubGlobal('fetch', network);
+    await render();
+    await testConnection();
+    expect(network).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(String(network.mock.calls[0][1].body))).toMatchObject({
+        max_tokens: 345, messages: [{ role: 'user', content: 'Hi' }],
+    });
+    expect(host.textContent).toContain('接口连通');
+    expect(host.textContent).toContain('尚未验证');
+    expect(host.textContent).not.toMatch(/连接失败|不可展示/);
+});
+
 it('can validate a local service with an empty key and a streaming response', async () => {
     api = { ...api, apiKey: '', stream: true };
     const network = vi.fn(async () => new Response('data: {"choices":[{"delta":{"content":"Hello"}}]}\n\ndata: [DONE]\n\n', { headers: { 'Content-Type': 'text/event-stream' } }));
@@ -72,7 +89,7 @@ it('can validate a local service with an empty key and a streaming response', as
     await render(); await testConnection();
     expect(host.textContent).toContain('本次打开已验证');
     const init = (network.mock.calls[0] as unknown as [RequestInfo, RequestInit])[1];
-    expect(JSON.parse(init.body as string)).toMatchObject({ stream: true, model: api.model, max_tokens: 5 });
+    expect(JSON.parse(init.body as string)).toMatchObject({ stream: true, model: api.model, max_tokens: 8000 });
 });
 
 it.each([

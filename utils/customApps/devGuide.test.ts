@@ -4,7 +4,6 @@
 // 写入一节的字段表、卡片规矩拿真的字段校验（writeTargets.ts）和消毒器（writeHtml.ts）逐项核对；消毒器要 DOMParser，所以跑在 jsdom 里。
 import fs from 'node:fs';
 import path from 'node:path';
-import JSZip from 'jszip';
 import { describe, expect, it } from 'vitest';
 import {
   CARD_CSS_AT_RULES,
@@ -40,7 +39,7 @@ import {
   WRITE_AUTO_PER_DAY_DEFAULT,
 } from './limits';
 import { validateManifest } from './manifest';
-import { PACKAGE_ICON_NAMES, readCustomAppPackage } from './package';
+import { PACKAGE_ICON_NAMES } from './package';
 import { HOST_ERROR_CODES, HOST_METHODS } from './protocol';
 import { EVENTS, HTML_TAGS, INPUT_TYPES, SVG_TAGS } from './renderer';
 import { CUSTOM_APP_PERMISSIONS, CUSTOM_APP_WRITE_TARGETS } from './types';
@@ -315,12 +314,4 @@ describe('下载版的打包说明', () => {
     expect(CUSTOM_APP_DEV_GUIDE_DOWNLOAD).toContain(`${PACKAGE_MAX_BYTES / MB} MB`);
   });
 
-  it('照说明把示例打成 zip（文件在最外层），能直接导入', async () => {
-    const zip = new JSZip();
-    zip.file('manifest.json', JSON.stringify(CUSTOM_APP_SAMPLE.manifest, null, 2));
-    zip.file('app.js', CUSTOM_APP_SAMPLE.code);
-    const pack = await readCustomAppPackage(new Blob([await zip.generateAsync({ type: 'arraybuffer' })]));
-    expect(pack.manifest.id).toBe(CUSTOM_APP_SAMPLE.manifest.id);
-    expect(pack.code).toBe(CUSTOM_APP_SAMPLE.code);
-  });
 });

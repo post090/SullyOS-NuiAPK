@@ -50,11 +50,12 @@ export function GalleryDetailPage({ app, pages, initialIndex, metrics, onAdd, on
     pages: GalleryPage[];
     initialIndex: number;
     metrics: LauncherCellMetrics;
-    onAdd: (kind: string, size: WidgetSize) => void;
+    onAdd: (kind: string, size: WidgetSize) => Promise<boolean>;
     onBack: () => void;
     onClose: () => void;
 }) {
     const [index, setIndex] = useState(initialIndex);
+    const [saving, setSaving] = useState(false);
     const pagerRef = useRef<HTMLDivElement>(null);
     const area = useElementSize(pagerRef);
 
@@ -129,11 +130,17 @@ export function GalleryDetailPage({ app, pages, initialIndex, metrics, onAdd, on
             <div className="shrink-0 px-6 pt-4" style={{ paddingBottom: 'calc(var(--safe-bottom, 0px) + 1rem)' }}>
                 <button
                     type="button"
-                    onClick={() => { onAdd(current.def.kind, current.size); onClose(); }}
-                    className="w-full min-h-[50px] rounded-full flex items-center justify-center gap-1.5 bg-[color:var(--wg-accent)] text-white text-[17px] font-semibold active:scale-[0.98] transition-transform"
+                    disabled={saving}
+                    aria-busy={saving}
+                    onClick={async () => {
+                        setSaving(true);
+                        if (await onAdd(current.def.kind, current.size)) onClose();
+                        else setSaving(false);
+                    }}
+                    className="w-full min-h-[50px] disabled:opacity-60 focus-visible:ring-2 focus-visible:ring-current hover:enabled:brightness-110 rounded-full flex items-center justify-center gap-1.5 bg-[color:var(--wg-accent)] text-white text-[17px] font-semibold active:scale-[0.98] transition-transform"
                 >
                     <Plus className="w-[18px] h-[18px]" weight="bold" />
-                    添加组件
+                    {saving ? '保存中' : '添加组件'}
                 </button>
             </div>
         </div>

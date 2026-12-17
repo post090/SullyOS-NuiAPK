@@ -2,6 +2,8 @@
 import React,{act} from 'react';
 import {createRoot} from 'react-dom/client';
 import {beforeEach,afterEach,it,expect,vi} from 'vitest';
+import {notifyDailyScheduleSaved} from './scheduleEvents';
+import {CONTRACT_APPOINTMENTS_CHANGED} from './contractAppointments';
 import {useHomeSchedule} from '../apps/room3d/useHomeSchedule';
 const mocks=vi.hoisted(()=>({read:vi.fn(),position:vi.fn(),visits:vi.fn(),voyage:vi.fn<()=>Promise<null|{voyage:{destination:string}}>>(async()=>null)}));
 vi.mock('./dailySchedule',()=>({getDailyScheduleForChar:mocks.read}));
@@ -23,6 +25,20 @@ it('keeps a traveler away even with routine generation switched off',async()=>{
  expect(editor.setResidentRoom).toHaveBeenCalledWith(null,true);
  expect(mocks.read).not.toHaveBeenCalled();
  expect(editor.performHomeAction).not.toHaveBeenCalled();
+});
+it('日程或约定一保存就更新本人所在位置，不必等下一分钟',async()=>{
+ await render();
+ mocks.position.mockReturnValue({kind:'away'});
+ await act(async()=>notifyDailyScheduleSaved('someone-else'));
+ expect(mocks.read).toHaveBeenCalledTimes(1);
+ await act(async()=>notifyDailyScheduleSaved('c'));
+ expect(editor.setResidentRoom).toHaveBeenLastCalledWith(null,false);
+ mocks.position.mockReturnValue({kind:'home',roomId:'study'});
+ await act(async()=>{window.dispatchEvent(new CustomEvent(CONTRACT_APPOINTMENTS_CHANGED,{detail:{charIds:['c']}}));});
+ expect(editor.setResidentRoom).toHaveBeenLastCalledWith('study',false);
+ await render({suspended:true});
+ await act(async()=>notifyDailyScheduleSaved('c'));
+ expect(mocks.read).toHaveBeenCalledTimes(3);
 });
 it('waits for manual activity and runs once per schedule slot',async()=>{busy=true;await render();expect(editor.performHomeAction).not.toHaveBeenCalled();busy=false;await act(async()=>vi.advanceTimersByTime(15000));expect(editor.performHomeAction).toHaveBeenCalledWith('bed','local');await act(async()=>vi.advanceTimersByTime(90000));expect(editor.performHomeAction).toHaveBeenCalledOnce();});
 it('honors autonomy and suspension switches',async()=>{enabled=false;await render();expect(editor.performHomeAction).not.toHaveBeenCalled();enabled=true;await render({suspended:true});await act(async()=>vi.advanceTimersByTime(15000));expect(editor.performHomeAction).not.toHaveBeenCalled();await render();expect(editor.performHomeAction).toHaveBeenCalledOnce();});

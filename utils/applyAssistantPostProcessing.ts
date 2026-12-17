@@ -35,7 +35,8 @@ import { DB } from './db';
 import { readAssistantThinking, splitInlineThinking } from './assistantThinking';
 import { extractContractDirectives } from './contractDirective';
 import { ChatParser, type CharPlaylistAddResult, type FrozenMusicSong } from './chatParser';
-import { resolveCharTimeZone } from './timezone';
+import { residentTimeZone, resolveCharTimeZone } from './timezone';
+import type { HomeTurn } from './homeOps';
 import { NotionManager, FeishuManager, XhsNote } from './realtimeContext';
 import { enqueuePendingDiary, removePendingDiary } from './pendingDiary';
 import { parseMemoDirectives, applyMemoDirectives, stripMemoTags, mergeMemoDirectives } from './memos';
@@ -760,9 +761,13 @@ export async function applyAssistantPostProcessing(
     // 全函数落库一律走这里，别直接调 DB.saveMessage——漏一处就会出现气泡时间戳互相打架。
     // 顺带记下当前这一轮最后落库的正文气泡，回复被截断时标在它上面（见 markOutputLimitTruncation）。
     let roundLastTextId: number | undefined;
+    let homeTexts: {id: number; content: string}[] | undefined;
     const persistMessage: typeof DB.saveMessage = async (msg) => {
         const id = await (ctx.replyRun?.saveMessage ?? DB.saveMessage)(messageTimestamp != null ? { ...msg, timestamp: messageTimestamp } : msg);
-        if (msg.role === 'assistant' && msg.type === 'text') roundLastTextId = id;
+        if (msg.role === 'assistant' && msg.type === 'text') {
+            roundLastTextId = id;
+            homeTexts?.push({id,content:msg.content});
+        }
         return id;
     };
     const {
@@ -2031,7 +2036,8 @@ export async function applyAssistantPostProcessing(
         )?.song;
         const actionText = contractTags.length ? contractTags.join('\n') + '\n' + aiContent : aiContent;
         contractTags = [];
-        aiContent = await replyStep(async () => ChatParser.parseAndExecuteActions(actionText, char.id, char.name, addToast, musicHooks, taskHooks, resolveCharTimeZone(char), messageTimestamp, mcdInheritMeta, frozenMusicSong, ctx.replyRun));
+        const homeTurn: HomeTurn = { at:utteranceAt.getTime(), zone:residentTimeZone(char), events:[] };
+        aiContent = await replyStep(async () => ChatParser.parseAndExecuteActions(actionText, char.id, char.name, addToast, musicHooks, taskHooks, resolveCharTimeZone(char), messageTimestamp, mcdInheritMeta, frozenMusicSong, ctx.replyRun, homeTurn));
 
         // ─── Step 4: thinking chain（这一轮的思考链挂在这一轮的第一条气泡上）───
         let pendingThinkingChain: string | null = roundThinkingChain;
@@ -2079,7 +2085,17 @@ export async function applyAssistantPostProcessing(
             .replace(/\[\[INNER_STATE:\s*[\s\S]*?\]\]/g, '')
             .trim();
         if (sanitizedBody) {
+            homeTexts = homeTurn.events.length ? [] : undefined;
             await replyStep(async () => renderAndPersist(aiContent, pendingThinkingChain));
+            if (homeTexts?.length) {
+                try {
+                    const {linkHomeTurn} = await import('./homeOps');
+                    await linkHomeTurn(char.id, homeTurn, homeTexts);
+                } catch {
+                    addToast('物品已记录，未能关联原消息', 'info');
+                }
+                homeTexts = undefined;
+            }
             spokeAny = true;
         } else if (isLastRound && (skipSecondPassLLM
             // 云端回放：工具在 worker 那边跑过了，只剩标签说明这一轮本来是要回连的。

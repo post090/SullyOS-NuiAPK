@@ -3,6 +3,8 @@
 // 返回结构化说话状态评估。双轨模式（transcribeMode='stt'）下 wantTranscript=false：
 // STT 已出转写、这里只做后台分析；一体模式（'audioModel'）wantTranscript=true：顺带要转写。
 
+import { extractCompleteContent, safeResponseJson } from './safeApi';
+import { MIN_FIXED_OUTPUT_TOKENS } from './outputLimit';
 import { resilientFetch } from './resilientFetch';
 
 export interface AnswerAudioAnalysis {
@@ -133,7 +135,7 @@ export async function analyzeAnswerAudio(
             },
         ],
         temperature: 0.3,
-        max_tokens: 800,
+        max_tokens: MIN_FIXED_OUTPUT_TOKENS,
         stream: false,
     };
     const resp = await resilientFetch(`${base}/chat/completions`, {
@@ -142,11 +144,8 @@ export async function analyzeAnswerAudio(
         body: JSON.stringify(body),
     }, { timeoutMs: 120_000, retries: 1 });
     if (!resp.ok) throw new Error(`音频分析接口返回 ${resp.status}`);
-    const data = await resp.json().catch(() => ({}));
-    const content = data?.choices?.[0]?.message?.content;
-    const textOut = typeof content === 'string'
-        ? content
-        : Array.isArray(content) ? content.map((c: any) => c?.text || '').join('') : '';
+    const data = await safeResponseJson(resp, undefined, { fixedOutputLimit: true });
+    const textOut = extractCompleteContent(data, true);
     const jsonMatch = textOut.match(/\{[\s\S]*\}/);
     if (!jsonMatch) throw new Error('音频分析返回无法解析');
     const parsed = JSON.parse(jsonMatch[0]);

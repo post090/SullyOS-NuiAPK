@@ -1,4 +1,5 @@
 import JSZip from 'jszip';
+import { CUSTOM_APP_SAMPLE } from './devGuide';
 import { describe, expect, it } from 'vitest';
 import { PACKAGE_CODE_MAX_BYTES, PACKAGE_MAX_BYTES } from './limits';
 import { readCustomAppPackage } from './package';
@@ -29,6 +30,14 @@ async function makeZip(files: Record<string, ZipContent>): Promise<Blob> {
 const validFiles = (): Record<string, ZipContent> => ({ 'manifest.json': JSON.stringify(manifest), 'app.js': code });
 
 describe('readCustomAppPackage', () => {
+  it('下载版说明的示例按根目录打包后能直接导入', async () => {
+    const pack = await readCustomAppPackage(await makeZip({
+      'manifest.json': JSON.stringify(CUSTOM_APP_SAMPLE.manifest, null, 2),
+      'app.js': CUSTOM_APP_SAMPLE.code,
+    }));
+    expect(pack.manifest.id).toBe(CUSTOM_APP_SAMPLE.manifest.id);
+    expect(pack.code).toBe(CUSTOM_APP_SAMPLE.code);
+  });
   it('合规的包，不带图标', async () => {
     const pack = await readCustomAppPackage(await makeZip({ ...validFiles(), 'README.md': '说明', 'assets/icon.png': PNG_BYTES }));
     expect(pack).toEqual({ manifest, code, icon: '' });

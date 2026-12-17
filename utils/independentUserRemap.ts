@@ -1,3 +1,4 @@
+import type { JobPlan } from './jobPlans';
 import { createLocalId } from './localId';
 import { collectBlobRefs } from './backupBlobs';
 import { VOYAGE_PHOTO_RETRY_KEY } from './voyage/journalPhotos';
@@ -121,6 +122,27 @@ export function createIndependentUserRemap(blobIds: Map<string, string>) {
                 return { ...row, id: VOYAGE_EDITION_PREFIX + key.join('/'), data: JSON.stringify({ ...edition, charId: newOwner }) };
             }
             if (store === 'assets' && /user_spaces_catalog|amsg|active.?msg|pending.*(?:job|result)/i.test(row.id)) return null;
+            // 计划、岗位和简历在新库中保留原编号。只换负责人的编号，不能把同名岗位或消息角色一起换掉。
+            if (store === 'job_profile') {
+                if (row.id === 'plans') return { ...row, entries: row.entries.map((plan: JobPlan) => ({
+                    ...plan, roles: Object.fromEntries(Object.entries(plan.roles).map(([id, access]) =>
+                        [charIds.get(id) ?? id, { ...access, enabled: false }])),
+                })) };
+                if (row.role) return { ...row, role: charIds.get(row.role) ?? row.role };
+                if (/^(match|check-in)\//.test(row.id)) {
+                    const parts = row.id.split('/');
+                    const owner = charIds.get(decodeURIComponent(parts[2]));
+                    if (owner) parts[2] = encodeURIComponent(owner);
+                    return { ...row, id: parts.join('/') };
+                }
+                return row;
+            }
+            if (store === 'job_sessions' || store === 'job_positions' || store === 'job_notes') {
+                const job = { ...row, charId: charIds.get(row.charId) ?? row.charId };
+                if (row.pendingReview) job.pendingReview = { ...row.pendingReview, charId: job.charId };
+                return job;
+            }
+            if (store === 'job_resumes') return row;
             const copy = walk(row);
             if (store === 'char_wallets' && Array.isArray(copy.accounts)) {
                 const reserves = copy.accounts.filter((account: {id:string}) => account.id.startsWith('voyage-reserve/'));
@@ -161,6 +183,7 @@ export function createIndependentUserRemap(blobIds: Map<string, string>) {
                 copy.activeMsg2Config = { ...copy.activeMsg2Config, enabled: false, instantChatEnabled: false, tasks: [] };
                 delete copy.activeMsg2Config.lastSyncedAt; delete copy.activeMsg2Config.lastError;
                 // Imported history must not trigger catch-up replies on the first reload.
+                if (copy.jobHuntEnabled) copy.jobHuntEnabled = false;
                 if (copy.awayMessage) copy.awayMessage = { ...copy.awayMessage, enabled: false };
                 if (copy.dateLeaveReminder) copy.dateLeaveReminder = { ...copy.dateLeaveReminder, enabled: false };
             }

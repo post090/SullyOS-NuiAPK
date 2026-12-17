@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import type { DialogueApiConfig } from '../types';
-import { pickDialogueApi } from './characterApi';
+import { dialogueMaxTokens, pickDialogueApi } from './characterApi';
 import { llmApiType } from './llmEndpoint';
 import { fetchLlm } from './anthropicApi';
 import { nativeFetch } from './nativeFetch';
@@ -20,7 +20,7 @@ export interface ChatApiFailure {
 
 export function dialogueApiIdentity(config: DialogueApiConfig): string {
     const api = pickDialogueApi(config);
-    return JSON.stringify([api.baseUrl, api.apiKey, api.model, llmApiType(api), api.stream ?? false]);
+    return JSON.stringify([api.baseUrl, api.apiKey, api.model, llmApiType(api), api.stream ?? false, dialogueMaxTokens(api)]);
 }
 
 export function markDialogueApiVerified(config: DialogueApiConfig) {
@@ -59,7 +59,7 @@ export async function testDialogueApi(config: DialogueApiConfig, signal?: AbortS
     const response = await fetchLlm(`${api.baseUrl}/chat/completions`, {
         method: 'POST', signal,
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${api.apiKey || 'sk-none'}` },
-        body: JSON.stringify({ model: api.model, messages: [{ role: 'user', content: 'Hi' }], max_tokens: 5, stream: api.stream ?? false }),
+        body: JSON.stringify({ model: api.model, messages: [{ role: 'user', content: 'Hi' }], max_tokens: dialogueMaxTokens(api), stream: api.stream ?? false }),
     }, nativeFetch);
     if (!response.ok) throw new Error(`HTTP ${response.status}: ${(await response.text()).slice(0, 500)}`);
     const content = extractContent(await safeResponseJson(response));

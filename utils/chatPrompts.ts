@@ -30,7 +30,7 @@ import { VOICE_ACTING_GUIDE } from './minimaxTts';
 import { getFishVoiceActingGuide } from './fishAudioTts';
 import { getElevenLabsModel, getTtsProvider, getVoicePromptOverride } from './ttsProvider';
 import { getElevenLabsVoiceActingGuide } from './elevenLabsTts';
-import { homeToday } from './homeDaily';
+import { buildHomeIntuition, homeToday } from './homeDaily';
 import { resolveCharTimeZone, nowInTimeZone, tzAwarenessNote } from './timezone';
 import { buildLifeRecordInjection } from './lifeRecords';
 import { buildTaskSupervisionContext, buildTaskCommandGuide } from './taskContextInjector';
@@ -697,10 +697,11 @@ ${groupLogStr}\n`;
                 const lines: string[] = [];
                 if (wallet) lines.push('如果你确实想自费旅行，可以在聊天中提出想法，并附 [[ACTION:VOYAGE_PROPOSE|预算数字|旅行想法]]。预算以你的钱包币种 ' + (wallet.currency ?? 'CNY') + ' 计。发起后由策划调查，行程还要双方确认。随意闲聊无需提出。');
                 if (wallet?.intuition) lines.push(`- 钱的直觉：${wallet.intuition}。`);
-                if (home?.intuition) lines.push(`- 家里的直觉：${home.intuition}。`);
-                if (home && char.timeAwarenessEnabled !== false) {
-                    const status = homeToday(home, char);
-                    const low = home.supplies.filter(v => status.estimates.get(v.id)?.low);
+                if (home) {
+                    const status = char.timeAwarenessEnabled !== false ? homeToday(home, char) : undefined;
+                    const summary = buildHomeIntuition(home, status);
+                    if (summary) lines.push(`- 家里的直觉：${summary}。`);
+                    const low = home.supplies.filter(v => status?.estimates.get(v.id)?.low);
                     if (low.length) lines.push('日常补给预计偏少（还没确认用完）：' + low.map(s => s.name).join('、'));
                 }
                 if (lines.length === 0) return '';

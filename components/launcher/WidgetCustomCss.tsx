@@ -2,7 +2,7 @@
  * 桌面组件的自定义 CSS：桌面上挂样式的 LauncherWidgetCssStyle，和组件库面板里的编辑器 LauncherWidgetCssEditor。
  * 作用域、可用选择器和校验在 utils/launcherWidgetCss.ts。
  */
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { CaretDown } from '@phosphor-icons/react';
 import { useOS } from '../../context/OSContext';
 import { useConfirmDialog } from '../../hooks/useConfirmDialog';
@@ -21,8 +21,8 @@ export function LauncherWidgetCssStyle(): JSX.Element | null {
 }
 
 /** 组件库面板里的「组件样式」编辑器：保存前校验并做一次浏览器渲染检查，清空已保存的内容要确认。 */
-export function LauncherWidgetCssEditor() {
-    const { theme, updateTheme, addToast } = useOS();
+export function LauncherWidgetCssEditor({ onState }: { onState?: (state:'clean'|'dirty'|'busy')=>void }) {
+    const { theme, commitTheme, addToast } = useOS();
     const saved = storedCss(theme.launcherWidgetCss);
     const [draft, setDraft] = useState(saved);
     // 在 Modal 里，确认框要挂到 body 上（docs/destructive-confirmations.md）
@@ -30,46 +30,56 @@ export function LauncherWidgetCssEditor() {
     const validation = useMemo(() => validateLauncherWidgetCss(draft), [draft]);
     const [selectorsOpen, setSelectorsOpen] = useState(false);
 
+    const [saving, setSaving] = useState(false);
+    const dirty = draft !== saved;
+    useEffect(() => { onState?.(saving ? 'busy' : dirty ? 'dirty' : 'clean'); }, [saving, dirty, onState]);
+
+    const write = async (css: string) => {
+        setSaving(true);
+        try {
+            await commitTheme({ launcherWidgetCss: css || undefined });
+            setDraft(css);
+            if (css) trackEvent('保存桌面组件样式', { 结果: '保存' });
+            else trackEvent('保存桌面组件样式', { 结果: '清空' });
+            addToast(css ? '组件样式已保存' : '组件样式已清空', 'success');
+        } catch (error) {
+            trackEvent('保存桌面组件样式', { 结果: '保存失败' });
+            addToast(error instanceof Error ? error.message : '组件样式未保存', 'error');
+        } finally {
+            setSaving(false);
+        }
+    };
+
     const save = async () => {
+        if (!draft.trim()) return clear();
         const renderability = runCssRenderabilityCheck(draft, validation);
         if (!renderability.ok) {
             addToast(renderability.message, 'error');
             trackEvent('保存桌面组件样式', { 结果: '渲染检查没过' });
             return;
         }
-        await updateTheme({ launcherWidgetCss: draft.trim() ? draft : undefined });
-        trackEvent('保存桌面组件样式', { 结果: '保存' });
-        addToast('组件样式已保存', 'success');
+        await write(draft);
     };
 
     const clear = async () => {
-        if (saved.trim() && !(await requestConfirm({
+        if (!(await requestConfirm({
             title: '清空组件样式？',
-            message: '已保存的组件样式会被删除，桌面组件回到默认外观。',
+            message: saved ? '将删除当前内容，恢复默认外观。' : '本次输入将被清空。',
             confirmText: '清空',
         }))) return;
-        setDraft('');
-        if (saved) {
-            await updateTheme({ launcherWidgetCss: undefined });
-            trackEvent('保存桌面组件样式', { 结果: '清空' });
-            addToast('组件样式已清空', 'success');
-        }
+        if (saved) await write('');
+        else setDraft('');
     };
 
     return (
-        <div className="space-y-2">
-            <p className="text-[11px] leading-5 text-[#8a7a66]">
-                给内置组件写 CSS，选择器要以 {LAUNCHER_WIDGET_CSS_SCOPE_HINT.replace(/`/g, '')} 开头，覆盖组件自带的样式时加 !important。
-                不能联网（外链图片、字体和 @import 都不行，图片用 data: 内嵌），也不支持把规则套在规则里写。
-                自制模板组件的样式写在模板自己的 css 里，这里改不到。也可以在「协同工作」里选「桌面组件样式」让角色帮忙写。
-            </p>
+        <fieldset disabled={saving} aria-busy={saving} className="min-w-0 space-y-2 border-0 m-0 p-0 disabled:opacity-60">
             <textarea
                 value={draft}
                 onChange={event => setDraft(event.target.value)}
                 rows={8}
                 spellCheck={false}
                 aria-label="组件样式 CSS"
-                className="w-full resize-y rounded-2xl border border-[#e3dbcf] bg-[#17141d] p-3 font-mono text-[11px] leading-5 text-violet-100 outline-none focus:border-[#8a7a66]"
+                className="w-full no-scrollbar resize-y rounded-2xl border border-[#e3dbcf] bg-[#17141d] p-3 font-mono text-[11px] leading-5 text-violet-100 outline-none focus:border-[#8a7a66]"
                 placeholder={'.sully-widget-card {\n  border-radius: 16px !important;\n}'}
             />
             {!validation.isValid && (
@@ -78,12 +88,13 @@ export function LauncherWidgetCssEditor() {
             {/* 自己画的折叠行，不用原生 details 的小三角；选择器拆成一个个小块，换行时不会挤成一团 */}
             <div className="rounded-2xl bg-[#f6f2ec] text-[11px] text-[#6b5d4d]">
                 <button type="button" aria-expanded={selectorsOpen} onClick={() => setSelectorsOpen(open => !open)}
-                    className="flex min-h-[44px] w-full items-center justify-between px-3 font-bold">
+                    className="flex min-h-[44px] w-full items-center justify-between px-3 font-bold rounded-2xl hover:bg-black/5 focus-visible:ring-2 focus-visible:ring-current">
                     可用选择器
                     <CaretDown weight="bold" className={`h-3.5 w-3.5 transition-transform ${selectorsOpen ? 'rotate-180' : ''}`} aria-hidden="true" />
                 </button>
                 {selectorsOpen && (
                     <div className="space-y-3 px-3 pb-3">
+                        <p>选择器以 {LAUNCHER_WIDGET_CSS_SCOPE_HINT.replace(/\x60/g, '')} 开头，覆盖原样式可用 !important。仅支持内嵌图片，不支持联网、嵌套与自制模板。</p>
                         {LAUNCHER_WIDGET_CSS_SELECTOR_GROUPS.map(group => (
                             <div key={group.label}>
                                 <div className="font-semibold">{group.label}</div>
@@ -98,17 +109,17 @@ export function LauncherWidgetCssEditor() {
                 )}
             </div>
             <div className="flex gap-2">
-                <button type="button" onClick={() => void clear()} className="min-h-[44px] px-4 rounded-2xl bg-[#f6f2ec] text-xs font-bold text-[#8a7a66]">清空</button>
+                <button type="button" disabled={!draft && !saved} onClick={() => void clear()} className="min-h-[44px] px-4 rounded-2xl bg-[#f6f2ec] text-xs font-bold text-rose-700 disabled:opacity-40 hover:enabled:bg-rose-50 focus-visible:ring-2 focus-visible:ring-rose-500">清空</button>
                 <button
                     type="button"
-                    disabled={!validation.isValid || draft === saved}
+                    disabled={!validation.isValid || !dirty}
                     onClick={() => void save()}
-                    className="min-h-[44px] flex-1 rounded-2xl bg-[#4b4136] text-sm font-bold text-white disabled:opacity-40"
+                    className="min-h-[44px] flex-1 rounded-2xl bg-[#4b4136] text-sm font-bold text-white disabled:opacity-40 hover:enabled:brightness-110 focus-visible:ring-2 focus-visible:ring-[#8a7a66]"
                 >
-                    保存
+                    {saving ? '保存中' : '保存'}
                 </button>
             </div>
             {confirmDialog}
-        </div>
+        </fieldset>
     );
 }

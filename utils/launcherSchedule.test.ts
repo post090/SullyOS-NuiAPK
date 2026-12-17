@@ -3,6 +3,10 @@ import React, { act, createElement as h } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppID, type CharacterProfile, type DailySchedule } from '../types';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { handleLocalBack } from './localBackHandlers';
+import ScheduleCard from '../components/schedule/ScheduleCard';
+import { appShortcutLaunch } from './appShortcutLaunch';
 import { ScheduleWidget } from '../components/launcher/builtin/ScheduleWidget';
 import type { LauncherWidgetProps } from '../components/launcher/widgetTypes';
 import { LauncherOverlayContext } from '../components/launcher/builtin/overlayHost';
@@ -16,7 +20,7 @@ import { DAILY_SCHEDULE_SAVED } from './scheduleEvents';
 import { putCloudGenJob } from './cloudGen/registry';
 
 const os = vi.hoisted(() => ({
-    theme: { skin: '' }, characters: [] as CharacterProfile[], activeCharacterId: '',
+    openApp:vi.fn(), theme: { skin: '' }, characters: [] as CharacterProfile[], activeCharacterId: '',
     activeApp: '' as AppID, isDataLoaded: true, virtualTime: { hours: 12, minutes: 0 },
 }));
 vi.mock('../context/OSContext', () => ({ useOS: () => os, isPaperWallpaper: () => false }));
@@ -73,6 +77,22 @@ afterEach(() => {
 });
 
 describe('常驻桌面的角色日程', () => {
+    it('静态预览同步使用示例，不读真实日程或角色头像，不打开查看器', async () => {
+        first.name = '私有称呼';
+        first.avatar = 'blobref:b_private';
+        const read = vi.spyOn(daily, 'getDailyScheduleForChar');
+        const asset = vi.spyOn(DB, 'getBlobAsset');
+        const preview = h(ScheduleWidget, { id: 'widget:schedule', size: { w: 4, h: 2 }, editing: false, staticPreview: true, config: {} });
+        const html = renderToStaticMarkup(preview);
+        expect(html).toContain('在咖啡馆看书');
+        expect(html).not.toMatch(/私有称呼|b_private|正在读取日程/);
+        await act(async () => root.render(h(LauncherOverlayContext.Provider, { value: overlay }, preview)));
+        act(() => card().click());
+        expect(overlay.textContent).toBe('');
+        expect(read).not.toHaveBeenCalled();
+        expect(asset).not.toHaveBeenCalled();
+    });
+
     it('桌面先读到空，生成成功时无需新消息，卡片、已打开的面板和角色此刻一起刷新', async () => {
         await render();
         await shown('尚未生成日程');
@@ -124,7 +144,10 @@ describe('常驻桌面的角色日程', () => {
         act(() => otherButton.click());
         await shown('乙的安排');
         expect(overlay.textContent).toContain('乙的安排');
-        act(() => { window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })); });
+        expect(otherButton.getAttribute('aria-pressed')).toBe('true');
+        if (pinned) act(() => { expect(handleLocalBack()).toBe(true); });
+        else act(() => { window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })); });
+        expect(handleLocalBack()).toBe(false);
         expect(overlay.textContent).toBe('');
         await shown(pinned ? '甲的安排' : '乙的安排');
         os.activeApp = AppID.Chat;
@@ -211,4 +234,73 @@ describe('常驻桌面的角色日程', () => {
         await shown('喝茶');
         expect(host.textContent).not.toContain('日程生成失败');
     });
+});
+
+it('保存失败会留下改动和报错，重复时段不提交', async()=>{
+    const schedule=plan(first,'早餐');
+    schedule.slots.push({startTime:'14:00',activity:'逛街'});
+    const onEdit=vi.fn(async()=>{}).mockRejectedValueOnce(new Error('日程有新变化'));
+    await act(async()=>root.render(h(ScheduleCard,{schedule,character:first,onEdit})));
+    const button=(label:string)=>Array.from(document.querySelectorAll<HTMLButtonElement>('[aria-label="修改日程"] button')).find(b=>b.textContent===label)!;
+    act(()=>host.querySelector<HTMLElement>('.sully-schedule-item')!.click());
+    const input=document.querySelector<HTMLInputElement>('[aria-label="修改日程"] input[type="time"]')!;
+    const set=(value:string)=>act(()=>{
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value')!.set!.call(input,value);
+        input.dispatchEvent(new Event('input',{bubbles:true}));
+    });
+    set('14:00');
+    await act(async()=>button('保存').click());
+    expect(onEdit).not.toHaveBeenCalled();
+    expect(document.body.textContent).toContain('已有安排');
+    set('08:30');
+    await act(async()=>button('保存').click());
+    expect(document.body.textContent).toContain('日程有新变化');
+    expect(input.value).toBe('08:30');
+    await act(async()=>button('保存').click());
+    expect(onEdit).toHaveBeenCalledTimes(2);
+    expect(document.querySelector('[aria-label="修改日程"] input[type="time"]')).toBeNull();
+});
+
+it('操作菜单脱离滚动卡片，退回时保留草稿，新增的约定不会引发错行编辑',async()=>{
+    const schedule=plan(first,'早餐');
+    const onEdit=vi.fn(),onDelete=vi.fn();
+    const dialog=()=>document.querySelector<HTMLElement>('[aria-label="修改日程"]')!;
+    const click=(text:string)=>act(async()=>[...document.querySelectorAll('button')].find(el=>el.textContent===text)!.click());
+    await act(async()=>root.render(h(ScheduleCard,{schedule,character:first,onEdit,onDelete})));
+    act(()=>host.querySelector<HTMLButtonElement>('[aria-haspopup="dialog"]')!.click());
+    expect(host.querySelector('[aria-label="管理日程项"]')).toBeNull();
+    await click('修改');
+    const input=dialog().querySelector<HTMLInputElement>('[aria-label="活动"]')!;
+    act(()=>{
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value')!.set!.call(input,'改成早午餐');
+        input.dispatchEvent(new Event('input',{bubbles:true}));
+    });
+    act(()=>{expect(handleLocalBack()).toBe(true);});
+    expect(document.body.textContent).toContain('放弃修改');
+    await click('继续编辑');
+    expect(input.value).toBe('改成早午餐');
+    const replaced={...schedule,slots:[{...schedule.slots[0],activity:'已约定',contractSourceId:'appointment'}]};
+    await act(async()=>root.render(h(ScheduleCard,{schedule:replaced,character:first,onEdit,onDelete})));
+    expect(dialog().textContent).toContain('时段已有变化');
+    expect(input.value).toBe('改成早午餐');
+    await click('保存');
+    expect(onEdit).not.toHaveBeenCalled();
+    act(()=>{window.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',cancelable:true}));});
+    await click('放弃修改');
+    expect(dialog()).toBeNull();
+    expect(onDelete).not.toHaveBeenCalled();
+});
+
+it('旅行卡片只有对应行程册的入口，没有普通日程编辑操作',async()=>{
+    const schedule=plan(first,'到站');
+    schedule.voyage={letterId:'invitation',destination:'海边',timeZone:'Asia/Tokyo',recent:'',outline:''};
+    const edits=vi.fn();
+    await act(async()=>root.render(h(ScheduleCard,{schedule,character:first,onEdit:edits,onReroll:edits,onPlayTheater:edits})));
+    act(()=>host.querySelector<HTMLElement>('.sully-schedule-item')!.click());
+    expect(host.querySelector('input[type="time"]')).toBeNull();
+    expect(host.textContent).not.toContain('重新生成');
+    act(()=>Array.from(host.querySelectorAll('button')).find(b=>b.textContent==='查看行程册')!.click());
+    expect(os.openApp).toHaveBeenCalledWith(AppID.Voyage);
+    expect(appShortcutLaunch.consume(AppID.Voyage)).toMatchObject({characterId:first.id,resourceId:'invitation'});
+    expect(edits).not.toHaveBeenCalled();
 });

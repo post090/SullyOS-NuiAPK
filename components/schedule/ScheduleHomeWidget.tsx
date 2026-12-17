@@ -2,6 +2,8 @@ import React, { useEffect, useState } from 'react';
 import { CharacterProfile, DailySchedule, ScheduleSlot } from '../../types';
 import ScheduleCard, { REVISION_SOURCE_ICON, revisionsForSlot } from './ScheduleCard';
 import { getCurrentScheduleSlotIndex, getScheduleWallClock } from '../../utils/scheduleTime';
+import { useModalOpenMarker } from '../../utils/modalOpenMarker';
+import { useLocalBackHandler } from '../../hooks/useLocalBackHandler';
 import { useOS } from '../../context/OSContext';
 import { resolveScheduleCardPalette, resolveScheduleDesktopPalette } from '../../utils/scheduleAppearance';
 import ScheduleAppearanceButton, { ScheduleCustomCssStyle } from './ScheduleAppearanceButton';
@@ -65,9 +67,9 @@ export const ScheduleSquareWidget: React.FC<ScheduleSquareWidgetProps> = ({
 
     return (
         <div
-            onClick={onOpen}
+            onClick={event => { if (event.currentTarget.contains(event.target as Node)) onOpen(); }}
             onKeyDown={event => {
-                if (event.key === 'Enter' || event.key === ' ') {
+                if (event.target === event.currentTarget && (event.key === 'Enter' || event.key === ' ')) {
                     event.preventDefault();
                     onOpen();
                 }
@@ -120,7 +122,7 @@ export const ScheduleSquareWidget: React.FC<ScheduleSquareWidgetProps> = ({
                         border: '1px solid rgba(255,255,255,0.16)',
                     }}
                 >
-                    {currentSlot ? 'Now' : 'Idle'}
+                    {currentSlot ? '现在' : '休息'}
                 </span>
                 <span className="sully-schedule-time text-[10px] font-mono opacity-65 tracking-wider drop-shadow">
                     {currentSlot ? currentSlot.startTime : timeLabel}
@@ -129,7 +131,7 @@ export const ScheduleSquareWidget: React.FC<ScheduleSquareWidgetProps> = ({
 
             {/* Decorative label */}
             <div className="absolute top-9 left-3 z-10 flex items-center gap-1.5">
-                <span className="text-[9px] font-bold tracking-[0.2em] uppercase opacity-55">Daily</span>
+                <span className="text-[9px] font-bold tracking-[0.2em] uppercase opacity-55">日程</span>
                 <div className="h-px w-5 opacity-30" style={{ background: contentColor }}></div>
             </div>
 
@@ -170,10 +172,8 @@ export const ScheduleSquareWidget: React.FC<ScheduleSquareWidgetProps> = ({
     );
 };
 
-/** 还没有今天的日程时，卡片下方说一句怎么才会有（开了「日程与情绪」的角色进私聊时自动生成） */
-const NO_SCHEDULE_HINT = '开启「日程与情绪」后，进私聊就会生成';
-
 interface ScheduleHomeWidgetProps {
+    staticPreview?: boolean;
     schedule: DailySchedule | null;
     notice?: string;
     character: CharacterProfile | null;
@@ -189,13 +189,14 @@ export const ScheduleHomeWidget: React.FC<ScheduleHomeWidgetProps> = ({
     character,
     contentColor: inheritedContentColor = '#ffffff',
     onOpen,
+    staticPreview = false,
     acnh = false,
     paper = false,
 }) => {
     const { theme } = useOS();
     // 头像光晕是 CSS 背景，拿不到 <img> 的自动解析，这里在组件顶层先把令牌解开
     const avatarUrl = useBlobRefUrl(character?.avatar);
-    const currentIdx = schedule ? getCurrentScheduleSlotIndex(schedule.slots, character) : -1;
+    const currentIdx = staticPreview ? 0 : schedule ? getCurrentScheduleSlotIndex(schedule.slots, character) : -1;
     const currentSlot = currentIdx >= 0 ? schedule!.slots[currentIdx] : null;
     // 卡片上列出接下来的两项；currentIdx 为 -1 表示还没到第一项，从第一项开始列
     const upcoming = schedule ? schedule.slots.slice(currentIdx + 1, currentIdx + 3) : [];
@@ -234,9 +235,9 @@ export const ScheduleHomeWidget: React.FC<ScheduleHomeWidgetProps> = ({
     if (effectiveAcnh) {
         return (
             <div
-                onClick={onOpen}
+                onClick={event => { if (event.currentTarget.contains(event.target as Node)) onOpen(); }}
                 onKeyDown={event => {
-                    if (event.key === 'Enter' || event.key === ' ') {
+                    if (event.target === event.currentTarget && (event.key === 'Enter' || event.key === ' ')) {
                         event.preventDefault();
                         onOpen();
                     }
@@ -247,7 +248,7 @@ export const ScheduleHomeWidget: React.FC<ScheduleHomeWidgetProps> = ({
                 style={{ ...scheduleVars, background: 'rgb(247,243,223)', border: '2px solid #e8e2d6', boxShadow: '0 6px 18px rgba(61,52,40,0.12)', color: '#725d42' }}>
                 <ScheduleCustomCssStyle />
                 <div className="absolute right-3 top-3 z-20" style={{ '--schedule-text': '#725d42', '--schedule-line': 'rgba(91,72,51,.16)' } as React.CSSProperties}>
-                    <ScheduleAppearanceButton compact />
+                    {!staticPreview && <ScheduleAppearanceButton compact />}
                 </div>
                 <div className="flex flex-col justify-center h-full p-4 gap-3">
                     <div className="sully-schedule-header flex items-center gap-2 pr-8">
@@ -286,7 +287,6 @@ export const ScheduleHomeWidget: React.FC<ScheduleHomeWidgetProps> = ({
                             ))}
                         </div>
                     </div>
-                    {!schedule && !notice && <div className="sully-schedule-description text-[10.5px] font-bold truncate" style={{ color: '#a89878' }}>{NO_SCHEDULE_HINT}</div>}
                     {timelineSlots.length > 0 && (
                         <div className="sully-schedule-timeline flex items-end gap-1.5 pt-0.5">
                             {timelineSlots.slice(0, 10).map((slot, i) => {
@@ -308,9 +308,9 @@ export const ScheduleHomeWidget: React.FC<ScheduleHomeWidgetProps> = ({
 
     return (
         <div
-            onClick={onOpen}
+            onClick={event => { if (event.currentTarget.contains(event.target as Node)) onOpen(); }}
             onKeyDown={event => {
-                if (event.key === 'Enter' || event.key === ' ') {
+                if (event.target === event.currentTarget && (event.key === 'Enter' || event.key === ' ')) {
                     event.preventDefault();
                     onOpen();
                 }
@@ -346,7 +346,7 @@ export const ScheduleHomeWidget: React.FC<ScheduleHomeWidgetProps> = ({
         >
             <ScheduleCustomCssStyle />
             <div className="absolute right-3 top-3 z-20">
-                <ScheduleAppearanceButton compact />
+                {!staticPreview && <ScheduleAppearanceButton compact />}
             </div>
             {/* Blurred avatar glow（动森与无实时模糊模式下省略） */}
             {!effectivePaper && !reducedBlur && palette.isOriginal && avatarUrl && (
@@ -370,7 +370,7 @@ export const ScheduleHomeWidget: React.FC<ScheduleHomeWidgetProps> = ({
             <div className="relative flex flex-col justify-center h-full p-4 gap-3">
                 {/* Header row: label + character name + time */}
                 <div className="sully-schedule-header flex items-center gap-2 pr-8 text-[9px] tracking-[0.22em] uppercase opacity-60">
-                    <span className="font-bold">Daily Schedule</span>
+                    <span className="font-bold">今日日程</span>
                     <div className="h-px flex-1" style={{ background: contentColor, opacity: 0.25 }}></div>
                     <span className="sully-schedule-time font-mono tracking-wider opacity-80">{timeLabel}</span>
                 </div>
@@ -394,7 +394,7 @@ export const ScheduleHomeWidget: React.FC<ScheduleHomeWidgetProps> = ({
                             />
                         ) : (
                             <div className="w-full h-full flex items-center justify-center text-lg font-bold opacity-70">
-                                {character?.name?.[0] || '·'}
+                                {character?.name?.[0] || '✦'}
                             </div>
                         )}
                     </div>
@@ -409,7 +409,7 @@ export const ScheduleHomeWidget: React.FC<ScheduleHomeWidgetProps> = ({
                                     border: effectivePaper ? '1px solid rgba(91,72,51,0.10)' : `1px solid ${palette.line}`,
                                 }}
                             >
-                                {currentSlot ? 'Now' : 'Idle'}
+                                {currentSlot ? '现在' : '休息'}
                             </span>
                             <span className="text-[10px] font-mono opacity-60 tracking-wider">
                                 {currentSlot ? currentSlot.startTime : timeLabel}
@@ -450,7 +450,6 @@ export const ScheduleHomeWidget: React.FC<ScheduleHomeWidgetProps> = ({
                     </div>
                 </div>
 
-                {!schedule && !notice && <div className="sully-schedule-description text-[11px] opacity-55 truncate">{NO_SCHEDULE_HINT}</div>}
                 {/* Timeline footer */}
                 {timelineSlots.length > 0 && (
                     <div className="sully-schedule-timeline flex items-center gap-1.5 pt-1">
@@ -513,6 +512,8 @@ export const ScheduleFullscreenViewer: React.FC<ScheduleFullscreenViewerProps> =
     activeCharacter,
 }) => {
     const contentColor = VIEWER_TEXT_COLOR;
+    useModalOpenMarker(open);
+    useLocalBackHandler(() => { onClose(); return true; }, 35, open);
     // Lock scroll of background
     useEffect(() => {
         if (!open) return;
@@ -524,7 +525,9 @@ export const ScheduleFullscreenViewer: React.FC<ScheduleFullscreenViewerProps> =
     // Close on ESC
     useEffect(() => {
         if (!open) return;
-        const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
+        const onKey = (e: KeyboardEvent) => {
+            if (e.key === 'Escape' && !e.defaultPrevented && !document.querySelector('dialog[open]')) onClose();
+        };
         window.addEventListener('keydown', onKey);
         return () => window.removeEventListener('keydown', onKey);
     }, [open, onClose]);
@@ -537,6 +540,7 @@ export const ScheduleFullscreenViewer: React.FC<ScheduleFullscreenViewerProps> =
 
     return (
         <div
+            role="dialog" aria-modal="true" aria-label="今日日程" data-statusbar-tone="light"
             className="fixed inset-0 z-[200] flex flex-col animate-fade-in"
             style={{
                 background: reducedBlur ? 'rgba(6, 8, 16, 0.92)' : 'rgba(6, 8, 16, 0.72)',
@@ -548,23 +552,22 @@ export const ScheduleFullscreenViewer: React.FC<ScheduleFullscreenViewerProps> =
         >
             {/* Header */}
             <div
-                className="flex items-center justify-between px-5 pt-[calc(env(safe-area-inset-top)+1rem)] pb-3 shrink-0"
+                className="flex items-center justify-between px-5 pt-[calc(var(--chrome-top)+1rem)] pb-3 shrink-0"
                 onClick={(e) => e.stopPropagation()}
             >
                 <div>
-                    <div className="text-[10px] font-bold tracking-[0.25em] uppercase opacity-50">Today</div>
                     <div className="text-lg font-black tracking-tight" style={{ color: accentHsl }}>
-                        Daily Schedule
+                        今日日程
                     </div>
                 </div>
                 <button
                     onClick={onClose}
-                    className="w-9 h-9 rounded-full flex items-center justify-center transition-transform active:scale-90"
+                    className="w-10 h-10 rounded-full flex items-center justify-center transition-transform hover:brightness-110 focus-visible:ring-2 focus-visible:ring-white active:scale-90"
                     style={{
                         background: 'rgba(255,255,255,0.12)',
                         border: '1px solid rgba(255,255,255,0.18)',
                     }}
-                    aria-label="Close"
+                    aria-label="关闭日程"
                 >
                     <svg viewBox="0 0 24 24" fill="none" strokeWidth={2.2} stroke="currentColor" className="w-4 h-4">
                         <path strokeLinecap="round" strokeLinejoin="round" d="M6 6l12 12M18 6L6 18" />
@@ -584,8 +587,9 @@ export const ScheduleFullscreenViewer: React.FC<ScheduleFullscreenViewerProps> =
                             return (
                                 <button
                                     key={c.id}
+                                    aria-pressed={isActive}
                                     onClick={() => onSwitchCharacter(c.id)}
-                                    className="shrink-0 flex flex-col items-center gap-1 transition-transform active:scale-95"
+                                    className="shrink-0 flex flex-col items-center gap-1 rounded-2xl transition-transform hover:brightness-110 focus-visible:ring-2 focus-visible:ring-white active:scale-95"
                                     style={{ width: 56 }}
                                 >
                                     <div

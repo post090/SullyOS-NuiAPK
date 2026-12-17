@@ -15,9 +15,7 @@ const legacyTextCalls: Record<string, number> = {
     'apps/MemoryPalaceApp.tsx': 1,
     'utils/memoryPalace/memoryRepair.ts': 1,
     'utils/memoryPalace/roomPlates.ts': 1,
-    // fork 侧先于本门禁存在的文本消费者：上岸计划求职会话与任务结算同样是
-    // 序列化文本契约（不是角色对话），登记在册、次数照常被钉死。
-    'apps/JobHuntApp.tsx': 1,
+    // 任务结算仍使用序列化文本，求职练习已走 buildCharacterRequest。
     'utils/taskSettlement.ts': 1,
 };
 

@@ -37,6 +37,14 @@ beforeEach(() => {
 });
 
 describe('parseEmotionEvalOutput — 正常形态', () => {
+    it('只取完整顶层日程，不执行嵌套样例或抢救出来的半段操作', () => {
+        const scheduleRevision = {plan:'a', changes:[{type:'remove', before:{startTime:'13:00'}}]};
+        const raw = JSON.stringify({changed:false, scheduleRevision});
+        expect(parseEmotionEvalOutput(raw)?.scheduleRevision).toEqual(scheduleRevision);
+        expect(parseEmotionEvalOutput(raw.slice(0,-1))?.scheduleRevision).toBeUndefined();
+        expect(parseEmotionEvalOutput(JSON.stringify({changed:false, example:{scheduleRevision}}))?.scheduleRevision).toBeUndefined();
+    });
+
     it('裸 JSON', () => {
         const r = parseEmotionEvalOutput(JSON.stringify(VALID));
         expect(r?.changed).toBe(true);

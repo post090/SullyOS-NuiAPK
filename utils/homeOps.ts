@@ -7,8 +7,8 @@
  */
 
 import { CharHomeProfile, HomeItem, HomeLifeEventRecord, HomeSupplyLevel } from '../types';
-import { buildHomeIntuition, normalizeHomeExpiryDate } from './assetGen';
-import { preserveHomeRecords } from './homeDaily';
+import { normalizeHomeExpiryDate } from './assetGen';
+import { buildHomeIntuition, preserveHomeRecords } from './homeDaily';
 import { openDB } from './db';
 
 export type HomeLifeEventInput =
@@ -18,6 +18,9 @@ export type HomeLifeEventInput =
 
 export interface HomeLifeEventOptions {
     source: HomeLifeEventRecord['source'];
+    zone?: string;
+    occurredOn?: string;
+    messageId?: number;
     now?: number;
     /** 同一消息重放时保持稳定；完全相同的事件不会执行两次。 */
     eventId?: string;
@@ -64,14 +67,15 @@ export function applyHomeLifeEvent(
     }
 
     const rawExpiry = 'expiryDate' in input ? (input.expiryDate || '').trim() : '';
-    const normalizedExpiry = rawExpiry ? normalizeHomeExpiryDate(rawExpiry, now) : null;
+    const normalizedExpiry = rawExpiry ? normalizeHomeExpiryDate(rawExpiry, now, options.zone) : null;
     if (rawExpiry && !normalizedExpiry) return unchanged('保质期需是今天或之后的真实日期');
     const expiryDate = normalizedExpiry || undefined;
 
     const next = cloneProfile(profile);
     let summary = '';
     let removed: HomeLifeEventRecord['removed'];
-    if (options.source === 'chat' && (now < profile.generatedAt || profile.recentEvents?.some(e =>
+    const checkDate = options.source === 'chat' || !!options.occurredOn;
+    if ((options.source === 'chat' && now < profile.generatedAt) || (checkDate && profile.recentEvents?.some(e =>
         matchKey(e.name) === matchKey(name) && (e.restoredAt ?? e.timestamp) > now))) return unchanged('已有更新的记录');
     const selected = (row: {name: string; id: string}) =>
         (!options.targetId || row.id === options.targetId) && matchKey(row.name) === matchKey(name);
@@ -82,7 +86,7 @@ export function applyHomeLifeEvent(
     if (input.type !== 'buy') {
         if (matches.length + supplies.length > 1) return unchanged('有多个同名条目，请选择房间或补给');
         if (options.targetId && !matches.length && !supplies.length) return unchanged('条目已变化，请重新选择');
-        if (options.source === 'chat' && (matches[0]?.item.updatedAt ?? supplies[0]?.updatedAt ?? 0) > now) return unchanged('已有更新的记录');
+        if (checkDate && (matches[0]?.item.updatedAt ?? supplies[0]?.updatedAt ?? 0) > now) return unchanged('已有更新的记录');
     }
 
     if (input.type === 'buy') {
@@ -97,7 +101,7 @@ export function applyHomeLifeEvent(
         const existing = souvenirId ? room.items.find(item => item.id === souvenirId)
             : kind === 'durable' ? room.items.find(item => !item.id.startsWith('voyage/') && !isConsumable(item) && selected(item)) : undefined;
         if (existing) {
-            if (options.source === 'chat' && (existing.updatedAt ?? 0) > now) return unchanged('已有更新的记录');
+            if (checkDate && (existing.updatedAt ?? 0) > now) return unchanged('已有更新的记录');
             existing.kind = kind;
             existing.expiryDate = expiryDate;
             existing.note = '刚买的';
@@ -175,7 +179,8 @@ export function applyHomeLifeEvent(
     }
 
     const record: HomeLifeEventRecord = {
-        id: eventId, type: input.type, name, summary, timestamp: now, source: options.source, ...(removed && {removed}),
+        id: eventId, type: input.type, name, summary, timestamp: now, source: options.source,
+        ...(options.occurredOn && {occurredOn:options.occurredOn}), ...(options.messageId && {messageId:options.messageId}), ...(removed && {removed}),
     };
     if (options.eventId) next.recordedIds = [eventId, ...(profile.recordedIds ?? (profile.recentEvents ?? []).map(e => e.id))].slice(0, 512);
     next.recentEvents = [record, ...(next.recentEvents || [])].slice(0, 20);
@@ -190,6 +195,35 @@ export function recordHomeLifeEvent(
     options: HomeLifeEventOptions,
 ): Promise<HomeLifeEventResult | null> {
     return changeHome(charId, home => applyHomeLifeEvent(home, input, options));
+}
+
+export interface HomeTurn {
+    at: number;
+    zone?: string;
+    events: {id: string; name: string}[];
+}
+
+export async function linkHomeTurn(charId: string, turn: HomeTurn, texts: {id: number; content: string}[]) {
+    await changeHome(charId, home => {
+        const ids = new Map(turn.events.map(event => [
+            event.id, (texts.find(m => m.content.includes(event.name)) ?? texts[0]).id,
+        ]));
+        let changed = false;
+        const recentEvents = home.recentEvents?.map(event => {
+            const messageId = ids.get(event.id);
+            if (!messageId || event.messageId) return event;
+            changed = true;
+            return {...event, messageId};
+        });
+        return {profile:{...home,recentEvents}, changed, summary:''};
+    });
+}
+
+export function dismissHomeReview(charId: string, id: string) {
+    return changeHome(charId, home => {
+        const previous = home.recordedIds ?? home.recentEvents?.map(event => event.id) ?? [];
+        return {profile:{...home, recordedIds:[id,...previous].slice(0,512)}, changed:!previous.includes(id), summary:''};
+    });
 }
 
 export function restoreRemovedItem(charId: string, eventId: string) {

@@ -12,11 +12,16 @@
 import {
     APIConfig, CharacterProfile,
     CharWalletProfile, WalletAccount, WalletProperty, WalletLoan, WalletValuable,
-    CharHomeProfile, HomeRoom, HomeItem, HomeSupply, HomeSupplyLevel,
+    CharHomeProfile, HomeRoom, HomeItem, HomeSupply,
 } from '../types';
-import { safeResponseJson } from './safeApi';
+import { extractCompleteContent, safeResponseJson } from './safeApi';
+import { MIN_FIXED_OUTPUT_TOKENS } from './outputLimit';
 import { resilientFetch } from './resilientFetch';
 import { DB } from './db';
+import { getLocalDateKey, parseLocalDateKey } from './localDate';
+import { nowInTimeZone, residentTimeZone } from './timezone';
+import { isRunnableLlmApi, resolveGlobalMainApi } from './apiSlots';
+import { buildHomeIntuition } from './homeDaily';
 import { ContextBuilder, ContextMessage } from './context';
 import { injectMemoryPalace } from './memoryPalace';
 // ---------- 通用 ----------
@@ -31,17 +36,9 @@ const num = (v: unknown, fallback = 0): number => {
 const str = (v: unknown): string => (typeof v === 'string' ? v.trim() : '');
 
 /** 住所消耗品只接受真实且尚未过去的本地日期，避免模型生成“出生即过期”的物品。 */
-export function normalizeHomeExpiryDate(value: string, now = Date.now()): string | null {
-    const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value.trim());
-    if (!match) return null;
-    const year = Number(match[1]);
-    const month = Number(match[2]);
-    const day = Number(match[3]);
-    const date = new Date(year, month - 1, day);
-    if (date.getFullYear() !== year || date.getMonth() !== month - 1 || date.getDate() !== day) return null;
-    const today = new Date(now);
-    today.setHours(0, 0, 0, 0);
-    return date >= today ? `${match[1]}-${match[2]}-${match[3]}` : null;
+export function normalizeHomeExpiryDate(value: string, now = Date.now(), zone?: string): string | null {
+    const date = value.trim();
+    return parseLocalDateKey(date) && date >= getLocalDateKey(nowInTimeZone(zone, new Date(now))) ? date : null;
 }
 
 /**
@@ -173,10 +170,12 @@ async function buildGenContext(char: CharacterProfile, theme: 'wallet' | 'home')
     return parts.length > 0 ? `\n\n参考背景（生成必须与以下信息自洽，冲突时以这些为准）：\n${parts.join('\n\n')}` : '';
 }
 
-async function callJsonLLM(apiConfig: APIConfig, system: string, user: string): Promise<any> {
+async function callJsonLLM(config: APIConfig, system: string, user: string): Promise<any> {
+    const apiConfig = resolveGlobalMainApi(config);
+    if (!isRunnableLlmApi(apiConfig)) throw new Error('请先设置主对话接口地址和模型');
     const response = await resilientFetch(`${apiConfig.baseUrl.replace(/\/+$/, '')}/chat/completions`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiConfig.apiKey}` },
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiConfig.apiKey || 'sk-none'}` },
         body: JSON.stringify({
             model: apiConfig.model,
             messages: [
@@ -184,13 +183,12 @@ async function callJsonLLM(apiConfig: APIConfig, system: string, user: string): 
                 { role: 'user', content: user },
             ],
             temperature: 0.9,
-            max_tokens: 2000,
+            max_tokens: MIN_FIXED_OUTPUT_TOKENS,
         }),
     }, { timeoutMs: 120_000, retries: 1 });
     if (!response.ok) throw new Error(`LLM ${response.status}`);
-    const data = await safeResponseJson(response);
-    const text = data?.choices?.[0]?.message?.content || '';
-    return extractJson(text);
+    const data = await safeResponseJson(response, undefined, { fixedOutputLimit: true });
+    return extractJson(extractCompleteContent(data, true));
 }
 
 // ---------- 钱包生成 ----------
@@ -237,7 +235,7 @@ export async function generateWalletProfile(
     prev?: CharWalletProfile | null,
     homeHint?: string,
 ): Promise<CharWalletProfile> {
-    const todayStr = new Date().toISOString().slice(0, 10);
+    const todayStr = getLocalDateKey(nowInTimeZone(residentTimeZone(char)));
     const ctx = await buildGenContext(char, 'wallet');
     const home = homeHint ? `\n住所背景（住房条目必须与之一致，随身物品不得与住所内物品重复）：${homeHint}` : '';
     const userPrompt = `${personaBrief(char)}${home}${ctx}\n\n今天的日期：${todayStr}\n${prev ? '这是一次重Roll：生成一份跟上次明显不同的新档案（换一种合理的生活状态）。\n' : ''}请生成这个角色的资产档案 JSON。`;
@@ -340,7 +338,7 @@ export async function generateHomeProfile(
     walletHint?: string,
     prev?: CharHomeProfile | null,
 ): Promise<CharHomeProfile> {
-    const todayStr = new Date().toISOString().slice(0, 10);
+    const todayStr = getLocalDateKey(nowInTimeZone(residentTimeZone(char)));
     const ctx = await buildGenContext(char, 'home');
     const hint = walletHint ? `\n住房背景（必须与之一致）：${walletHint}` : '';
     const userPrompt = `${personaBrief(char)}${hint}${ctx}\n\n今天的日期：${todayStr}\n${prev ? '这是一次重Roll：生成一份跟上次明显不同的新档案。\n' : ''}请生成这个角色的住所档案 JSON。`;
@@ -354,7 +352,7 @@ export async function generateHomeProfile(
         note: str(r?.note) || undefined,
         items: Array.isArray(r?.items) ? r.items.slice(0, 10).map((it: any, ii: number): HomeItem => {
             let expiryDate: string | undefined;
-            const normalizedExpiry = normalizeHomeExpiryDate(str(it?.expiryDate));
+            const normalizedExpiry = normalizeHomeExpiryDate(str(it?.expiryDate), Date.now(), residentTimeZone(char));
             if (normalizedExpiry && expiryBudget > 0) {
                 expiryDate = normalizedExpiry;
                 expiryBudget--;
@@ -452,39 +450,6 @@ export function buildWalletIntuition(profile: CharWalletProfile): string {
         if (liquid < monthlyOut) parts.push('这个月手头很紧');
         else if (liquid < monthlyOut * 3) parts.push('手头不算宽裕，花钱要掂量');
         else parts.push('日子过得开，不至于为钱发愁');
-    }
-    return parts.join('；');
-}
-
-const LEVEL_TEXT: Record<HomeSupplyLevel, string> = {
-    plenty: '很充足', ok: '还够用', low: '快没了', out: '已经用完了',
-};
-
-export function buildHomeIntuition(profile: CharHomeProfile): string {
-    const parts: string[] = [];
-    if (profile.homeName) parts.push(`住的是${profile.homeName}`);
-
-    // 给角色足够准确的目标名，后续“吃完/丢弃/补货”才能写回同一件物品。
-    const itemNames = profile.rooms.flatMap(room => room.items.map(item => item.name)).filter(Boolean);
-    if (itemNames.length > 0) parts.push(`家里放着${itemNames.slice(0, 24).join('、')}`);
-    const supplyNames = profile.supplies.map(supply => supply.name).filter(Boolean);
-    if (supplyNames.length > 0) parts.push(`日常补给有${supplyNames.slice(0, 12).join('、')}`);
-
-    const lows = profile.supplies.filter(s => s.level === 'low');
-    const outs = profile.supplies.filter(s => s.level === 'out');
-    if (outs.length > 0) parts.push(`${outs.map(s => s.name).join('、')}已经用完了，该补了`);
-    if (lows.length > 0) parts.push(`${lows.map(s => s.name).join('、')}快没了`);
-    if (outs.length === 0 && lows.length === 0 && profile.supplies.length > 0) parts.push('家里日常补给大体够用');
-
-    // 保质期钩子：14 天内到期 / 已过期的东西会浮上心头
-    const now = Date.now();
-    for (const room of profile.rooms) {
-        for (const item of room.items) {
-            if (!item.expiryDate) continue;
-            const days = Math.ceil((new Date(item.expiryDate).getTime() - now) / 86400000);
-            if (days < 0) parts.push(`${item.name}好像已经过期了，还没来得及处理`);
-            else if (days <= 14) parts.push(`${item.name}快到保质期了，记得吃掉/用掉`);
-        }
     }
     return parts.join('；');
 }

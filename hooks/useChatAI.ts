@@ -1,6 +1,6 @@
 import { resolveDialogueApi } from '../utils/characterApi';
 import { IS_IOS_PACKAGE } from '../utils/iosPackage';
-import { resolveAuxiliaryApi } from '../utils/apiSlots';
+import { isRunnableLlmApi, resolveAuxiliaryApi } from '../utils/apiSlots';
 import { createReplyRun, withReplyCancellation } from '../utils/chatReplyCancellation';
 
 import { useState, useRef, useEffect, useSyncExternalStore, MutableRefObject } from 'react';
@@ -83,7 +83,8 @@ import { buildEmotionEvalPrompt } from '../utils/activeMsgClient';
 import { AMSG_FIRE_SCHEDULE_TOOL, buildFireScheduleHowTo, extractFireScheduleTextCalls, type FireScheduleTextCall, type FireScheduleTimeOpts } from '../utils/amsgFireSchedule';
 import { buildClaudeProxyCompatibilityBody, shouldRetryClaudeProxyCompatibility } from '../utils/claudeProxyCompat';
 import { routeMiniAppToolCall } from '../utils/miniAppToolRoute';
-import { applyEmotionEvalRaw, extractAssistantText } from '../utils/emotionApply';
+import { applyEmotionEvalRaw } from '../utils/emotionApply';
+import { readEmotionEvalReply } from '../utils/emotionEvalCore';
 import { announceChatGen, CHAT_GEN_EVENTS } from '../utils/chatGenEvents';
 import {
     advanceSARModuleAfterReply,
@@ -402,18 +403,11 @@ export async function evaluateEmotionBackground(
         // 排查贩子降级路由用：把评估实际落到的后端和 token 计数打出来，
         // 和主聊天的 🔢 [Token Usage] 一对比就能看出哪个请求被挤进了备用渠道。
         console.log(`🎭 [Emotion] backend=${data?.model || '?'} | prompt=${data?.usage?.prompt_tokens ?? '?'} completion=${data?.usage?.completion_tokens ?? '?'}`);
-
-        // content 可能是分块数组 / 空 content + reasoning_content (个别 Claude 兼容代理), 统一走兜底提取
         if (signal?.aborted) return null;
-        const raw = extractAssistantText(data.choices?.[0]?.message);
+        const { raw, error } = readEmotionEvalReply(data);
         if (!raw) {
-            console.warn('🎭 [Emotion] Empty eval response:', JSON.stringify({
-                finish_reason: data.choices?.[0]?.finish_reason,
-                has_message: !!data.choices?.[0]?.message,
-            }));
             announceChatGen(CHAT_GEN_EVENTS.emotionFailed, {
-                charId: charData.id, charName: charData.name,
-                reason: `评估模型没有输出内容 (finish_reason: ${data.choices?.[0]?.finish_reason ?? '?'})`,
+                charId: charData.id, charName: charData.name, reason: error!,
             });
             return null;
         }
@@ -640,8 +634,7 @@ export const useChatAI = ({
             failedReply.current = { charId: char.id, messages: currentMsgs, overrideApiConfig, opts };
             setApiFailure({ charId: char.id, scope: overrideApiConfig ? 'override' : char.dialogueApi ? 'character' : 'global', message, canRetry });
         };
-        if (!effectiveApi.baseUrl) { recordApiFailure('还没有配置聊天 API，请先填写接口地址和模型。'); return; }
-        if (!effectiveApi.baseUrl) { alert("请先在设置中配置 API URL"); return; }
+        if (!isRunnableLlmApi(effectiveApi)) { recordApiFailure('请先填写有效的接口地址和模型。'); return; }
         // 发送这一刻的播放状态，用于注入「user 正在听什么 + 当前歌词窗口」。读模块级快照而不订阅
         // 音乐上下文：订阅的话放歌时整个聊天页会跟着播放进度重渲染。
         const musicSnapshot = loadMusicPlaybackSnapshot();
@@ -2610,14 +2603,17 @@ export const useChatAI = ({
             if (!replyRun.signal.aborted) sendProgress.failed();
             if (replyRun.signal.aborted) return;
             const errMsg = formatUnknownError(e, '未知处理异常');
-            if (replyApiFailed) {
-                recordApiFailure(isOutputLimitError(e) ? errMsg : describeDialogueApiFailure(e), !receivedApiReply && !isOutputLimitError(e));
-            } else if (showError && (isOutputLimitError(e) || e?.__sullyUpstreamStreamError)) {
+            if (showError && (isOutputLimitError(e) || e?.__sullyUpstreamStreamError)) {
                 showError('聊天回复失败', errMsg, effectiveApi);
+            } else if (replyApiFailed) {
+                recordApiFailure(isOutputLimitError(e) ? errMsg : describeDialogueApiFailure(e), !receivedApiReply && !isOutputLimitError(e));
             }
             // 瑞一杯模式下报错: 大概率是聊天模型/中转不支持 function calling(tools) → 带 tools 一发就 400。
             // 在 APK 里看不到控制台, 这里把完整原因 + 解法存成可读消息, 方便排查。
-            if (luckinChatRef?.current?.active && /\b400\b|tool|function[_\s-]?call/i.test(errMsg)) {
+            if (isOutputLimitError(e)) {
+                const content = showError ? outputLimitChatNote() : errMsg;
+                await DB.saveMessage({ charId: char.id, role: 'system', type: 'text', content });
+            } else if (luckinChatRef?.current?.active && /\b400\b|tool|function[_\s-]?call/i.test(errMsg)) {
                 await DB.saveMessage({
                     charId: char.id, role: 'system', type: 'text',
                     content: `[瑞一杯失败] ${errMsg}\n\n大概率是你当前聊天用的「模型/中转」不支持函数调用(function calling / tools)——瑞一杯靠角色自己调工具点单, 模型不支持就会直接报 400。\n解决: 换一个支持 tools 的模型/中转 (如官方 OpenAI / Claude / 多数主流中转)。${IS_IOS_PACKAGE ? '' : '\n另外确认: APK 是全新存储, 你的聊天 API 配置(密钥/地址/模型)在 APK 里填好了吗?'}`,
@@ -2626,8 +2622,7 @@ export const useChatAI = ({
                 const detail = effectiveApi.apiKey ? errMsg.split(effectiveApi.apiKey).join('[已隐藏密钥]') : errMsg;
                 await DB.saveMessage({ charId: char.id, role: 'system', type: 'text', content: `[回复请求失败] ${describeDialogueApiFailure(e)}\n${detail}` });
             } else {
-                // 输出上限：上面已经弹出报错自检给完整说明，聊天里只留一句原因和去处，同一段话不出现两遍
-                const content = showError && isOutputLimitError(e) ? outputLimitChatNote() : `[回复处理失败: ${errMsg}]`;
+                const content = `[回复处理失败: ${errMsg}]`;
                 await DB.saveMessage({ charId: char.id, role: 'system', type: 'text', content });
             }
             setMessages(await readRefreshTail());

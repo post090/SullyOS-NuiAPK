@@ -258,7 +258,7 @@ export const applyScheduleChangeDirectives = async (
     }
 
     const applied = applyScheduleChanges(schedule, directives, char, at);
-    if (applied.changes.length > 0) await DB.saveDailySchedule(applied.schedule);
+    if (applied.changes.length > 0) await DB.saveDailySchedule(applied.schedule, schedule);
     return {
         ...applied,
         // 只在一条都没落地时才给原因。部分成功的批次（两条指令落了一条）挂上 'no-slot'

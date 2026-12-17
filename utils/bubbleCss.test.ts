@@ -14,7 +14,7 @@ import { withdrawWhiteboxParts } from './whiteboxParts';
 import { DB } from './db';
 import type { CharacterProfile, ChatTheme, OSTheme } from '../types';
 
-const os = { customThemes: [] as ChatTheme[], characters: [], addToast: vi.fn(), addCustomTheme: vi.fn() };
+const os = { registerBackHandler: vi.fn(() => () => {}), customThemes: [] as ChatTheme[], characters: [], addToast: vi.fn(), addCustomTheme: vi.fn() };
 vi.mock('../context/OSContext', () => ({useOS: () => os}));
 
 const root = '.sully-chat-root';

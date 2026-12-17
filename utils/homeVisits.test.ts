@@ -27,6 +27,14 @@ it('串门与日程同事务保存时，沿用本人头图并尊重已清空的�
  await requestHomeVisit(visit,now(),day('2026-12-03'));
  expect((await DB.getDailySchedule(a.id,'2026-12-03'))?.coverImage).toBe('');
 });
+it('手动编辑先落库，旧生成的日程和串门申请一起撤销',async()=>{
+ const date='2026-12-17';
+ const saved={id:a.id+'_'+date,charId:a.id,date,coverImage:'blobref:user-cover',slots:[{activity:'手改',startTime:'08:00'}],generatedAt:1};
+ await DB.saveDailySchedule(saved);
+ await expect(requestHomeVisit(input(),now(),{...saved,slots:[]},'empty')).rejects.toThrow('未覆盖');
+ expect(await DB.getDailySchedule(a.id,date)).toEqual(saved);
+ expect(await readHomeVisits()).toEqual([]);
+});
 it('is idempotent and serializes competing overlapping requests',async()=>{
  const data=input();const pair=await Promise.all([requestHomeVisit(data),requestHomeVisit(data)]);expect(pair[0].id).toBe(pair[1].id);
  await expect(requestHomeVisit({...data,hostId:c.id})).rejects.toThrow('冲突');expect(await readHomeVisits()).toHaveLength(1);

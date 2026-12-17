@@ -10,8 +10,17 @@ export function useHomeSocialLife(editor:HomeEditor|undefined,ownerId:string|und
   const tick=async()=>{if(running||document.hidden||editor.isSocialReplyBusy()||editor.getState().autonomy===false)return;running=true;
    try{const members=editor.getPresentResidents().filter(p=>p.id!=='user'),now=Date.now();
     for(const id of clocks.keys())if(!members.some(p=>p.id===id))clocks.delete(id);
-    const chars=await Promise.all(members.map(p=>DB.getCharacter(p.id)));if(disposed)return;
-    for(const p of members){if(p.id===ownerId)continue;if(!clocks.has(p.id)){clocks.set(p.id,now+8000+Math.random()*10000);continue;}if(now<clocks.get(p.id)!)continue;
+    const due=members.filter(p=>{
+     if(p.id===ownerId)return false;
+     if(!clocks.has(p.id))clocks.set(p.id,now+8000+Math.random()*10000);
+     return now>=clocks.get(p.id)!;
+    });
+    if(!due.length)return;
+    const chars=await Promise.all(members.map(p=>DB.getCharacter(p.id)));
+    if(disposed||document.hidden||editor.isSocialReplyBusy()||editor.getState().autonomy===false)return;
+    const present=editor.getPresentResidents();
+    if(members.some(p=>!present.some(q=>q.id===p.id)))return;
+    for(const p of due){
      const char=chars.find(c=>c?.id===p.id);if(!char)continue;
      const options=editor.getGuestActions(p.id);if(!options.length)continue;
      const pace={quiet:1.6,normal:1,lively:.65}[editor.getState().activityFrequency||'normal'];

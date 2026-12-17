@@ -2,7 +2,7 @@
  * 组件库面板里的「自制」管理：导入模板（粘贴 JSON 或选 .json 文件）、复制、删除，以及模板的多尺寸预览。
  * 模板写进主题前一律过 validateCustomWidget；预览只经 TemplateWidgetFrame 的隔离 iframe 渲染。
  */
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import type { LauncherCustomWidget } from '../../types';
 import { LAUNCHER_WIDGET_ALLOWED_APPS } from '../../constants';
 import { useOS } from '../../context/OSContext';
@@ -57,7 +57,7 @@ function templateJson(raw: LauncherCustomWidget): string {
     return JSON.stringify({ id, name, sizes, html, css, ...(open ? { open } : {}) }, null, 2);
 }
 
-export function CustomWidgetManager() {
+export function CustomWidgetManager({ onState }: { onState?: (state:'clean'|'dirty'|'busy')=>void }) {
     const os = useOS();
     const { theme, addToast } = os;
     // 确认框等待期间主题可能被别处改过（比如照片组件刚写完图），确认之后要按那时最新的主题算补丁
@@ -70,6 +70,9 @@ export function CustomWidgetManager() {
     const [imported, setImported] = useState<LauncherCustomWidget | null>(null);
     const [copyFallback, setCopyFallback] = useState<{ id: string; text: string } | null>(null);
     const fileRef = useRef<HTMLInputElement>(null);
+    const [busy, setBusy] = useState(false);
+    const dirty = !!text.trim();
+    useEffect(() => { onState?.(busy ? 'busy' : dirty ? 'dirty' : 'clean'); }, [busy, dirty, onState]);
 
     const templates = (Array.isArray(theme.launcherCustomWidgets) ? theme.launcherCustomWidgets : [])
         .filter((item): item is LauncherCustomWidget => !!item && typeof item === 'object' && typeof item.id === 'string');
@@ -105,14 +108,17 @@ export function CustomWidgetManager() {
         }
         const list = listOf(osRef.current.theme);
         const exists = list.some(item => item?.id === widget.id);
+        setBusy(true);
         try {
-            await osRef.current.updateTheme({
+            await osRef.current.commitTheme({
                 launcherCustomWidgets: exists ? list.map(item => (item?.id === widget.id ? widget : item)) : [...list, widget],
             });
         } catch {
             setError('模板没能保存，请稍后再试一次。');
             trackEvent('导入桌面组件模板', { 结果: '失败', 原因: '保存失败' });
             return;
+        } finally {
+            setBusy(false);
         }
         trackEvent('导入桌面组件模板', { 结果: exists ? '替换' : '新增' });
         setImported(widget);
@@ -122,13 +128,19 @@ export function CustomWidgetManager() {
     const importFile = async (file: File | undefined) => {
         if (!file) return;
         if (fileRef.current) fileRef.current.value = '';
+        if (dirty && !(await requestConfirm({
+            title: '替换未导入的内容？', message: '将用文件内容替换输入框里的模板。', confirmText: '替换',
+        }))) return;
         let content: string;
+        setBusy(true);
         try {
             content = await file.text();
         } catch {
             setError('读不了这个文件，请换一个 .json 文件，或者把内容直接粘贴进来。');
             trackEvent('导入桌面组件模板', { 结果: '失败', 原因: '读不了文件' });
             return;
+        } finally {
+            setBusy(false);
         }
         // 读到之后的失败（不是 JSON、校验没过、保存失败）由 importText 各自报
         setText(content);
@@ -152,18 +164,29 @@ export function CustomWidgetManager() {
             message: '模板会从组件库里删除，桌面上用这个模板的组件也会一起移除。',
             confirmText: '删除',
         }))) return;
-        await osRef.current.updateTheme(removeCustomWidgetPatch(osRef.current.theme, widget.id));
+        setError('');
+        setBusy(true);
+        try {
+            await osRef.current.commitTheme(removeCustomWidgetPatch(osRef.current.theme, widget.id));
+            trackEvent('删除桌面组件模板', { 结果: '删除' });
+        } catch {
+            setError('模板未删除，请检查本机存储空间。');
+            trackEvent('删除桌面组件模板', { 结果: '保存失败' });
+            return;
+        } finally {
+            setBusy(false);
+        }
         if (imported?.id === widget.id) setImported(null);
         if (copyFallback?.id === widget.id) setCopyFallback(null);
     };
 
     return (
-        <div className="space-y-3">
+        <fieldset disabled={busy} aria-busy={busy} className="min-w-0 m-0 p-0 border-0 space-y-3 disabled:opacity-60 [&_button]:rounded-xl [&_button]:focus-visible:ring-2 [&_button]:focus-visible:ring-[#8a7a66] [&_button]:hover:enabled:brightness-110">
             {templates.length > 0 && (
                 <ul className="space-y-2">
                     {templates.map(widget => {
                         const sizes = (Array.isArray(widget.sizes) ? widget.sizes : []).map(parseWidgetSize).filter(Boolean)
-                            .map(size => `${size!.w}×${size!.h}`).join(' · ');
+                            .map(size => `${size!.w}×${size!.h}`).join('　');
                         // 随外观预设进来的模板没经过导入时的校验；桌面上不画它，这里标出来方便删掉
                         const validation = validateCustomWidget(widget);
                         return (
@@ -199,29 +222,28 @@ export function CustomWidgetManager() {
 
             <textarea
                 value={text}
-                onChange={event => setText(event.target.value)}
+                onChange={event => { setText(event.target.value); setError(''); setImported(null); }}
                 rows={5}
                 spellCheck={false}
                 aria-label="模板 JSON"
                 placeholder={'粘贴模板 JSON：{ "id": …, "name": …, "sizes": […], "html": …, "css": … }'}
-                className="w-full resize-y rounded-2xl border border-[#e3dbcf] bg-white p-3 font-mono text-[11px] leading-5 text-[#4b4136] outline-none focus:border-[#8a7a66]"
+                className="w-full no-scrollbar resize-y rounded-2xl border border-[#e3dbcf] bg-white p-3 font-mono text-[11px] leading-5 text-[#4b4136] outline-none focus:border-[#8a7a66]"
             />
             {error && <div role="alert" className="rounded-xl bg-rose-50 px-3 py-2 text-[11px] leading-5 text-rose-600">{error}</div>}
             <div className="flex gap-2">
                 <button type="button" onClick={() => fileRef.current?.click()} className="min-h-[44px] px-4 rounded-2xl bg-[#f6f2ec] text-xs font-bold text-[#4b4136]">选文件</button>
-                <button type="button" disabled={!text.trim()} onClick={() => void importText(text)} className="min-h-[44px] flex-1 rounded-2xl bg-[#4b4136] text-sm font-bold text-white disabled:opacity-40">导入模板</button>
+                <button type="button" disabled={!text.trim()} onClick={() => void importText(text)} className="min-h-[44px] flex-1 rounded-2xl bg-[#4b4136] text-sm font-bold text-white disabled:opacity-40">{busy ? '处理中' : '导入模板'}</button>
                 <input ref={fileRef} type="file" accept=".json,application/json" className="hidden" onChange={event => void importFile(event.target.files?.[0])} />
             </div>
 
             {imported && (
                 <div className="space-y-2">
                     <CustomWidgetPreview widget={imported} />
-                    <p className="text-[11px] leading-5 text-[#6b5d4d]">「{imported.name}」已导入。在上面的「自制」分组里点尺寸加到桌面。</p>
+                    <p className="text-[11px] leading-5 text-[#6b5d4d]">「{imported.name}」已导入</p>
                 </div>
             )}
 
-            <p className="text-[11px] leading-5 text-[#8a7a66]">也可以在「协同工作」里选「桌面组件」制作器，让角色帮忙写一个模板。</p>
             {confirmDialog}
-        </div>
+        </fieldset>
     );
 }

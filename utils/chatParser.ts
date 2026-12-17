@@ -25,7 +25,7 @@ import {
 import { syncTaskReminders } from './taskReminderScheduler';
 import { wallClockToTimestamp } from './timezone';
 import { settleTransfer, settleCharExpense } from './walletOps';
-import { recordHomeLifeEvent, HomeLifeEventInput } from './homeOps';
+import { recordHomeLifeEvent, HomeLifeEventInput, type HomeTurn } from './homeOps';
 import { CollaborationStore } from '../features/collaboration/store';
 import {
     collaborationFileMessageMetadata,
@@ -219,6 +219,7 @@ export const ChatParser = {
          */
         frozenMusicSong?: FrozenMusicSong,
         replyRun?: ReplyRun,
+        homeTurn?: HomeTurn,
     ) => {
         const replyStep = <T>(operation: () => Promise<T>) => withReplyCancellation(replyRun, operation);
         replyRun?.check();
@@ -424,7 +425,8 @@ export const ChatParser = {
 
         // HOME — 已发生的住所生活事件。花钱本身不改栖居，避免把外卖/打车猜成家中物品。
         const HOME_EVENT_RE = /\[\[\s*ACTION\s*[：:]\s*HOME\s*[：:]\s*(BUY|RESTOCK|CONSUME|DISCARD)((?:\s*\|[^\]\n]*)*)\]\]/gi;
-        const homeSourceId = inheritMeta?.activeMsg2?.messageId || (messageTimestamp ? `${charId}:${messageTimestamp}` : '');
+        const homeAt = messageTimestamp ?? homeTurn?.at ?? Date.now();
+        const homeSourceId = inheritMeta?.activeMsg2?.messageId || `${charId}:${homeAt}`;
         for (const homeMatch of Array.from(content.matchAll(HOME_EVENT_RE))) {
             const action = homeMatch[1].toUpperCase();
             const fields = (homeMatch[2] || '').split('|').slice(1).map(field => field.trim());
@@ -445,12 +447,14 @@ export const ChatParser = {
                 input = { type: action === 'CONSUME' ? 'consume' : 'discard', name: fields[0] || '' };
             }
             try {
-                const result = await recordHomeLifeEvent(charId, input, {
-                    source: 'chat', now: messageTimestamp,
-                    eventId: homeSourceId ? `${homeSourceId}:HOME:${homeMatch[0].replace(/\s+/g, '')}` : undefined,
-                });
+                const eventId = `${homeSourceId}:HOME:${homeMatch[0].replace(/\s+/g, '')}`;
+                const result = await replyStep(() => recordHomeLifeEvent(charId, input, {
+                    source: 'chat', now: homeAt, zone: homeTurn?.zone, eventId,
+                }));
+                if (result?.changed) homeTurn?.events.push({id:eventId, name:input.name});
                 if (result && !result.changed && result.summary.includes('同名')) addToast('栖居有同名条目，请核对' + input.name, 'info');
             } catch {
+                replyRun?.check();
                 addToast('栖居记录未保存，请在栖居中核对', 'error');
             }
         }

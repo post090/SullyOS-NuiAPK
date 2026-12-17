@@ -1,7 +1,7 @@
 import {afterEach, describe, expect, it, vi} from 'vitest';
 import type {CharacterProfile, UserProfile, DailySchedule, ScheduleSlot} from '../types';
-import {buildHomeSchedulePrompt, getHomeScheduleRooms, hasHomeSchedulePositions, homePositionLabel, parseHomePosition} from './homeSchedule';
-import {generateDailyScheduleForChar} from './scheduleGenerator';
+import {buildHomeSchedulePrompt, fillHomePositions, getHomeScheduleRooms, hasHomeSchedulePositions, homePositionLabel, parseHomePosition} from './homeSchedule';
+import {requestDailySchedule} from './scheduleGenerator';
 import {DB} from './db';
 import {createStarterHome} from '../apps/room3d/starterHome.js';
 import catalog from '../public/room3d/catalog.json';
@@ -27,6 +27,17 @@ function mockGeneration(slots: ScheduleSlot[]) {
 }
 
 describe('home schedule positions', () => {
+    it('拒绝重复、缺漏、删除的房间和多余编号，约定与旅行不要求补位置', () => {
+        const rooms = getHomeScheduleRooms(char);
+        const base = {slots: [{activity:'逛展'}, {contractSourceId:'fixed'}]} as DailySchedule;
+        const row = {index:0, homePosition:{kind:'away'}};
+        expect(fillHomePositions(base, rooms, [])).toBeNull();
+        expect(fillHomePositions(base, rooms, [row,row])).toBeNull();
+        expect(fillHomePositions(base, rooms, [row,{...row,index:1}])).toBeNull();
+        expect(fillHomePositions(base, rooms, [{index:0, homePosition:{kind:'home',roomId:'gone'}}])).toBeNull();
+        expect(hasHomeSchedulePositions(fillHomePositions(base, rooms, [row]), char)).toBe(true);
+        expect(hasHomeSchedulePositions({...base, voyage:{letterId:'voyage'}} as DailySchedule, char)).toBe(true);
+    });
     it('requires all slots, rejects deleted rooms and never guesses a room from activity', () => {
         const rooms = getHomeScheduleRooms(char);
         expect(parseHomePosition({kind: 'home', roomId: 'deleted'}, rooms)).toBeUndefined();
@@ -39,7 +50,8 @@ describe('home schedule positions', () => {
             {startTime: '09:00', activity: '直播', homePosition: {kind: 'home', roomId: 'study'}},
             {startTime: '14:00', activity: '外出', homePosition: {kind: 'away'}},
         ]);
-        const result = await generateDailyScheduleForChar({...char, scheduleStyle}, {name: 'U'} as UserProfile, config, true);
+        await DB.saveCharacter({...char, scheduleStyle});
+        const result = await requestDailySchedule({...char, scheduleStyle}, {name: 'U'} as UserProfile, config, true, 'home');
         expect(hasHomeSchedulePositions(result, char)).toBe(true);
         expect(result?.slots[0]).toEqual({startTime: '00:00', activity: '自由安排', unplanned: true});
         const moved = { ...result!.slots[0], startTime: '01:30' };
@@ -58,9 +70,10 @@ describe('home schedule positions', () => {
             {startTime: '09:00', activity: '看书', homePosition: {kind: 'home', roomId: 'starter-study'}},
             {startTime: '14:00', activity: '散步', location: '公园', homePosition: {kind: 'away'}},
         ]);
-        const result = await generateDailyScheduleForChar(unbuilt, {name: 'U'} as UserProfile, config);
-        expect(result?.slots.filter(s=>!s.unplanned).map(slot => homePositionLabel(slot, unbuilt))).toEqual(['书房', '外出 · 公园']);
-        expect(save).toHaveBeenCalledWith(result);
+        await DB.saveCharacter(unbuilt);
+        const result = await requestDailySchedule(unbuilt, {name: 'U'} as UserProfile, config, true, 'home');
+        expect(result?.slots.filter(s=>!s.unplanned).map(slot => homePositionLabel(slot, unbuilt))).toEqual(['书房', '外出　公园']);
+        expect(save).toHaveBeenCalledWith(result, 'empty');
         const messages = JSON.parse(fetch.mock.calls[0][1].body).messages;
         expect(messages.some((message: {content: string}) => message.content.includes('"id":"starter-study"'))).toBe(true);
         expect(hasHomeSchedulePositions(result, {...unbuilt, home3D: createStarterHome(catalog, 'aqua')})).toBe(true);
@@ -68,16 +81,18 @@ describe('home schedule positions', () => {
     it('keeps the regular schedule format for roles with no confirmed home figure', async () => {
         const {fetch, save} = mockGeneration([{startTime: '09:00', activity: '看书', location: '图书馆'}]);
         const unconfirmed = {...char, chibiStudio: {room: {state: {selected: {}}}}};
-        const result = await generateDailyScheduleForChar(unconfirmed, {name: 'U'} as UserProfile, config, true);
+        await DB.saveCharacter(unconfirmed);
+        const result = await requestDailySchedule(unconfirmed, {name: 'U'} as UserProfile, config, true, 'home');
         expect(result?.slots[1]).toMatchObject({activity: '看书', location: '图书馆'});
         expect(result?.slots[1]).not.toHaveProperty('homePosition');
-        expect(save).toHaveBeenCalledWith(result);
+        expect(save).toHaveBeenCalledWith(result, 'empty');
         const messages = JSON.parse(fetch.mock.calls[0][1].body).messages;
         expect(messages.some((message: {content: string}) => message.content.includes('homePosition'))).toBe(false);
     });
     it('preserves the old schedule when generation omits positions', async () => {
         const {save} = mockGeneration([{startTime: '09:00', activity: '直播'}]);
-        expect(await generateDailyScheduleForChar(char, {name: 'U'} as UserProfile, config, true)).toBeNull();
+        await DB.saveCharacter(char);
+        expect(await requestDailySchedule(char, {name: 'U'} as UserProfile, config, true, 'home')).toBeNull();
         expect(save).not.toHaveBeenCalled();
     });
 });

@@ -26,6 +26,8 @@ const tableFields: Partial<Record<keyof FullBackupData, string>> = {
     roomTodos: 'room_todos', roomNotes: 'room_notes', socialPosts: 'social_posts', courses: 'courses', games: 'games',
     worldbooks: 'worldbooks', storyTheaters: 'story_theaters', storyTheaterPresets: 'story_theater_presets', storyTheaterMasks: 'story_theater_masks',
     novels: 'novels', songs: 'songs', quizSessions: 'quizzes', guidebookSessions: 'guidebook', scheduledMessages: 'scheduled_messages',
+    charWallets: 'char_wallets', walletTransactions: 'wallet_transactions', charHomes: 'char_homes',
+    jobSessions: 'job_sessions', jobPositions: 'job_positions', jobNotes: 'job_notes', jobResumes: 'job_resumes', jobProfiles: 'job_profile',
     bankTransactions: 'bank_transactions', xhsActivities: 'xhs_activities', xhsOwnedPosts: 'xhs_owned_posts', xhsStockImages: 'xhs_stock',
     memoryNodes: 'memory_nodes', memoryVectors: 'memory_vectors', memoryLinks: 'memory_links', topicBoxes: 'topic_boxes',
     anticipations: 'anticipations', eventBoxes: 'event_boxes', roomPlates: 'room_plates', digestReports: 'digest_reports', memoryBatches: 'memory_batches',

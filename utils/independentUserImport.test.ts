@@ -203,6 +203,67 @@ it('migrates legacy image ZIPs, memory vectors, activity state and embedded appe
     expect(await DB.getCharacter('same')).toMatchObject({ name: '原角色' });
 });
 
+it.each(['legacy', 'text_only', 'full'] as const)('独立迁入 %s 保留日程、栖居原话、钱包和各轮求职关系，暂停新用户委托', async mode => {
+    const db = await openSpaceDB('default');
+    const charId = 'same';
+    const date = '2026-12-17';
+    await commitSpaceRows(db, {
+        characters: [{id:charId, name:'同名角色', jobHuntEnabled:true}],
+        messages: [{id:4, charId, role:'assistant', type:'text', content:'用完了纸巾'}, {id:5, charId, role:'user', type:'text', content:'面试'}],
+        char_homes: [{charId, recordedIds:['used'], recentEvents:[{id:'used', messageId:4, occurredOn:date}]}],
+        daily_schedule: [{id:charId+'_'+date, charId, date, slots:[{startTime:'09:00', activity:'面试'}]}],
+        char_wallets: [{charId,accounts:[{id:'bank', type:'cash', balance:8}]}],
+        wallet_transactions: [{id:'spent',charId,amount:2}],
+        job_sessions: [{id:'practice',charId, positionId:'same', pendingReview:{charId}, messages:[{role:'char', content:'same'}]}],
+        job_positions: [{id:'same',charId,planId:'main', title:'same', submittedResumeId:'cv'}],
+        job_notes: [{id:'note',charId,sessionId:'practice',positionIds:['same']}],
+        job_resumes: [{id:'cv',planId:'main',rawText:'same'}],
+        job_profile: [
+            {id:'plans',active:'main',entries:[{id:'main', roles:{same:{enabled:true,collect:true,revision:3}}},{id:'old',roles:{}}]},
+            {id:'main',resumeId:'cv'},
+            {id:'source/main/5',message:5,role:charId,position:'same',planId:'main'},
+            {id:'proposal/1',role:charId,position:'same',messages:[5]},
+            {id:'match/main/same/text/2-ab',message:5},
+            {id:'check-in/main/same',date},
+        ],
+    });
+    const makeCopy = async () => {
+        if (mode === 'legacy') {
+            const zip = new JSZip();
+            await writeV2Backup(zip, await DB.exportFullData() as any);
+            const reader = await openBackupZip(new Blob([await zip.generateAsync({type:'arraybuffer'})]));
+            try { return await importLegacyAsIndependentUser(await openLegacyBackup(reader) as any, reader); }
+            finally { await reader.close(); }
+        }
+        const reader = await openBackupZip(await exportUserSpaces(mode,'current'));
+        try { return await importUserSpaces(reader,false,{asNewUsers:true}); }
+        finally { await reader.close(); }
+    };
+    const [space] = await makeCopy();
+    const fresh = await openSpaceDB(space.id);
+    const rows = (table:string) => readSpaceStore(fresh, table);
+    const [char] = await rows('characters');
+    expect(char.id).not.toBe(charId);
+    expect(char.jobHuntEnabled).toBe(false);
+    expect((await DB.getCharacter(charId))?.jobHuntEnabled).toBe(true);
+    expect((await rows('daily_schedule'))[0]).toMatchObject({id:char.id+'_'+date,charId:char.id,slots:[{activity:'面试'}]});
+    const [home] = await rows('char_homes');
+    expect(home).toMatchObject({charId:char.id, recordedIds:['used'], recentEvents:[{messageId:4, occurredOn:date}]});
+    expect((await rows('messages')).find(m=>m.id===home.recentEvents[0].messageId)).toMatchObject({charId:char.id,content:'用完了纸巾'});
+    expect((await rows('char_wallets'))[0]).toMatchObject({charId:char.id,accounts:[{balance:8}]});
+    expect((await rows('wallet_transactions'))[0]).toMatchObject({charId:char.id,amount:2});
+    expect((await rows('job_sessions'))[0]).toMatchObject({charId:char.id,positionId:'same',pendingReview:{charId:char.id},messages:[{role:'char',content:'same'}]});
+    expect((await rows('job_positions'))[0]).toMatchObject({id:'same',charId:char.id,title:'same',submittedResumeId:'cv'});
+    expect((await rows('job_notes'))[0]).toMatchObject({charId:char.id,positionIds:['same']});
+    expect((await rows('job_resumes'))[0]).toMatchObject({id:'cv',rawText:'same'});
+    const data = new Map((await rows('job_profile')).map(r=>[r.id,r]));
+    expect(data.get('plans').entries).toMatchObject([{id:'main',roles:{[char.id]:{enabled:false,revision:3}}},{id:'old'}]);
+    expect(data.get('source/main/5')).toMatchObject({role:char.id,message:5,position:'same'});
+    expect(data.get('proposal/1')).toMatchObject({role:char.id,position:'same'});
+    expect(data.get('match/main/'+char.id+'/text/2-ab')?.message).toBe(5);
+    expect(data.get('check-in/main/'+char.id)?.date).toBe(date);
+});
+
 it('migrates a sharded legacy ZIP opened by the on-demand reader, loading every table before renumbering', async () => {
     const source = new JSZip();
     await writeV2Backup(source as any, { version: 3, timestamp: 1,

@@ -135,14 +135,18 @@ vi.mock('../components/launcher/widgetRegistry', () => ({
     launcherWidgetComponent: () => () => React.createElement('div', null, '预览'),
 }));
 vi.mock('../components/launcher/CustomWidgetManager', () => ({ CustomWidgetManager: () => React.createElement('div', null, '模板管理桩') }));
-vi.mock('../components/launcher/WidgetCustomCss', () => ({ LauncherWidgetCssEditor: () => React.createElement('div', null, '样式编辑桩') }));
+const confirmDiscard = vi.hoisted(() => vi.fn());
+vi.mock('../hooks/useConfirmDialog', () => ({ useConfirmDialog: () => ({requestConfirm:confirmDiscard, confirmDialog:null}) }));
+vi.mock('../components/launcher/WidgetCustomCss', () => ({
+    LauncherWidgetCssEditor: ({onState}: {onState:(state:string)=>void}) => React.createElement('button',{onClick:()=>onState('dirty')},'样式编辑桩'),
+}));
 
 describe('组件库面板', () => {
     (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
     let container: HTMLDivElement | null = null;
     afterEach(() => { container?.remove(); container = null; });
 
-    const mount = async (onAdd: (kind: string, size: { w: number; h: number }) => void, onClose: () => void) => {
+    const mount = async (onAdd: (kind: string, size: { w: number; h: number }) => Promise<boolean>, onClose: () => void) => {
         const { WidgetGallery } = await import('../components/launcher/WidgetGallery');
         container = document.createElement('div');
         document.body.appendChild(container);
@@ -155,7 +159,7 @@ describe('组件库面板', () => {
     const button = (el: HTMLElement, text: string) => [...el.querySelectorAll('button')].find(b => b.textContent?.includes(text) || b.getAttribute('aria-label') === text)!;
 
     it('点 App 行进详情页，「添加组件」按第一页的种类和尺寸加，再关面板', async () => {
-        const onAdd = vi.fn();
+        const onAdd = vi.fn().mockResolvedValue(true);
         const onClose = vi.fn();
         const el = await mount(onAdd, onClose);
         expect(el.textContent).toContain('系统');
@@ -164,6 +168,40 @@ describe('组件库面板', () => {
         await act(async () => { button(el, '添加组件').click(); });
         expect(onAdd).toHaveBeenCalledWith('bankMonth', { w: 2, h: 2 });
         expect(onClose).toHaveBeenCalled();
+    });
+
+    it('样式编辑的返回、遮罩、键盘走同一放弃确认，回到组件库后不再拦截关闭', async () => {
+        const onClose = vi.fn();
+        const el = await mount(vi.fn(),onClose);
+        await act(async()=>button(el,'组件样式').click());
+        await act(async()=>button(el,'样式编辑桩').click());
+        confirmDiscard.mockResolvedValueOnce(false).mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+        await act(async()=>button(el,'关闭组件库').click());
+        await act(async()=>button(el,'返回').click());
+        expect(onClose).not.toHaveBeenCalled();
+        expect(el.textContent).toContain('样式编辑桩');
+        await act(async()=>{button(el,'样式编辑桩').dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));});
+        expect(el.textContent).not.toContain('样式编辑桩');
+        await act(async()=>button(el,'关闭组件库').click());
+        expect(onClose).toHaveBeenCalledOnce();
+        expect(confirmDiscard).toHaveBeenCalledTimes(3);
+    });
+
+    it('添加还在保存时不能连点，失败后留在当前尺寸，可以重试', async()=>{
+        const onClose = vi.fn();
+        let release!: (ok:boolean)=>void;
+        const onAdd = vi.fn().mockImplementationOnce(()=>new Promise<boolean>(resolve=>{release=resolve;})).mockResolvedValue(true);
+        const el = await mount(onAdd,onClose);
+        await act(async()=>button(el,'存钱罐').click());
+        const add = button(el,'添加组件');
+        await act(async()=>add.click());
+        expect(add.disabled).toBe(true);
+        await act(async()=>{add.click();release(false);});
+        expect(onClose).not.toHaveBeenCalled();
+        expect(onAdd).toHaveBeenCalledTimes(1);
+        expect(el.querySelector('h3')?.textContent).toBe('本月收支');
+        await act(async()=>add.click());
+        expect(onClose).toHaveBeenCalledOnce();
     });
 
     it('点推荐的预览，详情页停在那个组件；返回回到主页', async () => {

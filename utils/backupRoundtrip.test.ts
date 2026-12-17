@@ -69,7 +69,7 @@ async function seedStore(name: string, records: any[]): Promise<void> {
 
 beforeEach(async () => {
     // 清掉本组会断言/写入的 store，避免 importFullData 跨用例残留串味
-    for (const s of ['gallery', 'themes', 'user_profile', 'characters', 'messages', 'memory_nodes', 'memory_vectors']) {
+    for (const s of ['gallery', 'themes', 'user_profile', 'characters', 'messages', 'memory_nodes', 'memory_vectors', 'char_homes', 'daily_schedule']) {
         await seedStore(s, []);
     }
 });
@@ -82,6 +82,33 @@ function vecValues(v: any): number[] {
 }
 
 describe('v2 真实链路：分片 → 组装 → importFullData', () => {
+    it('栖居补记和日程通过 ZIP 恢复后仍能定位原消息，保留已忽略事项', async () => {
+        const charId = 'home-review';
+        const date = '2026-12-16';
+        const timestamp = Date.parse(date + 'T06:00:00Z');
+        const content = '我用完了抽纸。';
+        const messageId = await DB.saveMessage({charId, timestamp, type:'text', role:'assistant', content});
+        await DB.saveHomeProfile({charId, generatedAt:1, rooms:[], supplies:[{id:'paper',name:'抽纸',level:'out'}],
+            recordedIds:['skip-milk','paper-consumed'],
+            recentEvents:[{id:'paper-consumed', messageId, occurredOn:date, timestamp, type:'consume',
+                name:'抽纸', summary:'用完了抽纸', source:'manual'}]});
+        const slots = [{startTime:'18:30',activity:'去超市'}];
+        await DB.saveDailySchedule({charId, id:charId + '_' + date, date, generatedAt:timestamp, slots});
+        const archive = new JSZip();
+        await writeV2Backup(archive, await DB.exportFullData() as any);
+        const loaded = await JSZip.loadAsync(await archive.generateAsync({type:'uint8array'}), {checkCRC32:true});
+        const manifest = JSON.parse(await loaded.file('manifest.json')!.async('string'));
+        await DB.deleteHomeProfile(charId);
+        await DB.deleteDailySchedule(charId, date);
+        await seedStore('messages', []);
+        await DB.importFullData(await assembleV2Backup(loaded, manifest) as any);
+        const profile = await DB.getHomeProfile(charId);
+        expect(profile?.recordedIds).toEqual(['skip-milk','paper-consumed']);
+        const event = profile!.recentEvents![0];
+        expect(event).toMatchObject({occurredOn:date, messageId});
+        expect(await DB.getMessageById(event.messageId!)).toMatchObject({charId, content});
+        expect((await DB.getDailySchedule(charId, date))?.slots).toEqual(slots);
+    });
     it('咖啡厅餐牌、客单与签约档案通过真实 ZIP 恢复', async () => {
         const date = '2026-12-05';
         const state = openCafeDay(migrateBankStateToV3(null, [], date), [], [], date, 1);

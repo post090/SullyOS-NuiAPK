@@ -3,7 +3,6 @@ import type { CharacterProfile, DailySchedule, UserProfile } from '../types';
 import { DB } from './db';
 import { getScheduleDateKey } from './scheduleTime';
 import {
-    generateDailyScheduleForChar,
     isScheduleGeneratingFor,
     isScheduleRetryBackedOff,
     requestDailySchedule,
@@ -73,7 +72,8 @@ describe('本机与云端用同一份请求', () => {
         const fetch = okFetch();
         vi.stubGlobal('fetch', fetch);
         const char = makeChar('same-local');
-        const result = await generateDailyScheduleForChar(char, user, config, true);
+        await DB.saveCharacter(char);
+        const result = await requestDailySchedule(char, user, config, true, 'home');
         const [url, init] = fetch.mock.calls[0];
         const body = JSON.parse(init.body);
         expect(url).toBe('https://test.invalid/chat/completions');
@@ -90,11 +90,12 @@ describe('本机与云端用同一份请求', () => {
 
     it('交云端时 messages、参数、凭据和标签与本机那次完全一致，本机不再请求', async () => {
         const char = makeChar('same-cloud');
+        await DB.saveCharacter(char);
         // 不落库：否则第二次请求的上下文里会带上第一次生成的日程
         vi.spyOn(DB, 'saveDailySchedule').mockResolvedValue(undefined);
         const fetch = okFetch();
         vi.stubGlobal('fetch', fetch);
-        await generateDailyScheduleForChar(char, user, config, true);
+        await requestDailySchedule(char, user, config, true, 'home');
         const localBody = JSON.parse(fetch.mock.calls[0][1].body);
         const localMeta = fetch.mock.calls[0][1].__sullyMeta;
 
@@ -107,20 +108,89 @@ describe('本机与云端用同一份请求', () => {
         expect(input.params).toEqual({ temperature: localBody.temperature, max_tokens: localBody.max_tokens });
         expect(input.api).toBe(config);
         expect(input.apiMeta).toEqual(localMeta);
-        expect(input.context).toEqual({ date: getScheduleDateKey(char), force: true, homePrompt: false });
+        expect(input.context).toEqual({ expected: 'empty', date: getScheduleDateKey(char), force: true, homePrompt: false });
     });
 
     it('同一份响应，云端落地和本机解析出的日程一样（generatedAt 取交出时刻）', async () => {
         const char = makeChar('same-land');
         await DB.saveCharacter(char);
         vi.stubGlobal('fetch', okFetch());
-        const local = await generateDailyScheduleForChar(char, user, config, true);
+        const local = await requestDailySchedule(char, user, config, true, 'home');
         const job = record(char.id, { date: getScheduleDateKey(char), force: true, homePrompt: false });
         expect(await lander.land(reply(PAYLOAD), job, info(char.id))).toBe('landed');
         const saved = await DB.getDailySchedule(char.id, getScheduleDateKey(char));
         expect({ ...saved, generatedAt: 0 }).toEqual({ ...local, generatedAt: 0 });
         expect(saved?.generatedAt).toBe(job.submittedAt);
         expect(mocks.markDirty).toHaveBeenCalledOnce();
+    });
+
+    it('只提交缺少位置的时段，写回时保留手改、封面、剧场、独白且不发起串门', async () => {
+        const char = makeChar('repair-plan', {
+            home3D: { rooms: [{ id: 'study', name: '书房', level: 0 }] } as CharacterProfile['home3D'],
+            chibiStudio: { home3D: { state: {} } } as CharacterProfile['chibiStudio'],
+        });
+        await DB.saveCharacter(char);
+        const base = existingSchedule(char);
+        base.coverImage = 'blobref:cover';
+        base.slots[0] = { ...base.slots[0], location: '窗户边', description: '保留备注', innerThought: '手写独白', theater: { id: 't' } as any };
+        base.slots.push({ startTime: '09:00', activity: '已有位置', homePosition: { kind: 'away' } });
+        await DB.saveDailySchedule(base);
+        const visits = await readHomeVisits();
+        const fetch = okFetch({
+            positions: [{ index: 0, homePosition: { kind: 'home', roomId: 'study' }, activity: '不许改' }],
+            slots: PAYLOAD.slots, homeVisits: [{hostId: 'x'}],
+        });
+        vi.stubGlobal('fetch', fetch);
+        const repaired = await requestDailySchedule(char, user, config, true, 'home');
+        expect(mocks.submit).not.toHaveBeenCalled();
+        expect(repaired).toEqual({ ...base, slots: [
+            { ...base.slots[0], homePosition: { kind: 'home', roomId: 'study' } }, base.slots[1],
+        ] });
+        const init = fetch.mock.calls[0][1];
+        expect(init.__sullyMeta.purpose).toBe('补全日程位置');
+        expect(init.body).toContain('旧安排');
+        expect(init.body).not.toMatch(/已有位置|手写独白|保留备注/);
+        expect(await readHomeVisits()).toEqual(visits);
+        expect(await requestDailySchedule(char, user, config, true, 'home')).toEqual(repaired);
+        expect(fetch).toHaveBeenCalledOnce();
+    });
+
+    it('强制重生成也不能覆盖提交之后的编辑，云端不重试、不打脏', async () => {
+        const char = makeChar('cloud-after-edit');
+        await DB.saveCharacter(char);
+        const base = existingSchedule(char);
+        await DB.saveDailySchedule(base);
+        mocks.submit.mockResolvedValue({ route: 'cloud', jobId: 'j-edit' });
+        await requestDailySchedule(char, user, config, true);
+        const job = record(char.id, mocks.submit.mock.calls[0][0].context);
+        const edited = { ...base, slots: [{ startTime: '08:00', activity: '手动调整' }] };
+        await DB.saveDailySchedule(edited);
+        expect(await lander.land(reply(PAYLOAD), job, info(char.id))).toBe('discarded');
+        expect(await DB.getDailySchedule(char.id, base.date)).toEqual(edited);
+        expect(mocks.markDirty).not.toHaveBeenCalled();
+        expect(isScheduleRetryBackedOff(char.id, base.date)).toBe(false);
+    });
+
+    it.each(['编辑', '关闭', '次日'])('本机晚到时保留原安排并释放家园闸门 %s', async action => {
+        const char = makeChar('local-late-' + action);
+        await DB.saveCharacter(char);
+        const base = existingSchedule(char);
+        await DB.saveDailySchedule(base);
+        const fetch = vi.fn().mockImplementation(async () => {
+            expect(await requestDailySchedule(char, user, config, true, 'home')).toBeNull();
+            if (action === '编辑') {
+                base.slots[0].activity = '手动调整';
+                await DB.saveDailySchedule(base);
+            } else if (action === '关闭') await DB.saveCharacter({ ...char, scheduleFeatureEnabled: false });
+            else vi.setSystemTime(Date.now() + 86400000);
+            return new Response(JSON.stringify(reply(PAYLOAD)));
+        });
+        vi.stubGlobal('fetch', fetch);
+        await expect(requestDailySchedule(char, user, config, true)).rejects.toThrow('未覆盖');
+        expect(fetch).toHaveBeenCalledOnce();
+        expect(await DB.getDailySchedule(char.id, base.date)).toEqual(base);
+        expect(isScheduleGeneratingFor(char.id)).toBe(false);
+        expect(isScheduleRetryBackedOff(char.id, base.date)).toBe(false);
     });
 
     it('云端在飞时改期，落地时插入新约定，重放的旧约定不变成普通时段', async () => {
@@ -243,6 +313,8 @@ describe('生成闸门按角色', () => {
         vi.stubGlobal('fetch', fetch);
         const a = makeChar('gate-a');
         const b = makeChar('gate-b');
+        await DB.saveCharacter(a);
+        await DB.saveCharacter(b);
         const first = requestDailySchedule(a, user, config, true);
         await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
         expect(isScheduleGeneratingFor(a.id)).toBe(true);

@@ -142,8 +142,10 @@ describe('标记不是正文', () => {
     });
 
     it('复制只复制 content；气泡下的小字读 metadata、不改正文', () => {
-        const chat = readFileSync(fileURLToPath(new URL('../apps/Chat.tsx', import.meta.url)), 'utf8');
-        expect(chat).toContain('navigator.clipboard.writeText(selectedMessage.content)');
+        const menu = readFileSync(fileURLToPath(new URL('../components/chat/ChatModals.tsx', import.meta.url)), 'utf8');
+        const copy = readFileSync(fileURLToPath(new URL('../components/chat/CopyMessageButton.tsx', import.meta.url)), 'utf8');
+        expect(menu).toMatch(/<CopyMessageButton\b[^>]*text=\{selectedMessage\.content\}/);
+        expect(copy).toContain('await copyTextToClipboard(text)');
         const item = readFileSync(fileURLToPath(new URL('../components/chat/MessageItem.tsx', import.meta.url)), 'utf8');
         expect(item).toContain('m.metadata?.outputLimitTruncated === true && !selectionMode && <OutputLimitNote');
         // memo 判等要看这个字段，否则标记写进库后气泡不刷新

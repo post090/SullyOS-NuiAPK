@@ -19,7 +19,7 @@ import { publishReplyDisplay, stopReplyRuns } from '../utils/chatReplyCancellati
 import { stopInstantChat } from '../utils/amsgInstantChat';
 import {resolvePsycheAppearance} from '../utils/psycheAppearance';
 import { readThinkingTranslation, translateThinkingMessage } from '../utils/thinkingTranslation';
-import { isRunnableLlmApi, resolveAuxiliaryApi } from '../utils/apiSlots';
+import { isRunnableLlmApi, resolveAuxiliaryApi, resolveGlobalMainApi } from '../utils/apiSlots';
 import { resolveDialogueApi } from '../utils/characterApi';
 import { computeTimeSegmentStarts, startsNewMessageGroup, startsNewTimeSegment } from '../utils/chatMessageGrouping';
 import StickerLibrary from '../components/chat/StickerLibrary';
@@ -44,11 +44,9 @@ import { resilientFetch } from '../utils/resilientFetch';
 import { isOutputLimitReason, outputLimitShortMessage, readFinishReason } from '../utils/outputLimit';
 import { buildChatFineTuneCss, mergeChatFineTune } from '../utils/chatFineTuneCss';
 import TokenImg from '../components/os/TokenImg';
-import { isScheduleFeatureOn, isScheduleGeneratingFor, requestDailySchedule, SCHEDULE_LANDED_EVENT, subscribeScheduleGenerating, type ScheduleLandedEventDetail } from '../utils/scheduleGenerator';
-import { CONTRACT_APPOINTMENTS_CHANGED } from '../utils/contractAppointments';
-import { editDailyScheduleSlot, getDailyScheduleForChar } from '../utils/dailySchedule';
-import { getVoyageDailySchedule } from '../utils/voyage/life';
-import { INVITATIONS_CHANGED } from '../utils/voyage/letter';
+import { isScheduleFeatureOn, isScheduleGeneratingFor, requestDailySchedule, subscribeScheduleGenerating, isScheduleRetryBackedOff } from '../utils/scheduleGenerator';
+import { useTodaySchedule } from '../hooks/useTodaySchedule';
+import { editDailyScheduleSlot } from '../utils/dailySchedule';
 import { useLocalDateKey } from '../hooks/useLocalDateKey';
 import { resolveCharTimeZone } from '../utils/timezone';
 import { generateSlotTheater } from '../utils/theaterGenerator';
@@ -219,7 +217,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
     const { appearancePresets = [] } = useOS();
     const osAppearanceFonts = useMemo(() => appearancePresets.flatMap(preset => preset.theme.customFont?.startsWith('data:')
         ? [{ name: preset.name, source: preset.theme.customFont }] : []), [appearancePresets]);
-    const { activeApp, characters, activeCharacterId: osActiveCharacterId, setActiveCharacterId, addCharacter, updateCharacter, updateUserProfile, apiConfig, updateApiConfig, apiPresets, availableModels, addApiPreset, closeApp, openApp, customThemes, addCustomTheme, removeCustomTheme, worldbooks, addWorldbook, updateTheme, saveAppearancePreset, addToast, showError, userProfile, lastMsgTimestamp, groups, characterGroups, clearUnread, unreadMessages, realtimeConfig, memoryPalaceConfig, updateMemoryPalaceConfig, remoteVectorConfig, theme: baseOsTheme, openDateWithChar, openAppManagerToInstall } = useOS();
+    const { activeApp, characters, activeCharacterId: osActiveCharacterId, setActiveCharacterId, addCharacter, updateCharacter, updateUserProfile, apiConfig, updateApiConfig, apiPresets, availableModels, addApiPreset, closeApp, openApp, customThemes, addCustomTheme, removeCustomTheme, worldbooks, addWorldbook, updateTheme, commitTheme, saveAppearancePreset, addToast, showError, userProfile, lastMsgTimestamp, groups, characterGroups, clearUnread, unreadMessages, realtimeConfig, memoryPalaceConfig, updateMemoryPalaceConfig, remoteVectorConfig, theme: baseOsTheme, openDateWithChar, openAppManagerToInstall } = useOS();
     const wardrobeCharacter = characters.find(c=>c.id===osActiveCharacterId) || characters[0];
     const [trial,setTrial] = useState<(ChatDecorationTrial & {ownerId:string}) | null>(null);
     // 装扮试用能换一个角色预览聊天；那个角色的窗口被锁着时不给预览，否则锁被绕过、未读也会被清掉。
@@ -310,7 +308,6 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
     // 「聊天装扮」悬浮态：不走全屏 modal——圆气泡挂在聊天上，点开小面板边看真聊天边调。
     const [decorationTab, setDecorationTab] = useState<DecorationTab>('layout');
     // 切换角色时收掉装扮气泡：定制是 per-character 的，避免误改到下一个角色
-    const [scheduleData, setScheduleData] = useState<DailySchedule | null>(null);
     const [scheduleChangeNotice, setScheduleChangeNotice] = useState<ScheduleChangeEventDetail | null>(null);
     const dismissScheduleChangeNotice = useCallback(() => setScheduleChangeNotice(null), []);
     // 小剧场（窥视演出）：正在播放的时段索引（null = 未打开），以及生成中标志
@@ -512,7 +509,11 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
             assistantReply, rows,
         };
     }, [messages]);
-    const charDateKey = useLocalDateKey(resolveCharTimeZone(char));
+    const scheduleEnabled = isScheduleFeatureOn(char);
+    const scheduleApi = useMemo(() => resolveGlobalMainApi(apiConfig, apiPresets), [apiConfig, apiPresets]);
+    const { day:charDateKey, current:todaySchedule } = useTodaySchedule(char,
+        activeApp === AppID.Chat || !!homePhone, !scheduleEnabled, profileOpen || modalType === 'schedule');
+    const scheduleData = todaySchedule?.schedule ?? null;
     useEffect(() => { setTheaterSlotIdx(null); setTheaterError(''); }, [char?.id, charDateKey, activeApp]);
     charRef.current = char; // Keep ref in sync for async callbacks
     const historyContextRange = useMemo(() => {
@@ -1425,72 +1426,18 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
     useEffect(() => {
         const onScheduleChange = (event: Event) => {
             const detail = (event as CustomEvent<ScheduleChangeEventDetail>).detail;
-            if (!detail || detail.charId !== activeCharIdRef.current) return;
-            setScheduleData(detail.schedule);
-            setScheduleChangeNotice(detail);
+            if (detail?.charId === activeCharIdRef.current) setScheduleChangeNotice(detail);
         };
-        // 云端生成的日程落地：只刷新，不弹「日程改动」提示。
-        const onScheduleLanded = (event: Event) => {
-            const detail = (event as CustomEvent<ScheduleLandedEventDetail>).detail;
-            if (detail?.charId === activeCharIdRef.current) setScheduleData(detail.schedule);
-        };
-        let readVersion = 0;
-        const onAppointment = (event: Event) => {
-            const current = charRef.current;
-            if (!current || !isScheduleFeatureOn(current) || !(event as CustomEvent<{charIds: string[]}>).detail?.charIds.includes(current.id)) return;
-            const version = ++readVersion;
-            void getDailyScheduleForChar(current).then(schedule => {
-                if (version === readVersion && current.id === activeCharIdRef.current) setScheduleData(schedule);
-            }).catch(error => console.warn('刷新固定约定失败', error));
-        };
-        window.addEventListener(CONTRACT_APPOINTMENTS_CHANGED, onAppointment);
         window.addEventListener(SCHEDULE_CHANGE_EVENT, onScheduleChange);
-        window.addEventListener(SCHEDULE_LANDED_EVENT, onScheduleLanded);
-        return () => {
-            readVersion++;
-            window.removeEventListener(CONTRACT_APPOINTMENTS_CHANGED, onAppointment);
-            window.removeEventListener(SCHEDULE_CHANGE_EVENT, onScheduleChange);
-            window.removeEventListener(SCHEDULE_LANDED_EVENT, onScheduleLanded);
-        };
+        return () => window.removeEventListener(SCHEDULE_CHANGE_EVENT, onScheduleChange);
     }, []);
+    useEffect(() => setScheduleChangeNotice(null), [activeCharacterId,charDateKey]);
 
-    useEffect(() => setScheduleChangeNotice(null), [activeCharacterId]);
-
-    // Auto-generate daily schedule (fire-and-forget on chat load)
-    // 总开关关闭时完全跳过：不查询 DB、不调用副 API、不跑兜底
+    const needsSchedule = scheduleEnabled && todaySchedule?.status === 'ready'
+        && !scheduleData?.generatedAt && !scheduleData?.voyage && isRunnableLlmApi(scheduleApi);
     useEffect(() => {
-        if (!char) return;
-        let current = true;
-        const normal = isScheduleFeatureOn(char);
-        (normal ? getDailyScheduleForChar(char) : getVoyageDailySchedule(char.id)).then(existing => {
-            if (!current) return;
-            if (!existing?.generatedAt && !existing?.voyage && normal && apiConfig.apiKey) {
-                if (existing) setScheduleData(existing);
-                // Generate in background, don't block chat
-                generateDailySchedule(char, false);
-            } else {
-                setScheduleData(existing);
-            }
-        }).catch(() => {});
-        return () => { current = false; };
-    }, [activeCharacterId, char?.scheduleFeatureEnabled, char?.customTimezoneEnabled, char?.customTimezone, charDateKey]);
-
-    // ⑦ 日程被事件修订后（情绪顺风车/独立调用/群聊/通话/见面/家园）刷新日程 modal 的 diff 角标
-    useEffect(() => {
-        if (!char) return;
-        const onRevised = (e: Event) => {
-            const detail = (e as CustomEvent).detail as { charId?: string } | undefined;
-            if (detail?.charId && detail.charId !== char.id) return;
-            // 走 getDailyScheduleForChar（内部解析角色自定义时区），与本文件其他日程读取一致
-            (isScheduleFeatureOn(char) ? getDailyScheduleForChar(char) : getVoyageDailySchedule(char.id)).then(setScheduleData).catch(() => {});
-        };
-        window.addEventListener('schedule-revised', onRevised);
-        window.addEventListener(INVITATIONS_CHANGED, onRevised);
-        return () => {
-            window.removeEventListener('schedule-revised', onRevised);
-            window.removeEventListener(INVITATIONS_CHANGED, onRevised);
-        };
-    }, [activeCharacterId]);
+        if (char && needsSchedule) void generateDailySchedule(char);
+    }, [char?.id, charDateKey, needsSchedule]);
 
     // 每次真正打开聊天设置时从角色持久化值重新初始化；避免用户在记忆宫殿页
     // 切换全自动模式后，隐藏着的 Chat 组件仍带着旧拉杆状态。
@@ -2598,41 +2545,25 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
         await reloadMessages(visibleCountRef.current);
     }, [char, reloadMessages]);
 
-    // --- Schedule Handlers ---
-    useEffect(() => {
-        if (!char || (!profileOpen && modalType !== 'schedule')) return;
-        let current = true;
-        (isScheduleFeatureOn(char) ? getDailyScheduleForChar(char) : getVoyageDailySchedule(char.id)).then(schedule => {
-            if (current) setScheduleData(schedule);
-        }).catch(() => { if (current) setScheduleData(null); });
-        return () => { current = false; };
-    }, [modalType, profileOpen, char?.id, char?.scheduleFeatureEnabled, char?.scheduleStyle, char?.customTimezoneEnabled, char?.customTimezone, charDateKey]);
+    const saveSchedule = async (updated: DailySchedule) => {
+        if (activeCharIdRef.current !== updated.charId) throw new Error('角色已切换，请重新打开日程');
+        await DB.saveDailySchedule(updated, scheduleData!);
+        markAmsgStateDirty({ char, userProfile, groups, realtimeConfig });
+    };
 
-    // 日程表随 fire_pack 一起上云（角色到点按它说自己在干嘛），改完要让云端那份跟上：
-    // 用户把「健身」改成「在家养病」，角色晚上还说「刚从健身房回来」就穿帮了。
     const handleScheduleEdit = async (index: number, slot: ScheduleSlot) => {
         if (!scheduleData) return;
         const updated = editDailyScheduleSlot(scheduleData, index, slot);
-        if (updated === scheduleData) return;
-        setScheduleData(updated);
-        await DB.saveDailySchedule(updated);
-        markAmsgStateDirty({ char, userProfile, groups, realtimeConfig });
+        if (updated !== scheduleData) await saveSchedule(updated);
     };
 
     const handleScheduleDelete = async (index: number) => {
         if (!scheduleData || scheduleData.slots[index]?.contractSourceId) return;
-        const newSlots = scheduleData.slots.filter((_, i) => i !== index);
-        const updated = { ...scheduleData, slots: newSlots };
-        setScheduleData(updated);
-        await DB.saveDailySchedule(updated);
-        markAmsgStateDirty({ char, userProfile, groups, realtimeConfig });
+        await saveSchedule({ ...scheduleData, slots: scheduleData.slots.filter((_, i) => i !== index) });
     };
 
-    const handleScheduleCoverChange = async (dataUrl: string) => {
-        if (!scheduleData) return;
-        const updated = { ...scheduleData, coverImage: dataUrl };
-        setScheduleData(updated);
-        await DB.saveDailySchedule(updated);
+    const handleScheduleCoverChange = async (coverImage: string) => {
+        if (scheduleData) await saveSchedule({ ...scheduleData, coverImage });
     };
 
     // 小剧场：点某个时段的播放按钮。有缓存直接放；没有则先生成再放（forceRegenerate=重演）。
@@ -2657,11 +2588,9 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
         pendingTheater.current = { scheduleId: scheduleData.id, index };
         setIsTheaterGenerating(true);
         try {
-            const updated = await generateSlotTheater(char, userProfile, scheduleData, index, apiConfig, forceRegenerate);
+            const updated = await generateSlotTheater(char, userProfile, scheduleData, index, scheduleApi, forceRegenerate);
             if (activeCharIdRef.current !== char.id) return;
-            if (updated) {
-                setScheduleData(previous => previous?.id === updated.id ? updated : previous);
-            } else {
+            if (!updated) {
                 setTheaterError('小剧场生成失败，请检查 API 配置或稍后重试。');
             }
         } catch (e) {
@@ -2707,25 +2636,30 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
     };
 
     // 闸门（这个角色正在本机或云端生成）、失败退避、交云端还是本机生成都在 requestDailySchedule 里。
-    // 交了云端时这里拿到 null，落地后由 SCHEDULE_LANDED_EVENT 刷新界面。
+    // 两条生成路径都在日程事务提交后通知桌面和单聊。
     const generateDailySchedule = async (targetChar: typeof char, forceRegenerate: boolean = false) => {
         if (!targetChar) return;
         try {
-            const result = await requestDailySchedule(targetChar, userProfile, apiConfig, forceRegenerate);
+            if (!isRunnableLlmApi(scheduleApi)) {
+                addToast('请先设置主对话接口地址和模型', 'error');
+                return;
+            }
+            const result = await requestDailySchedule(targetChar, userProfile, scheduleApi, forceRegenerate);
             if (result) {
-                if (activeCharIdRef.current === targetChar.id) setScheduleData(result);
                 // 跨天后台重新生成也要刷云端：不刷的话角色到点照着昨天的作息表说话
                 markAmsgStateDirty({ char: targetChar, userProfile, groups, realtimeConfig });
+            } else if (forceRegenerate && activeCharIdRef.current === targetChar.id && isScheduleRetryBackedOff(targetChar.id,charDateKey)) {
+                addToast('日程生成失败，原安排已保留', 'error');
             }
         } catch (e) {
-            console.error('[Schedule] Generation error:', e);
+            addToast(e instanceof Error ? e.message : '日程生成失败', 'error');
         }
     };
 
     const handleScheduleStyleChange = async (style: 'lifestyle' | 'mindful') => {
         // 正在生成时不换：旧风格那份晚落地会盖掉新风格的
-        if (!char || isScheduleGenerating) return;
-        if (scheduleData?.slots?.length && char.scheduleStyle !== style) {
+        if (!char || isScheduleGenerating || char.scheduleStyle === style || scheduleData?.voyage) return;
+        if (scheduleData?.generatedAt) {
             if (!(await requestConfirm({
                 title: '切换日程风格并重新生成？',
                 message: '今日已生成的日程将被替换。',
@@ -2764,21 +2698,11 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
         }
         updateCharacter(char.id, patch);
         if (!nextEnabled) {
-            setScheduleData(null);
             addToast('日程与情绪已关闭', 'info');
             return;
         }
         addToast('日程与情绪已开启', 'success');
-        // 打开后立刻尝试生成（若今日未生成且已选风格）
-        const updatedChar = { ...char, ...patch };
-        if (updatedChar.scheduleStyle) {
-            const existing = await getDailyScheduleForChar(updatedChar).catch(() => null);
-            if (existing?.generatedAt) {
-                setScheduleData(existing);
-            } else {
-                generateDailySchedule(updatedChar, false);
-            }
-        }
+
     };
 
     // --- Modal Handlers ---
@@ -3983,12 +3907,12 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
         }
 
         if (artifact.kind === 'journal-css') {
-            await updateTheme({ journalAppearance: { preset: 'original', customCss: String(artifact.payload.css || '') } });
+            await commitTheme({ journalAppearance: { preset: 'original', customCss: String(artifact.payload.css || '') } });
             return '交换日记美化已保存并启用';
         }
 
         if (artifact.kind === 'schedule-css') {
-            await updateTheme({
+            await commitTheme({
                 scheduleCardAppearance: {
                     ...(osTheme.scheduleCardAppearance || {}),
                     customCss: String(artifact.payload.css || ''),
@@ -4002,14 +3926,14 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
             const widget = installableToLauncherWidget(artifact);
             const list = Array.isArray(osTheme.launcherCustomWidgets) ? osTheme.launcherCustomWidgets : [];
             const exists = list.some(item => item?.id === widget.id);
-            await updateTheme({
+            await commitTheme({
                 launcherCustomWidgets: exists ? list.map(item => (item?.id === widget.id ? widget : item)) : [...list, widget],
             });
             return `「${widget.name}」已${exists ? '替换组件库里的同名模板' : '加入组件库'}，整理桌面时点「组件」添加`;
         }
 
         if (artifact.kind === 'launcher-widget-css') {
-            await updateTheme({ launcherWidgetCss: String(artifact.payload.css || '') });
+            await commitTheme({ launcherWidgetCss: String(artifact.payload.css || '') });
             return '桌面组件样式已保存并启用';
         }
 
@@ -4024,7 +3948,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
             const patch = installableToThemePatch(artifact);
             const presetTheme = { ...osTheme, ...patch };
             await saveAppearancePreset(artifact.title.slice(0, 50), presetTheme);
-            await updateTheme(patch);
+            await commitTheme(patch);
             return '整套界面已存入外观预设并启用';
         }
 
@@ -4056,7 +3980,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
         return target
             ? `世界书「${String(artifact.payload.category || artifact.title)}」的 ${books.length} 条内容已保存并挂载给 ${target.name}`
             : `世界书已保存到世界书库，共 ${books.length} 条`;
-    }, [addCharacter, addCustomTheme, addWorldbook, characters, openAppManagerToInstall, osTheme, saveAppearancePreset, updateCharacter, updateTheme, worldbooks]);
+    }, [addCharacter, addCustomTheme, addWorldbook, characters, openAppManagerToInstall, osTheme, saveAppearancePreset, updateCharacter, commitTheme, worldbooks]);
 
     // hideBeforeMessageId 不在视觉层过滤：用户依旧能往上翻到旧消息，只是 LLM 拉不到。
     // 真正想从聊天记录里抹掉，应该走"删除"。
@@ -4132,12 +4056,14 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
         observer.observe(content);
         observer.observe(scroller);
         scroller.addEventListener('pointerdown', stop, { passive: true });
+        scroller.addEventListener('click', stop, true);
         scroller.addEventListener('wheel', stop, { passive: true });
         scroller.addEventListener('keydown', stop);
         return () => {
             cancelAnimationFrame(frame);
             observer.disconnect();
             scroller.removeEventListener('pointerdown', stop);
+            scroller.removeEventListener('click', stop, true);
             scroller.removeEventListener('wheel', stop);
             scroller.removeEventListener('keydown', stop);
         };
@@ -5126,10 +5052,11 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
                 voiceFavorited={!!(selectedMessage?.id && chatFavoriteKeys.has(chatFavoriteSourceKey(selectedMessage)))}
                 onToggleVoiceFavorite={selectedMessage ? () => handleToggleVoiceFavorite(selectedMessage) : undefined}
                 scheduleData={scheduleData}
+                scheduleEmptyLabel={todaySchedule?.status === 'error' ? '日程读取失败' : !todaySchedule ? '正在读取日程' : undefined}
                 isScheduleGenerating={isScheduleGenerating}
                 onScheduleEdit={handleScheduleEdit}
                 onScheduleDelete={handleScheduleDelete}
-                onScheduleReroll={() => generateDailySchedule(char, true)}
+                onScheduleReroll={todaySchedule?.status === 'ready' && !scheduleData?.voyage ? () => generateDailySchedule(char, true) : undefined}
                 onScheduleCoverChange={handleScheduleCoverChange}
                 onScheduleStyleChange={handleScheduleStyleChange}
                 onPlayTheater={handlePlayTheater}

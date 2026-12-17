@@ -229,13 +229,24 @@ const Launcher: React.FC<{ staticPreview?: boolean }> = ({ staticPreview = false
 };
 
 const GridLauncher: React.FC<{ staticPreview: boolean }> = ({ staticPreview }) => {
-  const { openApp, openCustomApp, theme, customIcons, updateTheme, unreadMessages, addToast } = useOS();
+  const { openApp, openCustomApp, theme, customIcons, commitTheme, unreadMessages, addToast } = useOS();
   const reducedBlur = useReducedBlur();
   const appearance = useMemo(() => iconAppearance(theme, reducedBlur),
       [theme.skin, theme.wallpaper, theme.contentColor, theme.preserveCustomIconOutlines, reducedBlur]);
   const orientation = useLauncherOrientation(staticPreview);
 
   const [layoutEditing, setLayoutEditing] = useState(false);
+  const [finishing, setFinishing] = useState(false);
+  const saveDesktop = async (patch: Partial<OSTheme>) => {
+      try {
+          await commitTheme(patch);
+          return true;
+      } catch (error) {
+          trackEvent('桌面保存失败');
+          addToast(error instanceof Error ? error.message : '桌面未保存，请检查本机存储空间', 'error');
+          return false;
+      }
+  };
   // 整理模式里的组件库面板；正在设置的组件实例 id（整理模式之外，组件自己也可以要求打开，比如放了图的照片组件）
   const [galleryOpen, setGalleryOpen] = useState(false);
   const [settingsId, setSettingsId] = useState<string | null>(null);
@@ -493,7 +504,7 @@ const GridLauncher: React.FC<{ staticPreview: boolean }> = ({ staticPreview }) =
       };
       // 同网址的另一条版本通道共用这份数据，那边的旧代码只认图标顺序：竖屏保存时顺带写一份按阅读顺序排好的
       if (orientation === 'portrait') patch.launcherAppOrder = launcherOrderForSave(layoutAppOrder(layout), theme.launcherAppOrder);
-      void updateTheme(patch);
+      return saveDesktop(patch);
   };
 
   /**
@@ -514,9 +525,9 @@ const GridLauncher: React.FC<{ staticPreview: boolean }> = ({ staticPreview }) =
   };
 
   /** 从组件库加一个组件：实例和布局一起保存，关掉组件库，翻到它落下的那一页。 */
-  const addWidget = (kind: string, size: WidgetSize) => {
+  const addWidget = async (kind: string, size: WidgetSize) => {
       const added = addWidgetPatch(theme, kind);
-      if (!added) return;
+      if (!added) return false;
       const { id, patch } = added;
       const nextTheme = { ...theme, ...patch };
       const nextAvailable = [...availableLauncherWidgets(nextTheme), ...normalizeAppOrder(theme.launcherAppOrder, gridAppIds)];
@@ -524,13 +535,12 @@ const GridLauncher: React.FC<{ staticPreview: boolean }> = ({ staticPreview }) =
       const layout = (isDefaultWidgetInstance(id) ? restoredPlacement(base, id, size, nextTheme) : null)
           ?? addLayoutItem(base, { id, ...size }, orientation, activePageIndexRef.current);
       const placed = layout.items.find(item => item.id === id);
-      if (!placed) return;
+      if (!placed || !(await saveLayout(layout, { extra: patch, available: nextAvailable }))) return false;
       setWorking({ orientation, layout, dirty: true });
-      saveLayout(layout, { extra: patch, available: nextAvailable });
       layoutEditTally.current.addedWidget = true;
       trackEvent('添加桌面组件', launcherWidgetAddAnalytics(kind, size));
-      setGalleryOpen(false);
       pendingPageRef.current = placed.page;
+      return true;
   };
 
   /** 整理模式里的「删除」。带图片的实例先确认（图片一起移除）；其余单击直接移除，随时能从组件库加回。 */
@@ -546,12 +556,12 @@ const GridLauncher: React.FC<{ staticPreview: boolean }> = ({ staticPreview }) =
       // 确认期间主题可能变过，按最新的主题算补丁
       const patch = removeWidgetPatch(themeRef.current, id);
       if (!patch) return;
+      if (!(await saveDesktop(patch))) return;
       setSettingsId(current => current === id ? null : current);
-      void updateThemeRef.current(patch);
       layoutEditTally.current.removedWidget = true;
   };
 
-  const resizeWidget = (id: string, size: WidgetSize) => {
+  const resizeWidget = async (id: string, size: WidgetSize) => {
       const next = resizeLayoutItem(currentEditLayout(), id, size, orientation);
       if (!next) {
           layoutEditTally.current.resizeBlocked = true;
@@ -559,8 +569,8 @@ const GridLauncher: React.FC<{ staticPreview: boolean }> = ({ staticPreview }) =
           return;
       }
       // 工作布局只在整理期间有；整理之外从设置面板换尺寸直接落盘
+      if (!(await saveLayout(next))) return;
       if (layoutEditing) setWorking({ orientation, layout: next, dirty: true });
-      saveLayout(next);
       layoutEditTally.current.resizedWidget = true;
   };
 
@@ -607,7 +617,7 @@ const GridLauncher: React.FC<{ staticPreview: boolean }> = ({ staticPreview }) =
       const next = moveLayoutItem(base, target.id, target, orientation);
       if (!next) return false;
       setWorking({ orientation, layout: next, dirty: true });
-      saveLayout(next);
+      void saveLayout(next);
       return true;
   };
 
@@ -621,7 +631,13 @@ const GridLauncher: React.FC<{ staticPreview: boolean }> = ({ staticPreview }) =
       next.splice(to, 0, moved);
       launcherDockOrderRef.current = next;
       setLauncherDockOrder(next);
-      void updateTheme({ launcherDockOrder: next });
+      void saveDesktop({ launcherDockOrder: next }).then(saved => {
+          if (!saved && launcherDockOrderRef.current === next) {
+              const previous = normalizeAppOrder(themeRef.current.launcherDockOrder, DOCK_APPS);
+              launcherDockOrderRef.current = previous;
+              setLauncherDockOrder(previous);
+          }
+      });
       return true;
   };
 
@@ -720,7 +736,7 @@ const GridLauncher: React.FC<{ staticPreview: boolean }> = ({ staticPreview }) =
 
   const handleLayoutPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
       // 已经有一根手指在拖时忽略别的手指：覆盖掉 layoutPointer 会让前一个幽灵元素留在 body 上、原条目一直点不动
-      if (layoutPointer.current?.active) return;
+      if (finishing || layoutPointer.current?.active) return;
       if ((e.target as HTMLElement).closest('[data-launcher-control]')) return;
       if (e.pointerType === 'mouse' && e.button !== 0) return;
       // 上一次翻页拖动可能没有 click，新的按下不能继承它的拦截状态。
@@ -870,12 +886,17 @@ const GridLauncher: React.FC<{ staticPreview: boolean }> = ({ staticPreview }) =
       layoutPointer.current = null;
   };
 
-  const finishLayoutEditing = () => {
+  const finishLayoutEditing = async () => {
       finishLayoutPointer();
       const working = workingLayoutRef.current;
       const visible = currentEditLayout();
       // 只有这次整理里真放下过才写：没动过的用户继续每次实时推，存储里不落任何东西
-      if (working?.dirty && working.orientation === orientation) saveLayout(visible, { compact: true });
+      if (working?.dirty && working.orientation === orientation) {
+          setFinishing(true);
+          const saved = await saveLayout(visible, { compact: true });
+          setFinishing(false);
+          if (!saved) return;
+      }
       // 只在点「完成」时报。没点完成就离开桌面不另报：每次放下都已当场保存，没有丢掉的改动
       trackEvent('完成桌面整理', launcherEditAnalytics(layoutEditTally.current, orientation));
       setWorking(null);
@@ -894,11 +915,9 @@ const GridLauncher: React.FC<{ staticPreview: boolean }> = ({ staticPreview }) =
   
   const totalUnread = Object.values(unreadMessages).reduce((a, b) => a + b, 0);
 
-  // openApp / updateTheme 随 OSContext 每次渲染重建；经 ref 转一道得到稳定引用，网格条目的 memo 才挡得住
+  // openApp 随 OSContext 每次渲染重建；经 ref 转一道得到稳定引用，网格条目的 memo 才挡得住
   const openAppRef = useRef(openApp);
   openAppRef.current = openApp;
-  const updateThemeRef = useRef(updateTheme);
-  updateThemeRef.current = updateTheme;
   const themeRef = useRef(theme);
   themeRef.current = theme;
   const removeWidgetRef = useRef(removeWidget);
@@ -933,10 +952,10 @@ const GridLauncher: React.FC<{ staticPreview: boolean }> = ({ staticPreview }) =
   }, 30, galleryOpen || settingsOpen);
 
   /** 设置面板改了一个实例的设置。选图要等一会儿，按那时最新的主题写；期间实例被移除了就不写，免得把它加回桌面。 */
-  const updateWidgetConfig = (id: string, config: Record<string, string>) => {
+  const updateWidgetConfig = async (id: string, config: Record<string, string>) => {
       const current = themeRef.current;
       if (!isDefaultWidgetInstance(id) && !current.launcherWidgetInstances?.[id]) return;
-      void updateThemeRef.current(setWidgetConfigPatch(current, id, config));
+      if (!(await saveDesktop(setWidgetConfigPatch(current, id, config)))) return;
       layoutEditTally.current.configuredWidget = true;
   };
 
@@ -1114,14 +1133,14 @@ const GridLauncher: React.FC<{ staticPreview: boolean }> = ({ staticPreview }) =
 
       {layoutEditing && (
           <div className="launcher-edit-bar absolute inset-x-0 z-50 flex items-center justify-between">
-              <button type="button" data-launcher-control aria-label="添加组件" className="launcher-edit-button"
+              <button type="button" data-launcher-control aria-label="添加组件" className="launcher-edit-button disabled:opacity-40" disabled={finishing}
                   onClick={() => { setGalleryOpen(true); trackEvent('打开桌面组件库'); }}>
                   <span aria-hidden="true">
                       <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round"><path d="M8 2.5v11M2.5 8h11" /></svg>
                   </span>
               </button>
-              <button type="button" data-launcher-control className="launcher-edit-button" onClick={finishLayoutEditing}>
-                  <span className="px-3.5">完成</span>
+              <button type="button" data-launcher-control className="launcher-edit-button disabled:opacity-60" disabled={finishing} aria-busy={finishing} onClick={finishLayoutEditing}>
+                  <span className="px-3.5">{finishing ? '保存中' : '完成'}</span>
               </button>
           </div>
       )}

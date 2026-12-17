@@ -514,7 +514,7 @@ const PresetManager: React.FC<PresetManagerProps> = ({ presets, onSave, onApply,
 };
 
 const Appearance: React.FC = () => {
-  const { theme, updateTheme, closeApp, openApp, setCustomIcon, customIcons, addToast, appearancePresets, saveAppearancePreset, applyAppearancePreset, deleteAppearancePreset, renameAppearancePreset, exportAppearancePreset, importAppearancePreset, characters, activeCharacterId, updateCharacter } = useOS();
+  const { theme, updateTheme, commitTheme, closeApp, openApp, setCustomIcon, customIcons, addToast, appearancePresets, saveAppearancePreset, applyAppearancePreset, deleteAppearancePreset, renameAppearancePreset, exportAppearancePreset, importAppearancePreset, characters, activeCharacterId, updateCharacter } = useOS();
   const { requestConfirm, confirmDialog } = useConfirmDialog();
   const [activeTab, setActiveTab] = useState<'theme' | 'icons' | 'presets' | 'sharing'>(() => (hasBeautyReceiveRequest()||hasBeautyLibraryRequest()) ? 'sharing' : 'theme');
   const [reducedBlurOn, setReducedBlurOn] = useState(getReducedBlurPreference);
@@ -708,7 +708,17 @@ const Appearance: React.FC = () => {
     { name: 'MY♡', category: 'badges', content: `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 50"><rect x="2" y="2" width="116" height="46" rx="10" fill="none" stroke="#FF69B4" stroke-width="3" opacity="0.8"/><text x="60" y="34" text-anchor="middle" fill="#FF69B4" font-size="20" font-weight="bold" font-family="sans-serif">MY♡</text></svg>')}` },
   ];
 
-  const addDecoration = useCallback((content: string, type: 'image' | 'preset') => {
+  const saveChange = useCallback(async (patch: Partial<OSTheme>) => {
+    try {
+      await commitTheme(patch);
+      return true;
+    } catch (error) {
+      addToast(error instanceof Error ? error.message : '外观未保存', 'error');
+      return false;
+    }
+  }, [commitTheme, addToast]);
+
+  const addDecoration = useCallback(async (content: string, type: 'image' | 'preset') => {
     const newDeco: DesktopDecoration = {
       id: `deco-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       type,
@@ -721,10 +731,11 @@ const Appearance: React.FC = () => {
       zIndex: decorations.length + 1,
     };
     const next = [...decorations, newDeco];
-    updateTheme({ desktopDecorations: next });
+    if (!(await saveChange({ desktopDecorations: next }))) return false;
     setEditingDecoId(newDeco.id);
     setShowPresetPicker(false);
-  }, [decorations, updateTheme]);
+    return true;
+  }, [decorations, saveChange]);
 
   const updateDecoration = useCallback((id: string, updates: Partial<DesktopDecoration>) => {
     const next = decorations.map(d => d.id === id ? { ...d, ...updates } : d);
@@ -740,14 +751,14 @@ const Appearance: React.FC = () => {
     });
     if (!ok) return;
     const next = decorations.filter(d => d.id !== id);
-    updateTheme({ desktopDecorations: next });
+    if (!(await saveChange({ desktopDecorations: next }))) return;
     if (editingDecoId === id) setEditingDecoId(null);
-  }, [decorations, updateTheme, editingDecoId, requestConfirm]);
+  }, [decorations, saveChange, editingDecoId, requestConfirm]);
 
   const handleDecoUpload = async (file: File) => {
     try {
       const dataUrl = await processImage(file, { maxWidth: 400, quality: 0.85 });
-      addDecoration(dataUrl, 'image');
+      if (!(await addDecoration(dataUrl, 'image'))) return;
       addToast('装饰已添加', 'success');
     } catch (e: any) {
       addToast(e.message, 'error');
@@ -769,7 +780,7 @@ const Appearance: React.FC = () => {
           // 改存 Blob：原画质不重绘，二进制进 blob_assets，字段只存 blobref 令牌（省 ~33% 空间、不占 JS 堆）。
           const blob = await processImageToBlob(file, { skipCompression: true });
           const ref = await putImageBlob(blob);
-          await updateTheme({ wallpaper: ref });
+          await commitTheme({ wallpaper: ref });
           addToast('壁纸更新成功', 'success');
       } catch (e: any) {
           addToast(e.message, 'error');
@@ -779,11 +790,11 @@ const Appearance: React.FC = () => {
   const applyWallpaperUrl = async () => {
       const url = wallpaperUrl.trim();
       if (!url) return;
-      if (!/^https?:\/\//i.test(url) && !url.startsWith('data:') && !url.startsWith('blob:')) {
+      if (!/^https?:\/\//i.test(url) && !url.startsWith('data:image/')) {
           addToast('请填写以 http(s):// 开头的图片地址', 'error');
           return;
       }
-      await updateTheme({ wallpaper: url });
+      if (!(await saveChange({ wallpaper: url }))) return;
       setWallpaperUrl('');
       addToast('壁纸已应用', 'success');
   };
@@ -793,7 +804,7 @@ const Appearance: React.FC = () => {
           addToast('正在处理锁屏壁纸 (原画质)...', 'info');
           const blob = await processImageToBlob(file, { skipCompression: true });
           const ref = await putImageBlob(blob);
-          await updateTheme({ lockWallpaper: ref });
+          await commitTheme({ lockWallpaper: ref });
           addToast('锁屏壁纸更新成功', 'success');
       } catch (e: any) {
           addToast(e.message, 'error');
@@ -803,11 +814,11 @@ const Appearance: React.FC = () => {
   const applyLockWallpaperUrl = async () => {
       const url = lockWallpaperUrl.trim();
       if (!url) return;
-      if (!/^https?:\/\//i.test(url) && !url.startsWith('data:') && !url.startsWith('blob:')) {
+      if (!/^https?:\/\//i.test(url) && !url.startsWith('data:image/')) {
           addToast('请填写以 http(s):// 开头的图片地址', 'error');
           return;
       }
-      await updateTheme({ lockWallpaper: url });
+      if (!(await saveChange({ lockWallpaper: url }))) return;
       setLockWallpaperUrl('');
       addToast('锁屏壁纸已应用', 'success');
   };
@@ -819,7 +830,7 @@ const Appearance: React.FC = () => {
           const blob = await processImageToBlob(file, { maxWidth: maxW, quality: 0.9 });
           const ref = await putImageBlob(blob);
           const current = theme.launcherWidgets || {};
-          updateTheme({ launcherWidgets: { ...current, [activeWidgetSlot]: ref } });
+          await commitTheme({ launcherWidgets: { ...current, [activeWidgetSlot]: ref } });
           addToast('小组件已更新', 'success');
       } catch (e: any) {
           addToast(e.message, 'error');
@@ -836,8 +847,7 @@ const Appearance: React.FC = () => {
       if (!ok) return false;
       const current = { ...(theme.launcherWidgets || {}) };
       delete current[slot];
-      updateTheme({ launcherWidgets: Object.keys(current).length > 0 ? current : undefined });
-      return true;
+      return saveChange({ launcherWidgets: current });
   };
 
   const handleFontUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -850,7 +860,7 @@ const Appearance: React.FC = () => {
       try {
           // 存进共用字体库（同一个文件只存一份），外观只记字体编号。
           const font = await importFontFile(file);
-          await updateTheme({ customFont: font.id });
+          await commitTheme({ customFont: font.id });
           setFontLibraryVersion(version => version + 1);
           addToast('系统字体已更新', 'success');
       } catch (err) {
@@ -858,9 +868,9 @@ const Appearance: React.FC = () => {
       }
   };
 
-  const applyWebFont = () => {
+  const applyWebFont = async () => {
       if (!webFontUrl.trim()) return;
-      updateTheme({ customFont: webFontUrl.trim() });
+      if (!(await saveChange({ customFont: webFontUrl.trim() }))) return;
       setWebFontUrl('');
       addToast('网络字体已应用', 'success');
   };
@@ -872,7 +882,11 @@ const Appearance: React.FC = () => {
   const currentDesktopSkinId = theme.skin && theme.skin !== 'default'
       ? theme.skin
       : theme.desktopVariant === 'nostalgia' ? 'nostalgia' : 'default';
+  const [changingSkin, setChangingSkin] = useState(false);
   const applyDesktopSkin = async (skin: DesktopSkinOption) => {
+    if (changingSkin || skin.id === currentDesktopSkinId) return;
+    setChangingSkin(true);
+    try {
       const goingDefault = skin.id === 'default';
       const currentlyThemed = currentDesktopSkinId !== 'default';
 
@@ -908,9 +922,14 @@ const Appearance: React.FC = () => {
       const desktopDecorations = skin.id === 'animalcrossing' ? [...existing, ...buildAcnhLeaves()] : existing;
       // skin.config 里写死的 wallpaper 不用，改用上面算出的（备份/还原后的）值
       const { wallpaper: _ignored, ...restConfig } = skin.config;
-      await updateTheme({ ...restConfig, wallpaper, desktopDecorations });
+      await commitTheme({ ...restConfig, wallpaper, desktopDecorations });
       addToast(`已切换到「${skin.name}」`, 'success');
       trackEvent('切换桌面整机风格', { skin: skin.id });
+    } catch (error) {
+      addToast(error instanceof Error ? error.message : '桌面风格未保存', 'error');
+    } finally {
+      setChangingSkin(false);
+    }
   };
 
   const handleIconUpload = async (file: File) => {
@@ -959,7 +978,7 @@ const Appearance: React.FC = () => {
                     <p className="text-xs text-slate-500 mb-4">统一应用到纪念日、待办事项和桌面日历。</p>
                     <div className="grid grid-cols-2 gap-2">
                         {TIME_CONTRACT_THEMES.map(mode => <button key={mode} aria-pressed={resolveTimeContractTheme(theme.scheduleAppTheme) === mode}
-                            onClick={() => { updateTheme({ scheduleAppTheme: mode }); trackEvent('切换日程界面主题', { theme: mode }); }}
+                            onClick={async () => { if (await saveChange({ scheduleAppTheme: mode })) trackEvent('切换日程界面主题', { theme: mode }); }}
                             className={`rounded-xl border px-3 py-3 text-xs ${resolveTimeContractTheme(theme.scheduleAppTheme) === mode ? 'border-primary bg-primary/10 text-primary font-bold' : 'border-slate-200 text-slate-600'}`}>
                             {{ system: '跟随系统', cyber: '赛博深色', soft: '柔和粉色', minimal: '简约浅色' }[mode]}
                         </button>)}
@@ -973,7 +992,7 @@ const Appearance: React.FC = () => {
                             {
                                 key: 'bootAnimationEnabled' as const,
                                 title: '开机动画',
-                                description: '启动 SullyOS·糯米机 时的整机入场过场。',
+                                description: '启动时的入场动画。',
                             },
                             {
                                 key: 'chatCharacterSwitchAnimationEnabled' as const,
@@ -996,8 +1015,8 @@ const Appearance: React.FC = () => {
                                     <Switch
                                         checked={enabled}
                                         aria-label={option.title}
-                                        onChange={next => {
-                                            updateTheme({ [option.key]: next });
+                                        onChange={async next => {
+                                            if (!(await saveChange({ [option.key]: next }))) return;
                                             trackEvent('设置外观动画', { animation: option.key, enabled: next });
                                         }}
                                     />
@@ -1035,13 +1054,13 @@ const Appearance: React.FC = () => {
                             return (
                                 <button
                                     key={skin.id}
-                                    onClick={() => applyDesktopSkin(skin)}
+                                    disabled={changingSkin} aria-busy={changingSkin} onClick={() => void applyDesktopSkin(skin)}
                                     className={`relative text-left rounded-2xl p-3 border-2 transition-all active:scale-[0.98] ${active ? 'border-primary ring-2 ring-primary/20' : 'border-slate-200 hover:border-slate-300'}`}
                                 >
                                     <div className="h-16 w-full rounded-xl mb-2 shadow-inner" style={{ background: skin.swatch }} />
                                     <div className="text-xs font-bold text-slate-700 flex items-center gap-1">
                                         {skin.name}
-                                        {active && <span className="text-[9px] font-bold text-primary">· 当前</span>}
+                                        {active && <span className="text-[9px] font-bold text-primary">当前</span>}
                                     </div>
                                     <div className="text-[9px] text-slate-400 mt-0.5 leading-snug">{skin.desc}</div>
                                 </button>
@@ -1050,7 +1069,7 @@ const Appearance: React.FC = () => {
                     </div>
 
                     <button
-                        onClick={() => applyDesktopSkin(NOSTALGIA_SKIN)}
+                        disabled={changingSkin} aria-busy={changingSkin} onClick={() => void applyDesktopSkin(NOSTALGIA_SKIN)}
                         aria-pressed={currentDesktopSkinId === 'nostalgia'}
                         className={`mt-3 w-full flex items-center gap-3 rounded-2xl p-3 text-left border-2 transition-all active:scale-[0.99] ${currentDesktopSkinId === 'nostalgia' ? 'border-primary ring-2 ring-primary/20' : 'border-slate-200 hover:border-slate-300'}`}
                     >
@@ -1058,7 +1077,7 @@ const Appearance: React.FC = () => {
                         <div className="min-w-0 flex-1">
                             <div className="text-xs font-bold text-slate-700">
                                 {NOSTALGIA_SKIN.name}
-                                {currentDesktopSkinId === 'nostalgia' && <span className="ml-1 text-[9px] font-bold text-primary">· 当前</span>}
+                                {currentDesktopSkinId === 'nostalgia' && <span className="ml-1 text-[9px] font-bold text-primary">当前</span>}
                             </div>
                             <div className="text-[9px] text-slate-400 mt-0.5 leading-snug">{NOSTALGIA_SKIN.desc}</div>
                         </div>
@@ -1185,7 +1204,7 @@ const Appearance: React.FC = () => {
                         {THEME_PRESETS.map(preset => (
                             <button 
                                 key={preset.id}
-                                onClick={() => { updateTheme(preset.config); trackEvent('应用配色预设', { preset: preset.id }); }}
+                                onClick={async () => { if (await saveChange(preset.config)) trackEvent('应用配色预设', { preset: preset.id }); }}
                                 className="flex flex-col items-center gap-1.5 shrink-0 group"
                             >
                                 <div className="w-10 h-10 rounded-full shadow-sm border-2 border-white ring-1 ring-black/5 transition-transform group-active:scale-95" style={{ backgroundColor: preset.color }}></div>
@@ -1290,8 +1309,8 @@ const Appearance: React.FC = () => {
                                 characters={characters}
                                 refreshKey={fontLibraryVersion}
                                 entry={fontEntry}
-                                onUse={fontId => updateTheme({ customFont: fontId })}
-                                onCurrentDeleted={() => updateTheme({ customFont: undefined })}
+                                onUse={fontId => commitTheme({ customFont: fontId })}
+                                onCurrentDeleted={() => commitTheme({ customFont: undefined })}
                                 requestConfirm={requestConfirm}
                                 addToast={addToast}
                             />
@@ -1396,7 +1415,7 @@ const Appearance: React.FC = () => {
                                 variant: 'warning',
                             });
                             if (!ok) return;
-                            await updateTheme({ wallpaper: DEFAULT_WALLPAPER });
+                            if (!(await saveChange({ wallpaper: DEFAULT_WALLPAPER }))) return;
                             addToast('已恢复默认壁纸', 'success');
                         }}
                     >
@@ -1454,7 +1473,10 @@ const Appearance: React.FC = () => {
                                 addToast('锁屏当前已跟随桌面壁纸', 'info');
                                 return;
                             }
-                            await updateTheme({ lockWallpaper: undefined });
+                            if (!(await requestConfirm({
+                                title: '移除锁屏壁纸？', message: '锁屏将跟随桌面壁纸。', confirmText: '移除',
+                            }))) return;
+                            if (!(await saveChange({ lockWallpaper: undefined }))) return;
                             addToast('锁屏已恢复跟随桌面壁纸', 'success');
                         }}
                     >
@@ -1659,7 +1681,7 @@ const Appearance: React.FC = () => {
                                         <div className="text-[10px] text-slate-500 mb-1.5 flex items-center gap-1">{catInfo && <TwemojiImg code={catInfo.code} className="w-3.5 h-3.5 inline-block" />} {catInfo?.label || cat}</div>
                                         <div className="flex gap-2 flex-wrap">
                                             {items.map(preset => (
-                                                <button key={preset.name} onClick={() => { addDecoration(preset.content, 'preset'); trackEvent('添加桌面装饰贴纸', { 贴纸: preset.name, 分类: preset.category }); }}
+                                                <button key={preset.name} onClick={async () => { if (await addDecoration(preset.content, 'preset')) trackEvent('添加桌面装饰贴纸', { 贴纸: preset.name, 分类: preset.category }); }}
                                                     className="w-14 h-14 bg-white rounded-xl border border-slate-200 flex flex-col items-center justify-center gap-0.5 hover:border-primary/50 hover:shadow-sm active:scale-90 transition-all group">
                                                     <img src={preset.content} className="w-8 h-8 object-contain group-hover:scale-110 transition-transform" />
                                                     <span className="text-[8px] text-slate-400">{preset.name}</span>
@@ -1685,7 +1707,7 @@ const Appearance: React.FC = () => {
                                         </div>
                                         <div className="flex-1 min-w-0">
                                             <div className="text-xs font-bold text-slate-600">装饰 #{idx + 1}</div>
-                                            <div className="text-[9px] text-slate-400">位置 ({Math.round(deco.x)}, {Math.round(deco.y)}) · {deco.scale}x · {deco.rotation}°</div>
+                                            <div className="flex flex-wrap gap-x-2 text-[10px] text-slate-500"><span>位置 ({Math.round(deco.x)}, {Math.round(deco.y)})</span><span>{deco.scale}×</span><span>{deco.rotation}°</span></div>
                                         </div>
                                         <button onClick={(e) => { e.stopPropagation(); void removeDecoration(deco.id); }} className="p-1.5 text-red-300 hover:text-red-500 hover:bg-red-50 rounded-lg transition-colors">
                                             <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="w-4 h-4"><path strokeLinecap="round" strokeLinejoin="round" d="m14.74 9-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 0 1-2.244 2.077H8.084a2.25 2.25 0 0 1-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 0 0-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 0 1 3.478-.397m7.5 0v-.916c0-1.18-.91-2.164-2.09-2.201a51.964 51.964 0 0 0-3.32 0c-1.18.037-2.09 1.022-2.09 2.201v.916m7.5 0a48.667 48.667 0 0 0-7.5 0" /></svg>
@@ -1749,10 +1771,10 @@ const Appearance: React.FC = () => {
                                                     className="px-3 py-1.5 text-[10px] font-bold rounded-lg bg-white text-slate-400 border border-slate-200 active:scale-95 transition-all">
                                                     重置参数
                                                 </button>
-                                                <button onClick={() => {
+                                                <button onClick={async () => {
                                                     const dup: DesktopDecoration = { ...deco, id: `deco-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, x: Math.min(deco.x + 8, 95), y: Math.min(deco.y + 8, 95) };
                                                     const next = [...decorations, dup];
-                                                    updateTheme({ desktopDecorations: next });
+                                                    if (!(await saveChange({ desktopDecorations: next }))) return;
                                                     setEditingDecoId(dup.id);
                                                 }}
                                                     className="px-3 py-1.5 text-[10px] font-bold rounded-lg bg-white text-slate-400 border border-slate-200 active:scale-95 transition-all">
@@ -1784,7 +1806,7 @@ const Appearance: React.FC = () => {
                                     variant: 'danger',
                                 });
                                 if (!ok) return;
-                                updateTheme({ desktopDecorations: [] });
+                                if (!(await saveChange({ desktopDecorations: [] }))) return;
                                 setEditingDecoId(null);
                             }}
                                 className="w-full py-2 text-xs font-bold text-red-400 bg-red-50 rounded-xl hover:bg-red-100 transition-colors mt-2">

@@ -6,6 +6,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { Blob as NodeBlob, File as NodeFile } from 'node:buffer';
 import { describe, expect, it, vi } from 'vitest';
+import { DB } from './db';
 import { OSPreviewProvider, OSProvider, useOS } from '../context/OSContext';
 import PhotoWidget from '../components/launcher/widgets/PhotoWidget';
 import { blobToDataUrl, dataUrlToBlob, getBlobForRef, isBlobRef, migrateWidgetInstanceImages, putImageBlob, stripInlineWidgetInstanceImages } from './blobRef';
@@ -80,6 +81,41 @@ describe('照片组件实例图的辅助函数', () => {
 });
 
 describe('照片组件实例图经过 OSContext 的真实链路', () => {
+    it('同一帧修改不同外观互不覆盖，保存失败不生效，轻量设置不读写素材', async () => {
+        const { os, unmount } = await mountOS();
+        const prior = localStorage.getItem('os_theme');
+        const deleteAsset = vi.spyOn(DB, 'deleteAsset');
+        const all = vi.spyOn(DB, 'getAllAssets');
+        const setItem = vi.spyOn(Storage.prototype, 'setItem');
+        try {
+            const commit = os().commitTheme;
+            await act(async () => {
+                await Promise.all([
+                    commit({ scheduleCardAppearance: { preset: 'mint' } }),
+                    commit({ launcherWidgetCss: '.launcher-widget { color: red }' }),
+                ]);
+            });
+            expect(storedTheme()).toMatchObject({
+                scheduleCardAppearance: { preset: 'mint' }, launcherWidgetCss: os().theme.launcherWidgetCss,
+            });
+            expect(os().theme.scheduleCardAppearance?.preset).toBe('mint');
+            expect(deleteAsset).not.toHaveBeenCalledWith('launcherWidgetImage');
+            setItem.mockImplementationOnce(() => { throw new DOMException('quota', 'QuotaExceededError'); });
+            await expect(commit({ scheduleCardAppearance: undefined })).rejects.toThrow('主题保存失败');
+            expect(os().theme.scheduleCardAppearance?.preset).toBe('mint');
+            expect(storedTheme().scheduleCardAppearance?.preset).toBe('mint');
+            await act(async () => { await commit({ desktopDecorations: [] }); });
+            expect(all).not.toHaveBeenCalled();
+        } finally {
+            setItem.mockRestore();
+            deleteAsset.mockRestore();
+            all.mockRestore();
+            await unmount();
+            if (prior === null) localStorage.removeItem('os_theme');
+            else localStorage.setItem('os_theme', prior);
+        }
+    });
+
     it('updateTheme 收到 data: 时，state 和 os_theme 里都是令牌，不是那串 data URL', async () => {
         const { os, unmount } = await mountOS();
         try {

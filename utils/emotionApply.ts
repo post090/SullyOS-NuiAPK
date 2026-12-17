@@ -193,6 +193,7 @@ const extractBalancedObject = (raw: string): string | undefined => {
 };
 
 export interface EmotionEvalResult {
+    scheduleRevision?: unknown;
     friendFeedAction?: unknown;
     homeSecrets?: unknown;
     homeSecretRequestId?: string;
@@ -333,6 +334,7 @@ export function parseEmotionEvalOutput(rawText: string): EmotionEvalResult | nul
                 const changed = v.changed === true || (typeof v.changed === 'string' && v.changed.toLowerCase() === 'true');
                 return {
                     changed,
+                    scheduleRevision: attempt === c4 && c4 !== c3 ? undefined : v.scheduleRevision,
                     // Never publish a comment fabricated by closing a truncated string/object.
                     friendFeedAction: attempt === c4 && c4 !== c3 ? undefined : v.friendFeedAction,
                     // Closing a truncated JSON string is acceptable for partial emotion text,
@@ -426,12 +428,14 @@ export async function applyEmotionEvalRaw(
             announceEmotionFailed(charData, error instanceof Error ? error.message : '秘密保存失败');
         }
 
-        // merged 日程修订（可选顺风车产出，见 utils/scheduleRevision.ts）：用原始 raw 抠
-        // scheduleRevision 字段（parseEmotionEvalOutput 不保留额外字段），同样在共用落点接，
-        // fire-and-forget，失败只丢这次修订不影响 buff。动态 import 避免与 scheduleRevision 的循环依赖。
-        void import('./scheduleRevision')
-            .then(m => m.applyMergedRevisionFromEvalRaw(rawText || '', charData))
-            .catch(() => { /* ignore */ });
+        if (result.scheduleRevision) {
+            try {
+                const { applyMergedRevision } = await import('./scheduleRevision');
+                await applyMergedRevision(result.scheduleRevision, charData);
+            } catch (error) {
+                announceEmotionFailed(charData, error instanceof Error ? error.message : '日程修订保存失败');
+            }
+        }
 
         if (!result.changed) {
             console.log('🎭 [Emotion] No change detected, skipping buff update');

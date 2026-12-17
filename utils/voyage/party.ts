@@ -1,9 +1,9 @@
 import type { APIConfig, CharacterProfile, UserProfile } from '../../types';
-import { resolveDialogueApi } from '../characterApi';
+import { dialogueMaxTokens, resolveDialogueApi } from '../characterApi';
 import { ContextBuilder } from '../context';
 import { normalizeLlmBaseUrl } from '../llmEndpoint';
 import { injectMemoryPalace } from '../memoryPalace/pipeline';
-import { extractContent, extractJson, safeFetchJson } from '../safeApi';
+import { extractCompleteContent, extractJson, safeFetchJson } from '../safeApi';
 import { resolveCharacterUser } from '../userPersona';
 import { SESSION_SPACE_ID } from '../userSpaces';
 import { voyageRunNamespace, voyageStopAt } from './execution';
@@ -77,10 +77,10 @@ export async function inviteVoyageCompanion(source: TravelInvitation, host: Char
             signal.throwIfAborted();
             const data = await safeFetchJson(normalizeLlmBaseUrl(api.baseUrl,api.apiType) + '/chat/completions',{
                 method:'POST', signal, headers:{'Content-Type':'application/json',Authorization:'Bearer ' + (api.apiKey || 'sk-none')},
-                body:JSON.stringify({model:api.model,messages,stream:api.stream ?? false,max_tokens:api.maxTokens ?? 1200})
+                body:JSON.stringify({model:api.model,messages,stream:api.stream ?? false,max_tokens:dialogueMaxTokens(api)})
             },0,0,{appId:'voyage',appName:'旅迹',purpose:'旅行同行邀请',charId:actor.id,charName:actor.name});
             signal.throwIfAborted();
-            const body: unknown = extractJson(extractContent(data),{silent:true});
+            const body: unknown = extractJson(extractCompleteContent(data),{silent:true});
             const reply = parseInvitationReply(body);
             if (reply.decision === 'accept' && (!body || typeof body !== 'object' || !('startDate' in body) || !('endDate' in body)
                 || body.startDate !== dates.startDate || body.endDate !== dates.endDate)) throw new Error(actor.name + '还没有确认相同的起止日期。可以再问一次。');

@@ -27,7 +27,7 @@ import {
   type AmsgCronTriggerState,
   type AmsgWorkerVersionProbe,
 } from '../../utils/activeMsgClient';
-import { describeAmsgSelfUpdate } from '../../utils/amsgSelfUpdateState';
+import { describeAmsgSelfUpdate, isWorkerStartupRejection } from '../../utils/amsgSelfUpdateState';
 import {
   AmsgDiagnosticLevel, AmsgDiagnosticsProbe, type AmsgTickReportResult,
   buildAmsgDiagnosticRows, summarizeAmsgDiagnostics,
@@ -333,6 +333,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
   const [config, setConfig] = useState<ActiveMsg2GlobalConfig | null>(null);
   const [configLoadError, setConfigLoadError] = useState('');
   const configRequestIdRef = useRef(0);
+  const versionRequestIdRef = useRef(0);
   const pushRequestIdRef = useRef(0);
   const [loading, setLoading] = useState(false);
   const [testPushResult, setTestPushResult] = useState<'idle' | 'sending' | 'sent' | 'failed'>('idle');
@@ -599,6 +600,13 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
     }
   };
 
+  const refreshWorkerVersion = async () => {
+    const configId = configRequestIdRef.current;
+    const id = ++versionRequestIdRef.current;
+    const version = await ActiveMsgClient.probeWorkerVersion();
+    if (configId === configRequestIdRef.current && id === versionRequestIdRef.current) setWorkerVersion(version);
+  };
+
   const refresh = async () => {
     const requestId = ++configRequestIdRef.current;
     ++pushRequestIdRef.current;
@@ -623,7 +631,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
     const workerActive = isAmsg2WorkerActive(nextConfig);
     if (workerActive) {
       void probeWorkerCaps(true);
-      void ActiveMsgClient.probeWorkerVersion().then(setWorkerVersion);
+      void refreshWorkerVersion();
       void runDiagnostics();
       // 已连接才问定时触发开没开：没连上的时候这事还轮不到操心。
       if (nextConfig.initializedAt) void ActiveMsgClient.getCronTriggerState().then(applyCronTriggerState);
@@ -1180,6 +1188,11 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
    */
   /** 自动更新近况那一行；没能力（没钥匙）时是 null。 */
   const autoUpdateText = describeAmsgSelfUpdate(workerVersion?.autoUpdate ?? null);
+  const lastCheck = workerVersion?.autoUpdate?.state;
+  const startupFailure = lastCheck?.lastOutcome === 'failed' && isWorkerStartupRejection(lastCheck.lastError)
+    ? lastCheck.lastError : null;
+  const alreadyUpdated = workerVersion?.state === 'current' || workerVersion?.state === 'ahead';
+  const needsUpdateAttention = lastCheck?.lastOutcome === 'failed' && !(startupFailure && alreadyUpdated);
 
   const handleSelfUpdateWorker = async () => {
     setLoading(true);
@@ -1199,7 +1212,8 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
           );
         }
       } else {
-        addToast(result.message, result.supported ? 'error' : 'info');
+        addToast(isWorkerStartupRejection(result) ? '新版未通过启动校验，已保留原版本。' : result.message, result.supported ? 'error' : 'info');
+        if (result.supported) await refreshWorkerVersion();
         // 「缺 CF_API_TOKEN」是这里唯一能就地解决的一种：露出补装那一块，
         // 用户粘一枚 token 就好，不用去 Cloudflare 面板加变量。
         if (result.code === 'CF_TOKEN_MISSING') setAttachOpen(true);
@@ -2052,15 +2066,14 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
               </button>
               {workerVersion?.state === 'outdated' ? (
                 <p className="text-xs leading-relaxed text-emerald-700">
-                  你这台 Worker 上跑的是
+                  当前版本
                   {workerVersion.deployed ? <code className="font-mono"> {workerVersion.deployed} </code> : '更早的版本'}
-                  ，更新后私聊的云端生成才走得上新的生成通道。
                 </p>
               ) : workerVersion?.state === 'ahead' ? (
                 <p className="text-xs leading-relaxed text-emerald-700">
-                  后端已经是更新的
+                  后台版本
                   <code className="font-mono"> {workerVersion.deployed} </code>
-                  {IS_IOS_PACKAGE ? '，这个 App 还是旧版（' : '，这个页面还是旧版（'}<code className="font-mono">{workerVersion.expected}</code>{IS_IOS_PACKAGE ? '），更新 App 后就能用上新版。' : '），刷新页面就能用上新版 App。'}
+                  {IS_IOS_PACKAGE || detectCapacitorNative() ? '，可更新 App。' : '，可刷新页面。'}
                 </p>
               ) : workerVersion?.state === 'current' ? (
                 <p className="text-xs leading-relaxed text-slate-500">
@@ -2072,16 +2085,16 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
                 没钥匙的沿用原来那段说明。文案出自 describeAmsgSelfUpdate，跟 worker 记的状态同源。
               */}
               {autoUpdateText ? (
-                <p className={`text-xs leading-relaxed ${workerVersion?.autoUpdate?.state?.lastOutcome === 'failed' ? 'text-amber-700' : 'text-slate-500'}`}>
+                <p className={`text-xs leading-relaxed break-words ${needsUpdateAttention ? 'text-amber-700' : 'text-slate-500'}`}>
                   {autoUpdateText}
                 </p>
               ) : null}
-              <p className="text-xs leading-relaxed text-slate-500">
-                后端自己去取最新代码覆盖自己，你排好的任务和填过的密钥都不动，更新完会自动验证一次。
-                {autoUpdateText
-                  ? '平时不用管，想立刻更新就点上面这颗。'
-                  : '用一键部署装的可以直接点，装完以后后端还会自己定期更新；老办法装的第一次点会提示补一把钥匙，就在下面补，补完同样自动更新。'}
-              </p>
+              {startupFailure && (
+                <details className="amsg-details">
+                  <summary className="text-xs font-bold text-slate-600 hover:text-primary focus-visible:outline-primary">上次更新详情<AmsgIcon name="chevron" className="amsg-details-chevron" /></summary>
+                  <p className="mt-2 break-all text-xs leading-relaxed text-slate-500">{startupFailure.message}</p>
+                </details>
+              )}
               {selfUpdateHash ? (
                 <p className="text-xs leading-relaxed text-emerald-600">
                   当前后端代码指纹：<code className="font-mono">{selfUpdateHash}</code>

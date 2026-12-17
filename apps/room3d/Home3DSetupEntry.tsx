@@ -3,8 +3,12 @@ import {useOS} from '../../context/OSContext';
 import Home3DEntry from './Home3DEntry';
 import HomeFigureStudio from '../../components/character/HomeFigureStudio';
 import {isHomeDefinition} from './homeDefinition';
-import {isScheduleFeatureOn, generateDailyScheduleForChar, isScheduleGeneratingFor} from '../../utils/scheduleGenerator';
-import {getDailyScheduleForChar} from '../../utils/dailySchedule';
+import {isScheduleFeatureOn, requestDailySchedule, isScheduleGeneratingFor} from '../../utils/scheduleGenerator';
+import {useTodaySchedule} from '../../hooks/useTodaySchedule';
+import {useLocalBackHandler} from '../../hooks/useLocalBackHandler';
+import {useModalOpenMarker} from '../../utils/modalOpenMarker';
+import {resolveGlobalMainApi, isRunnableLlmApi} from '../../utils/apiSlots';
+import {trackEvent} from '../../utils/analytics';
 import {hasHomeSchedulePositions} from '../../utils/homeSchedule';
 import {createStarterHome} from './starterHome.js';
 import {HomePalettePicker} from './HomePalettePicker';
@@ -15,16 +19,17 @@ import {UserCircle,CheckCircle} from '@phosphor-icons/react';
 import {homelyPaletteStyle} from '../../components/os/homelyPalette';
 
 export default function Home3DSetupEntry(props: React.ComponentProps<typeof Home3DEntry>) {
-    const {userProfile, apiConfig, groups, realtimeConfig, theme} = useOS();
+    const {userProfile, apiConfig: configured, apiPresets, groups, realtimeConfig, theme} = useOS();
+    const apiConfig = resolveGlobalMainApi(configured, apiPresets);
     // 入住引导、双方手办柜和捏人器共用居家配色，整个流程底色一致
     const homelyStyle = homelyPaletteStyle(theme?.homelyPalette);
     const char = props.character;
     const homely = props.presentation === 'homely';
     const [figureOwner, setFigureOwner] = useState<'user' | 'char' | 'choose' | null>(null);
-    const [needsSchedule, setNeedsSchedule] = useState<boolean | null>(null);
     const [skipSchedule, setSkipSchedule] = useState(false);
     const [busy, setBusy] = useState(false), [error, setError] = useState('');
-    const [retry, setRetry] = useState(0);
+    useModalOpenMarker(!props.suspended && figureOwner !== null);
+    useLocalBackHandler(() => {setFigureOwner(null); return true;}, 40, !props.suspended && figureOwner === 'choose');
     const alive = useRef(true);
     useEffect(() => {alive.current = true; return () => {alive.current = false;};}, []);
     const defined = isHomeDefinition(char?.homeDefinition);
@@ -40,27 +45,29 @@ export default function Home3DSetupEntry(props: React.ComponentProps<typeof Home
         }catch(e){if(alive.current)setError(String(e));}
         finally{if(alive.current)setBusy(false);}
     };
-    const roomKey = char?.home3D?.rooms.map(room => room.id).join('|');
+    const check = !!char && defined && hasRooms && isScheduleFeatureOn(char) && !skipSchedule;
+    const {current, reload} = useTodaySchedule(char, check && !props.suspended);
+    const ready = !!char && !!current && hasHomeSchedulePositions(current.schedule, char);
+    const repair = !!current?.schedule?.generatedAt;
     useEffect(() => {
-        let cancelled = false; setNeedsSchedule(null);
-        if (!char || !defined || !hasRooms) return;
-        if (!isScheduleFeatureOn(char)) {setNeedsSchedule(false); return;}
-        getDailyScheduleForChar(char).then(schedule => {if (!cancelled) setNeedsSchedule(!hasHomeSchedulePositions(schedule, char));})
-            .catch(() => {if (!cancelled) {setError('日程读取失败，请重试。'); setNeedsSchedule(null);}});
-        return () => {cancelled = true;};
-    }, [char?.id, char?.scheduleFeatureEnabled, char?.scheduleStyle, defined, roomKey, retry]);
+        if (ready) setSkipSchedule(true);
+    }, [ready]);
     const regenerate = async () => {
         if (!char || busy) return;
         // 聊天那边（含云端）正在生成这个角色的日程时不另起一份：晚到的那份会把这里刚生成的盖掉。
         if (isScheduleGeneratingFor(char.id)) {setError('这个角色的日程正在生成，稍等片刻再试。'); return;}
-        if (!apiConfig.apiKey || !apiConfig.baseUrl || !apiConfig.model) {setError('请先在设置中配置聊天 API，再补全日程。'); return;}
+        if (!isRunnableLlmApi(apiConfig)) {setError('请先设置主对话接口地址和模型'); return;}
         setBusy(true); setError('');
         try {
-            const result = await generateDailyScheduleForChar(char, userProfile, apiConfig, true);
-            if (!result) throw Error('生成未完成或部分日程缺少房间，原日程已保留。请重试。');
-            markAmsgStateDirty({char, userProfile, groups, realtimeConfig});
-            if (alive.current) setNeedsSchedule(false);
-        } catch (e) {if (alive.current) setError(e instanceof Error ? e.message : String(e));}
+            const result = await requestDailySchedule(char, userProfile, apiConfig, true, 'home');
+            if (!hasHomeSchedulePositions(result, char)) throw Error(repair ? '位置不完整，原日程已保留' : '日程生成失败，请重试');
+            trackEvent(repair ? '家园补全日程位置' : '家园生成日程');
+            if (!result?.voyage) markAmsgStateDirty({char, userProfile, groups, realtimeConfig});
+            if (alive.current) setSkipSchedule(true);
+        } catch (e) {
+            trackEvent(repair ? '家园补全日程位置失败' : '家园生成日程失败');
+            if (alive.current) setError(e instanceof Error ? e.message : String(e));
+        }
         finally {if (alive.current) setBusy(false);}
     };
     if (!char) return <Home3DEntry {...props} />;
@@ -70,19 +77,23 @@ export default function Home3DSetupEntry(props: React.ComponentProps<typeof Home
         ...(props.residents ?? []).filter(resident => resident.id !== 'user'),
     ];
     let gate: React.ReactNode;
-    const button = 'min-h-[48px] w-full rounded-xl border border-[#b0b0b0] px-4 py-3 mt-3 disabled:opacity-40';
-    if (!charReady || !userReady || !hasRooms || needsSchedule === null || needsSchedule && !skipSchedule) {
+    const button = 'transition-colors hover:bg-black/5 focus-visible:ring-2 focus-visible:ring-current min-h-[48px] w-full rounded-xl border border-[#b0b0b0] px-4 py-3 mt-3 disabled:opacity-40';
+    if (!charReady || !userReady || !hasRooms || check && !ready) {
         gate = <section className="home-definition" style={homelyStyle}><div className="home-definition-content">
             <BackButton onClick={() => {if (!busy) props.onBack();}} />
-            <p className="home-definition-eyebrow">入住 · {!charReady || !userReady?'认识住客':'安排日常'}</p>
+            <p className="home-definition-eyebrow">入住　{!charReady || !userReady?'认识住客':'安排日常'}</p>
             <h1>{!charReady || !userReady ? '谁住在这里？' : '让日程找到房间'}</h1>
-            {!charReady || !userReady ? <><p className="home-definition-intro">{homely?'为角色准备一份家园形象，就可以面对面相处。':'各选一份形象，也可以沿用手办柜里的自己。'}</p>
-                <div className="home-resident-choices">{[{id:'char' as const,name:char.name,ready:charReady,img:char.chibiStudio?.home3D?.img??char.sprites?.chibi},{id:'user' as const,name:userProfile.name||'你',ready:userReady,img:userProfile.chibiStudio?.home3D?.img??userProfile.vrState?.chibi?.img}].filter(owner=>!homely||owner.id==='char').map(owner=><button key={owner.id} onClick={()=>setFigureOwner(owner.id)} aria-label={`${owner.id==='char'?char.name:'你'}的形象 · ${owner.ready?'已准备好，可修改':'去捏人'}`}><span className="home-resident-preview">{owner.img?<TokenImg value={owner.img}/>:<UserCircle size={76} weight="thin"/>}</span><strong>{owner.name}</strong><span>{owner.ready?<><CheckCircle/>准备好了</>:'选择形象'}</span></button>)}</div><p className="home-onboarding-footnote">{homely?'你就是镜头另一边的人。':'保存一位，就接着准备另一位。'}</p></> : !hasRooms || needsSchedule === null ? <p>正在读取房间与日程…</p> : <>
-                <p className="home-definition-intro">{char.name}的旧日程还没标房间。补全后，在家和外出都会同步到这里。</p>
-                <p className="home-onboarding-footnote">调用一次 API；成功后替换今天的日程。</p>
-                <button className="home-definition-submit" disabled={busy} onClick={() => void regenerate()}>{busy ? '正在生成日程…' : '重新生成并补全位置'}</button>
-                <button className={button} disabled={busy} onClick={() => setSkipSchedule(true)}>稍后再生成，先看看家园</button></>}
-            {error && <div role="alert" className="mt-4 text-sm text-red-700">{error}<button className={button} disabled={busy} onClick={() => {setError(''); setRetry(n => n + 1);}}>重新检查</button></div>}
+            {!charReady || !userReady ? <>
+                <div className="home-resident-choices">{[{id:'char' as const,name:char.name,ready:charReady,img:char.chibiStudio?.home3D?.img??char.sprites?.chibi},{id:'user' as const,name:userProfile.name||'你',ready:userReady,img:userProfile.chibiStudio?.home3D?.img??userProfile.vrState?.chibi?.img}].filter(owner=>!homely||owner.id==='char').map(owner=><button key={owner.id} onClick={()=>setFigureOwner(owner.id)} aria-label={`${owner.id==='char'?char.name:'你'}的形象，${owner.ready?'已准备好，可修改':'去捏人'}`}><span className="home-resident-preview">{owner.img?<TokenImg value={owner.img}/>:<UserCircle size={76} weight="thin"/>}</span><strong>{owner.name}</strong><span>{owner.ready?<><CheckCircle/>准备好了</>:'选择形象'}</span></button>)}</div></> : !current ? <p role="status">正在读取日程…</p> : <>
+                {current.status === 'error' ? <p role="alert">日程读取失败</p> : <>
+                    <p className="home-onboarding-footnote">{repair ? '保留今日安排，调用一次模型' : '调用一次模型'}</p>
+                    <button className="home-definition-submit" disabled={busy} onClick={() => void regenerate()}>
+                        {busy ? '正在安排…' : repair ? '补全房间位置' : '生成今日日程'}
+                    </button>
+                </>}
+                <button className={button} disabled={busy} onClick={() => setSkipSchedule(true)}>稍后再说，先进入家园</button></>}
+            {error && <div role="alert" className="mt-4 text-sm text-red-700">{error}</div>}
+            {(error || current?.status === 'error') && <button className={button} disabled={busy} onClick={() => {setError(''); reload();}}>重新检查</button>}
         </div></section>;
     }
     if(!hasRooms&&charReady&&userReady)gate=<section className="home-definition" style={homelyStyle}><div className="home-definition-content"><BackButton onClick={props.onBack} /><HomePalettePicker busy={busy} onChoose={id=>void choosePalette(id)}/>{error&&<p role="alert">{error}</p>}</div></section>;

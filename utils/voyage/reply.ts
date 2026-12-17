@@ -1,9 +1,9 @@
 import type { APIConfig, CharacterProfile, UserProfile } from '../../types';
-import { resolveDialogueApi } from '../characterApi';
+import { dialogueMaxTokens, resolveDialogueApi } from '../characterApi';
 import { ContextBuilder } from '../context';
 import { normalizeLlmBaseUrl } from '../llmEndpoint';
 import { injectMemoryPalace } from '../memoryPalace/pipeline';
-import { extractContent, extractJson, safeFetchJson } from '../safeApi';
+import { extractCompleteContent, extractJson, safeFetchJson } from '../safeApi';
 import { invitationText, parseInvitationReply, voyageMoods, type TravelInvitation } from './letter';
 import { listInvitations, saveInvitationReply } from './invitations';
 import { resolveCharacterUser } from '../userPersona';
@@ -25,10 +25,10 @@ export async function requestInvitationReply(letter: TravelInvitation, actor: Ch
         }, [{ role: 'user', content: prompt }]);
         const data = await safeFetchJson(normalizeLlmBaseUrl(api.baseUrl, api.apiType) + '/chat/completions', {
             method: 'POST', signal, headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + (api.apiKey || 'sk-none') },
-            body: JSON.stringify({ model: api.model, messages, stream: api.stream ?? false, max_tokens: api.maxTokens ?? 1200 })
+            body: JSON.stringify({ model: api.model, messages, stream: api.stream ?? false, max_tokens: dialogueMaxTokens(api) })
         }, 0, 0, { appId: 'voyage', appName: '旅迹', purpose: '旅行邀请回信', charId: actor.id, charName: actor.name });
         signal.throwIfAborted();
-        return saveInvitationReply(saved.id, actor.id, parseInvitationReply(extractJson(extractContent(data), { silent: true })), saved.reply?.at);
+        return saveInvitationReply(saved.id, actor.id, parseInvitationReply(extractJson(extractCompleteContent(data), { silent: true })), saved.reply?.at);
     };
     return navigator.locks ? navigator.locks.request(SESSION_SPACE_ID + '/voyage-reply/' + letter.id, { signal }, generate) : generate();
 }

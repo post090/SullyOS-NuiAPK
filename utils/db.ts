@@ -4,6 +4,7 @@ type JobWriteCheck = Parameters<typeof writePlanItem>[4];
 import { saveCompanionCustomAction, type CompanionCustomAction } from './companionWardrobe';
 import { syncContractNote, appointmentIndex, readContractRecords, writeCalendarRecord } from './contractCalendarStore';
 import { stripContractSlots } from './contractAppointments';
+import { assertCurrentSchedule, ScheduleChangedError } from './scheduleVersion';
 import { prepareScheduleWrite, readScheduleCover } from './scheduleCover';
 import { notifyDailyScheduleSaved } from './scheduleEvents';
 import { isPlayableCacheBlob, putMessageVoice, readMessageVoice, deleteMessageVoice, type TtsAudioSource, type StoredMessageVoice } from './messageVoiceStorage';
@@ -3178,12 +3179,16 @@ export const DB = {
 
   saveHomeProfile: async (profile: CharHomeProfile): Promise<void> => {
       const db = await openDB();
-      db.transaction(STORE_CHAR_HOMES, 'readwrite').objectStore(STORE_CHAR_HOMES).put(profile);
+      const tx = db.transaction(STORE_CHAR_HOMES, 'readwrite');
+      tx.objectStore(STORE_CHAR_HOMES).put(profile);
+      return transactionDone(tx, '保存栖居档案');
   },
 
   deleteHomeProfile: async (charId: string): Promise<void> => {
       const db = await openDB();
-      db.transaction(STORE_CHAR_HOMES, 'readwrite').objectStore(STORE_CHAR_HOMES).delete(charId);
+      const tx = db.transaction(STORE_CHAR_HOMES, 'readwrite');
+      tx.objectStore(STORE_CHAR_HOMES).delete(charId);
+      return transactionDone(tx, '删除栖居档案');
   },
 
   // --- 上岸计划 ---
@@ -3401,14 +3406,47 @@ export const DB = {
       });
   },
 
-  saveDailySchedule: async (projection: DailySchedule): Promise<void> => {
+  // 常驻桌面可同时有多张卡片。迁移期间生成、编辑或删除的内容以事务内重新读到的为准。
+  rekeyDailySchedule: async (
+      charId: string, oldDate: string, date: string, belongsToDay: (record: DailySchedule) => boolean,
+  ): Promise<DailySchedule | null> => {
+      const db = await openDB();
+      const tx = db.transaction(STORE_DAILY_SCHEDULE, 'readwrite');
+      const store = tx.objectStore(STORE_DAILY_SCHEDULE);
+      const id = `${charId}_${date}`;
+      const oldId = `${charId}_${oldDate}`;
+      const [current, source] = await Promise.all([
+          requestResult<DailySchedule | undefined>(store.get(id)),
+          requestResult<DailySchedule | undefined>(store.get(oldId)),
+      ]);
+      if (current && belongsToDay(current)) return current;
+      if (!source || !belongsToDay(source)) return null;
+      const moved = { ...source, id, date };
+      // 旧时区的历史占用了目标日期，保留原件，只给调用者返回今天的视图。
+      if (current) return moved;
+      store.put(moved);
+      store.delete(oldId);
+      await transactionDone(tx, '迁移日程日期');
+      notifyDailyScheduleSaved(charId);
+      return moved;
+  },
+
+  saveDailySchedule: async (projection: DailySchedule, expected?: DailySchedule | string): Promise<void> => {
       if (projection.voyage) throw new Error('旅行日程请在旅迹的行程册中修改。');
       if (!projection.generatedAt) return; // 只有确认约定，还没有当天的生成记录
       const schedule = stripContractSlots(projection);
       const db = await openDB();
       const put = await prepareScheduleWrite(db, schedule);
       const transaction = db.transaction(STORE_DAILY_SCHEDULE, 'readwrite');
-      put(transaction.objectStore(STORE_DAILY_SCHEDULE));
+      const store = transaction.objectStore(STORE_DAILY_SCHEDULE);
+      if (expected) {
+          const current = await requestResult<DailySchedule | undefined>(store.get(schedule.id));
+          if (typeof expected === 'string') assertCurrentSchedule(current, expected);
+          else if (!current || JSON.stringify(stripContractSlots(current)) !== JSON.stringify(stripContractSlots(expected))) {
+              throw new ScheduleChangedError();
+          }
+      }
+      put(store);
       await transactionDone(transaction,'saveDailySchedule');
       notifyDailyScheduleSaved(schedule.charId);
   },
@@ -5206,16 +5244,11 @@ export const DB = {
           if (!db.objectStoreNames.contains(storeName)) {
               return Promise.resolve([]);
           }
-          return new Promise((resolve) => {
-              const tx = db.transaction(storeName, 'readonly');
-              const store = tx.objectStore(storeName);
-              const req = store.getAll();
-              req.onsuccess = () => resolve(req.result || []);
-              req.onerror = () => resolve([]); 
-          });
+          const store = db.transaction(storeName, 'readonly').objectStore(storeName);
+          return requestResult(store.getAll());
       };
 
-      const [characters, characterGroups, messages, themes, emojis, emojiCategories, assets, galleryImages, userProfiles, diaries, tasks, anniversaries, roomTodos, roomNotes, groups, journalStickers, socialPosts, courses, games, worldbooks, storyTheaters, storyTheaterPresets, storyTheaterMasks, novels, bankTx, bankData, xhsActivities, xhsOwnedPosts, xhsStockImages, songs, quizzes, guidebookSessions, scheduledMessages, lifeSimStates, handbooks, trackers, trackerEntries, hotNewsSnapshots, vrNovels, vrAnnotations, customCreatorParts, vrMusic, vrGuestbook, vrScripts, vrStagedPlays, vrPresets, vrLetters, vrSettings, worlds, worldEpisodes, lifeRecords, medPlans, lifeRecordSettings, charWallets, walletTx, charHomes, jobSessions, jobPositions, jobNotes, jobResumes, jobProfiles, customApps, customAppData, customAppWrites, workoutRoutines] = await Promise.all([
+      const [characters, characterGroups, messages, themes, emojis, emojiCategories, assets, galleryImages, userProfiles, diaries, tasks, anniversaries, roomTodos, roomNotes, groups, journalStickers, socialPosts, courses, games, worldbooks, storyTheaters, storyTheaterPresets, storyTheaterMasks, novels, bankTx, bankData, xhsActivities, xhsOwnedPosts, xhsStockImages, songs, quizzes, guidebookSessions, scheduledMessages, lifeSimStates, dailySchedules, handbooks, trackers, trackerEntries, hotNewsSnapshots, vrNovels, vrAnnotations, customCreatorParts, vrMusic, vrGuestbook, vrScripts, vrStagedPlays, vrPresets, vrLetters, vrSettings, worlds, worldEpisodes, lifeRecords, medPlans, lifeRecordSettings, charWallets, walletTx, charHomes, jobSessions, jobPositions, jobNotes, jobResumes, jobProfiles, customApps, customAppData, customAppWrites, workoutRoutines] = await Promise.all([
           getAllFromStore(STORE_CHARACTERS),
           getAllFromStore(STORE_CHAR_GROUPS),
           getAllFromStore(STORE_MESSAGES),
@@ -5250,6 +5283,7 @@ export const DB = {
           getAllFromStore(STORE_GUIDEBOOK),
           getAllFromStore(STORE_SCHEDULED),
           getAllFromStore(STORE_LIFE_SIM),
+          getAllFromStore(STORE_DAILY_SCHEDULE),
           getAllFromStore(STORE_HANDBOOK),
           getAllFromStore(STORE_TRACKERS),
           getAllFromStore(STORE_TRACKER_ENTRIES),
@@ -5312,6 +5346,7 @@ export const DB = {
           guidebookSessions,
           scheduledMessages,
           lifeSimState: lifeSimStates[0] || null,
+          dailySchedules,
           handbooks,
           trackers,
           trackerEntries,
@@ -6193,8 +6228,8 @@ export const DB = {
       }, data.memoryBatches?.length || 0);
 
       // 角色日程表（每日日程 + 意识流）
-      await runSection('每日程', data.dailySchedules !== undefined, async () => {
-          await clearAndAdd(STORE_DAILY_SCHEDULE, data.dailySchedules, '每日程', false);
+      await runSection('每日日程', data.dailySchedules !== undefined, async () => {
+          await clearAndAdd(STORE_DAILY_SCHEDULE, data.dailySchedules, '每日日程', false);
           data.dailySchedules = undefined as any;
       }, data.dailySchedules?.length || 0);
 

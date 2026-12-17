@@ -3213,6 +3213,8 @@ export interface HomeLifeEventRecord {
     summary: string;
     timestamp: number;
     source: 'chat' | 'manual' | 'voyage';
+    messageId?: number;
+    occurredOn?: string;
     removed?: { room: Pick<HomeRoom, 'id' | 'name' | 'icon'>; item: HomeItem };
     restoredAt?: number;
 }

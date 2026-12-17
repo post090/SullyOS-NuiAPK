@@ -12,7 +12,7 @@ it('restores the scheduled room on reentry, and publishes the current activity',
  const editor:any={setResidentRoom:vi.fn(),setScheduleLabel:vi.fn(),finishAutonomousAction:vi.fn()};const char:any={id:'c',name:'C'};
  function Harness({suspended}:{suspended:boolean}){useHomeSchedule(editor,char,false,suspended);return null;}
  const host=document.createElement('div'),root=createRoot(host);
- try{await act(async()=>root.render(React.createElement(Harness,{suspended:false})));expect(editor.setResidentRoom).toHaveBeenLastCalledWith('study',true);expect(editor.setScheduleLabel).toHaveBeenLastCalledWith('C · 09:00 阅读');
+ try{await act(async()=>root.render(React.createElement(Harness,{suspended:false})));expect(editor.setResidentRoom).toHaveBeenLastCalledWith('study',true);expect(editor.setScheduleLabel).toHaveBeenLastCalledWith('C　09:00 阅读');
  await act(async()=>root.render(React.createElement(Harness,{suspended:true})));editor.setResidentRoom.mockClear();
  await act(async()=>root.render(React.createElement(Harness,{suspended:false})));expect(editor.setResidentRoom).toHaveBeenLastCalledWith('study',true);
  }finally{await act(async()=>root.unmount());}

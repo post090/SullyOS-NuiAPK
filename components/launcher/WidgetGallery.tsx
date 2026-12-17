@@ -6,6 +6,7 @@ import React, { useMemo, useRef, useState } from 'react';
 import { MagnifyingGlass, PaintBrush, PuzzlePiece } from '@phosphor-icons/react';
 import { HIDDEN_APP_NAMES, INSTALLED_APPS } from '../../constants';
 import { useOS } from '../../context/OSContext';
+import { useConfirmDialog } from '../../hooks/useConfirmDialog';
 import { useLocalBackHandler } from '../../hooks/useLocalBackHandler';
 import { useModalOpenMarker } from '../../utils/modalOpenMarker';
 import type { LauncherOrientation, LauncherWidgetKind, WidgetSize } from '../../utils/launcherWidgetKinds';
@@ -193,7 +194,7 @@ function GallerySheet({ kinds, orientation, measureCell, onAdd, onClose }: {
     kinds: Readonly<Record<string, LauncherWidgetKind>>;
     orientation: LauncherOrientation;
     measureCell?: () => LauncherCellMetrics | null;
-    onAdd: (kind: string, size: WidgetSize) => void;
+    onAdd: (kind: string, size: WidgetSize) => Promise<boolean>;
     onClose: () => void;
 }) {
     const { theme } = useOS();
@@ -201,7 +202,18 @@ function GallerySheet({ kinds, orientation, measureCell, onAdd, onClose }: {
     // 量一次桌面的格子；换方向时重量（只在打开期间、方向变了才读一次布局）
     const metrics = useMemo(() => measureCell?.() ?? DEFAULT_CELL_METRICS[orientation], [orientation]); // eslint-disable-line react-hooks/exhaustive-deps
     const [subPage, setSubPage] = useState<SubPage | null>(null);
-    useLocalBackHandler(() => { setSubPage(null); return true; }, SUBPAGE_BACK_LAYER, subPage !== null);
+    const [editing, setEditing] = useState<'clean'|'dirty'|'busy'>('clean');
+    const { requestConfirm, confirmDialog } = useConfirmDialog({portal:true});
+    const leave = async (close: boolean) => {
+        if (editing === 'busy') return;
+        if (editing === 'dirty' && !(await requestConfirm({
+            title: '放弃本次修改？', message: '未保存的内容将丢失。', confirmText: '放弃修改',
+        }))) return;
+        setEditing('clean');
+        if (close) onClose();
+        else setSubPage(null);
+    };
+    useLocalBackHandler(() => { void leave(false); return true; }, SUBPAGE_BACK_LAYER, subPage !== null);
 
     const openApp = (app: string, page?: GalleryPage) => {
         const entry = apps.find(item => item.app === app);
@@ -215,12 +227,20 @@ function GallerySheet({ kinds, orientation, measureCell, onAdd, onClose }: {
 
     return (
         <div role="dialog" aria-modal="true" aria-label="添加组件"
+            onKeyDown={event => {
+                if (event.key === 'Escape' && !event.defaultPrevented && event.currentTarget.contains(event.target as Node)) {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    void leave(!subPage);
+                }
+            }}
             className="fixed inset-0 z-[100] flex flex-col justify-end"
             // 面板顶在屏幕高度 20% 处，和 iOS 一样露出桌面第一排；刘海很高的屏幕至少让开安全区
             style={{ ...PALETTE_VARS(!!theme.darkMode), paddingTop: 'max(calc(var(--safe-top, 0px) + 3rem), calc(var(--visual-viewport-height, 100dvh) * 0.2))', maxHeight: 'var(--visual-viewport-height, 100dvh)' }}>
             <style>{GALLERY_STYLE}</style>
+            {confirmDialog}
             {/* 主页不放关闭按钮（照 iOS），点面板上方露出的桌面关掉 */}
-            <button type="button" aria-label="关闭组件库" className="absolute inset-0 bg-black/40 animate-fade-in cursor-default" onClick={onClose} />
+            <button type="button" aria-label="关闭组件库" className="absolute inset-0 bg-black/40 animate-fade-in cursor-default" onClick={() => void leave(true)} />
             <div className="sully-gallery-sheet relative flex-1 min-h-0 w-full max-w-[640px] mx-auto flex flex-col overflow-hidden rounded-t-[22px] bg-[color:var(--wg-bg)] text-[color:var(--wg-fg)] shadow-2xl">
                 <div aria-hidden="true" className="shrink-0 mx-auto mt-[10px] h-[4px] w-[60px] rounded-full bg-[color:var(--wg-muted)] opacity-50" />
                 <div className="relative flex-1 min-h-0">
@@ -237,11 +257,11 @@ function GallerySheet({ kinds, orientation, measureCell, onAdd, onClose }: {
                     )}
                     {extra && (
                         <div key={extra.key} className="sully-gallery-push absolute inset-0 flex flex-col bg-[color:var(--wg-bg)]">
-                            <GalleryHeader title={extra.label} onClose={onClose} />
+                            <GalleryHeader title={extra.label} onBack={() => void leave(false)} onClose={() => void leave(true)} />
                             <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain no-scrollbar px-4 pt-2" style={{ paddingBottom: 'calc(var(--safe-bottom, 0px) + 1.5rem)' }}>
                                 {/* 这两个面板按浅色底设计，深色模式下也放在白卡里 */}
                                 <div className="rounded-[20px] bg-white text-slate-800 p-4" style={{ colorScheme: 'light' }}>
-                                    <extra.Panel />
+                                    <extra.Panel onState={setEditing} />
                                 </div>
                             </div>
                         </div>
@@ -258,7 +278,7 @@ export function WidgetGallery({ open, ...props }: {
     kinds: Readonly<Record<string, LauncherWidgetKind>>;
     orientation: LauncherOrientation;
     measureCell?: () => LauncherCellMetrics | null;
-    onAdd: (kind: string, size: WidgetSize) => void;
+    onAdd: (kind: string, size: WidgetSize) => Promise<boolean>;
     onClose: () => void;
 }) {
     useModalOpenMarker(open);

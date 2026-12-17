@@ -59,6 +59,23 @@ it('keeps an owner-approved draft pending without dates, and refuses a final rec
     await expect(readPlan(c,id,signal())).rejects.toThrow(/日期/);
 });
 
+it('截断的审阅即使能解析出同意也不能形成回执或发给策划', async () => {
+    vi.stubGlobal('crypto',webcrypto);
+    const id = await plannerRequestId(invitation);
+    const row: PlannerRequest = {id, brief:'简报', referenceText:'', state:'character_review', draft, approvedDraft:null,
+        feedback:null, characterReview:null, requireCharacterReview:true, reviewMode:'chat'};
+    vi.spyOn(invitations,'listInvitations').mockResolvedValue([invitation]);
+    const remember = vi.spyOn(invitations,'rememberCharacterReview');
+    vi.mocked(safeFetchJson).mockResolvedValueOnce({choices:[{finish_reason:'length',message:{content:JSON.stringify(approval)}}]});
+    const network = vi.fn(async () => Response.json(row));
+    vi.stubGlobal('fetch',network);
+    await expect(deliverCharacterReview(c,row,invitation,reviewer,signal())).rejects.toThrow('回复被截断');
+    expect(remember).not.toHaveBeenCalled();
+    expect(network).toHaveBeenCalledTimes(1);
+    expect(safeFetchJson).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(String(vi.mocked(safeFetchJson).mock.calls[0][1].body)).max_tokens).toBe(8000);
+});
+
 it('uses the character model once across a failed write and sends only its saved review to the planner', async () => {
     vi.stubGlobal('crypto',webcrypto);
     const id = await plannerRequestId(invitation);

@@ -2,7 +2,7 @@
  * 桌面信息组件（聊天快捷入口、最近消息、角色此刻、本月收支、纪念日）和模板组件共用的纯计算。
  * 取数在 components/launcher/widgetData.ts，这里只放不碰数据库、不碰 React 的部分，方便单测。
  */
-import type { Anniversary, BankTransaction, CharacterBuff, CharacterProfile, ScheduleSlot } from '../types';
+import type { Anniversary, BankTransaction, CharacterBuff, CharacterProfile, DailySchedule, ScheduleSlot } from '../types';
 import { ledgerTotals } from './bankLedger';
 import { formatMoney } from './format';
 import { addLocalDays, getLocalDateKey } from './localDate';
@@ -86,6 +86,9 @@ const PREVIEW_SLOTS: ScheduleSlot[] = [
     { startTime: '19:30', activity: '整理今天的照片', emoji: '📷' },
 ];
 export const PREVIEW_SCHEDULE = { current: PREVIEW_SLOTS[0], next: PREVIEW_SLOTS[1] };
+export const PREVIEW_SCHEDULE_DAY: DailySchedule = {
+    id: 'preview', charId: 'preview', date: '2026-01-01', generatedAt: 0, slots: PREVIEW_SLOTS,
+};
 export const PREVIEW_MOOD: Pick<CharacterBuff, 'label' | 'emoji'> = { label: '心情不错', emoji: '☀️' };
 export const PREVIEW_LEDGER: WidgetMonthLedger = { currency: '¥', expense: 1286.5, income: 3200, balance: 1913.5 };
 export function previewAnniversary(todayKey: string = getLocalDateKey()): AnniversaryPick {

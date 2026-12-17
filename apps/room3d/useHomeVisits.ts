@@ -17,7 +17,7 @@ export function useHomeVisits(editor:HomeEditor,ownerId:string,ready:boolean,man
    const person=members.find(p=>p.id===v.guestId)!;
    editor.updateRecords([...records,{...makeHomeRecord({kind:'presence',source:'local',actor:'character',actorId:v.guestId,actorName:person.name,text:arrival?'按约来到小屋串门':'结束串门，离开了小屋',roomId:scene.roomId,roomName:scene.roomName,sharedScene:{homeOwnerId:ownerId,participantIds:members.filter(p=>p.id!=='user').map(p=>p.id)}}),id}]);
   };
-  const tick=async()=>{if(running||disposed)return;running=true;
+  const tick=async()=>{if(running||disposed||(document.hidden&&!live.current.size))return;running=true;
    try{
     const visits=await reconcileHomeVisits();if(disposed)return;setRows(visits);
     const config=latest.current,now=Date.now(),active=config.ready&&!document.hidden&&editor.getHomeScene().present;
@@ -26,7 +26,7 @@ export function useHomeVisits(editor:HomeEditor,ownerId:string,ready:boolean,man
     for(const v of candidates){if(!capacity.has(v.guestId)&&capacity.size>=3)continue;capacity.add(v.guestId);desired.push(v);}
     for(const [id,v] of live.current){if(desired.some(next=>next.id===id))continue;if(visits.some(r=>r.id===id&&['done','cancelled','declined'].includes(r.status)))record(v,false);await releaseHomeVisit(id,session.current);live.current.delete(id);}
     const next:string[]=[];
-    for(const v of desired){const visible=editor.getPresentResidents().some(p=>p.id===v.guestId);if(!await claimHomeVisit(v.id,session.current,visible))continue;if(disposed){await releaseHomeVisit(v.id,session.current);break;}live.current.set(v.id,v);next.push(v.guestId);if(visible)record(v,true);}
+    for(const v of desired){const visible=editor.getPresentResidents().some(p=>p.id===v.guestId);if(!await claimHomeVisit(v.id,session.current,visible))continue;if(disposed||document.hidden||!latest.current.ready){await releaseHomeVisit(v.id,session.current);break;}live.current.set(v.id,v);next.push(v.guestId);if(visible)record(v,true);}
     if(!disposed)setGuestIds(previous=>previous.join('|')===next.join('|')?previous:next);
    }catch(error){if(!disposed)latest.current.onError(error instanceof Error?error.message:'串门读取失败');}finally{running=false;}
   };

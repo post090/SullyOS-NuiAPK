@@ -94,12 +94,15 @@ const describeAgo = (iso: string, nowMs: number): string => {
   return `${Math.floor(hours / 24)} 天前`;
 };
 
+export const isWorkerStartupRejection = (error: { code?: string; message: string } | null | undefined) =>
+  error?.code === 'UPLOAD_FAILED' && /\b10021\b/.test(error.message);
+
 /**
  * 把自更新近况写成设置页上的一句话。
  *
  *   - 没能力（没配 CF_API_TOKEN）→ 不说自动更新的事，返回 null 让界面沿用原来的说明；
  *   - 有能力但从没查过 → 「自动更新已开启，还没检查过」（新装的、或者刚更新上来）；
- *   - 查过 → 上次什么时候查的、结果如何；失败带上代号和整句。
+ *   - 查过 → 报告上次检查结果。上传校验的堆栈另放在折叠详情里。
  */
 export const describeAmsgSelfUpdate = (report: AmsgSelfUpdateReport | null, nowMs = Date.now()): string | null => {
   if (!report?.supported) return null;
@@ -108,6 +111,9 @@ export const describeAmsgSelfUpdate = (report: AmsgSelfUpdateReport | null, nowM
   const checked = `上次检查 ${describeAgo(state.lastCheckAt, nowMs)}`;
   if (state.lastOutcome === 'failed') {
     const error = state.lastError;
+    if (isWorkerStartupRejection(error)) {
+      return `${checked}，新版未通过启动校验（10021）。那次更新保留了原版本。`;
+    }
     return `自动更新已开启。${checked}，没成功${error ? `（${error.code}：${explainCfTokenRejection(error.message)}）` : ''}，到点会再试。`;
   }
   if (state.lastOutcome === 'updated') {

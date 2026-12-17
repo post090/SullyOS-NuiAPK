@@ -20,7 +20,7 @@ import { startContractActivity } from './contractActivity';
 import { CharacterProfile, UserProfile, DailySchedule, ScheduleSlot, SlotTheater, TheaterLine } from '../types';
 import { ContextBuilder } from './context';
 import { DB } from './db';
-import { safeResponseJson, extractContent } from './safeApi';
+import { safeResponseJson, extractCompleteContent } from './safeApi';
 import { isScheduleFeatureOn } from './scheduleGenerator';
 import { getFlowNarrativeKey } from './scheduleInjection';
 import { DATE_STYLE_PRESETS } from './datePrompts';
@@ -198,7 +198,7 @@ export async function generateSlotTheater(
 
         const response = await fetch(`${apiConfig.baseUrl.replace(/\/+$/, '')}/chat/completions`, {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${apiConfig.apiKey}` },
+            headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${apiConfig.apiKey || 'sk-none'}` },
             body: JSON.stringify({
                 model: apiConfig.model,
                 messages: (await ContextBuilder.buildCharacterRequest({ ...characterContextInput, scene: 'apps.scheduleTheater' }, [{ role: 'user', content: prompt }])),
@@ -215,7 +215,7 @@ export async function generateSlotTheater(
         }
 
         const data = await safeResponseJson(response, undefined, { fixedOutputLimit: true });
-        const content = extractContent(data);
+        const content = extractCompleteContent(data, true);
         const lines = parseTheaterLines(content);
         if (lines.length === 0) {
             console.warn('[Theater] 无法从模型输出解析出演出行', { length: content.length });
@@ -227,7 +227,7 @@ export async function generateSlotTheater(
         // 写回对应 slot（不可变更新，保持其余 slot 引用稳定）
         const newSlots = schedule.slots.map((s, i) => (i === slotIndex ? { ...s, theater } : s));
         const updated: DailySchedule = { ...schedule, slots: newSlots };
-        await DB.saveDailySchedule(updated);
+        await DB.saveDailySchedule(updated, schedule);
         return updated;
     } catch (e) {
         console.error('[Theater] Generation failed:', e);

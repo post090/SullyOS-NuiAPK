@@ -17,7 +17,8 @@ import { APIConfig, BankFullState, BankTransaction, CharacterProfile, TaskV2, Ta
 import { DB } from './db';
 import { ContextBuilder } from './context';
 import { injectMemoryPalace } from './memoryPalace/pipeline';
-import { safeResponseJson } from './safeApi';
+import { extractContent, safeResponseJson } from './safeApi';
+import { MIN_FIXED_OUTPUT_TOKENS } from './outputLimit';
 import { resilientFetch } from './resilientFetch';
 import {
     settleDecision,
@@ -74,12 +75,12 @@ async function generateSupervisorReaction(
                     { role: 'user', content: userPrompt },
                 ],
                 temperature: 0.9,
-                max_tokens: 200,
+                max_tokens: MIN_FIXED_OUTPUT_TOKENS,
             }),
         }, { timeoutMs: 120_000, retries: 1 });
         if (!response.ok) return '';
-        const data = await safeResponseJson(response);
-        let text = (data?.choices?.[0]?.message?.content || '').trim();
+        const data = await safeResponseJson(response, undefined, { fixedOutputLimit: true });
+        let text = extractContent(data);
         if (!text) return '';
         // 去掉首尾引号 + 括号说明 + 舞台指示
         text = text.replace(/^["'"「『]+|["'"」』]+$/g, '');

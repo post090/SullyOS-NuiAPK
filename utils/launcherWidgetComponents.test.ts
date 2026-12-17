@@ -6,6 +6,7 @@
  */
 import React, { act } from 'react';
 import TemplateWidget from '../components/launcher/widgets/TemplateWidget';
+import { LauncherWidgetCssEditor } from '../components/launcher/WidgetCustomCss';
 import { CustomWidgetManager } from '../components/launcher/CustomWidgetManager';
 import { CalendarWidget } from '../components/launcher/builtin/CalendarWidget';
 import { decorImageWidget } from '../components/launcher/builtin/ImageWidgets';
@@ -66,7 +67,7 @@ afterEach(() => {
 });
 
 const osValue = (theme: Record<string, unknown>, extra: Record<string, unknown> = {}) => ({
-    theme, updateTheme, addToast: () => {}, openApp: () => {}, characters: [], activeCharacterId: null, isDataLoaded: false,
+    theme, updateTheme, commitTheme:updateTheme, addToast: () => {}, openApp: () => {}, characters: [], activeCharacterId: null, isDataLoaded: false,
     virtualTime: { hours: 9, minutes: 0 }, ...extra,
 });
 const render = async (value: Record<string, unknown>, element: React.ReactElement) => {
@@ -78,6 +79,32 @@ const typeInto = (textarea: HTMLTextAreaElement, value: string) => {
     setter.call(textarea, value);
     textarea.dispatchEvent(new Event('input', { bubbles: true }));
 };
+
+describe('桌面样式提交', () => {
+    it('新草稿也须确认清空，取消保留文字，不改已存主题', async () => {
+        await render(osValue({}), React.createElement(LauncherWidgetCssEditor, {}));
+        const editor = container.querySelector('textarea')!;
+        await act(async () => typeInto(editor, '尚未写完'));
+        await act(async () => buttonByText('清空').click());
+        await act(async () => hoisted.confirmResolve!(false));
+        expect(editor.value).toBe('尚未写完');
+        expect(updateTheme).not.toHaveBeenCalled();
+    });
+    it('手动删成空再保存也要确认，写入失败保留草稿，不报成功', async () => {
+        const addToast = vi.fn();
+        updateTheme.mockRejectedValueOnce(new Error('空间不足'));
+        await render(osValue({launcherWidgetCss:'.sully-widget-card{color:red}'},{addToast}), React.createElement(LauncherWidgetCssEditor, {}));
+        const editor = container.querySelector('textarea')!;
+        await act(async () => typeInto(editor, ''));
+        await act(async () => buttonByText('保存').click());
+        expect(updateTheme).not.toHaveBeenCalled();
+        await act(async () => hoisted.confirmResolve!(true));
+        expect(hoisted.track).toEqual([['保存桌面组件样式',{结果:'保存失败'}]]);
+        expect(addToast.mock.calls).toEqual([['空间不足','error']]);
+        expect(editor.value).toBe('');
+        expect(buttonByText('保存').disabled).toBe(false);
+    });
+});
 
 describe('自制模板管理面板', () => {
     it('替换同名模板：确认之后按最新的主题算补丁，确认期间别处加的模板不会被盖掉', async () => {
@@ -129,6 +156,8 @@ describe('自制模板管理面板', () => {
         const unreadable = new File(['x'], 'bad.json');
         Object.defineProperty(unreadable, 'text', { value: () => Promise.reject(new Error('io')) });
         await pick(unreadable);
+        await act(async () => hoisted.confirmResolve!(true));
+        expect(container.querySelector<HTMLTextAreaElement>('[aria-label="模板 JSON"]')!.value).toBe(JSON.stringify(TEMPLATE_B));
         expect(container.querySelector('[role="alert"]')!.textContent).toContain('读不了这个文件');
         expect(hoisted.track).toContainEqual(['导入桌面组件模板', { 结果: '失败', 原因: '读不了文件' }]);
     });

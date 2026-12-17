@@ -1,6 +1,7 @@
 import type { APIConfig, CharacterProfile, JobProfile, JobResume, JobPosition } from '../types';
 import { resolveGlobalMainApi } from './apiSlots';
-import { extractContent, safeFetchJson } from './safeApi';
+import { extractCompleteContent, safeFetchJson } from './safeApi';
+import { MIN_FIXED_OUTPUT_TOKENS } from './outputLimit';
 import { buildPositionPromptLine, maskJobText } from './jobDirectives';
 import { DB, openDB } from './db';
 import type { JobHuntSettings } from './jobHuntSettings';
@@ -25,7 +26,7 @@ function extractJson(raw: string): any {
 
 async function callJsonLLM(apiConfig: APIConfig, system: string, user: string): Promise<any> {
     const data = await safeFetchJson(`${apiConfig.baseUrl.replace(/\/+$/, '')}/chat/completions`, {
-        method: 'POST',
+        method: 'POST', __sullyFixedOutputLimit: true,
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiConfig.apiKey}` },
         body: JSON.stringify({
             model: apiConfig.model,
@@ -34,10 +35,10 @@ async function callJsonLLM(apiConfig: APIConfig, system: string, user: string): 
                 { role: 'user', content: user },
             ],
             temperature: 0.4, // 结构化解析求稳，不要发挥
-            max_tokens: 2000,
+            max_tokens: MIN_FIXED_OUTPUT_TOKENS,
         }),
     }, 0, 120_000, {appId:'job_hunt', appName:'上岸计划', purpose:'解析简历'});
-    return extractJson(extractContent(data));
+    return extractJson(extractCompleteContent(data, true));
 }
 
 
