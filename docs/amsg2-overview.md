@@ -72,7 +72,8 @@ Windows 的接收与确认约束见[电脑收信与自建后台](windows-build-d
   - 这一刻连不上 Worker（`worker-unreachable`）；
   - 本轮最终选用的对话模型或实际启用的情绪评估模型在本机或内网（`model-worker-unreachable`），整轮用原模型在本机生成，输入框上方提示原因。回环 Worker 可调用回环假模型；
   - 这一轮用到了只能在本机跑的东西：瑞幸 / 麦当劳小程序、Worker 连不上的 MCP 服务器（`mcp-worker-unreachable`）或小红书服务器（`xhs-worker-unreachable`）、遇到旧 Worker 或没探到版本的 SAR 模块。
-- 云端生成（日程、人格模拟、梦境的代跑）转本机的情况在 `utils/cloudGen/types.ts` 的 `CloudGenLocalReason`：Worker 太旧（`worker-unsupported`）、这一刻问不到（`worker-unreachable`）、消息里有非纯文本内容（`unsupported-content`）、交任务时确定失败（`submit-failed`）、任务建了但起跳器没叫醒（`kick-failed`，先撤回再转本机）。没开 2.0、这个功能的云端生成关着、这套 API 没配齐，按用户的选择走本机。每种都留日志，Worker 类的进埋点「云端生成」。
+- 云端生成（日程、人格模拟、梦境的代跑）转本机的情况在 `utils/cloudGen/types.ts` 的 `CloudGenLocalReason`：Worker 太旧（`worker-unsupported`）、这一刻问不到（`worker-unreachable`）、消息里有非纯文本内容（`unsupported-content`）、交任务时确定失败（`submit-failed`）、任务没有立即启动并且确认从队列撤回（`kick-failed`）。没开 2.0、这个功能的云端生成关着、这套 API 没配齐，按用户的选择走本机。每种都留日志，Worker 类的进埋点「云端生成」。
+- 代跑只在任务编号匹配、明确没能启动时尝试一次 `POST /withdraw-queued`。后台在一条 SQL 里核对用户、编号、instant、待发、无租约、未改动、无重试、无发件记录，删到原行才回传撤回编号。普通取消可能删掉正在调用模型的任务，不能据此再生成。创建或撤回时断线、编号冲突、老后台不支持或只收到不确定答复，保留原任务及输入，照常补收，不再转本机。
 - 用户想上云却没上成的几种（Worker 太旧、连不上、SAR 遇到旧 Worker 或没探到版本、MCP 或小红书服务器连不上），输入框上方会弹提示条（`components/chat/InstantChatRouteNotice.tsx`）。点单小程序这类本来就该在本地的不弹。
 - 新增转本地的情况要登记到上面这张清单，并且同样要标明、要留 trace。没登记的回退按 bug 处理。
 
@@ -89,6 +90,13 @@ Windows 的接收与确认约束见[电脑收信与自建后台](windows-build-d
 - 用户亲手保存 API（设置页保存或切换预设、2.0 设置里保存任务、改角色独立 API、在云端恢复角色）时，直接用本机配置覆盖云端，不信本机记的「上次传过什么」那本账。那本账只记录本机传过什么，云端那一份可能已经被别的入口改过（Safari 和主屏 App 的存储是分开的，或者换过 Worker）。只有启动时的自动补传还按账判断，免得每次打开都多发一次请求。由 `utils/amsgStateSync.test.ts` 钉住。
 - CF Token 本机不保存，只在页面内存里用。一键部署时它经官方主代理转发给 Cloudflare API（开了大陆连接优化时优先经中转），之后作为 secret 写进用户自己的 Worker，供自动更新使用。同一批请求里还有新生成的主密钥、VAPID 私钥和服务端令牌，随上传的 Worker 一起经过主代理或中转。连接码里不带 Token、API Key 和聊天内容。
 - 用户自配的 MCP 由 Worker 直连用户填的服务器，不经过项目方服务器。后台的搜索、Notion、飞书、小红书工具经网络代理 Worker 转发，默认是官方主代理，请求里带着对应凭据；内置的麦当劳、瑞幸点单只在本机跑，同样经官方主代理。开了大陆连接优化时，上传到 Worker 的工具配置（含 MCP token）会经过中转。中转不记路径、目标 Worker 和 IP；开启中转前要讲清楚中转能看到全部内容。
+
+### 只读通知授权
+
+- 这是可选接口。Worker 配有访问令牌时才在体检中报告 `outboxPreview`。普通安装不创建授权，不更改订阅或接收设备。
+- 持有原访问权限的客户端可在角色命名空间写入独立的 `outbox_preview:<授权编号>`，加密保存版本、随机只读令牌的摘要和该次预览专用的密钥。撤销按版本删键，重新授权使用新版本。不得把后台访问令牌交给只读方。
+- [读取接口](../worker/amsg/src/outboxPreview.ts) 为 `POST /outbox/preview`。请求头 `X-Client-Token` 用独立只读令牌，`X-User-Id` 选定账号。请求体是角色编号、版本、一次性随机数和游标。只读未确认私聊通知的外显文字、消息编号与时间。每页扫描 50 条，哪怕整页都被过滤，只要有下一页就继续。没有原稿、思考、工具指令、签收或模型调用。
+- 回传前再查授权、已停止任务与见面状态。结果以 AES-GCM 加密，附加认证数据绑定角色、版本、随机数和游标，响应禁用缓存。原设备照常接收、处理和确认。撤销阻止后续请求，已收到的文字无法远程撤回。
 
 ### 频率与费用
 

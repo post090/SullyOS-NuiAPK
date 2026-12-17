@@ -7,12 +7,20 @@
  */
 
 import type { EmbeddingConfig, MemoryNode, MemoryVector, RemoteVectorConfig } from './types';
-import { MemoryNodeDB, MemoryVectorDB, ensureFloat32 } from './db';
+import { MemoryNodeDB, MemoryVectorDB, ensureFloat32, getRemoteVectorConfig, type VectorizedEntry } from './db';
 import { cosineSimilarity } from './embedding';
 import { getMemoryEmbeddings } from './memoryEmbeddings';
 import { upsertVector as remoteUpsert } from './supabaseVector';
 
 const DEDUP_THRESHOLD = 0.9;
+
+interface VectorStoreOptions {
+    skipDedup?: boolean;
+    refresh?: 'missing' | 'rebuild';
+    originals?: ReadonlyMap<string, MemoryNode>;
+    /** Commit related state in the same local transaction; remote publish still follows success only. */
+    commit?: (entries: VectorizedEntry[]) => Promise<void>;
+}
 
 /**
  * 向量化并存储记忆节点
@@ -31,13 +39,27 @@ export async function vectorizeAndStore(
     nodes: MemoryNode[],
     embeddingConfig: EmbeddingConfig,
     remoteVectorConfig?: RemoteVectorConfig,
-    options: {
-        skipDedup?: boolean;
-        /** Commit related state in the same local transaction; remote publish still follows success only. */
-        commit?: (entries: { node: MemoryNode; vector: MemoryVector }[]) => Promise<void>;
-    } = {},
+    options: VectorStoreOptions = {},
 ): Promise<{ stored: number; skipped: number }> {
-    if (nodes.length === 0) return { stored: 0, skipped: 0 };
+    const entries = await storeVectorEntries(nodes, embeddingConfig, remoteVectorConfig, options);
+    return { stored: entries.length, skipped: nodes.length - entries.length };
+}
+
+async function storeVectorEntries(
+    nodes: MemoryNode[],
+    embeddingConfig: EmbeddingConfig,
+    remoteVectorConfig: RemoteVectorConfig | undefined,
+    options: VectorStoreOptions,
+): Promise<VectorizedEntry[]> {
+    if (!nodes.length) return [];
+
+    // 自动压缩和手动整合都会传入成稿，既可能覆盖已有摘要，也可能首次建盒。
+    const originals = new Map<string, MemoryNode | null>(options.originals);
+    if (!options.refresh && !options.originals) {
+        for (const node of nodes) {
+            if (node.isBoxSummary) originals.set(node.id, await MemoryNodeDB.getById(node.id) ?? null);
+        }
+    }
 
     // 1. 批量向量化
     const vectors = await getMemoryEmbeddings(nodes, embeddingConfig);
@@ -49,9 +71,7 @@ export async function vectorizeAndStore(
     const charId = nodes[0].charId;
     const existingVectors = options.skipDedup ? [] : await MemoryVectorDB.getAllByCharId(charId);
 
-    let stored = 0;
-    let skipped = 0;
-    const entries: { node: MemoryNode; vector: MemoryVector }[] = [];
+    let entries: VectorizedEntry[] = [];
 
     for (let i = 0; i < nodes.length; i++) {
         const node = nodes[i];
@@ -66,7 +86,6 @@ export async function vectorizeAndStore(
 
         if (isDuplicate) {
             console.log(`♻️ [VectorStore] Skipping duplicate memory: "${node.content.slice(0, 30)}..."`);
-            skipped++;
             continue;
         }
 
@@ -78,16 +97,14 @@ export async function vectorizeAndStore(
             dimensions: embeddingConfig.dimensions,
             model: embeddingConfig.model,
         };
-        entries.push({ node: { ...node, embedded: true }, vector: memoryVector });
+        entries.push({ node: { ...node, embedded: true }, vector: memoryVector, before: originals.get(node.id) });
 
         // 将新向量也加入已有列表，后续去重时可以检测同批次内的重复
         existingVectors.push(memoryVector);
-
-        stored++;
     }
 
     if (options.commit) await options.commit(entries);
-    else await MemoryNodeDB.saveVectorizedMany(entries);
+    else entries = await MemoryNodeDB.saveVectorizedMany(entries, options.refresh);
     const committedIds = new Set(entries.map(entry => entry.node.id));
     for (const node of nodes) if (committedIds.has(node.id)) node.embedded = true;
     // Only publish remote state after the local batch committed successfully.
@@ -97,8 +114,8 @@ export async function vectorizeAndStore(
         }
     }
 
-    console.log(`✅ [VectorStore] Stored ${stored}, skipped ${skipped} duplicates`);
-    return { stored, skipped };
+    console.log(`✅ [VectorStore] Stored ${entries.length}, skipped ${nodes.length - entries.length}`);
+    return entries;
 }
 
 export interface UpdateStoredMemoryNodeResult {
@@ -125,32 +142,34 @@ export async function updateStoredMemoryNode(
     const updated: MemoryNode = { ...existing, ...updates, id: existing.id, charId: existing.charId };
     if (!updated.content.trim()) throw new Error('记忆内容不能为空');
     const contentChanged = updated.content !== existing.content;
+    const conflict = '这条记忆已变化或已删除，本次未保存，请重新打开核对';
 
     if (!contentChanged) {
-        await MemoryNodeDB.save(updated);
+        const saved = await MemoryNodeDB.saveMetadataEdit(existing, updated);
+        if (!saved) throw new Error(conflict);
         if (
-            updated.embedded
+            saved.embedded
             && remoteVectorConfig?.enabled
             && remoteVectorConfig.initialized
             && (typeof localStorage === 'undefined' || !localStorage.getItem('os_remote_vector_config'))
         ) {
-            MemoryNodeDB.syncRemoteMetadataMany([updated], remoteVectorConfig);
+            MemoryNodeDB.syncRemoteMetadataMany([saved], remoteVectorConfig);
         }
-        return { node: updated, reembedded: false };
+        return { node: saved, reembedded: false };
     }
 
     if (!embeddingConfig?.baseUrl || !embeddingConfig.apiKey || !embeddingConfig.model) {
         throw new Error('请先配置 Embedding API，修改正文后需要同步更新向量');
     }
 
-    updated.embedded = false;
-    await vectorizeAndStore(
+    const [saved] = await storeVectorEntries(
         [updated],
         embeddingConfig,
         remoteVectorConfig,
-        { skipDedup: true },
+        { skipDedup: true, originals: new Map([[nodeId, existing]]) },
     );
-    return { node: { ...updated, embedded: true }, reembedded: true };
+    if (!saved) throw new Error(conflict);
+    return { node: saved.node, reembedded: true };
 }
 
 /**
@@ -199,7 +218,7 @@ export async function checkModelConsistency(
  * 保留 MemoryNode 不动，只替换 MemoryVector。
  *
  * onProgress 回调用于 UI 显示进度（每完成一个分窗调用一次）。
- * 分窗策略：每窗 BATCH_SIZE 条（默认 10），避免一次性把所有 text 塞进 getEmbeddings
+ * 分窗策略：每窗 50 条，避免一次性把所有 text 塞进 getEmbeddings
  * 导致内存峰值过高（一两千条记忆 × 1024 维 Float32Array ≈ 数 MB）。
  * 报错抛出，调用方负责 catch + UI 提示。
  */
@@ -231,27 +250,11 @@ export async function rebuildAllVectors(
         const end = Math.min(start + WINDOW_SIZE, total);
         const windowNodes = embeddedNodes.slice(start, end);
 
-        // 这一窗的向量
-        const vectors = await getMemoryEmbeddings(windowNodes, embeddingConfig);
-
-        // 逐条落库 + 同步远程
-        for (let i = 0; i < windowNodes.length; i++) {
-            const mv: MemoryVector = {
-                memoryId: windowNodes[i].id,
-                charId,
-                vector: vectors[i],
-                dimensions: embeddingConfig.dimensions,
-                model: embeddingConfig.model,
-            };
-            await MemoryVectorDB.save(mv);
-
-            if (remoteVectorConfig?.enabled && remoteVectorConfig.initialized) {
-                remoteUpsert(remoteVectorConfig, windowNodes[i].id, charId, vectors[i], windowNodes[i], embeddingConfig.dimensions, embeddingConfig.model).catch(() => {});
-            }
-        }
-
-        rebuilt += windowNodes.length;
-        onProgress?.(rebuilt, total);
+        const { stored } = await vectorizeAndStore(windowNodes, embeddingConfig, remoteVectorConfig, {
+            skipDedup: true, refresh: 'rebuild',
+        });
+        rebuilt += stored;
+        onProgress?.(end, total);
     }
 
     console.log(`✅ [VectorStore] 重建完成：${rebuilt} 条向量已更新为 ${embeddingConfig.model}`);
@@ -293,30 +296,12 @@ export async function embedMissingVectors(
     for (let start = 0; start < total; start += WINDOW_SIZE) {
         const end = Math.min(start + WINDOW_SIZE, total);
         const windowNodes = missing.slice(start, end);
-        const vectors = await getMemoryEmbeddings(windowNodes, embeddingConfig);
-
-        for (let i = 0; i < windowNodes.length; i++) {
-            const node = windowNodes[i];
-            const mv: MemoryVector = {
-                memoryId: node.id,
-                charId,
-                vector: vectors[i],
-                dimensions: embeddingConfig.dimensions,
-                model: embeddingConfig.model,
-            };
-            await MemoryVectorDB.save(mv);
-
-            // 先落向量再翻 embedded 标记：中途失败不会留下"标记说有、库里没有"的幽灵
-            node.embedded = true;
-            await MemoryNodeDB.save(node);
-
-            if (remoteVectorConfig?.enabled && remoteVectorConfig.initialized) {
-                remoteUpsert(remoteVectorConfig, node.id, charId, vectors[i], node, embeddingConfig.dimensions, embeddingConfig.model).catch(() => {});
-            }
-        }
-
-        done += windowNodes.length;
-        onProgress?.(done, total);
+        const remote = remoteVectorConfig ?? getRemoteVectorConfig() ?? undefined;
+        const { stored } = await vectorizeAndStore(windowNodes, embeddingConfig, remote, {
+            skipDedup: true, refresh: 'missing',
+        });
+        done += stored;
+        onProgress?.(end, total);
     }
 
     console.log(`✅ [VectorStore] 补齐完成：${done} 条缺失向量已生成`);

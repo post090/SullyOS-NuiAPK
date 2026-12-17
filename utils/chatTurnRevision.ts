@@ -1,3 +1,4 @@
+import { lockMemoryForTurnRevision } from './memoryPalace/turnLock';
 import { deleteMessageVoice } from './messageVoiceStorage';
 import { calibratedDeliveryKey } from './chatDeliveryReceipts';
 import type { Message } from '../types';
@@ -84,7 +85,6 @@ export async function acceptRevision(preview: TurnPreview): Promise<number[]> {
     if (!originals.length || (!bubbles.length && preview.mode !== 'format')) throw new Error('没有可采用的回复。');
     const charId = originals[0].charId;
     const db = await openDB();
-    const { lockMemoryForTurnRevision } = await import('./memoryPalace/pipeline');
     const release = lockMemoryForTurnRevision(charId);
     if (!release) throw new Error('这位角色正在整理记忆，请在整理完成后重试。');
     try {

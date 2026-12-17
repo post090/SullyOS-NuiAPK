@@ -758,8 +758,10 @@ async function vectorizeOrphanedNodes(charId: string, embeddingConfig: Embedding
             return;
         }
         console.log(`🔗 [Digest] 向量化 ${unembedded.length} 个待同步节点...`);
-        const { stored, skipped } = await vectorizeAndStore(unembedded, embeddingConfig, getRemoteVectorConfig());
-        console.log(`🔗 [Digest] 向量化完成：${stored} 入库，${skipped} 去重跳过`);
+        const { stored, skipped } = await vectorizeAndStore(unembedded, embeddingConfig, getRemoteVectorConfig(), {
+            refresh: 'missing',
+        });
+        console.log(`🔗 [Digest] 向量化完成：${stored} 入库，${skipped} 跳过`);
     } catch (err: any) {
         console.warn(`🔗 [Digest] 孤儿节点向量化失败（不影响消化结果）: ${err.message}`);
     }

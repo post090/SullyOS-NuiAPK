@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { CharacterProfile, CharHomeProfile, Message } from '../types';
 import { DB } from './db';
 import { homeReviewForMessage, readHomeReviews } from './homeReview';
@@ -114,6 +114,25 @@ describe('私聊补记按原话核对',()=>{
         expect((await readHomeReviews(home)).map(r=>r.messageId)).toEqual([latest,messageId,milk]);
         expect((await readHomeReviews(home,true)).map(r=>r.messageId)).toEqual([latest,messageId,edited,milk]);
     });
+    it('扫描期间补入低编号消息，较早的扫描不能把它从下一轮核对里抹掉',async()=>{
+        const home={...profile,charId:'late-review'};
+        const add=(content:string)=>DB.saveMessage({charId:home.charId,role:'assistant',type:'text',timestamp:at,content});
+        const delayed=await add('牛奶喝完了');
+        const through=await add('普通对话');
+        await DB.saveHomeProfile({...home,reviewProgress:{through,pending:[]}});
+        const newest=await add('纸巾用完了');
+        const get=DB.getHomeProfile.bind(DB);
+        const read=vi.spyOn(DB,'getHomeProfile').mockImplementationOnce(async id=>{
+            const before=await get(id);
+            await DB.saveHomeProfile({...home,reviewProgress:{through,pending:[delayed]}});
+            return before;
+        });
+        try {
+            await readHomeReviews(home);
+            expect((await readHomeReviews(home)).map(item=>item.messageId)).toEqual([newest,delayed]);
+        } finally { read.mockRestore(); }
+    });
+
     it('重名由使用者选择，撤回或已处理的提议不能扣库存', async()=>{
         const home = {...profile,charId:'review-target',rooms:[{id:'k',name:'厨房',items:[{id:'box',name:'纸巾',kind:'consumable' as const}]}]};
         await DB.saveHomeProfile(home);

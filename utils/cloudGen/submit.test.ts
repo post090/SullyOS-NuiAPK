@@ -1,6 +1,6 @@
 // utils/cloudGen/submit.test.ts
-// 代跑提交口的回归守卫：门的顺序、在飞登记先于网络请求、确定失败要撤回、起跳失败要撤任务
-// 转本机、凭据行按用途命名且每次覆盖、请求体按本机出口的规则整理、埋点只报写死的枚举。
+// 代跑提交口的回归守卫：门的顺序、在飞登记先于网络请求、确认撤回才转本机、
+// 凭据行按用途命名且每次覆盖、请求体按本机出口的规则整理、埋点只报写死的枚举。
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const h = vi.hoisted(() => ({
@@ -8,7 +8,8 @@ const h = vi.hoisted(() => ({
   config: {} as Record<string, unknown>,
   support: 'supported' as 'supported' | 'unsupported' | 'unknown',
   schedule: vi.fn(),
-  cancelTask: vi.fn(async () => ({ alreadyGone: false })),
+  land: vi.fn(),
+  withdrawQueuedJob: vi.fn(async () => true),
   clearClientStateValue: vi.fn(async () => {}),
   getRemoteTaskStatus: vi.fn(async () => ({ state: 'pending' })),
   maybeCreated: false,
@@ -23,7 +24,8 @@ vi.mock('../activeMsgClient', () => ({
   ActiveMsgClient: {
     probeCloudGenSupportDetailed: async () => h.support,
     scheduleBackgroundJob: h.schedule,
-    cancelTask: h.cancelTask,
+    readAttachment: async () => JSON.stringify({ v: 1, content: '日程', reasoning: '', finishReason: 'stop' }),
+    withdrawQueuedJob: h.withdrawQueuedJob,
     clearClientStateValue: h.clearClientStateValue,
     getRemoteTaskStatus: h.getRemoteTaskStatus,
   },
@@ -36,8 +38,10 @@ vi.mock('../apiCallLog', () => ({
   settleCloudApiCall: h.settleCloudApiCall,
 }));
 vi.mock('../analytics', () => ({ trackEvent: h.trackEvent }));
+vi.mock('./landers', () => ({ loadCloudGenLander: async () => ({ land: h.land }) }));
 
 import { trySubmitCloudGeneration } from './submit';
+import { applyCloudGenResult } from './results';
 import { getCloudGenJob, getCloudGenJobById, isCloudGenJobDone, putCloudGenJob } from './registry';
 import { bucketCloudGenElapsed, buildCloudGenAnalytics, trackCloudGenSwitch } from './analytics';
 import { CLOUD_GEN_NAMESPACE } from '../amsgCloudGenJob';
@@ -60,8 +64,9 @@ beforeEach(() => {
   h.config = {};
   h.support = 'supported';
   h.maybeCreated = false;
-  h.schedule.mockReset().mockResolvedValue({ uuid: 'ignored', dispatch: 'kicked' });
-  h.cancelTask.mockClear();
+  h.schedule.mockReset().mockImplementation(async ({uuid}) => ({ uuid, dispatch: 'kicked' }));
+  h.land.mockReset().mockResolvedValue('landed');
+  h.withdrawQueuedJob.mockClear();
   h.clearClientStateValue.mockClear();
   h.recordCloudApiCall.mockClear();
   h.settleCloudApiCall.mockClear();
@@ -125,7 +130,7 @@ describe('交出去', () => {
     let seenAtSubmit: ReturnType<typeof getCloudGenJob> = null;
     h.schedule.mockImplementation(async () => {
       seenAtSubmit = getCloudGenJob('c1', 'schedule');
-      return { uuid: 'ignored', dispatch: 'kicked' };
+      return { uuid: seenAtSubmit!.uuid, dispatch: 'kicked' };
     });
     const outcome = await trySubmitCloudGeneration(input());
 
@@ -171,16 +176,61 @@ describe('交出去', () => {
     expect(getCloudGenJobById((outcome as { jobId: string }).jobId)?.status).toBe('running');
   });
 
-  it('起跳器没叫醒 → 撤任务、撤输入、转本机，漏网结果也不再落地', async () => {
-    h.schedule.mockResolvedValue({ uuid: 'ignored', dispatch: 'kick_failed' });
+  it('起跳失败且确认撤回 → 撤输入、转本机，漏网结果也不再落地', async () => {
     let uuid = '';
     let jobId = '';
     h.schedule.mockImplementation(async (args: any) => { uuid = args.uuid; jobId = args.jobId; return { uuid, dispatch: 'kick_failed' }; });
     expect(await trySubmitCloudGeneration(input())).toEqual({ route: 'local', reason: 'kick-failed' });
-    expect(h.cancelTask).toHaveBeenCalledWith(uuid);
+    expect(h.withdrawQueuedJob).toHaveBeenCalledWith(uuid);
     expect(h.clearClientStateValue).toHaveBeenCalledWith(CLOUD_GEN_NAMESPACE, `gen:${jobId}`);
     expect(getCloudGenJob('c1', 'schedule')).toBeNull();
     expect(isCloudGenJobDone(jobId)).toBe(true);
+    expect(h.settleCloudApiCall).toHaveBeenCalledWith({ id: `cloud-${jobId}`, ok: false, superseded: true });
+  });
+});
+
+describe('日程提交后的补收', () => {
+  it.each([undefined,{uuid:'other',dispatch:'kicked'}])('空回执或编号不符时不能当成已接收或拒收 %s', async receipt => {
+    h.schedule.mockResolvedValueOnce(receipt);
+    const outcome = await trySubmitCloudGeneration(input());
+    const { jobId, uuid } = h.schedule.mock.calls[0][0];
+    expect(outcome).toEqual({ route: 'cloud', jobId });
+    expect(getCloudGenJobById(jobId)).toMatchObject({ uuid, status: 'running' });
+    expect(getCloudGenJobById(jobId)?.acceptedAt).toBeUndefined();
+    expect(h.withdrawQueuedJob).not.toHaveBeenCalled();
+    expect(isCloudGenJobDone(jobId)).toBe(false);
+    expect(h.settleCloudApiCall).not.toHaveBeenCalled();
+  });
+
+  it.each(['kick_failed', 'not_configured'])('%s 后撤销未确认，保留原任务并且只落地一次', async dispatch => {
+    h.schedule.mockImplementationOnce(async ({ uuid }) => ({ uuid, dispatch }));
+    if (dispatch === 'kick_failed') h.withdrawQueuedJob.mockRejectedValueOnce(new Error('断线'));
+    else h.withdrawQueuedJob.mockResolvedValueOnce(false);
+
+    const outcome = await trySubmitCloudGeneration(input());
+    const { jobId, uuid } = h.schedule.mock.calls[0][0];
+    expect(outcome).toEqual({ route: 'cloud', jobId });
+    expect(h.withdrawQueuedJob).toHaveBeenCalledWith(uuid);
+    expect(h.clearClientStateValue).not.toHaveBeenCalled();
+    expect(h.settleCloudApiCall).not.toHaveBeenCalled();
+    expect(isCloudGenJobDone(jobId)).toBe(false);
+    const job = getCloudGenJobById(jobId);
+    expect(job).toMatchObject({ uuid, status: 'running', context: input().context });
+    expect(job?.acceptedAt).toBeUndefined();
+    expect(await trySubmitCloudGeneration(input())).toEqual({ route: 'busy', jobId });
+    expect(h.schedule).toHaveBeenCalledTimes(1);
+
+    const result = {
+      resultKind: 'cloud-gen', v: 1, jobId, purpose: 'schedule', charId: 'c1', ok: true,
+      attachment: { version: 1, namespace: 'amsg:attachments', key: 'k', taskUuid: uuid, occurrenceMs: 1, expiresAt: 2 },
+    };
+    expect(await applyCloudGenResult(result)).toBe(true);
+    expect(await applyCloudGenResult(result)).toBe(true);
+    expect(h.land).toHaveBeenCalledTimes(1);
+    expect(getCloudGenJobById(jobId)?.status).toBe('landed');
+    expect(isCloudGenJobDone(jobId)).toBe(true);
+    expect(h.settleCloudApiCall).toHaveBeenCalledTimes(1);
+    expect(h.settleCloudApiCall).toHaveBeenCalledWith(expect.objectContaining({ id: `cloud-${jobId}`, ok: true }));
   });
 });
 

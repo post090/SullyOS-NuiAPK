@@ -24,7 +24,7 @@ Live2D 触摸校准的「AI 归纳分组」使用副 API，未配置时使用全
    - `cloud-plate-consolidate`：记忆宫殿云端后台门牌整理（`utils/memoryPalace/roomPlateCloud.ts` + `worker/amsg/src/plateFire.ts`）
    - `cloud-diagnostic`：主动消息诊断复现测试（`utils/activeMsgRuntime.ts` + `worker/amsg/src/reproduction.ts`）
    - `cloud-voyage`：旅行到站回应、途中审阅策划回信与返程回顾。每次实际请求按旅程和尝试编号去重，模型已给出响应但行动格式无效时保留该响应的用量，接口失败单独记录。单纯到点跳过、改期和补投不产生调用。旧 Worker 只从已确认的角色原话回填成功调用，缺少的用量留空。
-   - `cloud-generation`：云端生成（本机拼好请求、Worker 代跑），日程 / 人格模拟 / 梦境（`utils/cloudGen/submit.ts` + `utils/cloudGen/results.ts` + `worker/amsg/src/cloudGenFire.ts`）。用途和归属沿用入口本机请求的 `__sullyMeta`；没能开跑、撤回后在本机生成的那次标「已顶替」，本机那次另记一笔
+   - `cloud-generation`：云端生成（本机拼好请求、Worker 代跑），日程 / 人格模拟 / 梦境（`utils/cloudGen/submit.ts` + `utils/cloudGen/results.ts` + `worker/amsg/src/cloudGenFire.ts`）。用途和归属沿用入口本机请求的 `__sullyMeta`；确认未启动且撤回后在本机生成的那次标「已顶替」，本机那次另记一笔。撤回结果不确定时保持原任务记录，等补收或原结算流程处理。
 
 自定义 App 调模型（[`custom-apps.md`](./custom-apps.md)「调模型」）由宿主在本机代发，走浏览器本地直连通道（`utils/customApps/hostData.ts`）。`appId` 固定为 `custom-app`，`appName` 是这个 App 的名字加后缀「（自定义 App）」；以角色身份生成时带 `charId` / `charName`。`purpose` 由宿主拼成「自定义 App · 用途名」，用途名是包里登记的 `label`：名字和用途名都来自第三方包，只作为本机列表里的展示文字，前缀让它不会被当成内置 App 的同名用途。
 

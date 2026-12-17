@@ -89,6 +89,25 @@ describe('远程向量', () => {
         expect((await fetchRemoteByRoom(config, 'char', 'study'))[0]).toMatchObject({ ...node, id: 'm1' });
     });
 
+    it('读向量后发生改归或正文待重建，不通过旧编号取出新正文', async () => {
+        const owned = entry('kept'), moved = entry('changed-owner'), revised = entry('changed-content');
+        await MemoryNodeDB.saveVectorizedMany([owned, moved, revised]);
+        const prefetched = [owned.vector, moved.vector, revised.vector];
+        await MemoryNodeDB.save({...moved.node, charId: 'elsewhere', content: '另一个人的记忆'});
+        await MemoryNodeDB.save({...revised.node, embedded: false, content: '新内容'});
+        const found = await vectorSearch([0.25, 0.5], 'char', 0.3, 20, undefined, prefetched);
+        expect(found.map(hit => hit.node.id)).toEqual(['kept']);
+    });
+
+    it('远程查询只能拿回本角色的记忆', async () => {
+        vi.stubGlobal('fetch', vi.fn(async (url:string) => Response.json(url.includes('rpc/match_vectors') ? [
+            {memory_id: 'mine', char_id: 'remote-only', similarity: 1},
+            {memory_id: 'other', char_id: 'elsewhere', similarity: 1},
+        ] : [])));
+        const found = await vectorSearch([0.25, 0.5], 'remote-only', 0.3, 20, config);
+        expect(found.map(hit => hit.node.id)).toEqual(['mine']);
+    });
+
     it('同数量不同 ID 时直接命中本地向量，其他角色的纯云端召回仍可用', async () => {
         await MemoryNodeDB.saveVectorizedMany([entry('local-only')]);
         const http = vi.fn(async (url: string) => {

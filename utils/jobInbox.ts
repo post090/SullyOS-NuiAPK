@@ -37,6 +37,7 @@ export type JobSource = {
     batch?: string;
     skipped?: boolean;
     fingerprint?: string;
+    jobCopy?: string;
     length?: number;
     archived?:boolean;
     duplicateOf?: number;
@@ -75,11 +76,48 @@ export function isForwardImage(value:unknown):value is string {
     return typeof value==='string' && (/^data:image\/[a-z0-9.+-]+;base64,.+/i.test(value)||blobStore.isRef(value));
 }
 
-export async function jobDocumentText(msg:Message) {
-    const {collaborationAssetId:asset,collaborationSessionId:session,collaborationMessageId:id}=msg.metadata ?? {};
-    if(!asset||!session||!id)return;
+export async function jobTextHash(text:string){
+    const value=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(text));
+    return Array.from(new Uint8Array(value),n=>n.toString(16).padStart(2,'0')).join('');
+}
+
+function fileReference(msg:Message) {
+    const {collaborationAssetId:asset,collaborationSessionId:session,collaborationMessageId:item,collaborationAttachmentKind:kind}=msg.metadata ?? {};
+    if(msg.type!=='collaboration_file' || kind==='installable' ||
+        ![msg.charId,session,item,asset].every(id=>typeof id==='string' && id.trim()))return;
+    return [msg.charId,session,item,asset] as const;
+}
+
+export async function jobFileIdentity(planId:string,msg:Message):Promise<string|undefined> {
+    const ref=fileReference(msg);
+    if(planId && ref)return jobTextHash(JSON.stringify([planId,...ref]));
+}
+
+export async function jobDocumentText(msg:Message,planId?:string):Promise<string|undefined> {
+    const ref=fileReference(msg);
+    if(!ref)return;
     const {CollaborationStore}=await import('../features/collaboration/store');
-    return CollaborationStore.documentText(msg.charId,session,id,asset);
+    const original=await CollaborationStore.documentText(...ref);
+    if(original!==null)return original;
+    if(!planId)return;
+
+    const {openDB,requestResult}=await import('./db');
+    const tx=(await openDB()).transaction(['job_profile','messages']);
+    const store=tx.objectStore('job_profile');
+    const [row,current,evidence]=await Promise.all([
+        requestResult<JobSource|undefined>(store.get(sourceKey(planId,msg.id))),
+        requestResult<Message|undefined>(tx.objectStore('messages').get(msg.id)),
+        requestResult(store.get(evidenceKey(planId,msg.id))),
+    ]);
+    if(!row?.jobCopy || row.archived || row.planId!==planId || row.message!==msg.id || row.role!==msg.charId ||
+        !current || !currentSource(row,current) || !currentSource(row,msg) || current.content!==msg.content)return;
+    const live=fileReference(current);
+    if(!live || live.some((id,i)=>id!==ref[i]))return;
+    if(evidence?.jobCopy!==row.jobCopy || !Array.isArray(evidence.pieces) || evidence.pieces.length!==1)return;
+    const piece=evidence.pieces[0];
+    if(typeof piece?.text!=='string' || !piece.text.trim() || Object.keys(piece).length!==1)return;
+    const identity=await jobFileIdentity(planId,current);
+    if(identity && await jobTextHash(identity+piece.text)===row.jobCopy)return piece.text;
 }
 
 function unreadable(msg:Message) {
@@ -387,7 +425,7 @@ export async function prepareJobRetry(db:IDBDatabase,scope:JobDelivery,ids:numbe
         };
     });
     const missing:number[]=[];
-    for(const msg of documents)if(!await jobDocumentText(msg))missing.push(msg.id);
+    for(const msg of documents)if(!await jobDocumentText(msg,scope.plan))missing.push(msg.id);
     if(!missing.length)return valid;
     await flagSources(db,scope.plan,scope.role,scope.revision,missing,'没有找到当前角色可读的附件正文');
     return valid.filter(id=>!missing.includes(id));

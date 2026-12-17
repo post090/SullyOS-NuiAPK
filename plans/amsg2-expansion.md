@@ -66,7 +66,7 @@
 |---|---|
 | 新增代跑任务种类 | `worker/amsg/src/fireKinds.ts` 里的 `cloud-gen`：从独立命名空间 `amsg:cloud-gen` 读出本机传上来的消息，原样交给模型；结果一律存附件（`storeAttachment`），`emitResult` 只带引用，不按大小分支 |
 | 推送开关 | 任务上带一个「完成时是否通知」的标记，handler 据此决定 `notification.show`。关掉的只进收件箱、不推送，符合总纲「不想弹的压根不推」 |
-| 立刻开跑 | 代跑任务和即时对话一样建成 `messageType: 'instant'`，落库就回 202，起跳器马上开跑（见下文「立刻开跑：上游 instant」）。用户可以在功能总览关掉「后台任务」（即 cron），而起跳器叫不醒时任务只能等 cron，所以客户端看响应里的 `dispatch`：不是 `kicked` 就撤回任务、在本机生成（交任务时页面一定开着）。代跑种类不做生成重试，失败了交给用户或下次触发重来，也就不靠 cron 捞重试 |
+| 立刻开跑 | 代跑任务建成 `messageType: 'instant'`。只有服务器确认撤回未领取的原任务，才转本机。定时触发可能和撤回同时发生，以同一行上先提交的操作为准。代跑不重复生成 |
 | 排队分组 | 调度器的串行分组键是 `charId#kind`，代跑要再带上用途。上游的分组串行跨调用也生效：同组已有一条在跑时，起跳器那一跳领不到租约，任务原样留着等下一跳 cron。所以同一角色同一用途同时只交一份（客户端在飞登记表把关），不同用途分开排，一次 24000 token 的人格模拟就堵不住日程 |
 | 消息内容类型 | `KindFirePlan` 的 `content` 现在只收纯文本，见面这类带图的入口要扩成数组 |
 | 不做的 | 不改 D1 表结构，不给 `message_type` 加枚举值，不加任务生命周期 hook |
@@ -96,7 +96,7 @@
 1. 入口照原样拼好请求（`buildCharacterRequest` 的输出、温度、输出上限），调 `utils/cloudGen/submit.ts` 的 `trySubmitCloudGeneration`。
 2. 过门：这套 API 配齐 → 2.0 开着 → 这个功能的「云端生成」开着 → Worker 的 `/config-check` 报 `cloudGen` 和 `instantBackground` → 这个角色这个功能没有在飞的。Worker 问不到时先看在飞（同门牌整理）。
 3. 发请求之前先在在飞登记表记一条 running，并在 API 调用记录里挂一笔「云端生成中」。任务的 uuid 由客户端先定好，答复丢在路上时也查得到、取消得了。
-4. 交任务：输入进 `amsg:cloud-gen`，凭据进 `char:<id>/gen-<用途>` 那一行（每次覆盖，不看本机底账），任务建成 `messageType: 'instant'`。响应的 `dispatch` 不是 `kicked` 就取消任务、撤掉输入，返回 `local`。
+4. 交任务：输入进 `amsg:cloud-gen`，凭据进 `char:<id>/gen-<用途>` 那一行（每次覆盖，不看本机底账），任务建成 `messageType: 'instant'`。编号匹配但 `dispatch` 明确为 `kick_failed` 或 `not_configured` 时，只尝试撤回未领取的任务。`POST /withdraw-queued` 返回同一编号方可撤输入并返回 `local`，否则按原编号等待补收。
 5. Worker（`worker/amsg/src/cloudGenFire.ts`）原样调模型，把正文、思考、结束原因存成附件，`emitResult` 送回引用和用量；完成通知开着时带客户端给的文案，关着就 `show: false`。fire 收尾时删输入；没送出成功结果的（模型报错、超时、输入不在了）补一条 `ok: false`。
 6. 结果经 `utils/amsgResults.ts` 到 `utils/cloudGen/results.ts`：查底账 → 读附件 → 拼回 `{ choices: [{ message: { content, reasoning_content }, finish_reason }], usage }` → 交给落地函数 → 登记表、底账、调用记录、埋点一起收尾。读附件或落地抛错就不销账，下次上线再来。
 
@@ -121,7 +121,7 @@
 | 同一角色同一功能同时只许一份在飞，第二次返回 `busy` | 上游分组串行跨调用也生效，第二份会被租约挡下、等 cron；两份结果先后落地也会互相盖 |
 | 分组键 `charId#cloud-gen#用途` | 不同功能分开排，一次 24000 token 的人格模拟挡不住日程 |
 | 代跑不做生成重试，失败当场送回 | 客户端有一条 running 在等，不靠 cron 捞重试；cron 可能被用户关着 |
-| `dispatch` 不是 `kicked` 就转本机 | 交任务时页面一定开着，本机生成是诚实的退路；留着它只能等 cron |
+| 已交付的代跑任务没有立即启动 | 仅在确认未执行并撤回后改为本机生成。普通取消、超时、编号不符和任务已消失均不能证明未执行 |
 | 结果一律走附件 | 人格模拟一份就超过推送 3993 字节的上限，一条路比按大小分两条好维护 |
 | 输入用独立命名空间 | beforeFire 每次都要整个命名空间读出来解密，代跑输入是整份上下文，跟门牌整理挤在一起会拖慢每一次门牌整理 |
 | 凭据行按用途分开、每次覆盖 | 各功能用的 API 不同（人格模拟用查手机独立 API），`chat` 那一行是带思考后缀的对话 API，不能借用；本机底账靠不住 |

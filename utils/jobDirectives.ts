@@ -4,7 +4,7 @@ export {nextInterviewTs,waitingDays} from './jobActions';
 import { getCalendarDayDifference, getLocalDateKey } from './localDate';
 import {finishJobBatch,currentJobBatch,jobRetryScope} from './jobQueue';
 import type {JobEvidenceReply,JobEvidenceRequest} from './jobEvidenceInput';
-import {currentSource,jobDocumentText,isPendingSource, targets, type JobChatTask, type JobWrite} from './jobInbox';
+import {currentSource,jobDocumentText,jobTextHash,isPendingSource, targets, type JobChatTask, type JobWrite} from './jobInbox';
 
 /**
  * 上岸计划 · 单聊侧指令执行器（照 memos.ts 的 parse/apply 分工）。
@@ -174,11 +174,6 @@ const FIELD_LABEL: Record<JobSettableField, string> = {
  * 不含 JD / notes 正文 / 简历 / 档案详情 → 聊求职不分散注意力，需要详情用 [[JOB_VIEW]]。
  * 岗位代号和笔记标题是精确匹配的前提，必须注入。
  */
-async function attachmentHash(text:string){
-    const value=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(text));
-    return Array.from(new Uint8Array(value),n=>n.toString(16).padStart(2,'0')).join('');
-}
-
 export async function checkJobTask(task:JobChatTask){
     const plan=activePlan(await DB.getJobPlans());
     const scope=accessFor(plan,task.role,true,loadJhSettings());
@@ -283,9 +278,9 @@ export async function buildJobHuntPromptBlock(charId: string, task?: JobChatTask
                 const prepared='evidence' in task && task.evidence.get(row.message);
                 if(prepared)sourceMessages.push(prepared);
                 else if(original.type==='collaboration_file'){
-                    const text=await jobDocumentText(original);
+                    const text=await jobDocumentText(original,plan.id);
                     if(!text)throw new Error('资料 #'+row.message+' 未找到已授权的正文');
-                    if(task.attachments)task.attachments[row.message]=await attachmentHash(text);
+                    if(task.attachments)task.attachments[row.message]=await jobTextHash(text);
                     sourceMessages.push({...original,type:'text',content:maskJobText(text,positions,access.aiPerms.posSalary)});
                 }else sourceMessages.push(original);
             }
@@ -645,8 +640,8 @@ export async function applyJobDirectives(
                     const expected=task.attachments[id];
                     if(!expected)continue;
                     const original=await DB.getMessageById(id);
-                    const text=original && original.charId===charId && await jobDocumentText(original);
-                    if(!text || await attachmentHash(text)!==expected)throw new Error('附件正文已撤回或修改，请重新核对');
+                    const text=original && original.charId===charId && await jobDocumentText(original,planId);
+                    if(!text || await jobTextHash(text)!==expected)throw new Error('附件正文已撤回或修改，请重新核对');
                 }
                 if (writes.some(w=>w.before && blockedFields(w.before,w.after).length)) {
                     if (writes.length!==1) throw new Error('多岗位资料有冲突，请分开核对');

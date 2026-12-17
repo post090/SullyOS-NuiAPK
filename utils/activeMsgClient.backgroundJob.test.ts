@@ -41,7 +41,7 @@ vi.mock('./activeMsgStore', () => ({
   },
 }));
 
-import { ActiveMsgClient, forgetBackgroundJobProbe } from './activeMsgClient';
+import { ActiveMsgClient, forgetBackgroundJobProbe, mayHaveCreatedBackgroundJob } from './activeMsgClient';
 import { forgetAllCredIds } from './amsgLlmCredentials';
 
 const capturedPayloads: any[] = [];
@@ -260,6 +260,30 @@ describe('代跑任务的额外字段', () => {
     const statePayload = capturedPayloads.find((p) => Array.isArray(p?.entries)) ?? null;
     const putArgs = reiClient.putClientState.mock.calls.flat();
     expect(JSON.stringify(putArgs) + JSON.stringify(statePayload)).toContain('amsg:cloud-gen');
+  });
+
+  it.each([
+    [202, {}, true],
+    [409, {success:false,error:{code:'TASK_UUID_CONFLICT'}}, true],
+    [500, {success:false,error:{code:'TASK_CREATE_FAILED'}}, true],
+    [503, {success:false,error:{code:'LLM_CREDENTIALS_LOOKUP_FAILED'}}, false],
+    [400, {success:false,error:{code:'INVALID_PAYLOAD_FORMAT'}}, false],
+  ] as const)('创建回执 %i %j 分清拒收与仍可能已创建', async (status, body, uncertain) => {
+    vi.stubGlobal('fetch',vi.fn(async()=>Response.json(body,{status})));
+    const error=await scheduleGen().catch(e=>e);
+    expect(error).toBeInstanceOf(Error);
+    expect(mayHaveCreatedBackgroundJob(error)).toBe(uncertain);
+  });
+
+  it('安全撤回只认当前编号的回执', async () => {
+    const uuid='6f1c2e8a-3b4d-4c5e-9f60-718293a4b5c6';
+    for(const withdrawn of [null,'other',uuid]){
+      const post=vi.fn(async()=>Response.json({success:true,data:{withdrawn}}));
+      vi.stubGlobal('fetch',post);
+      expect(await ActiveMsgClient.withdrawQueuedJob(uuid)).toBe(withdrawn===uuid);
+      expect(post).toHaveBeenCalledWith(expect.stringContaining('/withdraw-queued'),
+        expect.objectContaining({method:'POST',body:JSON.stringify({uuid})}));
+    }
   });
 
   it('凭据行每次都传，不看指纹底账', async () => {

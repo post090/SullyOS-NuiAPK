@@ -1,4 +1,5 @@
 import type { Message } from '../../types';
+import { lockMemoryForTurnRevision } from './turnLock';
 import { openDB } from '../db';
 import { commitWaterlineCalibration, WaterlineChangedError } from './highWaterMark';
 import type { MemoryNode } from './types';
@@ -32,7 +33,6 @@ export class WaterlineBusyError extends Error {}
 export { WaterlineChangedError };
 
 export async function calibrateWaterline(charId: string, previous: number, messages: Message[]) {
-    const { lockMemoryForTurnRevision } = await import('./pipeline');
     const release = lockMemoryForTurnRevision(charId);
     if (!release) throw new WaterlineBusyError('这个角色正在整理记忆，请等整理结束再校准。');
     try {

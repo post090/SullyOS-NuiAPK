@@ -472,6 +472,7 @@ export const fetchWorkerTickReport = async (): Promise<AmsgTickReportResult> => 
 
 /** probeWorkerVersion 的回执：版本对不对，外加那台 Worker 自动更新的近况。 */
 export interface AmsgWorkerVersionProbe {
+  outboxPreview?: boolean;
   /** ahead = Worker 比 App 新：App 还是缓存的旧构建，刷新页面就对上了，不该去更新 Worker。 */
   state: 'current' | 'outdated' | 'ahead' | 'unknown';
   /** 那台 Worker 自报的版本；老 bundle 不报就是 null。 */
@@ -3410,6 +3411,16 @@ export const ActiveMsgClient = {
       }));
   },
 
+  async withdrawQueuedJob(uuid: string): Promise<boolean> {
+    const config = await ensureWorkerReady();
+    const response = await fetchWithAuth('withdraw-queued', config, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ uuid }),
+    }, '撤回未启动的云端生成');
+    return response?.success === true && response.data?.withdrawn === uuid;
+  },
+
   /**
    * 取消一个远端任务。**幂等**：远端已经没有这一条（一次性任务发完就删行、或在别处
    * 取消过），amsg-server 回 404 `TASK_NOT_FOUND`，那正是取消要达到的终态，算成功并
@@ -4026,7 +4037,7 @@ export const ActiveMsgClient = {
         immediate:!future, ...(future && { firstSendTime:new Date(stop.firstSendTime).toISOString() }),
         metadata:{...payload.metadata, voyageStopIndex:stop.stopIndex ?? index, ...(stop.voyageWakeAt && {voyageWakeAt:stop.voyageWakeAt})} } : payload);
       try {
-        return await fetchWithAuth('schedule-message', globalConfig, {
+        const { status, body } = await fetchWithAuthRaw('schedule-message', globalConfig, {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
@@ -4035,6 +4046,16 @@ export const ActiveMsgClient = {
           },
           body: JSON.stringify(encrypted),
         }, '创建后台任务');
+        if (params.kind === 'cloud-gen' && body?.success !== true) {
+          const code = body?.error?.code;
+          const beforeCreate = code === 'PUSH_SUBSCRIPTION_LOOKUP_FAILED' || code === 'LLM_CREDENTIALS_LOOKUP_FAILED'
+            || code === 'PUSH_SUBSCRIPTION_NOT_SUPPORTED' || code === 'LLM_CREDENTIALS_NOT_SUPPORTED' || code === 'VAPID_CONFIG_ERROR';
+          const rejected = status >= 400 && status < 500 && status !== 408 && code !== 'TASK_UUID_CONFLICT';
+          if (body?.success !== false || !code || !(rejected || beforeCreate)) {
+            throw new Error('云端任务回执待核对');
+          }
+        }
+        return body;
       } catch (error) {
         // 请求发出去了却没等到答复（断网、超时、连接被掐）：这条任务可能已经在远端建
         // 起来了。挂个标记交给调用方，别让它把这种情形当成「没交出去」——见
@@ -4751,10 +4772,11 @@ export const ActiveMsgClient = {
       const deployed = typeof body?.data?.workerVersion === 'string' ? body.data.workerVersion : null;
       const autoUpdate = parseSelfUpdateReport(body?.data?.selfUpdate);
       const channel = parseAmsgBundleChannel(body?.data?.bundleChannel);
-      if (!deployed) return { state: 'outdated', deployed: null, expected, autoUpdate, channel };
-      if (deployed === expected) return { state: 'current', deployed, expected, autoUpdate, channel };
+      const capability = body?.data?.outboxPreview === true ? { outboxPreview: true } : {};
+      if (!deployed) return { state: 'outdated', deployed: null, expected, autoUpdate, channel, ...capability };
+      if (deployed === expected) return { state: 'current', deployed, expected, autoUpdate, channel, ...capability };
       const order = compareBundleVersions(deployed, expected);
-      return { state: order !== null && order > 0 ? 'ahead' : 'outdated', deployed, expected, autoUpdate, channel };
+      return { state: order !== null && order > 0 ? 'ahead' : 'outdated', deployed, expected, autoUpdate, channel, ...capability };
     } catch {
       return { state: 'unknown', deployed: null, expected, autoUpdate: null, channel: null };
     } finally {

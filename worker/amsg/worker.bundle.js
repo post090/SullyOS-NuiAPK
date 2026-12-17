@@ -227,6 +227,14 @@ var init_proxyWorker = __esm({
   }
 });
 
+// utils/amsgModelTarget.ts
+var init_amsgModelTarget = __esm({
+  "utils/amsgModelTarget.ts"() {
+    "use strict";
+    init_define_import_meta_env();
+  }
+});
+
 // utils/amsgToolPack.ts
 var AMSG_TOOL_PACK_KEY, AMSG_GLOBAL_NAMESPACE, AMSG_TOOL_CONFIG_KEY, parseToolPack, parseToolConfig;
 var init_amsgToolPack = __esm({
@@ -236,6 +244,7 @@ var init_amsgToolPack = __esm({
     init_characterWeather();
     init_weatherSources();
     init_proxyWorker();
+    init_amsgModelTarget();
     AMSG_TOOL_PACK_KEY = "tool_pack";
     AMSG_GLOBAL_NAMESPACE = "amsg:global";
     AMSG_TOOL_CONFIG_KEY = "tool_config";
@@ -5507,7 +5516,7 @@ async function cancelled(ctx, s) {
   if (!ctx.readState) throw new Error("\u65C5\u884C\u670D\u52A1\u7F3A\u5C11\u8BFB\u53D6\u5B58\u50A8\u7684\u80FD\u529B");
   return (await ctx.readState(s.ns)).some((row) => row.key === "cancelled" || row.key.startsWith("handoff:"));
 }
-async function schedule(ctx, s, i, when, uuid) {
+async function schedule(ctx, s, i, when, uuid2) {
   if (!ctx.scheduleTask) throw new Error("\u65C5\u884C\u670D\u52A1\u5C1A\u672A\u652F\u6301\u9884\u7EA6\u4E0B\u4E00\u7AD9");
   if (await cancelled(ctx, s)) return;
   const firstSendTime = new Date(Math.max(when, Date.now() + MIN_SCHEDULE_LEAD_MS + 1e3)).toISOString();
@@ -5516,7 +5525,7 @@ async function schedule(ctx, s, i, when, uuid) {
     recurrenceType: "none",
     messageType: "auto",
     messageSubtype: AMSG_BACKGROUND_JOB_SUBTYPE,
-    uuid,
+    uuid: uuid2,
     tzId: s.job.timeZone,
     metadata: { amsgKind: VOYAGE_STOP_KIND, amsgJobId: s.job.jobId, charId: s.job.charId, voyageStopIndex: i }
   });
@@ -5867,6 +5876,11 @@ function checkRevision(remaining, next, changes = []) {
     if (row.to !== null) used.add(row.to);
     byId.set(row.stopIndex, row);
   }
+  if (!changes.length && next.length && next.length === remaining.length && !remaining.some((s) => s.place === next[0].place)) {
+    const { stopIndex } = remaining[0];
+    byId.set(stopIndex, { stopIndex, to: 0 });
+    used.add(0);
+  }
   const missing = [];
   for (const stop of remaining) {
     if (byId.has(stop.stopIndex)) continue;
@@ -5877,9 +5891,7 @@ function checkRevision(remaining, next, changes = []) {
       byId.set(stop.stopIndex, { stopIndex: stop.stopIndex, to });
     }
   }
-  if (!changes.length && missing.length === 1 && missing[0] === remaining[0] && !used.has(0) && next.length === used.size + 1) {
-    byId.set(missing[0].stopIndex, { stopIndex: missing[0].stopIndex, to: 0 });
-  } else if (missing.length) {
+  if (missing.length) {
     throw new Error("\u8865\u7A3F\u9057\u6F0F\u4E86" + missing.map((s) => "\u7B2C" + s.day + "\u5929\u7684" + (s.reviewLabel || s.place)).join("\u3001") + "\u3002\u8BF7\u4FDD\u7559\u8FD9\u4E9B\u7AD9\uFF0C\u66FF\u6362\u6216\u53D6\u6D88\u8BF7\u5728 revisionStops \u9010\u7AD9\u6CE8\u660E\u3002");
   }
   return remaining.map((s) => {
@@ -6310,7 +6322,7 @@ async function settleRevisionCall(ctx, state) {
 // utils/amsgStoppedReply.ts
 init_define_import_meta_env();
 var STOPPED_REPLY_KEY_PREFIX = "chat_stop:";
-var stoppedReplyKey = (uuid) => `${STOPPED_REPLY_KEY_PREFIX}${uuid}`;
+var stoppedReplyKey = (uuid2) => `${STOPPED_REPLY_KEY_PREFIX}${uuid2}`;
 var MAX_CLOUD_STOPPED_REPLY_KEYS = 8;
 var STOPPED_REPLY_CLOUD_TTL_MS = 24 * 60 * 60 * 1e3;
 function reconcileStoppedReplies(log, rows) {
@@ -8208,13 +8220,13 @@ function isValidPushEndpoint(endpoint) {
   const host = url.hostname;
   return host !== "localhost" && !host.endsWith(".localhost") && !host.startsWith("[") && !/^\d{1,3}(?:\.\d{1,3}){3}$/.test(host);
 }
-function isValidUUID(uuid) {
+function isValidUUID(uuid2) {
   const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-  return uuidRegex.test(uuid);
+  return uuidRegex.test(uuid2);
 }
-function isValidUUIDv4(uuid) {
+function isValidUUIDv4(uuid2) {
   const uuidV4Regex = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-  return uuidV4Regex.test(uuid);
+  return uuidV4Regex.test(uuid2);
 }
 var SPLIT_PATTERN_MAX_LENGTH = 200;
 var SPLIT_PATTERN_MAX_ITEMS = 10;
@@ -9709,10 +9721,10 @@ async function runAgenticFire({ task, decryptedPayload, userKey, ctx }) {
   });
   const maxScheduledTasksPerFire = Number.isInteger(ctx.maxScheduledTasksPerFire) && ctx.maxScheduledTasksPerFire >= 0 ? ctx.maxScheduledTasksPerFire : DEFAULT_MAX_SCHEDULED_TASKS_PER_FIRE;
   let scheduledTaskCount = 0;
-  async function readExistingTask(uuid) {
+  async function readExistingTask(uuid2) {
     if (!ctx.db || typeof ctx.db.getTaskByUuid !== "function") return null;
     try {
-      const row = await ctx.db.getTaskByUuid(uuid, task.user_id);
+      const row = await ctx.db.getTaskByUuid(uuid2, task.user_id);
       if (!row) return null;
       const payload = JSON.parse(await decryptFromStorage(row.encrypted_payload, userKey));
       return projectTask(row, payload, { includeMetadata: true });
@@ -9794,8 +9806,8 @@ async function runAgenticFire({ task, decryptedPayload, userKey, ctx }) {
     if (!metadata || typeof metadata !== "object" || Array.isArray(metadata)) {
       throw new TypeError("scheduleTask: metadata \u5FC5\u987B\u662F\u666E\u901A\u5BF9\u8C61\uFF08\u6574\u4F53\u66FF\u6362\u5F53\u524D\u4EFB\u52A1\u7684 metadata\uFF0C\u4E0D\u505A\u6DF1\u5408\u5E76\uFF09");
     }
-    const uuid = options.uuid == null ? randomUUID() : options.uuid;
-    if (typeof uuid !== "string" || !uuid.trim()) {
+    const uuid2 = options.uuid == null ? randomUUID() : options.uuid;
+    if (typeof uuid2 !== "string" || !uuid2.trim()) {
       throw new TypeError("scheduleTask: uuid \u5FC5\u987B\u662F\u975E\u7A7A\u5B57\u7B26\u4E32");
     }
     const fullTaskData = {
@@ -9865,7 +9877,7 @@ async function runAgenticFire({ task, decryptedPayload, userKey, ctx }) {
     try {
       created = await ctx.db.createTask({
         user_id: task.user_id,
-        uuid,
+        uuid: uuid2,
         encrypted_payload: encryptedPayload,
         next_send_at: nextSendAt,
         message_type: messageType
@@ -9875,8 +9887,8 @@ async function runAgenticFire({ task, decryptedPayload, userKey, ctx }) {
         return {
           created: false,
           reason: "duplicate",
-          uuid,
-          task: await readExistingTask(uuid)
+          uuid: uuid2,
+          task: await readExistingTask(uuid2)
         };
       }
       throw error;
@@ -9890,17 +9902,17 @@ async function runAgenticFire({ task, decryptedPayload, userKey, ctx }) {
     return {
       created: true,
       id: created.id ?? null,
-      uuid: created.uuid ?? uuid,
+      uuid: created.uuid ?? uuid2,
       nextSendAt: created.next_send_at ?? nextSendAt,
       task: projectTask({ status: "pending", next_send_at: nextSendAt, ...created }, fullTaskData, { includeMetadata: true })
     };
   };
-  const cancelTask = async (uuid) => {
+  const cancelTask = async (uuid2) => {
     throwIfCancelled();
-    if (typeof uuid !== "string" || !uuid.trim()) {
+    if (typeof uuid2 !== "string" || !uuid2.trim()) {
       throw new TypeError("cancelTask(uuid) \u9700\u8981\u975E\u7A7A\u5B57\u7B26\u4E32 uuid");
     }
-    if (task.uuid != null && uuid === task.uuid) {
+    if (task.uuid != null && uuid2 === task.uuid) {
       throw new RangeError(
         "cancelTask: \u4E0D\u80FD\u53D6\u6D88\u5F53\u524D\u6B63\u5728 fire \u7684\u4EFB\u52A1\u2014\u2014\u8FD9\u6761\u7684\u6536\u5C3E\u5F52 run-tick \u7BA1\u3002\u8FD9\u6B21\u4E0D\u60F3\u53D1\u7684\u8BDD\uFF0C\u7528 onBeforeFire \u7684 { skip: true } \u6216 onLLMOutput \u7684 'skip-push'\u3002"
       );
@@ -9912,18 +9924,18 @@ async function runAgenticFire({ task, decryptedPayload, userKey, ctx }) {
       );
     }
     throwIfCancelled();
-    const cancelled2 = await ctx.db.deleteTaskByUuid(uuid, task.user_id);
+    const cancelled2 = await ctx.db.deleteTaskByUuid(uuid2, task.user_id);
     if (cancelled2) {
-      await discardUndeliveredPushesForTask({ db: ctx.db, userId: task.user_id, taskUuid: uuid });
+      await discardUndeliveredPushesForTask({ db: ctx.db, userId: task.user_id, taskUuid: uuid2 });
     }
     return { cancelled: !!cancelled2 };
   };
-  const renewTask = async (uuid, nextSendAt) => {
+  const renewTask = async (uuid2, nextSendAt) => {
     throwIfCancelled();
-    if (typeof uuid !== "string" || !uuid.trim()) {
+    if (typeof uuid2 !== "string" || !uuid2.trim()) {
       throw new TypeError("renewTask(uuid, nextSendAt) \u9700\u8981\u975E\u7A7A\u5B57\u7B26\u4E32 uuid");
     }
-    if (task.uuid != null && uuid === task.uuid) {
+    if (task.uuid != null && uuid2 === task.uuid) {
       throw new RangeError("renewTask: \u4E0D\u80FD\u6539\u5F53\u524D\u6B63\u5728 fire \u7684\u4EFB\u52A1\u2014\u2014\u8FD9\u6761\u7684\u6392\u671F\u63A8\u8FDB\u5F52 run-tick \u7BA1");
     }
     if (typeof nextSendAt !== "string" || !nextSendAt.trim()) {
@@ -9945,22 +9957,22 @@ async function runAgenticFire({ task, decryptedPayload, userKey, ctx }) {
         { code: "AGENTIC_RENEW_UNSUPPORTED" }
       );
     }
-    const row = await ctx.db.getTaskByUuid(uuid, task.user_id);
+    const row = await ctx.db.getTaskByUuid(uuid2, task.user_id);
     if (!row) return { renewed: false, reason: "not_found" };
     const payload = JSON.parse(await decryptFromStorage(row.encrypted_payload, userKey));
     const nextSendAtIso = sendAt.toISOString();
     const encrypted = await encryptForStorage(JSON.stringify({ ...payload, firstSendTime: nextSendAtIso }), userKey);
     throwIfCancelled();
-    const updated = await ctx.db.updateTaskByUuid(uuid, task.user_id, encrypted, {
+    const updated = await ctx.db.updateTaskByUuid(uuid2, task.user_id, encrypted, {
       next_send_at: nextSendAtIso,
       retry_count: 0,
       ...typeof ctx.db.claimTask === "function" ? { retry_after: null } : {}
     });
     if (!updated) {
-      const stillPending = await ctx.db.getTaskByUuid(uuid, task.user_id);
+      const stillPending = await ctx.db.getTaskByUuid(uuid2, task.user_id);
       return { renewed: false, reason: stillPending ? "in_flight" : "not_found" };
     }
-    return { renewed: true, uuid, nextSendAt: nextSendAtIso, task: projectTask(
+    return { renewed: true, uuid: uuid2, nextSendAt: nextSendAtIso, task: projectTask(
       { ...row, next_send_at: nextSendAtIso, retry_count: 0 },
       payload,
       { includeMetadata: true }
@@ -10764,8 +10776,8 @@ function createCloudGuardedAdapter(db, {
   }
   wrap(
     "updateTaskByUuid",
-    async (uuid, userId, encryptedPayload, extraFields) => {
-      const existing = await db.getTaskByUuid(uuid, userId);
+    async (uuid2, userId, encryptedPayload, extraFields) => {
+      const existing = await db.getTaskByUuid(uuid2, userId);
       if (!existing) return null;
       const key = await keyFor(userId);
       const originalPayload = JSON.parse(
@@ -10802,7 +10814,7 @@ function createCloudGuardedAdapter(db, {
         else delete payload.metadata.cloudOwner;
       }
       return db.updateTaskByUuid(
-        uuid,
+        uuid2,
         userId,
         await encryptForStorage(JSON.stringify(payload), key),
         extraFields,
@@ -11243,14 +11255,14 @@ async function cleanupExpiredClientState(ctx) {
     console.warn("[amsg-server] cleanupClientState \u5931\u8D25\uFF08\u5DF2\u5FFD\u7565\uFF09:", error && error.message);
   }
 }
-async function runTask(ctx, uuid, options = {}) {
-  if (typeof uuid !== "string" || !uuid.trim()) {
+async function runTask(ctx, uuid2, options = {}) {
+  if (typeof uuid2 !== "string" || !uuid2.trim()) {
     throw new TypeError("runTask(ctx, uuid) requires a non-empty uuid string");
   }
-  const task = await ctx.db.getTaskByUuidOnly(uuid);
+  const task = await ctx.db.getTaskByUuidOnly(uuid2);
   if (!task) {
     if (typeof ctx.db.getTaskStatusByUuidOnly === "function") {
-      const settled = await ctx.db.getTaskStatusByUuidOnly(uuid);
+      const settled = await ctx.db.getTaskStatusByUuidOnly(uuid2);
       if (settled) return { ran: false, reason: "already_settled", status: settled.status };
     }
     return { ran: false, reason: "not_found" };
@@ -13295,10 +13307,10 @@ var D1Adapter = class {
         throw Object.assign(new Error("Cloud resource ownership changed"), { code: "CLOUD_RESOURCE_CHANGED", status: 409 });
       }
       if (/cloud_owner_guard/.test(error.message || "")) {
-        const denied = new Error("Cloud owner is retired or generation changed");
-        denied.code = "CLOUD_OWNER_RETIRED";
-        denied.status = 409;
-        throw denied;
+        const denied2 = new Error("Cloud owner is retired or generation changed");
+        denied2.code = "CLOUD_OWNER_RETIRED";
+        denied2.status = 409;
+        throw denied2;
       }
       throw error;
     }
@@ -13837,21 +13849,21 @@ var D1Adapter = class {
     ).bind(id).first();
     return { ...row, superseded };
   }
-  async getTaskByUuid(uuid, userId) {
+  async getTaskByUuid(uuid2, userId) {
     return this._db.prepare(
       `SELECT ${TASK_DETAIL_COLUMNS}
        FROM scheduled_messages
        WHERE uuid = ? AND user_id = ? AND status = 'pending'
        LIMIT 1`
-    ).bind(uuid, userId).first();
+    ).bind(uuid2, userId).first();
   }
-  async getTaskByUuidOnly(uuid) {
+  async getTaskByUuidOnly(uuid2) {
     return this._db.prepare(
       `SELECT ${TASK_DELIVERY_COLUMNS}
        FROM scheduled_messages
        WHERE uuid = ? AND status = 'pending'
        LIMIT 1`
-    ).bind(uuid).first();
+    ).bind(uuid2).first();
   }
   /**
    * 这条 uuid 现在是什么状态——不限用户，也不限状态（getTaskByUuidOnly 只看
@@ -13860,10 +13872,10 @@ var D1Adapter = class {
    * @param {string} uuid
    * @returns {Promise<{ status: string }|null>}
    */
-  async getTaskStatusByUuidOnly(uuid) {
+  async getTaskStatusByUuidOnly(uuid2) {
     const row = await this._db.prepare(
       "SELECT status FROM scheduled_messages WHERE uuid = ? LIMIT 1"
-    ).bind(uuid).first();
+    ).bind(uuid2).first();
     return row ? { status: row.status } : null;
   }
   // options.leaseToken 见 interface.js：带上时只改仍持有这份租约的行，改不到
@@ -13906,7 +13918,7 @@ var D1Adapter = class {
    * ——用户以为改期生效了，实际什么都没留下。正文这类字段不受这道门约束：它们
    * 只影响以后的触发，收尾那边本来就不会覆盖（见 run-tick 的收尾守卫）。
    */
-  async updateTaskByUuid(uuid, userId, encryptedPayload, extraFields, cloudGuard = null) {
+  async updateTaskByUuid(uuid2, userId, encryptedPayload, extraFields, cloudGuard = null) {
     const now = this._now();
     const sets = ["encrypted_payload = ?", "updated_at = ?"];
     const values = [encryptedPayload, now];
@@ -13919,7 +13931,7 @@ var D1Adapter = class {
         values.push(key === "next_send_at" ? this._iso(value) : value);
       }
     }
-    values.push(uuid, userId);
+    values.push(uuid2, userId);
     let leaseGate = "";
     if (extraFields && Object.prototype.hasOwnProperty.call(extraFields, "next_send_at")) {
       leaseGate = " AND (lease_until IS NULL OR lease_until <= ?)";
@@ -13931,7 +13943,7 @@ var D1Adapter = class {
     ).bind(...values);
     const [res] = await this._cloudBatch([statement], userId, [cloudGuard]);
     if (!res.meta.changes) return null;
-    return { uuid, updated_at: now };
+    return { uuid: uuid2, updated_at: now };
   }
   async deleteTaskById(taskId, options = {}) {
     const values = [taskId];
@@ -13943,10 +13955,10 @@ var D1Adapter = class {
     const res = await this._db.prepare(`DELETE FROM scheduled_messages WHERE id = ?${tokenGate}`).bind(...values).run();
     return res.meta.changes > 0;
   }
-  async deleteTaskByUuid(uuid, userId) {
+  async deleteTaskByUuid(uuid2, userId) {
     const res = await this._db.prepare(
       "DELETE FROM scheduled_messages WHERE uuid = ? AND user_id = ?"
-    ).bind(uuid, userId).run();
+    ).bind(uuid2, userId).run();
     return res.meta.changes > 0;
   }
   async getPendingTasks(limit = 50) {
@@ -14111,10 +14123,10 @@ var D1Adapter = class {
     ).bind(cutoff).run();
     return res.meta.changes || 0;
   }
-  async getTaskStatus(uuid, userId) {
+  async getTaskStatus(uuid2, userId) {
     const row = await this._db.prepare(
       "SELECT status FROM scheduled_messages WHERE uuid = ? AND user_id = ? LIMIT 1"
-    ).bind(uuid, userId).first();
+    ).bind(uuid2, userId).first();
     return row ? row.status : null;
   }
   /**
@@ -14125,10 +14137,10 @@ var D1Adapter = class {
    * @param {string} userId
    * @returns {Promise<{ status: string, last_error: string|null }|null>}
    */
-  async getTaskStatusInfo(uuid, userId) {
+  async getTaskStatusInfo(uuid2, userId) {
     const row = await this._db.prepare(
       "SELECT status, last_error FROM scheduled_messages WHERE uuid = ? AND user_id = ? LIMIT 1"
-    ).bind(uuid, userId).first();
+    ).bind(uuid2, userId).first();
     return row ? { status: row.status, last_error: row.last_error ?? null } : null;
   }
   // ── client_state (single-user cloud state mirror) ──────────────────────
@@ -16910,9 +16922,9 @@ var MAX_ALARM_RETRIES = 6;
 function isInstantTickNamespace(namespace) {
   return !!namespace && typeof namespace.get === "function" && typeof namespace.idFromName === "function";
 }
-async function kickInstantTick(namespace, uuid) {
-  const stub = namespace.get(namespace.idFromName(uuid));
-  const res = await stub.fetch("https://amsg-instant-tick/kick", { method: "POST", body: uuid });
+async function kickInstantTick(namespace, uuid2) {
+  const stub = namespace.get(namespace.idFromName(uuid2));
+  const res = await stub.fetch("https://amsg-instant-tick/kick", { method: "POST", body: uuid2 });
   if (!res.ok) throw new Error(`instant \u8D77\u8DF3\u5668\u56DE\u4E86 HTTP ${res.status}`);
 }
 function createInstantTickClass(runTask2) {
@@ -16927,9 +16939,9 @@ function createInstantTickClass(runTask2) {
     }
     /** 叫醒：记下要跑哪条，设一个立刻到期的 alarm，马上返回。 */
     async fetch(request2) {
-      const uuid = (await request2.text()).trim();
-      if (!uuid) return new Response("missing task uuid", { status: 400 });
-      await this.state.storage.put(UUID_KEY, uuid);
+      const uuid2 = (await request2.text()).trim();
+      if (!uuid2) return new Response("missing task uuid", { status: 400 });
+      await this.state.storage.put(UUID_KEY, uuid2);
       if (await this.state.storage.getAlarm() === null) {
         await this.state.storage.setAlarm(Date.now());
       }
@@ -16937,8 +16949,8 @@ function createInstantTickClass(runTask2) {
     }
     /** @param {{ retryCount?: number }} [alarmInfo] - Cloudflare 传进来的重试信息 */
     async alarm(alarmInfo) {
-      const uuid = await this.state.storage.get(UUID_KEY);
-      if (!uuid) return;
+      const uuid2 = await this.state.storage.get(UUID_KEY);
+      if (!uuid2) return;
       let leaseToken = await this.state.storage.get(LEASE_TOKEN_KEY);
       if (!leaseToken) {
         leaseToken = globalThis.crypto.randomUUID();
@@ -16946,7 +16958,7 @@ function createInstantTickClass(runTask2) {
       }
       let result;
       try {
-        result = await runTask2(uuid, this.env, { leaseToken });
+        result = await runTask2(uuid2, this.env, { leaseToken });
       } catch (error) {
         if (alarmInfo && alarmInfo.retryCount >= MAX_ALARM_RETRIES) {
           await this.state.storage.deleteAll();
@@ -16955,10 +16967,10 @@ function createInstantTickClass(runTask2) {
       }
       await this.state.storage.deleteAll();
       if (!result.ran && result.reason !== "not_found") {
-        console.warn(`[amsg single-user] instant \u4EFB\u52A1 ${uuid} \u6CA1\u6709\u8DD1\uFF1A${result.reason}`);
+        console.warn(`[amsg single-user] instant \u4EFB\u52A1 ${uuid2} \u6CA1\u6709\u8DD1\uFF1A${result.reason}`);
       }
       if (result.ran && result.summary?.details?.claimSkippedTasks > 0) {
-        console.warn(`[amsg single-user] instant \u4EFB\u52A1 ${uuid} \u6CA1\u9886\u5230\u79DF\u7EA6\uFF0C\u7559\u7ED9 cron`);
+        console.warn(`[amsg single-user] instant \u4EFB\u52A1 ${uuid2} \u6CA1\u9886\u5230\u79DF\u7EA6\uFF0C\u7559\u7ED9 cron`);
       }
     }
   };
@@ -17041,7 +17053,7 @@ function createSingleUserCloudflareWorker(buildConfig, options = {}) {
     if (typeof cfg.dispatchInstant === "function") return cfg.dispatchInstant;
     const namespace = env ? env[instantTickBinding] : null;
     if (!isInstantTickNamespace(namespace)) return null;
-    return ({ uuid }) => kickInstantTick(namespace, uuid);
+    return ({ uuid: uuid2 }) => kickInstantTick(namespace, uuid2);
   }
   async function resolveConfig(env) {
     const cfg = await buildConfig(env);
@@ -17253,10 +17265,10 @@ function createSingleUserCloudflareWorker(buildConfig, options = {}) {
     }
     return { ...tick, ...await runCleanup() };
   }
-  async function runTask2(uuid, env) {
+  async function runTask2(uuid2, env) {
     const cfg = await resolveConfig(env);
     if (!pushConfigured(cfg)) return { ran: false, reason: "not_configured" };
-    return runTask(buildTickContext(cfg), uuid);
+    return runTask(buildTickContext(cfg), uuid2);
   }
   async function getSchemaVersion2(env) {
     const cfg = await resolveConfig(env);
@@ -17266,22 +17278,22 @@ function createSingleUserCloudflareWorker(buildConfig, options = {}) {
     const cfg = await resolveConfig(env);
     return ensureSchema(cfg.db);
   }
-  async function runInstantTask(uuid, env, options2) {
+  async function runInstantTask(uuid2, env, options2) {
     let stage = "config";
     try {
       const cfg = await resolveConfig(env);
       if (!pushConfigured(cfg)) {
         const cause = summarizeErrorCause(
-          { name: "VapidNotConfigured", message: `VAPID / webpush \u672A\u914D\u7F6E\uFF0Cinstant \u4EFB\u52A1 ${uuid} \u6CA1\u6709\u8DD1` },
+          { name: "VapidNotConfigured", message: `VAPID / webpush \u672A\u914D\u7F6E\uFF0Cinstant \u4EFB\u52A1 ${uuid2} \u6CA1\u6709\u8DD1` },
           "config"
         );
         await reportError({ stage: "config", error: null, cause, path: null });
         return { ran: false, reason: "not_configured" };
       }
       stage = "tick";
-      return await runTask(buildTickContext(cfg), uuid, options2);
+      return await runTask(buildTickContext(cfg), uuid2, options2);
     } catch (error) {
-      console.error(`[amsg single-user] instant \u4EFB\u52A1 ${uuid} \u51FA\u9519:`, error && error.message);
+      console.error(`[amsg single-user] instant \u4EFB\u52A1 ${uuid2} \u51FA\u9519:`, error && error.message);
       await reportError({ stage, error, cause: summarizeErrorCause(error, stage), path: null });
       throw error;
     }
@@ -18544,9 +18556,9 @@ var amsgSarUserSurfaceKey = (clientTaskId) => `sar_user_surface:${clientTaskId}`
 var amsgSarSnapshotKey = (clientTaskId) => `sar_snapshot:${clientTaskId}`;
 var amsgSarSurfaceKey = (clientTaskId, segmentIndex) => `sar_surface:${clientTaskId}:${segmentIndex}`;
 var SAR_SURFACE_BANNER_MAX = 100;
-var clipSarSurfaceBanner = (banner) => {
-  const chars = Array.from(banner);
-  return chars.length <= SAR_SURFACE_BANNER_MAX ? banner : `${chars.slice(0, SAR_SURFACE_BANNER_MAX - 1).join("")}\u2026`;
+var clipSarSurfaceBanner = (banner2) => {
+  const chars = Array.from(banner2);
+  return chars.length <= SAR_SURFACE_BANNER_MAX ? banner2 : `${chars.slice(0, SAR_SURFACE_BANNER_MAX - 1).join("")}\u2026`;
 };
 var isPlainObject2 = (value) => !!value && typeof value === "object" && !Array.isArray(value);
 var isSurfaceSource = (value) => isPlainObject2(value) && typeof value.phase === "string";
@@ -18859,7 +18871,7 @@ function buildScheduledPush(message, build, extraMeta, bannerBody) {
 
 // utils/amsgBundleVersion.ts
 init_define_import_meta_env();
-var AMSG_BUNDLE_VERSION = "2026-12-17.3";
+var AMSG_BUNDLE_VERSION = "2026-12-18";
 
 // worker/amsg/src/reproduction.ts
 async function writeDiagnosticStage(writeState, runId, event, fields = {}) {
@@ -19795,8 +19807,8 @@ var handleInstantChat = async (args) => {
       }
     });
   }
-  const uuid = taskBody?.data?.uuid;
-  if (typeof uuid !== "string" || !uuid) {
+  const uuid2 = taskBody?.data?.uuid;
+  if (typeof uuid2 !== "string" || !uuid2) {
     return fail3(502, "INSTANT_CHAT_TASK_UUID_MISSING", "\u4E0A\u6E38\u6CA1\u6709\u56DE\u4EFB\u52A1 uuid\uFF0C\u65E0\u6CD5\u8DDF\u8E2A\u8FD9\u4E00\u8F6E", {
       step: "schedule-message"
     });
@@ -19810,18 +19822,18 @@ var handleInstantChat = async (args) => {
         code: "INSTANT_CHAT_WORKER_OUTDATED",
         message: "\u5373\u65F6\u5BF9\u8BDD\u9700\u8981\u66F4\u65B0 Worker\uFF1A\u6253\u5F00\u300C\u7CFB\u7EDF\u8BBE\u7F6E \u2192 \u4E3B\u52A8\u6D88\u606F 2.0 \u2192 \u914D\u7F6E\u300D\uFF0C\u70B9\u300C\u66F4\u65B0 Worker\u300D\u3002",
         step: "instant-tick",
-        uuid
+        uuid: uuid2
       }
     });
   }
   if (dispatch === "kick_failed") {
-    console.warn("[amsg:instant-chat] \u53EB\u9192\u8D77\u8DF3\u5668\u5931\u8D25\uFF08\u7B49 cron \u515C\u5E95\uFF09", uuid);
+    console.warn("[amsg:instant-chat] \u53EB\u9192\u8D77\u8DF3\u5668\u5931\u8D25\uFF08\u7B49 cron \u515C\u5E95\uFF09", uuid2);
   } else if (dispatch === void 0) {
-    console.warn("[amsg:instant-chat] \u4EFB\u52A1\u4E0D\u662F instant\uFF0C\u6CA1\u6709\u8D77\u8DF3\uFF0C\u7B49 cron \u6361\uFF08\u9875\u9762\u591A\u534A\u8FD8\u662F\u65E7\u7248\u672C\uFF09", uuid);
+    console.warn("[amsg:instant-chat] \u4EFB\u52A1\u4E0D\u662F instant\uFF0C\u6CA1\u6709\u8D77\u8DF3\uFF0C\u7B49 cron \u6361\uFF08\u9875\u9762\u591A\u534A\u8FD8\u662F\u65E7\u7248\u672C\uFF09", uuid2);
   }
   return json(202, {
     status: "accepted",
-    uuid,
+    uuid: uuid2,
     ...credPayload !== void 0 ? { credentialsSynced: true } : {}
   });
 };
@@ -22901,6 +22913,102 @@ var runAmsgEmotionEval = async (spec, api, chatMessages, charName, timeoutMs = E
   return result.raw ? { ...result, raw: tagHomeSecretEval(result.raw, spec.homeSecretRequestId) } : result;
 };
 
+// worker/amsg/src/outboxPreview.ts
+init_define_import_meta_env();
+
+// utils/vapidGen.ts
+init_define_import_meta_env();
+function bytesToBase64Url2(buf) {
+  const bytes = buf instanceof Uint8Array ? buf : new Uint8Array(buf);
+  let bin = "";
+  for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+  return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+function base64UrlToBytes2(b64u) {
+  const padded = b64u.replace(/-/g, "+").replace(/_/g, "/") + "=".repeat((4 - b64u.length % 4) % 4);
+  const bin = atob(padded);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
+// worker/amsg/src/outboxPreview.ts
+var PAGE = 50;
+var utf83 = new TextEncoder();
+var uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+var denied = { success: false, error: { code: "PREVIEW_DENIED" } };
+function banner(push, charId) {
+  const meta = push?.metadata;
+  if (push?.messageKind !== "content" || push.source !== "scheduled" || push.messageSubtype !== "chat" || meta?.source !== "active_msg_2" || meta.charId !== charId || meta.amsgKind || meta.groupId || meta.amsgAwayMessage || meta.amsgDateLeave || push.messageType !== meta.amsgMode) return;
+  const instant = meta.amsgMode === "instant" && meta.amsgInstantChat === true;
+  const scheduled = !meta.amsgInstantChat && (meta.amsgMode === "auto" || meta.amsgMode === "prompted");
+  if (!instant && !scheduled) return;
+  const notice = push.notification;
+  if (notice?.show === false || notice?.show === "never" || typeof notice?.body !== "string") return;
+  return notice.body.trim();
+}
+async function outboxPreview(request2, env, json) {
+  if (request2.method !== "POST") return json(405, { success: false, error: { code: "METHOD_NOT_ALLOWED" } });
+  const user = request2.headers.get("X-User-Id") || "";
+  const token = request2.headers.get("X-Client-Token") || "";
+  if (!env.AMSG_SERVER_TOKEN?.trim() || !uuid.test(user) || !/^view1\.[\w-]{43}$/.test(token))
+    return json(403, denied);
+  let input;
+  try {
+    input = await request2.json();
+  } catch {
+    return json(400, { success: false, error: { code: "INVALID_PREVIEW" } });
+  }
+  const { charId, version, nonce, since } = input ?? {};
+  if (typeof charId !== "string" || !charId.trim() || /[\u0000-\u001f\u007f]/.test(charId) || typeof version !== "string" || !uuid.test(version) || typeof nonce !== "string" || !uuid.test(nonce) || typeof since !== "number" || !Number.isSafeInteger(since) || since < 0)
+    return json(400, { success: false, error: { code: "INVALID_PREVIEW" } });
+  try {
+    const db = createD1Adapter(env.DB);
+    const namespace = amsgStateNamespace(charId);
+    const accessKey = "outbox_preview:" + version;
+    const [access] = await db.getClientState(user, namespace, { key: accessKey });
+    if (!access) return json(403, denied);
+    const key = await deriveUserEncryptionKey(user, env.AMSG_MASTER_KEY.trim());
+    const raw = await decryptFromStorage(access.value, key);
+    const grant = raw && JSON.parse(raw);
+    const proof = bytesToBase64Url2(await crypto.subtle.digest("SHA-256", utf83.encode(token)));
+    if (grant?.version !== version || typeof grant.proof !== "string" || !await constantTimeEqual2(grant.proof, proof))
+      return json(403, denied);
+    const rows = await db.listUnackedOutbox(user, since, PAGE);
+    const candidates = [];
+    let incomplete = false;
+    for (const row of rows) {
+      if (!row.task_uuid) continue;
+      let push;
+      try {
+        push = JSON.parse(await decryptFromStorage(row.payload, key));
+      } catch {
+        incomplete = true;
+        continue;
+      }
+      const text4 = banner(push, charId);
+      if (text4 && row.message_id === push.messageId)
+        candidates.push({ messageId: row.message_id, text: text4, at: row.created_at, stop: stoppedReplyKey(row.task_uuid) });
+    }
+    const keys = [.../* @__PURE__ */ new Set([accessKey, AMSG_CHAT_PRESENCE_KEY, ...candidates.map((item) => item.stop)])];
+    const state = new Map((await db.getClientState(user, namespace, { keys })).map((r) => [r.key, r.value]));
+    if (state.get(accessKey) !== access.value) return json(403, denied);
+    const presence = state.get(AMSG_CHAT_PRESENCE_KEY);
+    const scene = presence ? parseAmsgChatPresence(await decryptFromStorage(presence, key)) : null;
+    const inPerson = scene?.scene === "date" && isFreshChatPresence(scene, charId, Date.now());
+    const items = inPerson ? [] : candidates.filter((item) => !state.has(item.stop)).map(({ messageId, text: text4, at }) => ({ messageId, text: text4, at }));
+    const next = !inPerson && rows.length === PAGE ? rows[rows.length - 1].id : null;
+    const viewKey = await crypto.subtle.importKey("raw", Uint8Array.from(base64UrlToBytes2(grant.box)), "AES-GCM", false, ["encrypt"]);
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const additionalData = utf83.encode(JSON.stringify(["outbox-preview/1", charId, version, nonce, since]));
+    const body = utf83.encode(JSON.stringify({ items, next, incomplete }));
+    const sealed = await crypto.subtle.encrypt({ name: "AES-GCM", iv, additionalData }, viewKey, body);
+    return json(200, { success: true, data: "v1." + bytesToBase64Url2(iv) + "." + bytesToBase64Url2(sealed) });
+  } catch {
+    return json(500, { success: false, error: { code: "PREVIEW_UNAVAILABLE" } });
+  }
+}
+
 // utils/amsgScheduleResult.ts
 init_define_import_meta_env();
 var SCHEDULE_CHANGE_RESULT_KIND = "schedule-change";
@@ -22945,8 +23053,8 @@ var readPushDisplay = (rawPayload) => {
   const charId = String(payload.charId ?? payload.metadata?.charId ?? "").trim() || void 0;
   return { payload, title, body, charId };
 };
-var utf83 = new TextEncoder();
-var jsonBytes = (text4) => utf83.encode(JSON.stringify(text4)).byteLength - 2;
+var utf84 = new TextEncoder();
+var jsonBytes = (text4) => utf84.encode(JSON.stringify(text4)).byteLength - 2;
 var truncateJsonText = (text4, maxBytes) => {
   if (jsonBytes(text4) <= maxBytes) return text4;
   const budget2 = maxBytes - jsonBytes("\u2026");
@@ -23029,13 +23137,13 @@ function buildThirdPartyClickUrl(baseUrl, charId) {
 
 // worker/amsg/src/nativeFcm.ts
 var accessTokenCache = null;
-var utf84 = new TextEncoder();
+var utf85 = new TextEncoder();
 var bytesToB64u = (bytes) => {
   let binary = "";
   for (const byte of bytes) binary += String.fromCharCode(byte);
   return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
 };
-var textToB64u = (value) => bytesToB64u(utf84.encode(value));
+var textToB64u = (value) => bytesToB64u(utf85.encode(value));
 var pemToPkcs8 = (raw) => {
   const base64 = raw.replace(/\\n/g, "\n").replace(/-----BEGIN PRIVATE KEY-----/g, "").replace(/-----END PRIVATE KEY-----/g, "").replace(/\s+/g, "");
   if (!base64) throw new Error("FCM_SERVICE_ACCOUNT_PRIVATE_KEY \u4E0D\u662F\u6709\u6548\u7684 PKCS#8 PEM");
@@ -23072,7 +23180,7 @@ var fetchFcmAccessToken = async (env) => {
     false,
     ["sign"]
   );
-  const signature = await crypto.subtle.sign("RSASSA-PKCS1-v1_5", key, utf84.encode(unsigned));
+  const signature = await crypto.subtle.sign("RSASSA-PKCS1-v1_5", key, utf85.encode(unsigned));
   const assertion = `${unsigned}.${bytesToB64u(new Uint8Array(signature))}`;
   const response = await fetch("https://oauth2.googleapis.com/token", {
     method: "POST",
@@ -23127,7 +23235,7 @@ var buildFcmMessage = (token, rawPayload) => {
       }
     }
   };
-  const bytes = utf84.encode(JSON.stringify(result)).byteLength;
+  const bytes = utf85.encode(JSON.stringify(result)).byteLength;
   if (bytes > 4e3) throw new Error(`FCM_PAYLOAD_TOO_LARGE: ${bytes} bytes\uFF08\u5B89\u5168\u4E0A\u9650 4000\uFF09`);
   return result;
 };
@@ -24445,7 +24553,7 @@ var raceEmotionEval = (promise, lateNote = "\u8BC4\u4F30\u6CA1\u8D76\u4E0A\u8FD9
   });
 };
 var countCommittedSelfSends = (stash) => {
-  const refundedSends = stash.cancelledTasks.filter((uuid) => stash.plannedSelfSendUuids.includes(uuid)).length;
+  const refundedSends = stash.cancelledTasks.filter((uuid2) => stash.plannedSelfSendUuids.includes(uuid2)).length;
   return countUnansweredSends(stash.selfLog) + stash.plannedSelfSends - refundedSends + stash.scheduledTasks.length + (stash.instant ? 0 : 1);
 };
 var selfScheduleBusyTimes = (stash, nowMs, excludeUuid) => {
@@ -24481,7 +24589,7 @@ var runFireScheduleTool = async (stash, scheduleTask, args, nowMs) => {
     };
   }
   const pendingUuids = new Set(stash.pendingTasks.map((t) => t.taskUuid));
-  const freedSlots = stash.cancelledTasks.filter((uuid2) => pendingUuids.has(uuid2)).length;
+  const freedSlots = stash.cancelledTasks.filter((uuid3) => pendingUuids.has(uuid3)).length;
   const live = stash.pendingTaskCount - freedSlots + stash.scheduledTasks.length;
   if (live >= stash.limits.maxActiveTasks) {
     return {
@@ -24504,8 +24612,8 @@ var runFireScheduleTool = async (stash, scheduleTask, args, nowMs) => {
   if (!rules.ok) return rules;
   parsed.expirePolicy = rules.expirePolicy;
   const seq = stash.selfScheduleSeq;
-  const uuid = buildSelfScheduleUuid(stash.charId, stash.occurrenceMs, seq);
-  const clientTaskId = `${uuid}-c`;
+  const uuid2 = buildSelfScheduleUuid(stash.charId, stash.occurrenceMs, seq);
+  const clientTaskId = `${uuid2}-c`;
   let result;
   try {
     if (stash.firePack && !stash.scheduledTaskInput) {
@@ -24534,7 +24642,7 @@ var runFireScheduleTool = async (stash, scheduleTask, args, nowMs) => {
       // 不写的话上游会继承当前任务的 subtype：即时对话里排的后续会带上 'instant-chat'，
       // 列表投影里就被 classifyTaskRow 当成即时对话——前端看不见、取消不了它。
       messageSubtype: "chat",
-      uuid,
+      uuid: uuid2,
       // 角色自排的循环任务也按角色所在时区的墙钟推进，跟用户在面板排的同一套。
       tzId: stash.tz.tzId,
       metadata: {
@@ -26103,6 +26211,7 @@ var src_default = {
           // 正常，而门牌永远不更新。报的是**这份代码有没有**，不是版本号：自更新永远由
           // 旧代码执行，版本号对上了不代表新逻辑真的在跑。
           backgroundJobs: true,
+          outboxPreview: Boolean(env.AMSG_SERVER_TOKEN?.trim()),
           voyageExecution: true,
           voyageBranches: true,
           voyageCharacterRevisions: true,
@@ -26241,6 +26350,38 @@ var src_default = {
         success: false,
         error: { code: "WORKER_CONFIG_MISSING", message: report.message, missing: report.missing }
       });
+    }
+    if (pathname.endsWith("/withdraw-queued")) {
+      if (method === "OPTIONS") return new Response(null, { status: 204, headers: CORS_HEADERS });
+      if (method !== "POST") return jsonWithCors(405, { success: false, error: { code: "METHOD_NOT_ALLOWED" } });
+      const token = env.AMSG_SERVER_TOKEN?.trim();
+      const userId = request2.headers.get("X-User-Id");
+      if (!userId || token && !await constantTimeEqual2(request2.headers.get("X-Client-Token") ?? "", token)) {
+        return jsonWithCors(401, { success: false, error: { code: "INVALID_CLIENT_TOKEN" } });
+      }
+      const data = await request2.json().catch(() => null);
+      if (typeof data?.uuid !== "string" || !/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(data.uuid)) {
+        return jsonWithCors(400, { success: false, error: { code: "INVALID_TASK_ID" } });
+      }
+      try {
+        const row = await env.DB.prepare(
+          `DELETE FROM scheduled_messages WHERE user_id = ? AND uuid = ?
+           AND message_type = 'instant' AND status = 'pending' AND retry_count = 0
+           AND lease_token IS NULL AND lease_until IS NULL AND retry_after IS NULL
+           AND last_error IS NULL AND created_at = updated_at
+           AND NOT EXISTS (SELECT 1 FROM message_outbox WHERE user_id = ? AND task_uuid = ?)
+           RETURNING uuid`
+        ).bind(userId, data.uuid, userId, data.uuid).first();
+        return jsonWithCors(200, { success: true, data: { withdrawn: row?.uuid ?? null } });
+      } catch {
+        return jsonWithCors(503, { success: false, error: { code: "WITHDRAW_UNCONFIRMED" } });
+      }
+    }
+    if (pathname.endsWith("/outbox/preview")) {
+      if (method === "OPTIONS") return new Response(null, { status: 204, headers: CORS_HEADERS });
+      const result = await outboxPreview(request2, env, jsonWithCors);
+      result.headers.set("Cache-Control", "no-store");
+      return result;
     }
     if (pathname.endsWith("/tick-report")) {
       if (method === "OPTIONS") return new Response(null, { status: 204, headers: CORS_HEADERS });

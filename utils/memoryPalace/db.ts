@@ -93,7 +93,7 @@ async function getAll<T>(storeName: string): Promise<T[]> {
 // ─── MemoryNode CRUD ──────────────────────────────────
 
 /** 读取远程向量配置（轻量，仅 localStorage 读取） */
-function getRemoteVectorConfig(): { enabled: boolean; supabaseUrl: string; supabaseAnonKey: string; initialized: boolean } | null {
+export function getRemoteVectorConfig(): RemoteVectorConfig | null {
     try {
         const raw = localStorage.getItem('os_remote_vector_config');
         if (!raw) return null;
@@ -120,25 +120,107 @@ function syncNodeMetadataToRemote(node: MemoryNode): void {
     }).catch(() => {});
 }
 
+export type VectorizedEntry = {
+    node: MemoryNode;
+    vector: MemoryVector;
+    /** 编辑前的原文快照。null 表示新摘要，提交时该 ID 必须仍为空。 */
+    before?: MemoryNode | null;
+};
+
+// 只应用本次编辑改变的字段。正文或同一字段被并发修改时，放弃旧结果。
+function mergeMemoryEdit(
+    before: MemoryNode | null, draft: MemoryNode, current: MemoryNode | undefined,
+): MemoryNode | undefined {
+    if (before === null) return current ? undefined : draft;
+    if (!current || current.charId !== before.charId || draft.charId !== before.charId
+        || current.content !== before.content || !!current.isBoxSummary !== !!before.isBoxSummary
+        || !!current.archived !== !!before.archived
+        || (before.isBoxSummary && current.eventBoxId !== before.eventBoxId)) return;
+
+    const same = (a: unknown, b: unknown) => a === b
+        || (typeof a === 'object' && typeof b === 'object' && JSON.stringify(a) === JSON.stringify(b));
+    const merged = { ...current };
+    for (const key of Object.keys({ ...before, ...draft }) as (keyof MemoryNode)[]) {
+        if (key === 'embedded' || same(before[key], draft[key])) continue;
+        if (!same(current[key], before[key]) && !same(current[key], draft[key])) {
+            if (key === 'lastAccessedAt') continue;
+            return;
+        }
+        if (key in draft) Object.assign(merged, { [key]: draft[key] });
+        else delete merged[key];
+    }
+    return merged;
+}
+
 export const MemoryNodeDB = {
-    /** A vectorized batch is all-or-nothing: never expose new text with missing/old vectors. */
-    saveVectorizedMany: async (entries: { node: MemoryNode; vector: MemoryVector }[]): Promise<void> => {
-        if (!entries.length) return;
+    /** 编辑、补齐和重建只提交仍匹配原输入的节点。返回本次事务实际写入的向量及对应的最新节点。 */
+    saveVectorizedMany: async (
+        entries: VectorizedEntry[],
+        mode: 'write' | 'missing' | 'rebuild' = 'write',
+    ): Promise<VectorizedEntry[]> => {
+        if (!entries.length) return [];
         const db = await openDB();
+        const committed: VectorizedEntry[] = [];
         await new Promise<void>((resolve, reject) => {
             const tx = db.transaction([STORE_MEMORY_NODES, STORE_MEMORY_VECTORS], 'readwrite');
+            const nodes = tx.objectStore(STORE_MEMORY_NODES);
+            const vectors = tx.objectStore(STORE_MEMORY_VECTORS);
             tx.oncomplete = () => resolve();
             tx.onerror = () => reject(tx.error);
             tx.onabort = () => reject(tx.error || new Error('记忆和向量保存已回滚'));
+            const write = (node: MemoryNode, vector: MemoryVector) => {
+                if (mode !== 'rebuild') nodes.put(node);
+                vectors.put({ ...vector, vector: vecForStorage(vector.vector) });
+                committed.push({ node, vector });
+            };
             try {
-                for (const { node, vector } of entries) {
-                    tx.objectStore(STORE_MEMORY_NODES).put(node);
-                    tx.objectStore(STORE_MEMORY_VECTORS).put({ ...vector, vector: vecForStorage(vector.vector) });
+                for (const { node, vector, before } of entries) {
+                    if (mode === 'write' && before === undefined) {
+                        write(node, vector);
+                        continue;
+                    }
+                    const request = nodes.get(node.id);
+                    request.onsuccess = () => {
+                        let current: MemoryNode | undefined = request.result;
+                        if (before !== undefined) {
+                            current = mergeMemoryEdit(before, node, current);
+                            if (!current) return;
+                        } else if (!current || current.charId !== node.charId || current.content !== node.content
+                            || !!current.isBoxSummary !== !!node.isBoxSummary
+                            || !!current.embedded !== (mode === 'rebuild')) return;
+                        current.embedded = true;
+                        try { write(current, vector); }
+                        catch (error) { tx.abort(); reject(error); }
+                    };
                 }
             } catch (error) { tx.abort(); reject(error); }
         });
-        bm25Index.onNodesSaved(entries.map(entry => entry.node));
-        for (const charId of new Set(entries.map(entry => entry.node.charId))) notifyMemoryNodesChanged(charId);
+        if (mode !== 'rebuild' && committed.length) {
+            bm25Index.onNodesSaved(committed.map(entry => entry.node));
+            for (const charId of new Set(committed.map(entry => entry.node.charId))) notifyMemoryNodesChanged(charId);
+        }
+        return committed;
+    },
+    saveMetadataEdit: async (before: MemoryNode, draft: MemoryNode): Promise<MemoryNode | undefined> => {
+        const db = await openDB();
+        const saved = await new Promise<MemoryNode | undefined>((resolve, reject) => {
+            const tx = db.transaction(STORE_MEMORY_NODES, 'readwrite');
+            const nodes = tx.objectStore(STORE_MEMORY_NODES);
+            const request = nodes.get(before.id);
+            let merged: MemoryNode | undefined;
+            request.onsuccess = () => {
+                merged = mergeMemoryEdit(before, draft, request.result);
+                if (merged) nodes.put(merged);
+            };
+            tx.oncomplete = () => resolve(merged);
+            tx.onabort = () => reject(tx.error || new Error('记忆设置保存失败'));
+        });
+        if (saved) {
+            bm25Index.onNodeSaved(saved);
+            syncNodeMetadataToRemote(saved);
+            notifyMemoryNodesChanged(saved.charId);
+        }
+        return saved;
     },
     save: async (node: MemoryNode) => {
         await put<MemoryNode>(STORE_MEMORY_NODES, node);
@@ -235,12 +317,22 @@ export const MemoryNodeDB = {
 
     /** 更新访问记录（检索后调用） */
     touchAccess: async (id: string): Promise<void> => {
-        const node = await getByKey<MemoryNode>(STORE_MEMORY_NODES, id);
-        if (!node) return;
-        node.lastAccessedAt = Date.now();
-        node.accessCount += 1;
-        await put<MemoryNode>(STORE_MEMORY_NODES, node);
-        syncNodeMetadataToRemote(node);
+        const db = await openDB();
+        const saved = await new Promise<MemoryNode | undefined>((resolve, reject) => {
+            const tx = db.transaction(STORE_MEMORY_NODES, 'readwrite');
+            const nodes = tx.objectStore(STORE_MEMORY_NODES);
+            const request = nodes.get(id);
+            request.onsuccess = () => {
+                const node: MemoryNode | undefined = request.result;
+                if (!node) return;
+                node.lastAccessedAt = Date.now();
+                node.accessCount += 1;
+                nodes.put(node);
+            };
+            tx.oncomplete = () => resolve(request.result);
+            tx.onabort = () => reject(tx.error || new Error('记忆访问记录更新失败'));
+        });
+        if (saved) syncNodeMetadataToRemote(saved);
     },
 };
 
@@ -771,7 +863,7 @@ export const EventBoxDB = {
     commitRegeneration: async (
         snapshot: EventBox,
         sources: MemoryNode[],
-        entry: { node: MemoryNode; vector: MemoryVector },
+        entry: VectorizedEntry,
         name: string,
         now: number,
     ): Promise<{ box: EventBox; archived: MemoryNode[] }> => {
@@ -786,8 +878,9 @@ export const EventBoxDB = {
             const boxes = tx.objectStore(STORE_EVENT_BOXES);
             const nodes = tx.objectStore(STORE_MEMORY_NODES);
             const boxRequest = boxes.get(snapshot.id);
+            const summaryRequest = nodes.get(entry.node.id);
             const reads = sources.map(source => nodes.get(source.id));
-            let pending = reads.length + 1;
+            let pending = reads.length + 2;
             const finish = () => {
                 if (--pending) return;
                 try {
@@ -796,6 +889,10 @@ export const EventBoxDB = {
                     if (fresh.summaryNodeId !== snapshot.summaryNodeId || fresh.lastCompressedAt !== snapshot.lastCompressedAt) {
                         throw new Error('事件盒已被其他整合更新，请重新整合');
                     }
+                    const summary = mergeMemoryEdit(entry.before ?? null, entry.node, summaryRequest.result);
+                    if (!summary) throw new Error('事件盒摘要已变化或已删除，本次整合未保存');
+                    summary.embedded = true;
+                    entry.node = summary;
                     const members = new Set([...fresh.archivedMemoryIds, ...fresh.liveMemoryIds]);
                     const current = reads.map(read => read.result as MemoryNode | undefined);
                     const contentKey = (node: MemoryNode) => JSON.stringify([
@@ -826,6 +923,7 @@ export const EventBoxDB = {
                 } catch (error) { failure = error; tx.abort(); }
             };
             boxRequest.onsuccess = finish;
+            summaryRequest.onsuccess = finish;
             for (const read of reads) read.onsuccess = finish;
         });
         bm25Index.onNodesSaved([...committed.archived, entry.node]);

@@ -123,7 +123,7 @@ export async function hybridSearch(
 
     // 3. BM25 搜索（排除 archived 节点 —— 它们已被压入 EventBox summary）
     const allNodes = prefetch?.allNodes ?? await MemoryNodeDB.getByCharId(charId);
-    const searchableNodes = allNodes.filter(n => n.embedded && !n.archived);
+    const searchableNodes = allNodes.filter(n => n.charId === charId && n.embedded && !n.archived);
 
     // 倒排索引按"全量节点"构建（含 archived / 未 embedded），unarchive 后立即可搜，
     // 实际过滤交给 bm25SearchIndexed 用 searchableNodes 的 id 集做白名单。
@@ -155,7 +155,7 @@ export async function hybridSearch(
         // 优先使用本地完整 node（含 eventBoxId / archived 等最新状态）
         const fullNode = localNodeMap.get(vr.node.id) || vr.node;
         // 二次保险：本地态显示 archived → 跳过（远程刚被 archive 但 RPC 未及时反映的情况）
-        if (fullNode.archived) continue;
+        if (fullNode.charId !== charId || !fullNode.embedded || fullNode.archived) continue;
         scoreMap.set(vr.node.id, {
             node: fullNode,
             vectorSim: vr.similarity,

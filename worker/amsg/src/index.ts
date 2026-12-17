@@ -252,6 +252,7 @@ import {
   isInstantChatTask,
   NOTIFICATION_SILENT_WHEN_VISIBLE,
 } from './instantChat';
+import { outboxPreview } from './outboxPreview';
 import { buildScheduleChangeResult } from '../../../utils/amsgScheduleResult';
 import { TICK_STALL_MS } from '../../../utils/amsgTickReport';
 import { buildTickReport, readOverdueTasks, recordTickOutcome, type TickReportDb } from './tickReport';
@@ -4169,6 +4170,7 @@ export default {
           // 正常，而门牌永远不更新。报的是**这份代码有没有**，不是版本号：自更新永远由
           // 旧代码执行，版本号对上了不代表新逻辑真的在跑。
           backgroundJobs: true,
+          outboxPreview: Boolean(env.AMSG_SERVER_TOKEN?.trim()),
           voyageExecution: true,
           voyageBranches: true,
           voyageCharacterRevisions: true,
@@ -4327,6 +4329,41 @@ export default {
         success: false,
         error: { code: 'WORKER_CONFIG_MISSING', message: report.message, missing: report.missing },
       });
+    }
+
+    // 普通取消也能删掉已被 cron 领走的任务，不能凭它决定是否在本机再生成一份。
+    if (pathname.endsWith('/withdraw-queued')) {
+      if (method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS_HEADERS });
+      if (method !== 'POST') return jsonWithCors(405, { success: false, error: { code: 'METHOD_NOT_ALLOWED' } });
+      const token = env.AMSG_SERVER_TOKEN?.trim();
+      const userId = request.headers.get('X-User-Id');
+      if (!userId || (token && !await constantTimeEqual(request.headers.get('X-Client-Token') ?? '', token))) {
+        return jsonWithCors(401, { success: false, error: { code: 'INVALID_CLIENT_TOKEN' } });
+      }
+      const data = await request.json().catch(() => null) as {uuid?:unknown} | null;
+      if (typeof data?.uuid !== 'string' || !/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(data.uuid)) {
+        return jsonWithCors(400, { success: false, error: { code: 'INVALID_TASK_ID' } });
+      }
+      try {
+        const row = await (env.DB as TickReportDb).prepare(
+          `DELETE FROM scheduled_messages WHERE user_id = ? AND uuid = ?
+           AND message_type = 'instant' AND status = 'pending' AND retry_count = 0
+           AND lease_token IS NULL AND lease_until IS NULL AND retry_after IS NULL
+           AND last_error IS NULL AND created_at = updated_at
+           AND NOT EXISTS (SELECT 1 FROM message_outbox WHERE user_id = ? AND task_uuid = ?)
+           RETURNING uuid`
+        ).bind(userId,data.uuid,userId,data.uuid).first<{uuid:string}>();
+        return jsonWithCors(200, { success: true, data: { withdrawn: row?.uuid ?? null } });
+      } catch {
+        return jsonWithCors(503, { success: false, error: { code: 'WITHDRAW_UNCONFIRMED' } });
+      }
+    }
+
+    if (pathname.endsWith('/outbox/preview')) {
+      if (method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS_HEADERS });
+      const result = await outboxPreview(request, env, jsonWithCors);
+      result.headers.set('Cache-Control', 'no-store');
+      return result;
     }
 
     // 定时任务细账。排在配置门之后：要读库、要主密钥解出是哪个角色的任务。

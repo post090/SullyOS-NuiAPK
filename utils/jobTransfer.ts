@@ -37,7 +37,8 @@ export async function readJobEvidence(row:JobSource):Promise<Piece[]>{
     const msg=await DB.getMessageById(row.message);
     if(!msg || !currentSource(row,msg))return [];
     if(msg.type==='collaboration_file'){
-        const text=await jobDocumentText(msg);
+        if(row.id!==sourceKey(row.planId,row.message))return [];
+        const text=await jobDocumentText(msg,row.planId);
         return text?[{text}]:[];
     }
     if(msg.type==='image')return [{text:'原图',image:msg.content}];

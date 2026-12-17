@@ -173,7 +173,11 @@ export async function readHomeReviews(profile: CharHomeProfile, history = false,
             const read = store.get(home.charId);
             read.onsuccess = () => {
                 const current: CharHomeProfile = read.result;
-                if (current && current.generatedAt === home.generatedAt && (current.reviewProgress?.through ?? 0) <= through) {
+                // 读消息会跨事务。扫描期间补到的旧消息可能只改 pending，没有推进 through。
+                const start = home.reviewProgress;
+                const live = current?.reviewProgress;
+                if (current && current.generatedAt === home.generatedAt && live?.through === start?.through &&
+                    (!live || (live.pending.length === start!.pending.length && live.pending.every((id,i) => id === start!.pending[i])))) {
                     store.put({...current, reviewProgress: {through, pending}});
                 }
             };

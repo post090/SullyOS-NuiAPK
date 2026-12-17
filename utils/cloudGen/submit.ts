@@ -2,7 +2,7 @@
  * 代跑的提交口：入口照原样拼好请求，调 trySubmitCloudGeneration 决定这次交云端还是本机跑。
  *
  * 返回三种结论，调用方各自照办：
- *   cloud  交出去了。本机不再生成，结果回来由这个功能的落地函数处理（landers/）。
+ *   cloud  已交出或仍待核对。本机不再生成，结果回来由这个功能的落地函数处理（landers/）。
  *   local  没交（原因见 CloudGenLocalReason），按原来的路在本机生成。
  *   busy   同一角色同一功能已有一份在云端跑。不交、也别在本机再生成一份。
  *
@@ -129,9 +129,9 @@ export async function trySubmitCloudGeneration(input: CloudGenSubmitInput): Prom
     return local(reason);
   };
 
-  let dispatch: string | undefined;
+  let receipt;
   try {
-    ({ dispatch } = await ActiveMsgClient.scheduleBackgroundJob({
+    receipt = await ActiveMsgClient.scheduleBackgroundJob({
       kind: CLOUD_GEN_KIND,
       charId: char.id,
       charName: char.name,
@@ -145,30 +145,29 @@ export async function trySubmitCloudGeneration(input: CloudGenSubmitInput): Prom
       forceCredUpload: true,
       metadata: { [CLOUD_GEN_PURPOSE_META_KEY]: purpose },
       ...request,
-    }));
+    });
   } catch (error) {
-    if (mayHaveCreatedBackgroundJob(error)) {
-      // 不知道交没交上：按交上了处理，本机不再生成一份。真没交上的，点名会在 20 分钟后标失败。
-      console.warn(`${HEADER} ${purpose} 交任务没等到答复，按已交出处理`, error);
-      trackCloudGenOutcome(purpose, 'submitted');
-      return { route: 'cloud', jobId };
+    if (!mayHaveCreatedBackgroundJob(error)) {
+      console.warn(`${HEADER} ${purpose} 交云端失败，这次在本机生成`, error);
+      return rollBack('submit-failed');
     }
-    console.warn(`${HEADER} ${purpose} 交云端失败，这次在本机生成`, error);
-    return rollBack('submit-failed');
   }
 
-  if (dispatch !== 'kicked') {
-    // 起跳器没叫醒，只能等 cron，而用户可能关着后台任务。页面此刻开着，本机生成是诚实的退路：
-    // 撤掉任务和输入，免得 cron 之后又跑一遍。
-    console.warn(`${HEADER} ${purpose} 任务没能立刻开跑（${dispatch ?? '未知'}），撤回后在本机生成`);
-    await ActiveMsgClient.cancelTask(uuid).catch((error) => console.warn(`${HEADER} 撤回任务失败`, error));
-    await ActiveMsgClient.clearClientStateValue(CLOUD_GEN_NAMESPACE, cloudGenJobKey(jobId))
-      .catch((error) => console.warn(`${HEADER} 撤回输入失败（等 TTL 兜底）`, error));
-    return rollBack('kick-failed');
+  if (receipt?.uuid === uuid && receipt.dispatch === 'kicked') {
+    updateCloudGenJob(jobId, { acceptedAt: Date.now() });
+    console.log(`${HEADER} ${purpose} 已交给云端（job ${jobId}，任务 ${uuid}）`);
+  } else if (receipt?.uuid === uuid && (receipt.dispatch === 'kick_failed' || receipt.dispatch === 'not_configured')) {
+    const withdrawn = await ActiveMsgClient.withdrawQueuedJob(uuid).catch(() => false);
+    if (withdrawn) {
+      await ActiveMsgClient.clearClientStateValue(CLOUD_GEN_NAMESPACE, cloudGenJobKey(jobId))
+        .catch((error) => console.warn(`${HEADER} 撤回输入失败（等 TTL 兜底）`, error));
+      return rollBack('kick-failed');
+    }
+    console.warn(`${HEADER} ${purpose} 未确认撤回，保留任务等待补收（job ${jobId}）`);
+  } else {
+    console.warn(`${HEADER} ${purpose} 未收到对应任务的回执，等待补收（job ${jobId}）`);
   }
 
-  updateCloudGenJob(jobId, { acceptedAt: Date.now() });
   trackCloudGenOutcome(purpose, 'submitted');
-  console.log(`${HEADER} ${purpose} 已交给云端（job ${jobId}，任务 ${uuid}）`);
   return { route: 'cloud', jobId };
 }
