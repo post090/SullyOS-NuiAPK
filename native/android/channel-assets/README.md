@@ -18,7 +18,9 @@ bridgeBuilder.setRouteProcessor(new ChannelAssetRoutes(getAssets()));
 
 构建需要 JDK 17。Gradle 对同相对路径的文件逐字节比较，把完全相同的 canary 文件登记在 APK 的 `assets/channel-assets.json`，仅打入正式版那一份。其余文件各走原路径。Capacitor 继续按请求 URL 处理 MIME、Range、HTML 注入与本地文件桥。
 
-发版时按清单还原两份逻辑文件树，与各自 dist 逐文件校验。再在断网模拟器上从上一版覆盖安装，验证正式版和 canary 能往返、读取已有聊天与设置，并从两个通道各自的原地址加载模型。
+合并两份 dist 后，构建脚本移除 Git 元数据。仅供网站托管的 `.well-known/apple-app-site-association` 与源文件逐字节比对后移到打包目录外，网页发布仍保留它。Android 会过滤隐藏目录，其他运行资源不得放入这类目录。
+
+发版时按清单还原两份逻辑文件树，与各自待打包的 dist 逐文件校验。再在断网模拟器上从上一版覆盖安装，验证正式版和 canary 能往返、读取已有聊天与设置，并从两个通道各自的原地址加载模型。
 
 ## 双通道来源
 

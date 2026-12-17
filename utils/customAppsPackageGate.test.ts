@@ -197,6 +197,6 @@ describe('通用链接', () => {
 
     it('主 App 声明了关联域名，站点按 JSON 返回这个文件', () => {
         expect(readFileSync(path.join(root, 'ios/App/App/App.entitlements'), 'utf8')).toMatch(/com\.apple\.developer\.associated-domains<\/key>\s*<array>\s*<string>applinks:friedsully\.com<\/string>\s*<\/array>/);
-        expect(readFileSync(path.join(root, 'public/_headers'), 'utf8')).toMatch(/^\/\.well-known\/apple-app-site-association\n\s+Content-Type: application\/json$/m);
+        expect(readFileSync(path.join(root, 'public/_headers'), 'utf8')).toMatch(/^\/\.well-known\/apple-app-site-association\r?\n[ \t]+Content-Type: application\/json$/m);
     });
 });

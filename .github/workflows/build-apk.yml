@@ -116,6 +116,12 @@ jobs:
           mv "$APK_CANARY_DIR/dist" dist/canary
           # Vite copies nested Git metadata from public; Android drops these before packaging.
           find dist -type f -name .gitattributes -delete
+          # Universal Links are served by the website. Android omits dot directories.
+          for channel in dist dist/canary; do
+            site_file="$channel/.well-known/apple-app-site-association"
+            cmp public/.well-known/apple-app-site-association "$site_file"
+            mv "$site_file" "$RUNNER_TEMP/${channel##*/}-apple-app-site-association"
+          done
 
       - name: Check bundled Worker startup
         run: |
