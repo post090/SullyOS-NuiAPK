@@ -1,5 +1,5 @@
 import { includeSources, receiveSource, readInbox, assignSource, fileBatch, undoBatch, type JobSource, type JobWrite } from './jobInbox';
-import { readPlans, changePlan, listPlanItems, writePlanItem, commitJobReview } from './jobPlanStore';
+import { readPlans, changePlan, listPlanItems, writePlanItem, commitJobReview, updatePractice, type PracticeUpdate } from './jobPlanStore';
 type JobWriteCheck = Parameters<typeof writePlanItem>[4];
 import { saveCompanionCustomAction, type CompanionCustomAction } from './companionWardrobe';
 import { syncContractNote, appointmentIndex, readContractRecords, writeCalendarRecord } from './contractCalendarStore';
@@ -3165,6 +3165,7 @@ export const DB = {
   changeJobPlan: async (expected: string, edit: Parameters<typeof changePlan>[2]) =>
       changePlan(await openDB(), expected, edit),
 
+  updatePractice: async (base: JobSession, change: PracticeUpdate) => updatePractice(await openDB(), base, change),
   commitJobReview: async (id: string) => commitJobReview(await openDB(), id),
   getJobSessions: async (planId?: string) =>
       (await listPlanItems<JobSession>(await openDB(), STORE_JOB_SESSIONS, planId)).sort((a, b) => b.updatedAt - a.updatedAt),

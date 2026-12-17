@@ -67,6 +67,23 @@ export const saveChatInputPreferences = (preferences: ChatInputPreferences): boo
     }
 };
 
+const editableInputKeys = [
+    'sendButtonGenerates', 'enterToSend', 'autoReply', 'emojiSuggestions',
+    'skipRerollConfirm', 'voiceInMenuOnly', 'linkCards', 'xhsCards',
+] as const;
+
+export function changedChatInputs(initial: ChatInputPreferences, draft: ChatInputPreferences) {
+    return editableInputKeys.filter(key => !!initial[key] !== !!draft[key]);
+}
+
+export function commitChatInputs(initial: ChatInputPreferences, draft: ChatInputPreferences) {
+    const changed = changedChatInputs(initial, draft);
+    const next = loadChatInputPreferences();
+    if (!changed.length) return next;
+    for (const key of changed) next[key] = !!draft[key];
+    return saveChatInputPreferences(next) ? next : null;
+}
+
 /** 群聊只能改共用的四项，私聊偏好以保存时的值为准。 */
 export function saveGroupChatInputPreferences(draft: ChatInputPreferences): ChatInputPreferences {
     const next = {

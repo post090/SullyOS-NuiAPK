@@ -12,7 +12,7 @@ function fixture(getUserMedia: any) {
         userCameraLoading: false, userCameraFacing: 'user', navigator: { mediaDevices: { getUserMedia } },
         userCameraRequestRef: { current: 0 }, userCameraStreamRef: { current: old },
         userCameraVideoRef: { current: { srcObject: old } }, setUserCameraLoading: vi.fn(),
-        clearDetectedUserEmotion: vi.fn(), setUserCameraFacing: vi.fn(), setUserCameraMode: vi.fn(),
+        clearDetectedUserEmotion: vi.fn(), setReopenCamera: vi.fn(), setUserCameraFacing: vi.fn(), setUserCameraMode: vi.fn(),
         setShowUserCameraModePicker: vi.fn(), preloadUserCameraEmotionDetector: async () => {},
         releaseUserCameraEmotionDetector: vi.fn(), addToast: vi.fn(), stopUserCamera: vi.fn(),
     };
@@ -31,7 +31,23 @@ it('releases the old lens before opening the rear lens and preserves snapshot mo
     expect(f.state.setUserCameraFacing).toHaveBeenCalledWith('environment');
     expect(f.state.setUserCameraMode).toHaveBeenCalledWith('snapshot');
     expect(f.state.userCameraStreamRef.current).toBe(next);
+    expect(f.state.setReopenCamera).toHaveBeenLastCalledWith(undefined);
+    const ended = next.track.addEventListener.mock.calls.find(([type]) => type === 'ended')![1];
+    ended();
+    expect(f.state.stopUserCamera).toHaveBeenCalledOnce();
+    expect(f.state.setReopenCamera).toHaveBeenLastCalledWith('snapshot');
 });
+it('ignores an old lens ending and offers reopening the selected mode after a current failure', async () => {
+    const first = stream();
+    const f = fixture(vi.fn().mockResolvedValueOnce(first).mockResolvedValueOnce(stream()).mockRejectedValueOnce(Error('camera busy')));
+    await f.run('snapshot', 'environment');
+    await f.run('snapshot', 'user');
+    first.track.addEventListener.mock.calls.find(([type]) => type === 'ended')![1]();
+    expect(f.state.stopUserCamera).not.toHaveBeenCalled();
+    await f.run('emotion', 'user');
+    expect(f.state.setReopenCamera).toHaveBeenLastCalledWith('emotion');
+});
+
 it('stops a late stream after the call has invalidated its request', async () => {
     let finish: any;
     const f = fixture(() => new Promise(resolve => { finish = resolve; }));

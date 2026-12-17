@@ -13,6 +13,7 @@ import ChatSettingsSection from './ChatSettingsSection';
 import TranslationStylePicker from './TranslationStylePicker';
 import TransferAmountInput from './TransferAmountInput';
 import { DEFAULT_SUBTITLE_SETTINGS, type ChatTranslationStyle, type ChatTranslationMode, type ChatSubtitleSettings } from '../../utils/chatTranslationStyle';
+import { useLocalBackHandler } from '../../hooks/useLocalBackHandler';
 import SubtitleSettingsDialog from './SubtitleSettingsDialog';
 import CopyMessageButton from './CopyMessageButton';
 import SecretNote from './SecretNote';
@@ -81,7 +82,9 @@ interface ChatModalsProps {
 
     // Handlers
     onTransfer: () => void;
-    onSaveSettings: () => void;
+    onSaveSettings: () => Promise<boolean>;
+    onCloseSettings: () => void;
+    savingSettings: boolean;
     openSetting?: (key: string) => void;
     settingsDirty?: boolean;
     initialSearch?: string;
@@ -304,7 +307,7 @@ const ChatModals: React.FC<ChatModalsProps> = ({
     selectedMessage, selectedEmoji, selectedCategory, activeCharacter, messages,
     allHistoryMessages = [], historyLoaded, onWaterlineSaved,
     contextRangeSnapshot,
-    onTransfer, onSaveSettings, openSetting, settingsDirty, initialSearch,
+    onTransfer, onSaveSettings, onCloseSettings, savingSettings, openSetting, settingsDirty, initialSearch,
     onOpenHistoryCleanup,
     onArchive, onCreatePrompt, onEditPrompt, onSavePrompt, onDeletePrompt,
     onSetHistoryStart, onRestoreAdaptiveContext, onJumpToMessageInChat, onEnterSelectionMode, onReplyMessage, onEditMessageStart, onConfirmEditMessage, onDeleteMessage, onMessageCopied, onCalibrateTurn, onToggleMessageFavorite, messageFavorited, onDeleteEmoji, onDeleteCategory, onRenameCategory, onDownloadCategory,
@@ -327,6 +330,11 @@ const ChatModals: React.FC<ChatModalsProps> = ({
     const [subtitleSettingsOpen, setSubtitleSettingsOpen] = useState(false);
     const [historyPage, setHistoryPage] = useState(0);
     const [settingsTerm, setSettingsTerm] = useState('');
+    useLocalBackHandler(() => { onCloseSettings(); return true; }, 35, modalType === 'chat-settings' && !subtitleSettingsOpen);
+    const openFromSettings = async (open: () => void) => {
+        if (savingSettings || (settingsDirty && !await onSaveSettings())) return;
+        open();
+    };
     const search = settingsTerm.trim();
     React.useEffect(() => {
         if (modalType === 'chat-settings') setSettingsTerm(initialSearch ?? '');
@@ -433,11 +441,11 @@ const ChatModals: React.FC<ChatModalsProps> = ({
             </Modal>
 
             <Modal 
-                isOpen={modalType === 'chat-settings'} title="聊天设置" onClose={() => setModalType('none')}
-                footer={<button onClick={onSaveSettings} className="w-full py-3 bg-primary text-white font-bold rounded-2xl">保存设置</button>}
+                isOpen={modalType === 'chat-settings'} title="聊天设置" onClose={onCloseSettings}
+                footer={<button disabled={savingSettings} onClick={onSaveSettings} className="w-full py-3 bg-primary text-white font-bold rounded-2xl hover:opacity-90 focus-visible:outline-primary disabled:opacity-50">{savingSettings ? '保存中…' : '保存设置'}</button>}
             >
                 {subtitleSettingsOpen && <SubtitleSettingsDialog key={activeCharacter.id} value={subtitleSettings} appearanceFonts={appearanceFonts} appearanceFontId={appearanceFontId} onChange={settings => onSetSubtitleSettings?.(settings)} onClose={() => setSubtitleSettingsOpen(false)} />}
-                <div className="space-y-3">
+                <fieldset disabled={savingSettings} className="min-w-0 space-y-3 border-0 p-0">
                     <input type="text" aria-label="搜索聊天设置" value={settingsTerm} onChange={e => setSettingsTerm(e.target.value)}
                         placeholder="搜索聊天设置" className="w-full rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-700 outline-none placeholder:text-slate-400 focus:border-primary"/>
                     <div className="space-y-3 [&:has(>section:not([hidden]))>p]:hidden">
@@ -553,8 +561,8 @@ const ChatModals: React.FC<ChatModalsProps> = ({
                         {/* 时间感知 / 自定义时区 / 线下时间感知 已统一迁移至「神经链接」角色设定页 */}
 
                         <div className="pt-2 border-t border-slate-100">
-                            <button onClick={() => setModalType('history-manager')} className="w-full py-2.5 bg-slate-50 text-xs text-slate-600 font-bold rounded-xl border border-slate-200 active:scale-95 transition-transform flex items-center justify-center gap-2">
-                                查看原文范围 / 设置用户断点
+                            <button onClick={() => openFromSettings(() => setModalType('history-manager'))} className="w-full py-2.5 bg-slate-50 text-xs text-slate-600 font-bold rounded-xl border border-slate-200 active:scale-95 transition-transform flex items-center justify-center gap-2">
+                                {settingsDirty ? '保存并打开原文范围' : '查看原文范围 / 设置用户断点'}
                             </button>
                             <p className="text-[10px] text-slate-400 mt-2 text-center">查看拉杆上限、记忆水位线，并可在最大范围内进一步缩小 AI 原文范围。</p>
                         </div>
@@ -570,14 +578,14 @@ const ChatModals: React.FC<ChatModalsProps> = ({
                                     <p className="mt-1 text-[10px] leading-relaxed text-slate-400">不开启则处理到当前最后一条，已处理原文不再直接发送给模型。</p>
                                 </div>
                                 <button
-                                    onClick={() => { setModalType('memory-vectorize-confirm'); trackEvent('一键把聊天存进记忆宫殿'); }}
+                                    onClick={() => openFromSettings(() => { setModalType('memory-vectorize-confirm'); trackEvent('一键把聊天存进记忆宫殿'); })}
                                     disabled={isVectorizing}
                                     className="w-full py-2.5 bg-slate-50 text-xs text-slate-600 font-bold rounded-xl border border-slate-200 active:scale-95 transition-transform flex items-center justify-center gap-2 disabled:opacity-70"
                                 >
-                                    {(vectorizePendingCount != null && vectorizePendingCount > 0)
+                                    {settingsDirty ? '保存并打开记忆宫殿确认页' : (vectorizePendingCount != null && vectorizePendingCount > 0)
                                         ? `🏰 一键存进记忆宫殿 待处理 ${vectorizePendingCount} 条`
                                         : (vectorizePendingCount === 0)
-                                            ? '🏰 同步原文范围 · 当前无待处理'
+                                            ? '🏰 同步原文范围　当前无待处理'
                                             : '🏰 一键把所有聊天存进记忆宫殿'}
                                 </button>
                                 <p className="text-[10px] text-slate-400 mt-2 text-center leading-relaxed">
@@ -691,7 +699,7 @@ const ChatModals: React.FC<ChatModalsProps> = ({
                     </ChatSettingsSection>
                     <ChatSettingsSection query={search} keywords="删除 消息 清空" title="聊天记录" summary="按范围清理或保留最近消息">
                         {onOpenHistoryCleanup && <div>
-                            <button type="button" onClick={onOpenHistoryCleanup} className="w-full rounded-2xl border border-red-100 bg-red-50 py-3 text-sm font-bold text-red-600">清理指定范围 / 保留最近 N 条</button>
+                            <button type="button" onClick={() => openFromSettings(onOpenHistoryCleanup)} className="w-full rounded-2xl border border-red-100 bg-red-50 py-3 text-sm font-bold text-red-600">{settingsDirty ? '保存并打开清理设置' : '清理指定范围 / 保留最近 N 条'}</button>
                             <p className="mt-2 text-center text-[10px] text-slate-400">按页选择记录，永久删除前需要两次确认。</p>
                         </div>}
                     </ChatSettingsSection>
@@ -700,7 +708,7 @@ const ChatModals: React.FC<ChatModalsProps> = ({
                             <div className="divide-y divide-slate-100">
                                 {links.map(([id,label,aliases]) => (
                                     <button key={id} type="button" hidden={!!search && !(group+label+aliases).toLowerCase().includes(search.toLowerCase())}
-                                        onClick={() => openSetting(id)} className="flex w-full items-center justify-between rounded-xl py-3 px-2 text-left text-xs font-bold text-slate-700 hover:bg-slate-50 [&[hidden]]:hidden active:scale-[.99] focus-visible:outline-primary">
+                                        onClick={() => openFromSettings(() => openSetting(id))} className="flex w-full items-center justify-between rounded-xl py-3 px-2 text-left text-xs font-bold text-slate-700 hover:bg-slate-50 [&[hidden]]:hidden active:scale-[.99] focus-visible:outline-primary">
                                         {label}<span className="text-[11px] font-medium text-slate-500">{settingsDirty ? '保存并打开' : '打开'} ›</span>
                                     </button>
                                 ))}
@@ -709,7 +717,7 @@ const ChatModals: React.FC<ChatModalsProps> = ({
                     ))}
                     <p className="py-4 text-center text-xs text-slate-500">没有匹配的设置</p>
                     </div>
-                </div>
+                </fieldset>
             </Modal>
 
             <Modal

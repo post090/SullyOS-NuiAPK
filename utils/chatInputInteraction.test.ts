@@ -7,7 +7,7 @@ import ChatInputArea from '../components/chat/ChatInputArea';
 import ChatInputSettings from '../components/chat/ChatInputSettings';
 import ChatSettingsSection from '../components/chat/ChatSettingsSection';
 import ChatHeader from '../components/chat/ChatHeaderShell';
-import { CHAT_INPUT_PREFERENCES_KEY, DEFAULT_CHAT_INPUT_PREFERENCES, loadChatInputPreferences, saveChatInputPreferences, saveGroupChatInputPreferences } from './chatInputPreferences';
+import { CHAT_INPUT_PREFERENCES_KEY, DEFAULT_CHAT_INPUT_PREFERENCES, loadChatInputPreferences, saveChatInputPreferences, saveGroupChatInputPreferences, commitChatInputs, changedChatInputs } from './chatInputPreferences';
 
 vi.mock('./analytics', () => ({ trackEvent: vi.fn() }));
 
@@ -292,6 +292,21 @@ describe('private chat input controls', () => {
         expect(container.querySelector(selector)).toBeNull();
         saveGroupChatInputPreferences({ ...olderGroupDraft, autoReply: true });
         expect(loadChatInputPreferences()).toMatchObject({ autoReply: true, voiceInMenuOnly: true });
+    });
+
+    it('单聊只落本次修改，保留群聊较新的偏好，写入失败可以继续编辑', () => {
+        const original = loadChatInputPreferences();
+        const draft = {...original, voiceInMenuOnly:true};
+        expect(changedChatInputs(original,{...original, skipRerollConfirm:false})).toEqual([]);
+        saveGroupChatInputPreferences({...original,autoReply:true});
+        const write = vi.spyOn(Storage.prototype,'setItem').mockImplementation(() => { throw Error('quota'); });
+        try {
+            expect(commitChatInputs(original, draft)).toBeNull();
+            expect(commitChatInputs(original, original)?.autoReply).toBe(true);
+            expect(write).toHaveBeenCalledTimes(1);
+        } finally { write.mockRestore(); }
+        expect(commitChatInputs(original, draft)).toMatchObject({voiceInMenuOnly:true,autoReply:true});
+        expect(loadChatInputPreferences()).toMatchObject({voiceInMenuOnly:true,autoReply:true});
     });
 
     it('persists global preferences and falls back safely for old or broken storage', () => {

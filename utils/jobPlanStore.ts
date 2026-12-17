@@ -1,4 +1,4 @@
-import type { JobSession } from '../types';
+import type { JobChatMessage, JobSession } from '../types';
 import { activePlan, initialPlans, type JobAccess, type JobPlans } from './jobPlans';
 
 const catalog = 'job_profile';
@@ -96,6 +96,44 @@ export function writePlanItem(db: IDBDatabase, name: string, row: PlanItem, remo
                 if (accessCheck?.expectedUpdatedAt !== undefined && existing.result?.updatedAt !== accessCheck.expectedUpdatedAt) return tx.abort();
                 if (remove) store.delete(id);
                 else store.put({...row, id, planId: plans.active});
+            };
+        });
+    });
+}
+
+export type PracticeUpdate =
+    | { index: number; voiceKey: string }
+    | { synced: true }
+    | { message?: JobChatMessage; interview: JobSession['interview'] };
+
+export function updatePractice(db: IDBDatabase, base: JobSession, change: PracticeUpdate): Promise<JobSession> {
+    const tx = db.transaction([catalog, 'job_sessions'], 'readwrite');
+    return new Promise((resolve, reject) => {
+        tx.onabort = () => reject(tx.error ?? new Error('练习或计划已变化，请重新打开'));
+        const sessions = tx.objectStore('job_sessions');
+        getPlans(tx, plans => {
+            const read = sessions.get(base.id);
+            read.onsuccess = () => {
+                const current: JobSession = read.result;
+                if (!current || current.charId !== base.charId || (current.planId ?? 'main') !== plans.active ||
+                    (base.planId ?? 'main') !== plans.active || current.createdAt !== base.createdAt) return tx.abort();
+                // 朗读和沉淀可能晚于下一题，只更新当时处理的消息。
+                if (base.messages.some((m, i) => {
+                    const saved = current.messages[i];
+                    return !saved || m.ts !== saved.ts || m.role !== saved.role || m.content !== saved.content;
+                })) return tx.abort();
+                if ('voiceKey' in change) {
+                    current.messages[change.index].voiceKey = change.voiceKey;
+                } else if ('synced' in change) {
+                    current.memorySyncedCount = Math.max(current.memorySyncedCount ?? 0, base.messages.length);
+                } else {
+                    if (current.updatedAt !== base.updatedAt || current.messages.length !== base.messages.length) return tx.abort();
+                    if (change.message) current.messages.push(change.message);
+                    current.interview = change.interview;
+                    current.updatedAt = Math.max(Date.now(), current.updatedAt + 1);
+                }
+                sessions.put(current);
+                tx.oncomplete = () => resolve(current);
             };
         });
     });

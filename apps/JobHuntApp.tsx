@@ -194,7 +194,7 @@ const computeProfileStats = (p: JobProfile | null) => {
 
 const TideChip: React.FC<{ text: string; tone: 'sea' | 'sand'; tag?: string }> = ({ text, tone, tag }) => (
     <div className={`rounded-2xl px-3 py-1.5 text-[11px] leading-snug shadow-sm border ${tone === 'sea' ? 'bg-emerald-50 text-emerald-800 border-emerald-200/70' : 'bg-amber-50 text-amber-800 border-amber-200/70'}`}>
-        {tag && <span className={`font-semibold mr-1 ${tone === 'sea' ? 'text-emerald-500/80' : 'text-amber-500/80'}`}>{tag}·</span>}{text}
+        {tag && <span className={`font-semibold mr-1 ${tone === 'sea' ? 'text-emerald-500/80' : 'text-amber-500/80'}`}>{tag}</span>}{text}
     </div>
 );
 
@@ -289,6 +289,14 @@ const JobWorkspace: React.FC<{plans: JobPlans; onChange: (plans: JobPlans) => vo
 
     // 聊天
     const [input, setInput] = useState('');
+    const practiceDrafts = useRef(new Map<string, string>());
+    const visibleSession = useRef<string | undefined>(undefined);
+    const openPractice = (session: JobSession) => {
+        visibleSession.current = session.id;
+        setActiveSession(session);
+        setInput(practiceDrafts.current.get(session.id) ?? '');
+        setView('chat');
+    };
     const [isSending, setIsSending] = useState(false);
     const [typingText, setTypingText] = useState('');   // 打字机的当前展示文本
     const [showPlusMenu, setShowPlusMenu] = useState(false);
@@ -299,7 +307,6 @@ const JobWorkspace: React.FC<{plans: JobPlans; onChange: (plans: JobPlans) => vo
     const posSavingRef = useRef(false);
 
     // 弹窗
-    const [showNewSession, setShowNewSession] = useState(false);
     const [showNewPosition, setShowNewPosition] = useState(false);
     const [editingPosition, setEditingPosition] = useState<JobPosition | null>(null);
     const [viewingNote, setViewingNote] = useState<JobNote | null>(null);
@@ -448,19 +455,67 @@ const JobWorkspace: React.FC<{plans: JobPlans; onChange: (plans: JobPlans) => vo
     }, [activeSession?.topic, jhSettings.api.stt, apiConfig?.sttCloudMode, (apiConfig as { sttProvider?: string })?.sttProvider, apiConfig?.sttBaseUrl, apiConfig?.sttApiKey, apiConfig?.sttModel]);
     const sttSupported = useMemo(() => isAudioRecordingSupported() && (sttCfg.provider === 'cloud' || !!resolveSttProvider(apiConfig)), [sttCfg, apiConfig]);
 
-    // 返回键：弹窗 → 聊天视图 → 关 App
+    const canDiscard = (changed: boolean, title: string) => !changed || requestConfirm({
+        title, message: '未保存的内容会丢失。', confirmText: '放弃修改', cancelText: '继续编辑', variant: 'warning',
+    });
+    const closePosition = async () => {
+        if (posSavingRef.current) return;
+        const p = editingPosition;
+        const changed = posTitle !== (p?.title ?? '') || posCode !== (p?.code ?? '') || posCompanyLocal !== (p?.companyNameLocal ?? '')
+            || posStage !== (p?.stage ?? 'applied') || posNextStep !== (p?.nextStep ?? '') || posJd !== (p?.jd ?? '')
+            || posHrName !== (p?.hrName ?? '') || posProjectName !== (p?.projectName ?? '') || posLocation !== (p?.location ?? '')
+            || posSalary !== (p?.salary ?? '') || posNotes !== (p?.notes ?? '') || posWaiting !== !!p?.waitingSince
+            || deadline !== tsToLocalInput(p?.deadlineAt) || posInterviewAt !== tsToLocalInput(p?.interviewAt)
+            || submitted !== !!p?.submittedAt || resumeVersion !== (p?.submittedResumeId ?? '');
+        if (!await canDiscard(changed, '放弃岗位修改？')) return;
+        setShowNewPosition(false);
+        setEditingPosition(null);
+    };
+    const closeNote = async (keepOpen: boolean) => {
+        const changed = noteEditing && (noteEditTitle !== viewingNote?.title || noteEditContent !== viewingNote?.content);
+        if (!await canDiscard(changed || (!keepOpen && !!noteTagInput), '放弃笔记修改？')) return;
+        setNoteEditing(false);
+        if (!keepOpen) {
+            setNoteTagInput('');
+            setViewingNote(null);
+        }
+    };
+    const closeProfile = async () => {
+        const changed = profDirection !== (jobProfile?.direction ?? '') || !!profNewEdge || !!profNewGap;
+        if (!await canDiscard(changed, '放弃档案修改？')) return;
+        setProfNewEdge('');
+        setProfNewGap('');
+        setShowProfileEdit(false);
+    };
+    const unlistedPrompt = !!practiceExtra && !jhSettings.practiceTemplates.some(t => t.text === practiceExtra);
+    const closeSetup = async () => {
+        if (await canDiscard(!!practiceTplName || unlistedPrompt, '放弃面试要求？')) setShowPracticeSetup(false);
+    };
+    const closePreview = async () => {
+        if (await canDiscard(previewEditText !== resumePreview?.result.text, '放弃简历修改？')) setResumePreview(null);
+    };
+    const closeManager = async () => {
+        if (!changing && await canDiscard(!!name, '放弃计划名称？')) setManage(false);
+    };
+
     useBackGuard([
-        [manage, () => setManage(false)],
+        [manage, closeManager],
+        [showPrivacyInfo, () => setShowPrivacyInfo(false)],
         [showJhSettings, () => setShowJhSettings(false)],
         [showApiHub, () => setShowApiHub(false)],
-        [!!resumePreview, () => setResumePreview(null)],
+        [!!resumePreview, closePreview],
+        [!!pendingImport, () => setPendingImport(null)],
         [showPasteImport, () => setShowPasteImport(false)],
-        [!!viewingNote, () => setViewingNote(null)],
-        [showNewPosition || !!editingPosition, () => { setShowNewPosition(false); setEditingPosition(null); }],
-        [showNewSession, () => setShowNewSession(false)],
+        [showCharPicker, () => setShowCharPicker(false)],
+        [showPracticeSetup, closeSetup],
+        [showProfileEdit, closeProfile],
+        [showProfileDetail, () => setShowProfileDetail(false)],
+        [!!viewingNote, () => closeNote(noteEditing)],
+        [showNewPosition, closePosition],
         [showResumePicker, () => setShowResumePicker(false)],
         [showPlusMenu, () => setShowPlusMenu(false)],
         [view === 'chat', () => handleLeaveChat()],
+        [homeTab === 'positions' && posSelectMode, () => exitSelectMode()],
     ]);
 
     const [savingReview, setSavingReview] = useState('');
@@ -536,6 +591,7 @@ const JobWorkspace: React.FC<{plans: JobPlans; onChange: (plans: JobPlans) => vo
     useEffect(() => () => {
         // 卸载兜底：停音频/识别器/打字机
         if (audioRef.current) { audioRef.current.pause(); audioRef.current = null; }
+        visibleSession.current = undefined;
         capture.discard();
         if (typingTimerRef.current) clearInterval(typingTimerRef.current);
     }, []);
@@ -548,13 +604,11 @@ const JobWorkspace: React.FC<{plans: JobPlans; onChange: (plans: JobPlans) => vo
     useEffect(() => { scrollToBottom(); }, [activeSession?.messages.length, typingText, scrollToBottom]);
 
     // ─── 会话持久化 ───
-    const persistSession = useCallback(async (session: JobSession) => {
-        await DB.saveJobSession(session);
-        setActiveSession(session);
-        setSessions(prev => {
-            const rest = prev.filter(s => s.id !== session.id);
-            return [session, ...rest];
-        });
+    const persistSession = useCallback(async (base: JobSession, change: Parameters<typeof DB.updatePractice>[1]) => {
+        const session = await DB.updatePractice(base, change);
+        setActiveSession(prev => prev?.id === session.id ? session : prev);
+        setSessions(prev => prev.map(s => s.id === session.id ? session : s).sort((a,b) => b.updatedAt - a.updatedAt));
+        return session;
     }, []);
 
     // ─── 指令落库：JOB_UPDATE / JOB_NOTE ───
@@ -702,19 +756,19 @@ const JobWorkspace: React.FC<{plans: JobPlans; onChange: (plans: JobPlans) => vo
         const content = (rawContent ?? input).trim();
         if (!content || isSending || !activeSession || !sessionChar) return;
         cancelCapture();
-        setInput('');
-        // 发送后把被撑大的输入框缩回一行（onInput 只在用户输入时触发，程序清空不会）
-        if (chatInputRef.current) chatInputRef.current.style.height = '42px';
+        const sentVersion = inputVersion.current;
         setShowPlusMenu(false);
         setIsSending(true);
         const userMsg: JobChatMessage = { role: 'user', content, ts: Date.now() };
-        let session: JobSession = {
-            ...activeSession,
-            messages: [...activeSession.messages, userMsg],
-            updatedAt: Date.now(),
-        };
         try {
-            await persistSession(session);
+            let session = await persistSession(activeSession, {message:userMsg, interview:activeSession.interview});
+            if (rawContent === undefined) {
+                if (practiceDrafts.current.get(session.id) === input) practiceDrafts.current.delete(session.id);
+                if (visibleSession.current === session.id && inputVersion.current === sentVersion) {
+                    setInput('');
+                    if (chatInputRef.current) chatInputRef.current.style.height = '42px';
+                }
+            }
             const raw = await callLLM(await buildJobSessionPrompt(sessionChar, session), session.messages, undefined, sessionChar, jhSettings.api.chat);
             const parsed = parseJobHuntCommands(raw);
             const charMsg: JobChatMessage = { role: 'char', content: parsed.cleanText || parsed.notes[0]?.content || '本轮未返回正文', ts: Date.now() };
@@ -726,14 +780,9 @@ const JobWorkspace: React.FC<{plans: JobPlans; onChange: (plans: JobPlans) => vo
                     finished: session.interview.currentIndex + 1 >= session.interview.questions.length,
                 }
                 : session.interview;
-            session = {
-                ...session,
-                messages: [...session.messages, charMsg],
-                interview: nextInterview,
-                updatedAt: Date.now(),
-            };
-            typeOut(charMsg.content, () => { /* 打完字后由下方 persist 的渲染接管 */ });
-            await persistSession(session);
+            session = await persistSession(session, {message:charMsg, interview:nextInterview});
+            if (visibleSession.current !== session.id) return;
+            typeOut(charMsg.content, () => {});
             // 自动朗读（按设置：仅面试 / 全部）
             if (jhSettings.autoSpeak === 'all' || (jhSettings.autoSpeak === 'interview' && session.topic === 'interview')) {
                 playVoiceRef.current?.(charMsg, session.messages.length - 1, { session, char: sessionChar });
@@ -817,10 +866,11 @@ const JobWorkspace: React.FC<{plans: JobPlans; onChange: (plans: JobPlans) => vo
             title: `模拟面试 ${pos ? `${pos.code} ${pos.title}` : '综合模式'}`,
             messages: [], memorySyncedCount: 0, createdAt: now, updatedAt: now,
         };
-        setShowPracticeSetup(false);
-        try { await persistSession(session); }
+        try { await DB.saveJobSession(session); }
         catch (e: any) { addToast(e.message, 'error'); return; }
-        setView('chat');
+        setSessions(prev => [session, ...prev]);
+        setShowPracticeSetup(false);
+        openPractice(session);
         await bootstrapInterview(session, selectedChar, pos);
     }, [selectedChar, practiceTargetId, practiceForm, practiceMode, practiceExtra, positions, userProfile, plan, jobProfile, jhSettings, openCallWithChar, persistSession, addToast]);
 
@@ -847,20 +897,15 @@ const JobWorkspace: React.FC<{plans: JobPlans; onChange: (plans: JobPlans) => vo
             } catch { questions = []; }
             questions = (Array.isArray(questions) ? questions : []).filter(q => typeof q === 'string' && q.trim()).slice(0, INTERVIEW_QUESTION_COUNT);
             if (!questions.length) throw new Error('题目生成失败，请重试');
-            let s: JobSession = {
-                ...session,
-                interview: { questions, currentIndex: 0, finished: false },
-                updatedAt: Date.now(),
-            };
-            await persistSession(s);
+            let s = await persistSession(session, {interview: {questions, currentIndex: 0, finished: false}});
             // 面试官开场 + 第一题
             const raw2 = await callLLM(await buildJobSessionPrompt(char, s), [],
                 '（系统：面试开始。请你以面试官身份简短开场，然后提出第 1 题。）', char, jhSettings.api.chat);
             const parsed = parseJobHuntCommands(raw2);
             const charMsg: JobChatMessage = { role: 'char', content: parsed.cleanText || questions[0], ts: Date.now() };
-            s = { ...s, messages: [charMsg], updatedAt: Date.now() };
+            s = await persistSession(s, {message:charMsg, interview:s.interview});
+            if (visibleSession.current !== s.id) return;
             typeOut(charMsg.content, () => {});
-            await persistSession(s);
             // 自动读题：面试模式下开场+第一题直接念出来
             if (jhSettings.autoSpeak !== 'off') {
                 playVoiceRef.current?.(charMsg, 0, { session: s, char });
@@ -888,14 +933,11 @@ const JobWorkspace: React.FC<{plans: JobPlans; onChange: (plans: JobPlans) => vo
                 parsed.notes.push({ kind: 'eval', title: activeSession.title, content: parsed.cleanText });
             }
             const charMsg: JobChatMessage = { role: 'char', content: parsed.cleanText || parsed.notes[0]?.content || '本轮未返回正文', ts: Date.now() };
-            const s: JobSession = {
-                ...activeSession,
-                messages: [...activeSession.messages, charMsg],
+            const s = await persistSession(activeSession, {
+                message:charMsg,
                 interview: activeSession.interview ? { ...activeSession.interview, finished: true } : undefined,
-                updatedAt: Date.now(),
-            };
-            typeOut(charMsg.content, () => {});
-            await persistSession(s);
+            });
+            if (visibleSession.current === s.id) typeOut(charMsg.content, () => {});
             const report = parseJobHuntCommands('');
             report.notes = parsed.notes;
             await applyCommands(report, s);
@@ -910,7 +952,7 @@ const JobWorkspace: React.FC<{plans: JobPlans; onChange: (plans: JobPlans) => vo
     const playMessageVoice = useCallback(async (msg: JobChatMessage, idx: number, opts?: { session?: JobSession; char?: CharacterProfile }) => {
         const char = opts?.char || sessionChar;
         const sess = opts?.session || activeSession;
-        if (!char || ttsBusyIdx !== null) return;
+        if (!char || !sess || visibleSession.current !== sess.id || ttsBusyIdx !== null) return;
         if (playingIdx === idx) {
             audioRef.current?.pause();
             setPlayingIdx(null);
@@ -934,14 +976,8 @@ const JobWorkspace: React.FC<{plans: JobPlans; onChange: (plans: JobPlans) => vo
                 blob = await (await fetch(url)).blob();
                 await saveCachedTts(key, blob);
             }
-            if (!msg.voiceKey && sess) {
-                // 回写 voiceKey：笔记本/回放场景可复取
-                const s: JobSession = {
-                    ...sess,
-                    messages: sess.messages.map((m, i) => i === idx ? { ...m, voiceKey: key } : m),
-                };
-                await persistSession(s);
-            }
+            if (!msg.voiceKey) await persistSession(sess, {index:idx,voiceKey:key});
+            if (visibleSession.current !== sess.id) return;
             if (audioRef.current) audioRef.current.pause();
             const audio = new Audio(URL.createObjectURL(blob));
             audioRef.current = audio;
@@ -961,7 +997,7 @@ const JobWorkspace: React.FC<{plans: JobPlans; onChange: (plans: JobPlans) => vo
     // ─── 语音输入（云端优先 + 状态全外显，吸取通话 STT 教训）───
     const toggleStt = useCallback(async () => {
         if (sttPhase !== 'idle') {
-            if (sttPhase === 'starting') cancelCapture();
+            if (sttPhase === 'starting' || sttPhase === 'recognizing') cancelCapture();
             else if (sttPhase === 'listening') capture.finish();
             return;
         }
@@ -1044,8 +1080,7 @@ const JobWorkspace: React.FC<{plans: JobPlans; onChange: (plans: JobPlans) => vo
                 return;
             }
             if (result.error) throw new Error(result.error);
-            const s: JobSession = { ...session, memorySyncedCount: session.messages.length };
-            await persistSession(s);
+            await persistSession(session, {synced:true});
             if (!silent) addToast(`已沉淀进${char.name}的记忆宫殿（${result.stored} 条）`, 'success');
         } catch (e: any) {
             if (!silent) addToast(`记忆沉淀失败：${e?.message || '未知错误'}`, 'error');
@@ -1056,7 +1091,15 @@ const JobWorkspace: React.FC<{plans: JobPlans; onChange: (plans: JobPlans) => vo
     }, [characters, memoryPalaceConfig, memorySyncBusy, positions, userProfile, persistSession, addToast]);
 
     // 离开聊天：按设置自动沉淀（开关+阈值都在工作台设置里；前置校验不满足会自动跳过）
-    const handleLeaveChat = useCallback(() => {
+    const handleLeaveChat = () => {
+        if (activeSession) {
+            if (input) practiceDrafts.current.set(activeSession.id, input);
+            else practiceDrafts.current.delete(activeSession.id);
+        }
+        visibleSession.current = undefined;
+        if (typingTimerRef.current) clearInterval(typingTimerRef.current);
+        setTypingText('');
+        setShowPlusMenu(false);
         if (audioRef.current) { audioRef.current.pause(); setPlayingIdx(null); }
         cancelCapture();
         if (jhSettings.autoMemorySync && activeSession
@@ -1065,7 +1108,7 @@ const JobWorkspace: React.FC<{plans: JobPlans; onChange: (plans: JobPlans) => vo
         }
         setActiveSession(null);
         setView('home');
-    }, [activeSession, syncSessionToMemory, jhSettings.autoMemorySync, jhSettings.syncThreshold]);
+    };
 
     // ─── 简历导入：PDF / DOCX / TXT / 粘贴 → 打码选项 → 本地脱敏 → 可编辑预览 → 确认 ───
     // 打开打码选项弹窗：重置为默认（基础敏感信息+姓名勾选，姓名档位跟随全局设置）
@@ -1213,7 +1256,9 @@ const JobWorkspace: React.FC<{plans: JobPlans; onChange: (plans: JobPlans) => vo
     const deletePosition = useCallback(async (pos: JobPosition) => {
         if (!await requestConfirm({title:'确认删除',message:`删除岗位卡「${pos.code} ${pos.title}」？关联笔记会保留。`,confirmText:'删除',variant:'danger'})) return;
         try {
-            await DB.deleteJobPosition(pos.id);
+            await DB.deleteJobPosition(pos.id, {expectedUpdatedAt:pos.updatedAt});
+            setShowNewPosition(false);
+            setEditingPosition(null);
             await reloadAll();
         } catch (e: any) {
             console.error('[JobHunt] 岗位删除失败', e);
@@ -1249,15 +1294,20 @@ const JobWorkspace: React.FC<{plans: JobPlans; onChange: (plans: JobPlans) => vo
     const deleteSession = useCallback(async (session: JobSession) => {
         if (!await requestConfirm({title:'确认删除',message:`删除会话「${session.title}」？`,confirmText:'删除',variant:'danger'})) return;
         await DB.deleteJobSession(session.id);
+        practiceDrafts.current.delete(session.id);
         await reloadAll();
     }, [reloadAll]);
 
     const deleteNote = useCallback(async (note: JobNote) => {
         if (!await requestConfirm({title:'确认删除',message:`删除笔记「${note.title}」？`,confirmText:'删除',variant:'danger'})) return;
-        await DB.deleteJobNote(note.id);
+        try {
+            await DB.deleteJobNote(note.id, note.updatedAt === undefined ? undefined : {expectedUpdatedAt:note.updatedAt});
+        } catch (e: any) { addToast(e.message, 'error'); return; }
         setViewingNote(null);
+        setNoteEditing(false);
+        setNoteTagInput('');
         await reloadAll();
-    }, [reloadAll]);
+    }, [reloadAll, addToast, requestConfirm]);
 
     // C5：笔记人工编辑落库（刷新 updatedAt）
     const saveNoteEdit = useCallback(async () => {
@@ -1266,7 +1316,9 @@ const JobWorkspace: React.FC<{plans: JobPlans; onChange: (plans: JobPlans) => vo
         const content = noteEditContent.trim();
         if (!title || !content) { addToast('标题和正文都要填', 'info'); return; }
         const next: JobNote = { ...viewingNote, title, content, updatedAt: Date.now() };
-        await DB.saveJobNote(next);
+        try {
+            await DB.saveJobNote(next, viewingNote.updatedAt === undefined ? undefined : {expectedUpdatedAt:viewingNote.updatedAt});
+        } catch (e: any) { addToast(e.message, 'error'); return; }
         setViewingNote(next);
         setNoteEditing(false);
         await reloadAll();
@@ -1521,7 +1573,7 @@ const JobWorkspace: React.FC<{plans: JobPlans; onChange: (plans: JobPlans) => vo
                             className="flex-1 min-h-[220px] overflow-y-auto bg-slate-50 rounded-xl p-3 text-xs text-slate-700 leading-relaxed border border-slate-200 outline-none focus:ring-2 focus:ring-sky-200 resize-none font-mono" />
                     )}
                     <div className="flex gap-2 mt-4">
-                        <button onClick={() => setResumePreview(null)} className="flex-1 py-2.5 rounded-xl bg-slate-100 text-slate-600 text-sm font-semibold active:scale-95 transition-transform">取消</button>
+                        <button onClick={closePreview} className="flex-1 py-2.5 rounded-xl bg-slate-100 text-slate-600 text-sm font-semibold active:scale-95 transition-transform">取消</button>
                         <button onClick={confirmResumeImport} className="flex-1 py-2.5 rounded-xl bg-sky-500 text-white text-sm font-semibold active:scale-95 transition-transform">确认导入</button>
                     </div>
                 </div>
@@ -1798,7 +1850,7 @@ const JobWorkspace: React.FC<{plans: JobPlans; onChange: (plans: JobPlans) => vo
             {/* 顶栏 */}
                 <div className="bg-white/85 backdrop-blur-md border-b border-slate-200/80 shrink-0 z-20" style={{ paddingTop: 'var(--safe-top)' }}>
                     <div className="flex items-center px-3 py-2.5 gap-2">
-                        <button onClick={handleLeaveChat} className="p-2 rounded-full hover:bg-slate-100 active:scale-90 transition-transform">
+                        <button aria-label="返回练习记录" onClick={handleLeaveChat} className="p-2 rounded-full hover:bg-slate-100 focus-visible:ring-2 focus-visible:ring-sky-400 active:scale-90 transition-transform">
                             <CaretLeft className="w-5 h-5 text-slate-600" />
                         </button>
                         <div className="flex-1 min-w-0">
@@ -1897,7 +1949,7 @@ const JobWorkspace: React.FC<{plans: JobPlans; onChange: (plans: JobPlans) => vo
                             </div>
                         ) : <CircleNotch className="w-3.5 h-3.5 animate-spin" />}
                         <span className="flex-1">{sttHint || (sttPhase === 'starting' ? '正在启动识别器…' : sttPhase === 'recognizing' ? '识别中…' : '在听…')}</span>
-                        <button onClick={toggleStt} className="font-semibold text-sky-600">停止</button>
+                        <button onClick={toggleStt} className="rounded-lg px-2 py-1 font-semibold text-sky-600 hover:bg-sky-100 focus-visible:ring-2 focus-visible:ring-sky-400">{sttPhase === 'listening' ? '停止' : '取消'}</button>
                     </div>
                 )}
 
@@ -1938,12 +1990,12 @@ const JobWorkspace: React.FC<{plans: JobPlans; onChange: (plans: JobPlans) => vo
                             onInput={e => { const t = e.currentTarget; t.style.height = 'auto'; t.style.height = `${Math.min(112, t.scrollHeight)}px`; }}
                         />
                         {sttSupported && (
-                            <button onClick={toggleStt} className={`p-2.5 rounded-full shrink-0 active:scale-90 transition-transform ${sttPhase !== 'idle' ? 'bg-sky-500 text-white' : 'bg-slate-100 text-slate-500'}`}>
+                            <button aria-label={sttPhase === 'idle' ? '开始语音输入' : sttPhase === 'listening' ? '停止录音' : '取消语音识别'} onClick={toggleStt} className={`p-2.5 rounded-full hover:opacity-80 focus-visible:ring-2 focus-visible:ring-sky-400 shrink-0 active:scale-90 transition-transform ${sttPhase !== 'idle' ? 'bg-sky-500 text-white' : 'bg-slate-100 text-slate-500'}`}>
                                 <Microphone className="w-5 h-5" />
                             </button>
                         )}
-                        <button onClick={() => sendMessage()} disabled={!input.trim() || isSending}
-                            className="p-2.5 rounded-full bg-sky-500 text-white shrink-0 active:scale-90 transition-transform disabled:opacity-40">
+                        <button aria-label="发送回答" onClick={() => sendMessage()} disabled={!input.trim() || isSending}
+                            className="p-2.5 rounded-full bg-sky-500 text-white enabled:hover:bg-sky-600 focus-visible:ring-2 focus-visible:ring-sky-400 shrink-0 active:scale-90 transition-transform disabled:opacity-40">
                             <PaperPlaneTilt className="w-5 h-5" weight="fill" />
                         </button>
                     </div>
@@ -1995,13 +2047,13 @@ const JobWorkspace: React.FC<{plans: JobPlans; onChange: (plans: JobPlans) => vo
             {/* 顶栏 */}
             <div className="bg-white/85 backdrop-blur-md border-b border-slate-200/80 shrink-0 z-20" style={{ paddingTop: 'var(--safe-top)' }}>
                 <div className="flex items-center px-3 py-2.5">
-                    <button onClick={closeApp} className="p-2 rounded-full hover:bg-slate-100 active:scale-90 transition-transform">
+                    <button aria-label="返回桌面" onClick={closeApp} className="p-2 rounded-full hover:bg-slate-100 focus-visible:ring-2 focus-visible:ring-sky-400 active:scale-90 transition-transform">
                         <CaretLeft className="w-5 h-5 text-slate-600" />
                     </button>
                     <div className="flex items-center gap-1.5 ml-1">
                         <ReadCvLogo className="w-5 h-5 text-sky-500" weight="fill" />
                         <button className="max-w-[38vw] truncate rounded-lg px-1 text-left text-sm font-bold text-slate-800 hover:bg-sky-50 disabled:opacity-50" disabled={isSending || !!parsingResumeId} onClick={() => { setName(''); setManage(true); }} aria-label="管理求职计划">{plan.title} ⌄</button>
-                        {manage && <Modal isOpen onClose={() => setManage(false)} title="求职计划">
+                        {manage && <Modal isOpen onClose={closeManager} title="求职计划">
                             <div className="space-y-3 text-sm text-slate-700">
                                 <div className="font-semibold">当前　{plan.title}</div>
                                 <input className="w-full rounded-xl bg-slate-50 border border-slate-200 px-3 py-2 outline-none focus:border-sky-400" maxLength={40} placeholder="计划名称" aria-label="计划名称" value={name} onChange={e => setName(e.target.value)} />
@@ -2045,10 +2097,10 @@ const JobWorkspace: React.FC<{plans: JobPlans; onChange: (plans: JobPlans) => vo
                             </>
                         )}
                     </div>
-                    <button onClick={() => setShowJhSettings(true)} className="p-2 ml-1 rounded-full hover:bg-slate-100 active:scale-90 transition-transform">
+                    <button aria-label="工作台设置" onClick={() => setShowJhSettings(true)} className="p-2 ml-1 rounded-full hover:bg-slate-100 focus-visible:ring-2 focus-visible:ring-sky-400 active:scale-90 transition-transform">
                         <GearSix className="w-[18px] h-[18px] text-slate-400" />
                     </button>
-                    <button onClick={() => setShowPrivacyInfo(true)} className="p-2 rounded-full hover:bg-slate-100 active:scale-90 transition-transform" aria-label="隐私说明">
+                    <button onClick={() => setShowPrivacyInfo(true)} className="p-2 rounded-full hover:bg-slate-100 focus-visible:ring-2 focus-visible:ring-sky-400 active:scale-90 transition-transform" aria-label="隐私说明">
                         <Question className="w-[18px] h-[18px] text-slate-400" />
                     </button>
                 </div>
@@ -2146,7 +2198,7 @@ const JobWorkspace: React.FC<{plans: JobPlans; onChange: (plans: JobPlans) => vo
                             )}
                             <div className="space-y-2.5">
                                 {sessions.filter(s => s.topic === 'interview').map(s => (
-                                    <div key={s.id} onClick={() => { setActiveSession(s); setView('chat'); }}
+                                    <div key={s.id} onClick={() => { openPractice(s); }}
                                         className="bg-white rounded-2xl border border-slate-200/70 shadow-sm p-4 active:scale-[0.99] transition-transform cursor-pointer">
                                         <div className="flex items-center gap-2">
                                             <span className="text-[10px] px-1.5 py-0.5 rounded-md font-semibold bg-sky-100 text-sky-700">模拟面试</span>
@@ -2161,7 +2213,7 @@ const JobWorkspace: React.FC<{plans: JobPlans; onChange: (plans: JobPlans) => vo
                                                 } catch (error) { addToast((error as Error).message,'error'); }
                                                 finally { setSavingReview(''); }
                                             }} className="rounded-xl bg-sky-50 px-3 py-2 text-xs font-semibold text-sky-700 hover:bg-sky-100 focus-visible:ring-2 focus-visible:ring-sky-400 disabled:opacity-50">{savingReview===s.id?'保存中…':'补存复盘'}</button>}
-                                            <button onClick={e => { e.stopPropagation(); deleteSession(s); }} className="p-1 text-slate-300 hover:text-rose-400">
+                                            <button aria-label={'删除练习' + s.title} onClick={e => { e.stopPropagation(); deleteSession(s); }} className="rounded-lg p-2 text-slate-400 hover:bg-rose-50 hover:text-rose-500 focus-visible:ring-2 focus-visible:ring-rose-400">
                                                 <Trash className="w-4 h-4" />
                                             </button>
                                         </div>
@@ -2188,7 +2240,7 @@ const JobWorkspace: React.FC<{plans: JobPlans; onChange: (plans: JobPlans) => vo
                                     <button onClick={handleExportAllPositions}
                                         className="text-[11px] text-sky-600 font-semibold px-2 py-1 rounded-lg bg-sky-50 active:scale-95 transition-transform">导出全部 (zip)</button>
                                 )}
-                                <button onClick={() => { setEditingPosition(null); setPosCode(''); setPosTitle(''); setPosCompanyLocal(''); setPosNextStep(''); setPosJd(''); setPosHrName(''); setPosProjectName(''); setPosLocation(''); setPosSalary(''); setPosNotes(''); setDeadline(''); setSubmitted(false); setResumeVersion(''); setPosInterviewAt(''); setPosWaiting(false); setPosCodeDirty(false); setShowNewPosition(true); }}
+                                <button onClick={() => { setEditingPosition(null); setPosStage('applied'); setPosCode(''); setPosTitle(''); setPosCompanyLocal(''); setPosNextStep(''); setPosJd(''); setPosHrName(''); setPosProjectName(''); setPosLocation(''); setPosSalary(''); setPosNotes(''); setDeadline(''); setSubmitted(false); setResumeVersion(''); setPosInterviewAt(''); setPosWaiting(false); setPosCodeDirty(false); setShowNewPosition(true); }}
                                     className="flex items-center gap-1 text-xs font-semibold text-white bg-sky-500 rounded-xl px-3 py-1.5 active:scale-95 transition-transform">
                                     <Plus className="w-4 h-4" weight="bold" />新建岗位
                                 </button>
@@ -2322,7 +2374,7 @@ const JobWorkspace: React.FC<{plans: JobPlans; onChange: (plans: JobPlans) => vo
                                     <div className="flex items-center gap-1.5 mt-2 flex-wrap">
                                         {(p.rounds || []).map(r => (
                                             <span key={r.id} className={`text-[10px] px-1.5 py-0.5 rounded-md font-semibold ${ROUND_STATUS_STYLE[r.status] || ROUND_STATUS_STYLE.pending}`}>
-                                                {ROUND_KIND_LABEL[r.kind]}{r.index}·{ROUND_STATUS_LABEL[r.status] || r.status}{r.at && (r.status === 'scheduled' || r.status === 'pending') ? ` ${fmtJobTime(r.at)}` : ''}
+                                                {ROUND_KIND_LABEL[r.kind]}{r.index}　{ROUND_STATUS_LABEL[r.status] || r.status}{r.at && (r.status === 'scheduled' || r.status === 'pending') ? ` ${fmtJobTime(r.at)}` : ''}
                                             </span>
                                         ))}
                                     </div>
@@ -2350,14 +2402,14 @@ const JobWorkspace: React.FC<{plans: JobPlans; onChange: (plans: JobPlans) => vo
                                     <div className="mt-2 flex items-start gap-1.5">
                                         <FileText className="w-3.5 h-3.5 text-slate-400 shrink-0 mt-0.5" />
                                         <div className="text-xs text-slate-500 leading-relaxed line-clamp-2 flex-1 whitespace-pre-wrap">{p.jd}</div>
-                                        <button onClick={e => { e.stopPropagation(); openEditPosition(p); }} className="p-1 -mt-0.5 text-slate-300 hover:text-sky-500 shrink-0"><PencilSimple className="w-3.5 h-3.5" /></button>
+                                        <button aria-label="编辑岗位描述" onClick={e => { e.stopPropagation(); openEditPosition(p); }} className="rounded-lg p-2 -mt-0.5 text-slate-400 hover:bg-sky-50 focus-visible:ring-2 focus-visible:ring-sky-400 hover:text-sky-500 shrink-0"><PencilSimple className="w-3.5 h-3.5" /></button>
                                     </div>
                                 )}
                                 {p.notes && (
                                     <div className="mt-1.5 flex items-start gap-1.5">
                                         <Notebook className="w-3.5 h-3.5 text-indigo-400 shrink-0 mt-0.5" />
                                         <div className="text-xs text-slate-500 leading-relaxed line-clamp-2 flex-1 whitespace-pre-wrap">{p.notes}</div>
-                                        <button onClick={e => { e.stopPropagation(); openEditPosition(p); }} className="p-1 -mt-0.5 text-slate-300 hover:text-indigo-500 shrink-0"><PencilSimple className="w-3.5 h-3.5" /></button>
+                                        <button aria-label="编辑岗位笔记" onClick={e => { e.stopPropagation(); openEditPosition(p); }} className="rounded-lg p-2 -mt-0.5 text-slate-400 hover:bg-indigo-50 focus-visible:ring-2 focus-visible:ring-indigo-400 hover:text-indigo-500 shrink-0"><PencilSimple className="w-3.5 h-3.5" /></button>
                                     </div>
                                 )}
                                 {p.updatedAt && (
@@ -2538,7 +2590,7 @@ const JobWorkspace: React.FC<{plans: JobPlans; onChange: (plans: JobPlans) => vo
                                             {parsingResumeId === r.id ? <CircleNotch className="w-3.5 h-3.5 animate-spin" /> : <ReadCvLogo className="w-3.5 h-3.5" />}
                                             {parsingResumeId === r.id ? '解析中' : '解析进档案'}
                                         </button>
-                                        <button onClick={() => deleteResume(r)} className="p-1 text-slate-300 hover:text-rose-400"><Trash className="w-4 h-4" /></button>
+                                        <button aria-label={'删除简历' + r.name} onClick={() => deleteResume(r)} className="rounded-lg p-2 text-slate-400 hover:bg-rose-50 hover:text-rose-500 focus-visible:ring-2 focus-visible:ring-rose-400"><Trash className="w-4 h-4" /></button>
                                     </div>
                                 ))}
                             </div>
@@ -2554,7 +2606,7 @@ const JobWorkspace: React.FC<{plans: JobPlans; onChange: (plans: JobPlans) => vo
                         <div className="flex items-center gap-2 mb-1">
                             <span className="font-bold text-slate-800">竞争力档案</span>
                             <button onClick={() => { setShowProfileDetail(false); setProfDirection(jobProfile?.direction || ''); setShowProfileEdit(true); }} className="ml-auto text-xs text-sky-500 font-semibold flex items-center gap-1 active:scale-95 transition-transform"><PencilSimple className="w-3.5 h-3.5" />编辑</button>
-                            <button onClick={() => setShowProfileDetail(false)} className="text-slate-400 active:scale-95 transition-transform"><X className="w-5 h-5" /></button>
+                            <button aria-label="关闭档案" onClick={() => setShowProfileDetail(false)} className="rounded-full p-2 hover:bg-slate-100 focus-visible:ring-2 focus-visible:ring-sky-400 text-slate-400 active:scale-95 transition-transform"><X className="w-5 h-5" /></button>
                         </div>
                         <div className="text-[11px] text-slate-500 mb-1">{computeProfileStats(jobProfile).line}</div>
                         {renderProfileTide(jobProfile, false)}
@@ -2577,9 +2629,21 @@ const JobWorkspace: React.FC<{plans: JobPlans; onChange: (plans: JobPlans) => vo
                 };
                 const delEdge = (id: string) => saveProfile({ ...base, direction: profDirection.trim(), strengths: base.strengths.filter(s => s.id !== id), updatedAt: Date.now() });
                 const delGap = (id: string) => saveProfile({ ...base, direction: profDirection.trim(), gaps: base.gaps.filter(g => g.id !== id), updatedAt: Date.now() });
-                const done = () => { saveProfile({ ...base, direction: profDirection.trim(), updatedAt: Date.now() }); setShowProfileEdit(false); };
+                const done = async () => {
+                    const edge = profNewEdge.trim(), gap = profNewGap.trim();
+                    try {
+                        await saveProfile({
+                            ...base, direction: profDirection.trim(), updatedAt: Date.now(),
+                            strengths: edge ? [...base.strengths, {id: genId('edge'), text: edge, source: 'user'}] : base.strengths,
+                            gaps: gap ? [...base.gaps, {id: genId('gap'), text: gap, kind: profNewGapKind, source: 'user'}] : base.gaps,
+                        });
+                        setProfNewEdge('');
+                        setProfNewGap('');
+                        setShowProfileEdit(false);
+                    } catch (e: any) { addToast(e.message, 'error'); }
+                };
                 return (
-                <div className="absolute inset-0 z-50 bg-black/30 flex items-end" onClick={() => setShowProfileEdit(false)}>
+                <div className="absolute inset-0 z-50 bg-black/30 flex items-end" onClick={closeProfile}>
                     <div className="w-full bg-white rounded-t-3xl p-5 max-h-[85%] overflow-y-auto" onClick={e => e.stopPropagation()} style={{ paddingBottom: 'max(1.25rem, var(--safe-bottom))' }}>
                         <div className="font-bold text-slate-800 mb-3">编辑竞争力档案</div>
                         <div className="space-y-4">
@@ -2637,7 +2701,7 @@ const JobWorkspace: React.FC<{plans: JobPlans; onChange: (plans: JobPlans) => vo
 
             {/* 模拟练习设置弹窗（C4：角色/目标/形态/两档/附加提示词+模板） */}
             {showPracticeSetup && (
-                <div className="absolute inset-0 z-50 bg-black/30 flex items-end" onClick={() => setShowPracticeSetup(false)}>
+                <div className="absolute inset-0 z-50 bg-black/30 flex items-end" onClick={closeSetup}>
                     <div className="w-full bg-white rounded-t-3xl p-5 max-h-[88%] overflow-y-auto" onClick={e => e.stopPropagation()} style={{ paddingBottom: 'max(1.25rem, var(--safe-bottom))' }}>
                         <div className="font-bold text-slate-800 mb-3">模拟练习设置</div>
                         <div className="space-y-4">
@@ -2692,7 +2756,10 @@ const JobWorkspace: React.FC<{plans: JobPlans; onChange: (plans: JobPlans) => vo
                                     <div className="flex flex-wrap gap-1.5 mb-2">
                                         {jhSettings.practiceTemplates.map(t => (
                                             <span key={t.id} className="text-[11px] px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 border border-slate-200 flex items-center gap-1">
-                                                <button onClick={() => setPracticeExtra(t.text)}>{t.name}</button>
+                                                <button className="rounded-full px-2 py-1 font-semibold hover:bg-sky-50 hover:text-sky-700 focus-visible:ring-2 focus-visible:ring-sky-400 aria-pressed:bg-sky-100 aria-pressed:text-sky-700"
+                                                    aria-pressed={t.text === practiceExtra} onClick={async () => {
+                                                        if (await canDiscard(unlistedPrompt, '替换面试要求？')) setPracticeExtra(t.text);
+                                                    }}>{t.name}</button>
                                                 <button aria-label={'删除模板' + t.name} onClick={() => void removeTemplate(t.id, t.name)} className="text-slate-400 hover:text-rose-400 font-bold">×</button>
                                             </span>
                                         ))}
@@ -2717,7 +2784,7 @@ const JobWorkspace: React.FC<{plans: JobPlans; onChange: (plans: JobPlans) => vo
 
             {/* 新建/编辑岗位弹窗 */}
             {showNewPosition && (
-                <div className="absolute inset-0 z-40 bg-black/30 flex items-end" onClick={() => { setShowNewPosition(false); setEditingPosition(null); }}>
+                <div className="absolute inset-0 z-40 bg-black/30 flex items-end" onClick={closePosition}>
                     <div className="w-full bg-white rounded-t-3xl p-5 max-h-[85%] overflow-y-auto" onClick={e => e.stopPropagation()} style={{ paddingBottom: 'max(1.25rem, var(--safe-bottom))' }}>
                         <div className="font-bold text-slate-800 mb-4">{editingPosition ? '编辑岗位卡' : '新建岗位卡'}</div>
                         <div className="space-y-3">
@@ -2765,7 +2832,7 @@ const JobWorkspace: React.FC<{plans: JobPlans; onChange: (plans: JobPlans) => vo
                             </div>
                             <div>
                                 <label className="text-xs text-slate-500 font-semibold">工作地点（选填）</label>
-                                <input value={posLocation} onChange={e => setPosLocation(e.target.value)} placeholder="如：上海、杭州·远程 — AI 可见，也能帮你改"
+                                <input value={posLocation} onChange={e => setPosLocation(e.target.value)} placeholder="上海、杭州或远程"
                                     className="w-full mt-1 bg-slate-100 rounded-xl px-3 py-2.5 text-sm outline-none focus:ring-2 focus:ring-sky-200" />
                             </div>
                             <div>
@@ -2825,7 +2892,7 @@ const JobWorkspace: React.FC<{plans: JobPlans; onChange: (plans: JobPlans) => vo
                                             : '投完/面完在等消息时打开，AI 会知道你等了几天'}
                                     </div>
                                 </div>
-                                <button onClick={() => setPosWaiting(v => !v)}
+                                <button aria-label="等反馈中" aria-pressed={posWaiting} onClick={() => setPosWaiting(v => !v)}
                                     className={`w-11 h-6 rounded-full transition-colors relative shrink-0 ${posWaiting ? 'bg-amber-400' : 'bg-slate-200'}`}>
                                     <span className={`absolute top-0.5 w-5 h-5 rounded-full bg-white shadow transition-all ${posWaiting ? 'left-[22px]' : 'left-0.5'}`} />
                                 </button>
@@ -2833,7 +2900,7 @@ const JobWorkspace: React.FC<{plans: JobPlans; onChange: (plans: JobPlans) => vo
                         </div>
                         <button onClick={savePosition} className="w-full mt-4 py-3 rounded-xl bg-sky-500 text-white text-sm font-bold active:scale-[0.98] transition-transform">保存</button>
                         {editingPosition && (
-                            <button onClick={() => { const p = editingPosition; setShowNewPosition(false); setEditingPosition(null); deletePosition(p); }}
+                            <button onClick={() => deletePosition(editingPosition)}
                                 className="w-full mt-2 py-2.5 rounded-xl text-rose-500 text-sm font-semibold active:scale-[0.98] transition-transform">删除这个岗位</button>
                         )}
                     </div>
@@ -2842,7 +2909,7 @@ const JobWorkspace: React.FC<{plans: JobPlans; onChange: (plans: JobPlans) => vo
 
             {/* 笔记详情弹窗 */}
             {viewingNote && (
-                <div className="absolute inset-0 z-40 bg-black/40 flex items-center justify-center p-4" onClick={() => { setViewingNote(null); setNoteEditing(false); }}>
+                <div className="absolute inset-0 z-40 bg-black/40 flex items-center justify-center p-4" onClick={() => closeNote(false)}>
                     <div className="w-full max-w-md bg-white rounded-3xl p-5 max-h-[85%] flex flex-col" onClick={e => e.stopPropagation()}>
                         <div className="flex items-center gap-2 mb-3">
                             <span className={`text-[10px] px-1.5 py-0.5 rounded-md font-semibold ${NOTE_KIND_STYLE[viewingNote.kind]}`}>{NOTE_KIND_LABEL[viewingNote.kind]}</span>
@@ -2853,7 +2920,7 @@ const JobWorkspace: React.FC<{plans: JobPlans; onChange: (plans: JobPlans) => vo
                                 <button onClick={() => { setNoteEditTitle(viewingNote.title); setNoteEditContent(viewingNote.content); setNoteEditing(true); }}
                                     className="flex items-center gap-1 text-xs text-sky-500 font-semibold px-1 active:scale-95 transition-transform"><PencilSimple className="w-3.5 h-3.5" />编辑</button>
                             )}
-                            <button onClick={() => { setViewingNote(null); setNoteEditing(false); }} className="p-1 text-slate-400"><X className="w-4 h-4" /></button>
+                            <button aria-label="关闭笔记" onClick={() => closeNote(false)} className="rounded-full p-2 hover:bg-slate-100 focus-visible:ring-2 focus-visible:ring-sky-400 text-slate-400"><X className="w-4 h-4" /></button>
                         </div>
                         <div className="flex-1 overflow-y-auto">
                             {noteEditing
@@ -2918,7 +2985,7 @@ const JobWorkspace: React.FC<{plans: JobPlans; onChange: (plans: JobPlans) => vo
                         {noteEditing ? (
                             <div className="flex items-center gap-2 mt-3">
                                 <button onClick={() => deleteNote(viewingNote)} className="text-xs text-rose-500 font-semibold active:scale-95 transition-transform">删除这篇笔记</button>
-                                <button onClick={() => setNoteEditing(false)} className="ml-auto text-xs text-slate-400 px-2 py-1.5">取消</button>
+                                <button onClick={() => closeNote(true)} className="ml-auto text-xs text-slate-400 px-2 py-1.5">取消</button>
                                 <button onClick={saveNoteEdit} className="text-xs font-bold text-white bg-sky-500 rounded-xl px-4 py-1.5 active:scale-95 transition-transform">保存</button>
                             </div>
                         ) : (
@@ -2927,7 +2994,7 @@ const JobWorkspace: React.FC<{plans: JobPlans; onChange: (plans: JobPlans) => vo
                                     {characters.find(c => c.id === viewingNote.charId)?.name || ''} 最后更新 {relTimeLabel(viewingNote.updatedAt ?? viewingNote.createdAt)}
                                     {viewingNote.sessionId && sessions.some(s => s.id === viewingNote.sessionId) && (
                                         <button className="text-sky-500 font-semibold ml-2"
-                                            onClick={() => { const src = sessions.find(x => x.id === viewingNote.sessionId); if (src) { setViewingNote(null); setNoteEditing(false); setActiveSession(src); setView('chat'); } }}>
+                                            onClick={() => { const src = sessions.find(x => x.id === viewingNote.sessionId); if (src) { setViewingNote(null); setNoteEditing(false); setNoteTagInput(''); openPractice(src); } }}>
                                             回到来源会话 →
                                         </button>
                                     )}
@@ -2972,7 +3039,7 @@ const JobWorkspace: React.FC<{plans: JobPlans; onChange: (plans: JobPlans) => vo
                         <div className="flex items-center gap-2 mb-3">
                             <ShieldCheck className="w-5 h-5 text-emerald-500" weight="fill" />
                             <span className="font-bold text-slate-800">你的隐私怎么保护</span>
-                            <button onClick={() => setShowPrivacyInfo(false)} className="ml-auto p-1 text-slate-400"><X className="w-4 h-4" /></button>
+                            <button aria-label="关闭隐私说明" onClick={() => setShowPrivacyInfo(false)} className="ml-auto rounded-full p-2 hover:bg-slate-100 focus-visible:ring-2 focus-visible:ring-sky-400 text-slate-400"><X className="w-4 h-4" /></button>
                         </div>
                         <div className="space-y-3 text-[12px] leading-relaxed text-slate-600">
                             <div>

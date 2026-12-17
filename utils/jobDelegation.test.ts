@@ -5,7 +5,7 @@ import type {FullBackupData} from '../types';
 import {writeV2Backup,assembleV2Backup} from './backupFormat';
 import {beforeEach, expect, it, vi} from 'vitest';
 import {DB,openDB} from './db';
-import type {CharacterProfile} from '../types';
+import type {CharacterProfile, JobSession} from '../types';
 import {applyJobDirectives,buildJobHuntPromptBlock} from './jobDirectives';
 import {parseJobHuntCommands} from './jobHuntParser';
 import {DEFAULT_JH_SETTINGS} from './jobHuntSettings';
@@ -22,7 +22,7 @@ const apply = (raw: string, scope='main/1') => applyJobDirectives(parseJobHuntCo
 const receive = (charId:string,content='岗位说明') => DB.saveMessage({role:'user',charId,type:'text',content},undefined,true);
 beforeEach(async () => {
     const db = await openDB();
-    const tx = db.transaction(['job_profile','job_positions','job_notes','messages'],'readwrite');
+    const tx = db.transaction(['job_profile','job_positions','job_notes','job_sessions','messages'],'readwrite');
     for (const name of Array.from(tx.objectStoreNames)) tx.objectStore(name).clear();
     await DB.changeJobPlan('main',{role,access});
     vi.spyOn(DB,'getCharacter').mockImplementation(async id => ({id,jobHuntEnabled:true} as CharacterProfile));
@@ -179,6 +179,32 @@ it('撤销还原原岗位，后来的人工作业、其他资料和笔记受保�
     await expect(DB.undoJobBatch(again)).rejects.toThrow();
     expect(await DB.getJobPositions()).toContainEqual(edited);
     expect((await DB.getMessageById(second))?.content).toBe('岗位说明');
+});
+
+it('练习的迟到朗读和记忆沉淀保留新答案，过期回复、换轮和删除不能覆盖', async () => {
+    const first: JobSession = {
+        id:'p1', topic:'interview', title:'笔试', charId:role, createdAt:1, updatedAt:1,
+        messages:[{role:'char',content:'第一题',ts:100}],
+    };
+    await DB.saveJobSession(first);
+    const answer = {message:{role:'user', content:'我的回答', ts:101}, interview:undefined} as const;
+    const next = await DB.updatePractice(first, answer);
+    await DB.updatePractice(next, {synced:true});
+    await Promise.all([
+        DB.updatePractice(first, {index:0,voiceKey:'q1'}),
+        DB.updatePractice(first, {synced:true}),
+    ]);
+    await expect(DB.updatePractice(first, answer)).rejects.toThrow();
+    const after = await DB.updatePractice(next, {message:{role:'char',content:'第二题',ts:102}, interview:undefined});
+    expect(after.messages.map(m=>m.content)).toEqual(['第一题','我的回答','第二题']);
+    expect(after.messages[0].voiceKey).toBe('q1');
+    expect(after.memorySyncedCount).toBe(2);
+    const other = await DB.changeJobPlan('main',{create:'下轮'});
+    await expect(DB.updatePractice(first, {synced:true})).rejects.toThrow();
+    await DB.changeJobPlan(other.active,{activate:'main'});
+    await DB.deleteJobSession(first.id);
+    await expect(DB.updatePractice(first, {index:0,voiceKey:'q2'})).rejects.toThrow();
+    expect(await DB.getJobSessions()).toHaveLength(0);
 });
 
 it('表达复盘补存只读已保存结果，换轮拒绝，重复补存不改人工内容',async () => {

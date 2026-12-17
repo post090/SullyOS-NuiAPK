@@ -93,7 +93,7 @@ import { dismissSelfHarmNotice, isSelfHarmNoticeDismissed, matchesSelfHarmIntent
 import { IS_IOS_PACKAGE } from '../utils/iosPackage';
 import { useConfirmDialog } from '../hooks/useConfirmDialog';
 import { claimLargeImageRoundNotice, LARGE_IMAGE_ROUND_NOTICE } from '../utils/chatImageBudget';
-import { loadChatInputPreferences, saveChatInputPreferences } from '../utils/chatInputPreferences';
+import { changedChatInputs, commitChatInputs, loadChatInputPreferences, saveChatInputPreferences } from '../utils/chatInputPreferences';
 import InstantChatRouteNotice from '../components/chat/InstantChatRouteNotice';
 import { loadMusicPlaybackSnapshot } from '../context/MusicContext';
 import { acquireChatReply } from '../utils/chatReplyLock';
@@ -325,6 +325,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
     const [settingsHideSysLogs, setSettingsHideSysLogs] = useState(false);
     const [inputPreferences, setInputPreferences] = useState(loadChatInputPreferences);
     const [settingsSearch,setSettingsSearch] = useState('');
+    const [savingSettings, setSavingSettings] = useState(false);
     const [settingsInputPreferences, setSettingsInputPreferences] = useState(loadChatInputPreferences);
     const [linkCardQuestion, setLinkCardQuestion] = useState<'linkCards' | 'xhsCards' | null>(null);
     const linkCardAnswer = useRef<((convert: boolean) => void) | null>(null);
@@ -2900,8 +2901,18 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
         || settingsContextRangeMode !== resolveContextRangeMode(char)
         || settingsHideSysLogs !== !!char.hideSystemLogs
         || settingsHtmlModeCustomPrompt !== (char.htmlModeCustomPrompt || '')
-        || JSON.stringify(settingsInputPreferences) !== JSON.stringify(inputPreferences));
+        || changedChatInputs(inputPreferences, settingsInputPreferences).length > 0);
+    const closeSettings = async () => {
+        if (savingSettings) return;
+        if (settingsDirty && !await requestConfirm({
+            title: '放弃未保存的修改？', message: '已经生效的开关会保留。',
+            confirmText: '放弃修改', cancelText: '继续编辑', variant: 'warning',
+        })) return;
+        if (activeCharIdRef.current === char.id) setModalType('none');
+    };
     const saveSettings = async () => {
+        if (savingSettings) return false;
+        setSavingSettings(true);
         const canUseAdaptiveRange = !!(char.autoArchiveEnabled || char.contextFollowsMemoryPalaceHwm);
         const nextMode: ContextRangeMode = canUseAdaptiveRange
             ? settingsContextRangeMode
@@ -2922,6 +2933,13 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
         } catch {
             // 保存其它设置不应被一次范围检查失败阻断；AI 请求时还会再次做同样的安全钳制。
         }
+        setSavingSettings(false);
+        if (activeCharIdRef.current !== char.id) return false;
+        const preferences = commitChatInputs(inputPreferences, settingsInputPreferences);
+        if (!preferences) {
+            addToast('输入偏好保存失败，请检查本机存储空间', 'error');
+            return false;
+        }
         updateCharacter(char.id, {
             contextLimit: settingsContextLimit,
             contextRangeMode: nextMode,
@@ -2931,10 +2949,10 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
             hideSystemLogs: settingsHideSysLogs,
             htmlModeCustomPrompt: settingsHtmlModeCustomPrompt,
         } as any);
-        setInputPreferences(settingsInputPreferences);
-        saveChatInputPreferences(settingsInputPreferences);
+        setInputPreferences(preferences);
         setModalType('none');
         addToast('设置已保存', 'success');
+        return true;
     };
 
     const handleToggleContextSuite = () => {
@@ -4971,14 +4989,10 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
                 selectedCategory={selectedCategory}
 
                 onTransfer={() => { if(parseFloat(transferAmt) > 0) handleSendText(`[转账]`, 'transfer', { amount: transferAmt, note: transferNote.trim() || undefined, status: 'pending' }); setTransferNote(''); setModalType('none'); }}
-                onSaveSettings={saveSettings}
+                onSaveSettings={saveSettings} onCloseSettings={closeSettings} savingSettings={savingSettings}
                 initialSearch={settingsSearch}
                 settingsDirty={settingsDirty}
-                openSetting={async key => {
-                    if (settingsDirty) await saveSettings();
-                    else setModalType('none');
-                    handlePanelAction(key);
-                }}
+                openSetting={key => { setModalType('none'); handlePanelAction(key); }}
                 onOpenHistoryCleanup={() => { setModalType('none'); setShowHistoryCleanup(true); }} onArchive={handleFullArchive}
                 onCreatePrompt={createNewPrompt} onEditPrompt={editSelectedPrompt} onSavePrompt={handleSavePrompt} onDeletePrompt={handleDeletePrompt}
                 onSetHistoryStart={handleSetHistoryStart} onRestoreAdaptiveContext={restoreAdaptiveContext} onJumpToMessageInChat={handleJumpToMessageInChat} onEnterSelectionMode={handleEnterSelectionMode}
