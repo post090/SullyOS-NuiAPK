@@ -213,6 +213,22 @@ beforeEach(() => {
 });
 
 describe('当前功能启用 · 不泄漏配置内容', () => {
+    it('求职只统计启用状态，不报计划、角色、暂停日期或档案',()=>{
+        const id=POISON.dbId;
+        const characters=[{id,jobHuntEnabled:true}] as CharacterProfile[];
+        const role={enabled:true,checkIn:true,inject:{positions:true},pauseUntil:1791213377000};
+        const jobPlan={id,title:POISON.myName,roles:{[id]:role}} as FeatureSources['jobPlan'];
+        const flags=()=>collectFeatureFlags(poisonedSources({characters,jobPlan}));
+        expect(flags().单聊求职关心).toBe('开');
+        expectNoLeak(flags());
+        expect(JSON.stringify(flags())).not.toContain('1791213377000');
+        role.inject.positions=false;
+        expect(flags().单聊求职关心).toBe('关');
+        role.inject.positions=true;
+        characters[0].jobHuntEnabled=false;
+        expect(flags().单聊求职关心).toBe('关');
+        expect(collectFeatureFlags(poisonedSources({jobPlan:null})).单聊求职关心).toBe('读取失败');
+    });
     it('真实定位只报告开关，不报告坐标、Key、隐藏地点名或半径', () => {
         const location = { enabled: true, provider: 'amap', amapKey: 'LOC-KEY-POISON-801', regions: [
             { id: 'region-poison-802', name: '私密家庭地址-803', latitude: 31.123456, longitude: 121.654321, radiusKm: 3.456789 },
@@ -874,7 +890,8 @@ describe('快照事件的属性宽度', () => {
         // 47：鱼声 S3 表演指引默认开，主动关掉的比例要靠这一格当分母，没有可腾的格子，加一格。
         installedApps.snapshot = { apps: [], loaded: true };
         try {
-            expect(Object.keys(collectFeatureFlags(poisonedSources())).length).toBeLessThanOrEqual(47);
+            // 48，当前轮次的关心总开关占一格，仅统计是否启用。
+            expect(Object.keys(collectFeatureFlags(poisonedSources())).length).toBeLessThanOrEqual(48);
         } finally {
             installedApps.snapshot = { apps: [], loaded: false };
         }
@@ -928,7 +945,7 @@ it('自动备份只在 iOS 安装包里上报，只报写死的组合，iOS 包�
         expectNoLeak(flags);
         localStorage.setItem('sullyos_auto_backup_v1', JSON.stringify({ enabled: false }));
         expect(collectFeatureFlags(poisonedSources()).自动备份).toBe('关');
-        expect(Object.keys(collectFeatureFlags(poisonedSources())).length).toBeLessThanOrEqual(47);
+        expect(Object.keys(collectFeatureFlags(poisonedSources())).length).toBeLessThanOrEqual(48);
     } finally {
         localStorage.removeItem('sullyos_auto_backup_v1');
         ios.on = false;

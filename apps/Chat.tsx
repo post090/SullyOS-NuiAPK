@@ -1,5 +1,5 @@
 import { activePlan } from '../utils/jobPlans';
-import { isJobMaterial } from '../utils/jobInbox';
+import { isJobMaterial, prepareJobRetry, type JobChatTask, type JobDelivery } from '../utils/jobInbox';
 import ChatRecordManager from '../components/chat/ChatRecordManager';
 import { buildChatRerollPrompt } from '../utils/chatRerollPrompt';
 import { findAppLock, readAppLocks } from '../utils/appLock';
@@ -32,7 +32,7 @@ import { createPortal } from 'react-dom';
 import { useOS } from '../context/OSContext';
 import { loadMusicControl } from '../context/MusicContext';
 import { useBackGuard } from '../hooks/useBackGuard';
-import { DB } from '../utils/db';
+import { DB,openDB } from '../utils/db';
 import { isVisibleChatMessage } from '../utils/chatMessageVisibility';
 import { chatCharacterDisplayName } from '../utils/characterRemark';
 import { useChatViewportAnchor } from '../utils/useChatViewportAnchor';
@@ -1808,7 +1808,8 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
             setReplyTarget(null);
         }
 
-        const jobMaterial = !!char.jobHuntEnabled && !homePhone && !liveTrial && isJobMaterial(type, text);
+        const jobMaterial = !!char.jobHuntEnabled && !homePhone && !liveTrial && (isJobMaterial(type, text) ||
+            (type === 'text' && replyTarget?.role === 'user' && isJobMaterial(replyTarget.type, replyTarget.content) && /改期|改到|提前|延期|补充|更新|截止|改成|推迟/.test(text)));
         const savedUserMsgId = await DB.saveMessage(msgPayload, recording ? { blob: recording, originalText: text } : undefined, jobMaterial);
 
         // 用户主动发消息 → 清零该角色的"无回应计数"（节制模式：用户回了就重新开始计数）
@@ -1967,7 +1968,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
             }
 
             // 原文和链接已完整保存在卡片 metadata；仅建卡成功后移除重复的文字消息。
-            if ((xhsCardCreated || webpageCardCreated) && savedUserMsgId) {
+            if ((xhsCardCreated || webpageCardCreated) && savedUserMsgId && !jobMaterial) {
                 await DB.deleteMessage(savedUserMsgId);
             }
         }
@@ -3746,7 +3747,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
             role: 'user',
             type: 'chat_forward' as MessageType,
             content: JSON.stringify(forwardData),
-        });
+        }, undefined, !homePhone && !liveTrial && !!characters.find(c=>c.id===targetCharId)?.jobHuntEnabled);
 
         // Also save a copy in the current chat so the user can see what they forwarded
         const targetChar = characters.find(c => c.id === targetCharId);
@@ -3833,10 +3834,10 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
                 source: 'collaboration_transfer',
                 collaborationTitle: sessionTitle,
             },
-        });
+        }, undefined, !homePhone && !liveTrial && !!char.jobHuntEnabled);
         markAmsgStateDirty({ char, userProfile, groups, realtimeConfig });
         await reloadMessages(visibleCountRef.current);
-    }, [char, userProfile, groups, realtimeConfig, reloadMessages]);
+    }, [char, userProfile, groups, realtimeConfig, reloadMessages, homePhone, liveTrial]);
 
     const handleCollaborationNotify = useCallback((message: string, type: 'success' | 'error' | 'info' = 'info') => {
         addToast(message, type);
@@ -4184,7 +4185,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
         enabled: inputPreferences.autoReply,
         conversationId: activeCharacterId || null,
         active: (activeApp === AppID.Chat || !!homePhone) && !!char,
-        blocked: isInputFocused || !!input.trim() || showPanel !== 'none' || modalType !== 'none'
+        blocked: isInputFocused || !!input.trim() || showPanel !== 'none' || modalType !== 'none' || jobHuntPanelOpen
             || selectionMode || isSummarizing || collaborationOpen || memoryRepairOpen || profileOpen || favoritesOpen
             || showActiveMsg2Modal || showAwayMessageModal || showThinkingChainModal
             || mcdAppOpen || luckinAppOpen || showForwardModal,
@@ -5312,7 +5313,38 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
                     }}
                     onOpenApp={() => openApp(AppID.JobHunt)}
                     onJump={handleJumpToMessageInChat}
-                    onSendMaterial={text => handleSendText(text, 'text', {jobDocument:true})}
+                    generating={isTyping || instantChatPending}
+                    onSendMaterial={async (text, delivery:JobDelivery) => {
+                        if (homePhone || liveTrial || activeCharIdRef.current !== delivery.role) throw new Error('请回到原单聊发送');
+                        const id = await DB.saveMessage({charId:char.id,role:'user',type:'text',content:text,metadata:{jobDocument:true}}, undefined, delivery);
+                        resetNoResponseCount(char.id);
+                        return id;
+                    }}
+                    onRefresh={async () => { await reloadMessages(visibleCountRef.current); }}
+                    onTask={async (task:JobChatTask, text:string) => {
+                        if (homePhone || liveTrial || activeCharIdRef.current !== task.role || !char.jobHuntEnabled) throw new Error('请回到已授权的单聊');
+                        if (isTyping || instantChatPending) throw new Error('请等当前回复完成');
+                        if(task.kind==='retry') {
+                            const ready=await prepareJobRetry(await openDB(),task,task.messages);
+                            if(ready.length!==task.messages.length){
+                                window.dispatchEvent(new CustomEvent('sully-job-updated'));
+                                if(!ready.length) throw new Error('没有可整理的原件，请核对未读资料');
+                                addToast('有 '+(task.messages.length-ready.length)+' 份需要核对原件','info');
+                                text='请只整理这 '+ready.length+' 份求职资料，告诉我缺了什么和下一步。';
+                                task={...task,messages:ready};
+                            }
+                        }
+                        autoReply.cancel();
+                        const commandId=await DB.saveMessage({charId:char.id,role:'user',type:'text',content:text},undefined,
+                            {plan:task.plan,role:task.role,revision:task.revision,command:true});
+                        const recent = await DB.getRecentMessagesByCharId(char.id, 200);
+                        if (activeCharIdRef.current !== task.role) return;
+                        resetNoResponseCount(char.id);
+                        setMessages(recent);
+                        setJobHuntPanelOpen(false);
+                        setShowPanel('none');
+                        void triggerAI(recent,undefined,{jobTask:{...task,commandId}});
+                    }}
                 />
             )}
 

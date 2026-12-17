@@ -92,3 +92,11 @@ describe('PDF 文本提取', () => {
         expect(getPage).toHaveBeenLastCalledWith(50);
     });
 });
+
+it('混合扫描件列出所有缺页并保留前后文字，要求完整正文时仍拒绝',async()=>{
+    const pdf:PdfDocumentLike = {numPages:4,getPage: async n=>({
+        getTextContent:async()=>({items:[{str:n===1||n===4?'文字'+n:''}]}),
+    })};
+    expect(await extractPdfDocumentText(pdf)).toMatchObject({text:'文字1\n\n文字4',emptyPages:[2,3]});
+    await expect(extractPdfDocumentText(pdf,{requirePageText:true})).rejects.toThrow('第 2 页');
+});

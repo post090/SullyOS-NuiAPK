@@ -83,6 +83,7 @@ export interface BuildChatPayloadInput {
      * 防止 UI 隐藏的跨应用记录或超过 200 条的原文从召回/世界书扫描中消失。
      */
     recentMsgsHint?: Message[];
+    jobTask?: import('./jobInbox').JobChatTask;
     contextLimit: number;
     /** 本轮加载原文时的归档水位快照，避免异步构建期间再次读取变化中的水位。 */
     contextHighWaterMark?: number;
@@ -272,13 +273,21 @@ export async function buildChatRequestPayload(input: BuildChatPayloadInput): Pro
     );
     // 正文、召回、世界书扫描和识图共用可见范围；UI 近窗可能仍缓存着范围外旧消息。
     const contextHighWaterMark = input.contextHighWaterMark ?? getMemoryPalaceHighWaterMarkForContext(char.id);
-    const selectedHistory = selectCharacterContextMessages(historyMsgs, char, contextHighWaterMark);
+    const chatHistory = selectCharacterContextMessages(historyMsgs, char, contextHighWaterMark);
+    const selectedHistory = input.jobTask?.commandId ? chatHistory.filter(m=>m.id===input.jobTask!.commandId) : chatHistory;
+    if (input.jobTask?.commandId && !selectedHistory.length) throw new Error('本轮委托消息已不可见');
     const visibleIds = new Set(selectedHistory.map(message => message.id));
     const rawRecentMsgsHint = input.recentMsgsHint && !isChatConversationEntry(input.recallEntryPoint)
         ? input.recentMsgsHint.filter(message => visibleIds.has(message.id))
         : selectedHistory;
     const stickerVision = input.recallEntryPoint === 'chat_app' && char.stickerVision === true;
     const useVisionDescriptions = input.visionApiConfig?.enabled === true;
+    const jobs = char.jobHuntEnabled && input.recallEntryPoint === 'chat_app' && !input.homePhoneContext && !input.appPrompt && !isPromptBuildSkipped()
+        ? await (await import('./jobDirectives')).buildJobHuntPromptBlock(char.id, input.jobTask)
+        : undefined;
+    if (input.jobTask && !jobs) throw new Error('请在已授权的单聊中重新发起');
+    let jobMaterials = jobs?.sourceMessages ?? [];
+    if(input.stripImages && !useVisionDescriptions && jobMaterials.some(m=>m.type==='image')) throw new Error('当前设置不发送图片，请先补充文字或开启识图');
     let historyMsgsForPrompt = selectedHistory;
     let recentMsgsHint = rawRecentMsgsHint;
 
@@ -288,6 +297,7 @@ export async function buildChatRequestPayload(input: BuildChatPayloadInput): Pro
         const uniqueMessages = new Map<number, Message>();
         for (const message of rawRecentMsgsHint) uniqueMessages.set(message.id, message);
         for (const message of selectedHistory) uniqueMessages.set(message.id, message);
+        for (const message of jobMaterials) uniqueMessages.set(message.id, message);
         const visionAppMeta = input.recallEntryPoint === 'home_3d'
             ? { appId: 'room3d', appName: '3D家园' }
             : input.recallEntryPoint === 'companion'
@@ -305,6 +315,7 @@ export async function buildChatRequestPayload(input: BuildChatPayloadInput): Pro
             { ...visionAppMeta, charId: char.id, charName: char.name, purpose: '识图' }, stickerVision,
         ));
         const preparedById = new Map(prepared.map(message => [message.id, message]));
+        jobMaterials = jobMaterials.map(message => preparedById.get(message.id) || message);
         historyMsgsForPrompt = selectedHistory.map(message => preparedById.get(message.id) || message);
         recentMsgsHint = rawRecentMsgsHint.map(message => preparedById.get(message.id) || message);
     }
@@ -388,9 +399,6 @@ export async function buildChatRequestPayload(input: BuildChatPayloadInput): Pro
     // 但主 API 的 historyMsgsForPrompt 来自完整 DB，仍然会看到它们。模式切换必须以 API
     // 真正要发送的历史为准，否则模型会收到特殊模式正文，却收不到「切回聊天格式」的提示。
     const returningFromMode = detectChatModeTransition(chronologicalHistory);
-    const jobs = char.jobHuntEnabled && input.recallEntryPoint === 'chat_app' && !input.homePhoneContext && !input.appPrompt
-        ? await (await import('./jobDirectives')).buildJobHuntPromptBlock(char.id)
-        : undefined;
     // 在公共上下文管线之前准备实际历史，世界书触发和摆放共用这一份消息。
     const { apiMessages } = ChatPrompts.buildMessageHistory(
         historyMsgsForPrompt,
@@ -399,7 +407,7 @@ export async function buildChatRequestPayload(input: BuildChatPayloadInput): Pro
         userProfile,
         emojis,
         undefined,
-        { useVisionDescriptions, stickerVision, contextHighWaterMark, protectPendingChatTurn: true, jobSourceIds: jobs?.sourceIds },
+        { useVisionDescriptions, stickerVision, contextHighWaterMark, protectPendingChatTurn: true, jobSourceIds: jobs?.sourceIds, jobMaterials },
     );
 
     // ── 8. 剥离历史里旧的双语标签（stripImages 时先压平 image_url → 纯文本占位；
@@ -435,7 +443,10 @@ export async function buildChatRequestPayload(input: BuildChatPayloadInput): Pro
     input.signal?.throwIfAborted();
     let systemPrompt = parts.stable;
     let volatileTail = parts.volatileState;
-    if (jobs) volatileTail += `\n${jobs.prompt}\n`;
+    if (jobs) {
+        volatileTail += `\n${jobs.prompt}\n`;
+        if(jobs.checkIn && selectedHistory.at(-1)?.role==='user') volatileTail+=await jobs.checkIn(char);
+    }
     const sarModulePlan = input.recallEntryPoint === 'chat_app' && !input.appPrompt
         ? getSARModuleRuntimePlan(char, userProfile)
         : undefined;
@@ -603,6 +614,7 @@ export async function buildChatRequestPayload(input: BuildChatPayloadInput): Pro
         console.warn(`[DevDebug] Merge system messages: ${fullMessages.length} → ${finalMessages.length} messages (system ${fullMessages.length - finalMessages.length + 1} → 1).`);
     }
 
+    if (input.jobTask) await (await import('./jobDirectives')).checkJobTask(input.jobTask);
     return {
         // 返回给情绪评估 / 调试查看器的仍是"完整拼接"——信息与主 API 完全一致，
         // 只是主 API 的实际消息结构把易变尾段放在历史之后（见上）。

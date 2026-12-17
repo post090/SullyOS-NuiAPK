@@ -501,7 +501,7 @@ export const useChatAI = ({
         charId: string;
         messages: Message[];
         overrideApiConfig?: { baseUrl: string; apiKey: string; model: string };
-        opts?: { skipEmotionInjection?: boolean };
+        opts?: { skipEmotionInjection?: boolean; jobTask?: import('../utils/jobInbox').JobChatTask };
     } | null>(null);
     const characterTyping = useSyncExternalStore(subscribeChatReplies, () => isChatReplyActive(char?.id), () => false);
     // 同一挂载实例仍串行使用流式预览状态；跨页面重进则读取角色的后台占位。
@@ -626,7 +626,7 @@ export const useChatAI = ({
     const triggerAI = async (
         currentMsgs: Message[],
         overrideApiConfig?: { baseUrl: string; apiKey: string; model: string },
-        opts?: { skipEmotionInjection?: boolean; rerollPrompt?: string },
+        opts?: { skipEmotionInjection?: boolean; rerollPrompt?: string; jobTask?: import('../utils/jobInbox').JobChatTask },
     ) => {
         if (isTyping || !char) return;
         // 角色级主 API 覆盖（加号菜单「API 配置」）：显式 override > 角色独立主 API > 全局 apiConfig。
@@ -978,6 +978,7 @@ export const useChatAI = ({
                 scene: worldbookScene,
                 char: charForGen, userProfile, groups, emojis, categories,
                 homePhoneContext:homePhoneContext?.(),
+                jobTask: opts?.jobTask,
                 historyMsgs: contextMsgs,
                 recentMsgsHint: currentMsgs,
                 contextLimit: limit,
@@ -1355,6 +1356,7 @@ export const useChatAI = ({
                 });
                 sendProgress.sending();
                 const instantChatResult = await replyStep(async () => sendInstantChatTurn({
+                    jobTask:opts?.jobTask,
                     signal: replyRun.signal,
                     char,
                     // 云端要发给模型的就是本地这一份，一个字不改（见 fire_pack 的 chat 段）。
@@ -2493,6 +2495,7 @@ export const useChatAI = ({
                 commentParentIdCache: commentParentIdCacheRef.current,
             };
             await replyStep(async () => applyAssistantPostProcessing(sarReply.canonical, {
+                jobTask:opts?.jobTask,
                 replyRun,
                 char,
                 userProfile,

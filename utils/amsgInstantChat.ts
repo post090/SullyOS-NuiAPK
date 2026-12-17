@@ -496,6 +496,7 @@ export interface InstantChatSendResult {
  * 一次回复。上一条已经在跑了（取消不掉）也不影响这一条，最多两句相近的回复。
  */
 export const sendInstantChatTurn = async (params: {
+  jobTask?: AmsgInstantChatPending['jobTask'];
   signal?: AbortSignal;
   char: CharacterProfile;
   chatMessages: Array<{ role: string; content: unknown }>;
@@ -588,7 +589,7 @@ export const sendInstantChatTurn = async (params: {
       throw replyAbortError();
     }
     // 先记待收再释放占位（finally），挡板的两个信号无缝交接，不留「都不认」的空窗。
-    setInstantChatPending(params.char.id, uuid, Date.now(), params.char.name);
+    setInstantChatPending(params.char.id, uuid, Date.now(), params.char.name, params.jobTask);
     recordCloudApiCall({
       id: cloudApiCallLogId(uuid),
       route: 'cloud-instant-chat',

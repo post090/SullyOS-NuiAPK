@@ -1994,6 +1994,22 @@ const MessageItem = React.memo(({
 
         // 求职工作台聚合卡：同一轮回复的所有 JOB 指令合并一张卡（照 memo-event 摘要卡样式）。
         // 兼容旧数据：早期每条指令单独落卡时 metadata 只有 jobCard（单数）。
+        if (m.metadata?.source === 'job-error' || m.metadata?.source === 'job-review') {
+            const review = m.metadata.source === 'job-review';
+            const message = m.content.startsWith('⚠️') ? '请核对本轮资料和委托权限' : m.content;
+            return <div className="w-full px-5 my-2.5" {...interactionProps}>
+                <button type="button" onClick={() => selectionMode ? onToggleSelect(m.id) : onOpenJobHunt?.()}
+                    aria-pressed={selectionMode ? isSelected : undefined}
+                    className={`sully-chat-card-face mx-auto block w-full max-w-[300px] rounded-2xl bg-gradient-to-br from-sky-50 to-white border border-sky-100 p-3 shadow-sm text-left transition hover:border-sky-300 focus-visible:ring-2 focus-visible:ring-sky-400 active:scale-[0.98] ${selectionMode && isSelected ? 'ring-2 ring-primary' : ''}`}>
+                    <span className="flex items-center justify-between gap-2 text-xs font-semibold text-slate-700">
+                        <span>上岸计划</span><span className={review ? 'text-amber-700' : 'text-rose-700'}>{review ? '待核对' : '有未完成项'}</span>
+                    </span>
+                    <span className="mt-1 block break-words text-xs text-slate-600">{message}</span>
+                    <span className="mt-2 block text-xs font-semibold text-sky-700">查看资料</span>
+                </button>
+            </div>;
+        }
+
         if (m.metadata?.source === 'job-event') {
             const meta = m.metadata as any;
             const jCharName = String(meta.charName || charName || '—');
@@ -2019,8 +2035,10 @@ const MessageItem = React.memo(({
                     )}
                     <div className="w-full px-5 my-2.5" {...interactionProps}>
                         <div
-                            className="sully-chat-card-face mx-auto max-w-[300px] rounded-2xl bg-gradient-to-br from-sky-50 to-white border border-sky-100 p-3 shadow-sm cursor-pointer active:scale-[0.98] transition-transform"
-                            onClick={() => onOpenJobHunt?.()}
+                            role="button" tabIndex={0}
+                            className="sully-chat-card-face mx-auto max-w-[300px] rounded-2xl bg-gradient-to-br from-sky-50 to-white border border-sky-100 p-3 shadow-sm cursor-pointer hover:border-sky-300 focus-visible:ring-2 focus-visible:ring-sky-400 active:scale-[0.98] transition-transform"
+                            onKeyDown={e=>{ if(e.key==='Enter' || e.key===' '){ e.preventDefault(); e.currentTarget.click(); } }}
+                            onClick={() => selectionMode ? onToggleSelect(m.id) : onOpenJobHunt?.()}
                         >
                             <div className="flex items-center gap-2.5">
                                 {jCharAvatar
@@ -2031,7 +2049,7 @@ const MessageItem = React.memo(({
                                         <span className="text-[10px]">💼</span>
                                         <span className="text-[11px] font-bold text-slate-600 truncate">{jCharName} 更新了求职工作台</span>
                                     </div>
-                                    <div className="text-[11px] text-slate-500 mt-0.5">{summaryParts.join(' · ') || '工作台操作'}</div>
+                                    <div className="text-[11px] text-slate-500 mt-0.5">{summaryParts.join('　') || '工作台操作'}</div>
                                 </div>
                             </div>
                             {cards.length > 0 && (

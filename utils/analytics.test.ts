@@ -15,6 +15,20 @@ const WEBSITE_ID = '00000000-0000-0000-0000-000000000000';
 const NOTICE_KEY = 'sullyos_notice_analytics_v1';
 const DISCLAIMER_KEY = 'sullyos_disclaimer_accepted';
 
+it('求职委托和练习事件限固定动作与结果，不携带岗位、正文、用户标识或错误原文',()=>{
+    const code=['../apps/JobHuntApp.tsx','./jobDirectives.ts','./jobCheckIn.ts','./jobPractice.ts','./jobArchive.ts',
+        ...['JobHuntPanelModal','JobAgenda','JobInbox','JobReview','JobArchivePanel','JobPositionRecords'].map(f=>'../components/chat/'+f+'.tsx')]
+        .map(file=>readFileSync(path.resolve(__dirname,file),'utf8')).join('\n');
+    expect(code).toContain("const 操作 = dismiss ? '退回' : move ? '改归' : '变更';");
+    expect(code.match(/trackEvent\([^)]*\)/g)?.sort()).toEqual([
+        ...['归档并新建求职计划','切换求职计划','保存求职计划失败','保存求职设置失败','文字面试出题','文字面试出题失败',
+            '查看岗位记录','完成求职待办','完成求职待办失败','求职资料入岗','求职资料入岗失败'].map(name=>"trackEvent('"+name+"')"),
+        "trackEvent('核对求职资料',{操作,结果:'成功'})","trackEvent('核对求职资料',{操作,结果:'失败'})",
+        "trackEvent('导出求职整理包',{结果:result==='cancelled'?'取消':result==='shared'?'已分享':'已下载'})",
+        "trackEvent('导出求职整理包',{结果:'失败'})",
+    ].sort());
+});
+
 it('Live2D 校准只统计进入、实际保存和固定的识别结果', () => {
     const panel = readFileSync(path.resolve(__dirname, '../components/call/Live2DTouchCalibration.tsx'), 'utf8');
     expect(panel.match(/trackEvent\([^)]*\)/g)?.sort()).toEqual([

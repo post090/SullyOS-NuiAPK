@@ -100,5 +100,5 @@ export const loadJhSettings = (): JobHuntSettings => {
 };
 
 export const saveJhSettings = (settings: JobHuntSettings): void => {
-    try { localStorage.setItem(JH_SETTINGS_KEY, JSON.stringify(settings)); } catch { /* 存储满等场景静默 */ }
+    localStorage.setItem(JH_SETTINGS_KEY, JSON.stringify(settings));
 };

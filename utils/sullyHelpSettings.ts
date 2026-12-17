@@ -1,4 +1,6 @@
 import { DB } from './db';
+import {activePlan, accessFor} from './jobPlans';
+import {loadJhSettings} from './jobHuntSettings';
 import { Capacitor } from '@capacitor/core';
 import { companionSpeechProvider } from './companion/setup';
 import { VOICE_LANGUAGE_OPTIONS } from './voiceLanguage';
@@ -112,6 +114,9 @@ export async function readHelpDeskSettings(os: SettingsSource, char?: CharacterP
     const avatarLayout = char ? mergeChatFineTune(resolveDecorationLayout(os.theme, char), char.chatFineTune) : undefined;
     const input = loadChatInputPreferences();
     const lifeSettings = await DB.getLifeRecordSettings().catch(() => undefined);
+    const job = char?.jobHuntEnabled
+        ? await DB.getJobPlans().then(plans=>accessFor(activePlan(plans),char.id,true,loadJhSettings()),()=>null)
+        : undefined;
     const globalPush = await ActiveMsgStore.getGlobalConfig().catch(() => null);
     const chatApi = resolveDialogueApi(apiConfig, char);
     const profile = videoProfile(apiConfig, selectedVideoProvider(apiConfig));
@@ -202,6 +207,11 @@ export async function readHelpDeskSettings(os: SettingsSource, char?: CharacterP
         } : '未能读取',
         版本通道: { 当前: RELEASE_CHANNEL === 'canary' ? 'canary' : '正式版', 安装包内可切换: BUNDLED_ANDROID_CHANNELS },
         指定角色设置: char ? {
+            上岸计划: job === null ? '无法读取本轮委托' : !job?.enabled ? '未委托' : {
+                连续收件: !!job.collect, 岗位可读: !!job.inject.positions,
+                允许整理: !!(job.collect && job.inject.positions && job.aiPerms.posFields && job.aiPerms.posProgress),
+                单聊关心: !job.checkIn || !job.inject.positions ? '关闭' : (job.pauseUntil ?? 0)>Date.now() ? '已暂停' : '开启',
+            },
             聊天头像: avatarLayout?.chatAvatarLayoutManual ? {
                 规则: '已手动选择',
                 位置: avatarLayout.chatAvatarPlacement === 'above_group' ? '每轮气泡上方' : '气泡旁',

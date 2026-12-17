@@ -20,6 +20,7 @@ import { JobNoteKind, JobStage, JobRoundKind, JobRoundStatus } from '../types';
 
 export interface ParsedJobUpdate {
     sources?: number[];
+    moveFrom?: string;
     deadlineAt?: number;
     interviewAt?: number;
     error?: string;
@@ -92,6 +93,7 @@ export interface JobParseResult {
     edits: ParsedJobEdit[];
     /** 环节轮次：新建/更新某轮面试或笔试 */
     rounds: ParsedJobRound[];
+    scheduleErrors: string[];
     /** 面试时间快捷指令 */
     interviews: ParsedJobInterview[];
     /** 等反馈开关指令 */
@@ -183,21 +185,13 @@ const ROUND_STATUS_MAP: Record<string, JobRoundStatus> = {
 export const normalizeRoundKind = (raw: string): JobRoundKind | null =>
     ROUND_KIND_MAP[(raw || '').trim().toLowerCase()] ?? null;
 
-export const normalizeRoundStatus = (raw: string): JobRoundStatus =>
-    ROUND_STATUS_MAP[(raw || '').trim().toLowerCase()] ?? 'scheduled';
-
-/**
- * 解析指令里的时间文本 → 时间戳（本机时区）。
- * 收：YYYY-M-D HH:mm / M-D HH:mm（年缺省取就近未来）/ M-D（默认 09:00）；分隔符 - 或 / 或 月日汉字。
- * 解不出返回 null（该指令不改时间，不报错不阻断）。
- */
+// 岗位按用户本地日历安排，缺少时分时不能生成一个看似准确的预约。
 export function parseJobTimeText(raw: string, now: Date = new Date()): number | null {
     const t = (raw || '').trim().replace(/日/g, '').replace(/[年月]/g, '-').replace(/\//g, '-');
-    const m = t.match(/^(?:(\d{4})-)?(\d{1,2})-(\d{1,2})(?:[\sT]+(\d{1,2}):(\d{2}))?$/);
+    const m = t.match(/^(?:(\d{4})-)?(\d{1,2})-(\d{1,2})[\sT]+(\d{1,2}):(\d{2})$/);
     if (!m) return null;
     const month = parseInt(m[2], 10), day = parseInt(m[3], 10);
-    const hour = m[4] !== undefined ? parseInt(m[4], 10) : 9;
-    const minute = m[5] !== undefined ? parseInt(m[5], 10) : 0;
+    const hour = Number(m[4]), minute = Number(m[5]);
     if (month < 1 || month > 12 || day < 1 || day > 31 || hour > 23 || minute > 59) return null;
     const valid = (d: Date) => d.getMonth() === month - 1 && d.getDate() === day && d.getHours() === hour;
     const d = new Date(m[1] ? Number(m[1]) : now.getFullYear(), month - 1, day, hour, minute);
@@ -224,6 +218,7 @@ export function parseJobHuntCommands(text: string): JobParseResult {
     const sets: ParsedJobSet[] = [];
     const edits: ParsedJobEdit[] = [];
     const rounds: ParsedJobRound[] = [];
+    const scheduleErrors: string[] = [];
     const interviews: ParsedJobInterview[] = [];
     const waitings: ParsedJobWaiting[] = [];
     const notes: ParsedJobNote[] = [];
@@ -265,6 +260,7 @@ export function parseJobHuntCommands(text: string): JobParseResult {
             const fields: Partial<Record<JobSettableField, string>> = {};
             let stage: JobStage | undefined;
             let sources: number[] | undefined;
+            let moveFrom:string | undefined;
             let interviewAt: number | undefined;
             let deadlineAt: number | undefined;
             let error: string | undefined;
@@ -274,6 +270,15 @@ export function parseJobHuntCommands(text: string): JobParseResult {
                 if (ci < 0) continue;
                 const rawKey = seg.slice(0, ci).trim().toLowerCase();
                 const val = seg.slice(ci + 1).trim();
+                if (rawKey === 'move') {
+                    if (!/^@[\w-]+$/.test(val)) error='请核对原岗位编号';
+                    else moveFrom=val.slice(1);
+                    continue;
+                }
+                if (rawKey === 'check') {
+                    error = val === 'unreadable' ? '没有读到完整内容，请补清晰的图片或正文' : '需要确认具体岗位';
+                    continue;
+                }
                 const deadline = rawKey === 'deadline' || rawKey === '投递截止';
                 if (deadline || rawKey === 'interview' || rawKey === '面试时间') {
                     const at = /^\d{4}-\d{1,2}-\d{1,2} \d{1,2}:\d{2}$/.test(val) && parseJobTimeText(val);
@@ -283,7 +288,9 @@ export function parseJobHuntCommands(text: string): JobParseResult {
                     continue;
                 }
                 if (rawKey === 'source') {
-                    sources = [...new Set(val.split(/[,，]/).map(Number))];
+                    const ids = val.split(/[,，]/).map(text => text.trim().replace(/^#/, ''));
+                    if (ids.some(id=>!/^\d+$/.test(id))) error = '资料编号无效';
+                    sources = [...new Set([...(sources ?? []), ...ids.map(Number)])];
                     continue;
                 }
                 const field = normalizeJobField(rawKey);
@@ -298,7 +305,7 @@ export function parseJobHuntCommands(text: string): JobParseResult {
                     fields[field] = val;
                 }
             }
-            updates.push({ code: c, sources, stage, nextStep, interviewAt, deadlineAt, error, fields: Object.keys(fields).length > 0 ? fields : undefined });
+            updates.push({ code: c, sources, moveFrom, stage, nextStep, interviewAt, deadlineAt, error, fields: Object.keys(fields).length > 0 ? fields : undefined });
         } else {
             // 老三段式：代号|阶段|下一步
             const stage = normalizeJobStage(segments[0] || '');
@@ -336,23 +343,29 @@ export function parseJobHuntCommands(text: string): JobParseResult {
     cleanText = cleanText.replace(JOB_ROUND_RE, (_m, code: string, idxRaw: string, kindRaw: string, statusRaw: string, atRaw: string) => {
         const c = (code || '').trim();
         const kind = normalizeRoundKind(kindRaw || '');
-        const idx = parseInt((idxRaw || '').trim().replace(/[^0-9]/g, ''), 10);
-        if (!c || !kind || !idx || idx < 1 || idx > 10) return '';
+        const idx = Number(/^第?\s*(\d{1,2})\s*轮?$/.exec(idxRaw.trim())?.[1]);
+        const status = ROUND_STATUS_MAP[statusRaw.trim().toLowerCase()];
+        if (!c || !kind || !idx || idx > 10 || !status) {
+            scheduleErrors.push('请核对岗位、轮次和状态');
+            return '';
+        }
         const atText = (atRaw || '').trim();
         const clearAt = atText === '清除' || atText.toLowerCase() === 'clear';
         const at = clearAt ? undefined : (atText ? parseJobTimeText(atText) ?? undefined : undefined);
-        rounds.push({ code: c, kind, index: idx, status: normalizeRoundStatus(statusRaw || ''), at, clearAt });
+        if (atText && !clearAt && at === undefined) scheduleErrors.push('请核对笔试或面试的日期与时间');
+        else rounds.push({ code: c, kind, index: idx, status, at, clearAt });
         return '';
     });
 
-    // 面试时间快捷：[[JOB_INTERVIEW:代号|M-D HH:mm]] / [[JOB_INTERVIEW:代号|清除]]
+    // 面试时间快捷：[[JOB_INTERVIEW:代号|YYYY-M-D HH:mm]] / [[JOB_INTERVIEW:代号|清除]]
     cleanText = cleanText.replace(JOB_INTERVIEW_RE, (_m, code: string, timeRaw: string) => {
         const c = (code || '').trim();
         if (!c) return '';
         const t = (timeRaw || '').trim();
         if (t === '清除' || t.toLowerCase() === 'clear') { interviews.push({ code: c, clear: true }); return ''; }
         const at = parseJobTimeText(t);
-        if (at) interviews.push({ code: c, at });
+        if (at !== null) interviews.push({ code: c, at });
+        else scheduleErrors.push('请核对面试的日期与时间');
         return '';
     });
 
@@ -423,7 +436,7 @@ export function parseJobHuntCommands(text: string): JobParseResult {
     // 剥标记后可能留下成串空行，压回最多一个空行
     cleanText = cleanText.replace(/(\s*\r?\n){3,}/g, '\u000a\u000a').trim();
 
-    return { cleanText, view, searches, noteReads, updates, sets, edits, rounds, interviews, waitings, notes, positionDeletes, noteEdits, noteDeletes, edgeAdds, edgeDels, gapAdds, gapDels, direction };
+    return { cleanText, view, searches, noteReads, updates, sets, edits, rounds, scheduleErrors, interviews, waitings, notes, positionDeletes, noteEdits, noteDeletes, edgeAdds, edgeDels, gapAdds, gapDels, direction };
 }
 
 /** 注入 system prompt 的指令说明段（教角色怎么用标记；精确匹配优先，删除要审慎） */
@@ -440,7 +453,7 @@ export const JOB_COMMAND_GUIDE = [
     '已有岗位用 @编号 代替代号。同公司不同岗位分别建卡，建卡要提供岗位名。不确定哪一份投递时只问一个澄清问题，不能猜。单独的招聘资料默认观望中，时间变更先核对来源；删除必须用户本人操作。',
     '2. 改短字段（覆盖语义，用于 title/project/location/salary/stage/next）：[[JOB_SET:代号|字段|值]]，一条改一个字段。例：[[JOB_SET:C司|salary|28k]]。只能改已建档的岗位，找不到代号直接拒绝（不会建新卡）。改阶段也用它：[[JOB_SET:C司|stage|面试]]。',
     '3. 改长字段 jd / notes（片段替换，必须精确匹配旧片段）：[[JOB_EDIT:代号|字段|旧片段|新片段]]。旧片段必须在现有内容里精确出现，否则拒绝。例：[[JOB_EDIT:C司|jd|负责前端开发|负责 React 前端开发]]。没看过现有内容写不出旧片段 → 改不了 → 自然需要先 [[JOB_VIEW]] 看一眼。追加内容时找一个锚点片段替换成「锚点+新内容」。',
-    '4. 环节轮次：[[JOB_ROUND:代号|轮次|类型|状态|时间]]。类型限 interview(面试)/written(笔试)；轮次 1~10；状态限 pending(待安排)/scheduled(待进行)/awaiting(等结果)/passed(通过)/failed(挂了)；时间可省，格式 M-D HH:mm（如 8-2 14:00），填「清除」删时间。例：[[JOB_ROUND:C司|3|面试|待进行|8-6 14:00]]。同代号同类型同轮次再发即更新该轮。',
+    '4. 环节轮次：[[JOB_ROUND:代号|轮次|类型|状态|时间]]。类型限 interview(面试)/written(笔试)；轮次 1~10；状态限 pending(待安排)/scheduled(待进行)/awaiting(等结果)/passed(通过)/failed(挂了)；时间不确定时省略，明确时优先 YYYY-M-D HH:mm（如 2027-8-2 14:00），填「清除」删时间。例：[[JOB_ROUND:C司|3|面试|待进行|8-6 14:00]]。同代号同类型同轮次再发即更新该轮。',
     '5. 面试时间快捷：[[JOB_INTERVIEW:代号|M-D HH:mm]] / [[JOB_INTERVIEW:代号|清除]]；等反馈：[[JOB_WAITING:代号]]（开始）/ [[JOB_WAITING:代号|清除]]（结束）。',
     '',
     '【笔记类】',

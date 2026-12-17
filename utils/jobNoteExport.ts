@@ -1,9 +1,5 @@
-// 上岸计划「笔记本」导出：单篇 txt / 全部打包 zip。
-// APK(native) 走 Capacitor Filesystem 写文件 + Share 弹系统分享面板（方便在别的设备看）；
-// 纯 Web 走统一分享出口 shareOrDownloadBlob（Web Share / 自动下载兜底）。
-// 刻意把这层单独抽出来，UI 只管调 export* 函数。
-
-import { Capacitor } from '@capacitor/core';
+import {shareOrDownloadBlob} from './shareExport';
+import {openBackupArchiveWriter} from './backupArchiveWriter';
 import type { JobNote, JobNoteKind } from '../types';
 
 const KIND_LABEL: Record<JobNoteKind, string> = {
@@ -43,124 +39,38 @@ export const noteToTxt = (note: JobNote): string => {
     return `${head}${note.content || ''}\n`;
 };
 
-const isNative = (): boolean => {
-    try { return Capacitor.isNativePlatform(); } catch { return false; }
-};
+export type ExportResult = Awaited<ReturnType<typeof shareOrDownloadBlob>>;
 
-/** Blob → base64（去掉 dataURL 前缀），给 native 写二进制文件用。 */
-const blobToBase64 = (blob: Blob): Promise<string> => new Promise((resolve, reject) => {
-    const fr = new FileReader();
-    fr.onload = () => { const s = String(fr.result || ''); const i = s.indexOf(','); resolve(i >= 0 ? s.slice(i + 1) : s); };
-    fr.onerror = () => reject(new Error('文件读取失败'));
-    fr.readAsDataURL(blob);
-});
+export const exportSingleNote = async (note:JobNote):Promise<ExportResult> =>
+    shareOrDownloadBlob({fileName:`${safeFileName(note.title)}.txt`,blob:new Blob([noteToTxt(note)],{type:'text/plain;charset=utf-8'}),
+        shareTitle:note.title || '笔记',preferDownloadOnWeb:true,nativeChunked:true});
 
-export type ExportResult = 'shared' | 'downloaded';
+export const exportAllNotes = async (notes:JobNote[]):Promise<ExportResult> =>
+    exportTextEntries(notes.map(note=>({name:note.title,text:noteToTxt(note)})),{zipBaseName:'上岸计划笔记',shareTitle:'上岸计划笔记'});
 
-/**
- * 统一导出：native 写进 Documents/SullyOS/notes 再弹系统分享；web 触发下载。
- * text 与 blob 二选一（txt 传 text，zip 传 blob）。分享被用户取消不算失败（文件已落盘）。
- */
-const shareOrDownload = async (opts: {
-    fileName: string;
-    mime: string;
-    text?: string;
-    blob?: Blob;
-    shareTitle?: string;
-}): Promise<ExportResult> => {
-    const { fileName, mime, text, blob, shareTitle } = opts;
-    if (isNative()) {
-        const { Filesystem, Directory, Encoding } = await import('@capacitor/filesystem');
-        const { Share } = await import('@capacitor/share');
-        const path = `SullyOS/notes/${fileName}`;
-        if (typeof text === 'string') {
-            await Filesystem.writeFile({ path, data: text, directory: Directory.Documents, encoding: Encoding.UTF8, recursive: true });
-        } else if (blob) {
-            await Filesystem.writeFile({ path, data: await blobToBase64(blob), directory: Directory.Documents, recursive: true });
-        } else {
-            throw new Error('没有可导出的内容');
-        }
-        const { uri } = await Filesystem.getUri({ directory: Directory.Documents, path });
-        try {
-            await Share.share({ title: shareTitle || fileName, files: [uri] });
-        } catch (e: any) {
-            // 用户在系统分享面板点了取消不算失败——文件已经存在 Documents/SullyOS/notes 了。
-            if (!/cancel/i.test(String(e?.message || e))) throw e;
-        }
-        return 'shared';
-    }
-    // Web：统一分享出口（shareOrDownloadBlob 内部做 Web Share / 自动下载兜底），
-    // 业务文件不再手搓 a[download]；preferDownloadOnWeb 保持「网页端就是下载」的原语义。
-    const outBlob = blob || new Blob([text || ''], { type: mime });
-    const { shareOrDownloadBlob } = await import('./shareExport');
-    const result = await shareOrDownloadBlob({
-        blob: outBlob,
-        fileName,
-        shareTitle: shareTitle || fileName,
-        preferDownloadOnWeb: true,
-    });
-    return result === 'shared' ? 'shared' : 'downloaded';
-};
-
-/** 导出单篇笔记为 txt。 */
-export const exportSingleNote = async (note: JobNote): Promise<ExportResult> =>
-    shareOrDownload({
-        fileName: `${safeFileName(note.title)}.txt`,
-        mime: 'text/plain;charset=utf-8',
-        text: noteToTxt(note),
-        shareTitle: note.title || '笔记',
-    });
-
-/** 导出全部笔记为 zip（每篇一个 txt，文件名去重；zip 名带时间戳）。 */
-export const exportAllNotes = async (notes: JobNote[]): Promise<ExportResult> => {
-    if (!notes.length) throw new Error('还没有笔记可导出');
-    const mod: any = await import('jszip');
-    const JSZip = mod.default || mod;
-    const zip = new JSZip();
-    const used = new Set<string>();
-    notes.forEach((n, idx) => {
-        const base = safeFileName(n.title, `笔记${idx + 1}`);
-        let name = `${base}.txt`;
-        let k = 2;
-        while (used.has(name)) { name = `${base}(${k++}).txt`; }
-        used.add(name);
-        zip.file(name, noteToTxt(n));
-    });
-    const blob: Blob = await zip.generateAsync({ type: 'blob', compression: 'DEFLATE', compressionOptions: { level: 6 } });
-    return shareOrDownload({
-        fileName: `上岸计划笔记_${exportStamp()}.zip`,
-        mime: 'application/zip',
-        blob,
-        shareTitle: '上岸计划笔记',
-    });
-};
-
-/**
- * 导出一组预格式化的文本条目为 zip（岗位库等复用；每条一个 txt，文件名去重，zip 名带时间戳）。
- * 文本由调用方（掌握各自的标签/字段含义）拼好后传入，本层只管打包 + 分享/下载。
- */
 export const exportTextEntries = async (
     entries: { name: string; text: string }[],
     opts: { zipBaseName: string; shareTitle: string },
 ): Promise<ExportResult> => {
     if (!entries.length) throw new Error('没有可导出的内容');
-    const mod: any = await import('jszip');
-    const JSZip = mod.default || mod;
-    const zip = new JSZip();
-    const used = new Set<string>();
-    entries.forEach((e, idx) => {
-        const base = safeFileName(e.name, `条目${idx + 1}`);
-        let name = `${base}.txt`;
-        let k = 2;
-        while (used.has(name)) { name = `${base}(${k++}).txt`; }
-        used.add(name);
-        zip.file(name, e.text);
-    });
-    const blob: Blob = await zip.generateAsync({ type: 'blob', compression: 'DEFLATE', compressionOptions: { level: 6 } });
-    return shareOrDownload({
-        fileName: `${opts.zipBaseName}_${exportStamp()}.zip`,
-        mime: 'application/zip',
-        blob,
-        shareTitle: opts.shareTitle,
-    });
+    const zip=await openBackupArchiveWriter({limitMemoryFallback:true});
+    const used=new Set<string>();
+    try{
+        for (const [idx,e] of entries.entries()) {
+            const base=safeFileName(e.name,`条目${idx+1}`);
+            let name=base+'.txt';
+            let k=2;
+            while (used.has(name)) name=base+'('+(k++)+').txt';
+            used.add(name);
+            await zip.add(name,e.text);
+        }
+        const file=await zip.close();
+        try{
+            return await shareOrDownloadBlob({fileName:opts.zipBaseName+'_'+exportStamp()+'.zip',blob:file.blob,
+                shareTitle:opts.shareTitle,preferDownloadOnWeb:true,nativeChunked:true});
+        }finally{await file.dispose();}
+    }catch(error){
+        await zip.abort();
+        throw error;
+    }
 };

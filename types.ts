@@ -398,12 +398,13 @@ export type TtsProvider = 'minimax' | 'fishaudio' | 'elevenlabs';
  */
 export interface CallAutoStartConfig {
   charId: string;
+  mode: 'voice' | 'video';
   /** 场景设定，拼在通话 coreContext 前（如面试官身份/岗位背景），指导 AI 行为 */
   sceneContext: string;
   /** 通话页顶部小字（如「模拟面试 · 严肃面试官」） */
   sceneLabel?: string;
   /** 覆盖对话 LLM（面试独立 API），缺省用通话默认解析链 */
-  apiOverride?: Partial<APIConfig>;
+  apiOverride?: DialogueApiConfig;
   /** 覆盖云端 STT（provider 固定 cloud） */
   sttOverride?: { baseUrl?: string; apiKey?: string; model?: string };
   /** 覆盖 TTS 服务商（密钥沿用全局） */
@@ -416,8 +417,9 @@ export interface CallAutoStartConfig {
   skin?: 'proLight';
   /** 上岸计划语音模拟练习上下文：带上它，挂断时把这场语音练习补一条 interview 记录进「练习记录」 */
   practice?: {
-    planId?: string;
-    target: { kind: 'comprehensive' | 'position'; positionId?: string; mode?: 'strict' | 'coach'; extraPrompt?: string };
+    planId: string;
+    revision: number;
+    target: NonNullable<JobSession['practiceTarget']>;
     title: string;
   };
 }
@@ -3239,10 +3241,12 @@ export interface JobSession {
         questions: string[];
         currentIndex: number;
         finished: boolean;
+        evaluationIndex?: number;
     };
     /** 模拟练习目标（C4 面试与岗位解耦）：综合/岗位库任选 + 语音两档 + 附加提示词；positionId 允许空 */
     practiceTarget?: {
         kind: 'comprehensive' | 'position';
+        resumeId?: string;
         positionId?: string;
         mode?: 'strict' | 'coach';
         extraPrompt?: string;
@@ -3279,6 +3283,8 @@ export interface JobRound {
 
 /** 岗位卡 — 公司一律用代号（A厂/B司）；真实公司名只存 companyNameLocal，永不进任何 prompt / 记忆宫殿 */
 export interface JobPosition {
+    manualFields?: (keyof JobPosition)[];
+    finishedStep?: {key:string; text:string; at:number};
     planId?: string;
     id: string;                 // keyPath
     code: string;               // 代号，如 "A厂"
@@ -3339,6 +3345,7 @@ export interface JobNote {
 
 /** 简历 — 只存脱敏后的文本（导入时本地打码，预览确认后才允许发 LLM） */
 export interface JobResume {
+    digest?: string;
     planId?: string;
     id: string;                 // keyPath
     name: string;               // 文件名/自定义名
@@ -3349,6 +3356,8 @@ export interface JobResume {
 
 /** 竞争力档案 — 用户级单份（id 固定 'main'）：方向/竞争点/可改进点/简历结构化摘要 */
 export interface JobProfile {
+    resumeId?: string;
+    autoDirection?: boolean;
     planId?: string;
     id: 'main';
     /** 求职方向一句话 */

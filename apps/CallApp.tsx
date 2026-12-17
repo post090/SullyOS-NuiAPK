@@ -37,6 +37,7 @@ import { startStt,
   STT_PROVIDER_OPTIONS,
   type SttProviderConfig,
 } from '../utils/speechToText';
+import { verifyInterviewAccess } from '../utils/jobPlans';
 import { resolveDialogueApi } from '../utils/characterApi';
 // 原生通话通知（APK）：通话开始/挂断时同步 Android 前台服务状态，fork 通话自启链路依赖。
 import { startNativeCallNotification, updateNativeCallNotification, stopNativeCallNotification, getNativeCallState } from '../utils/runtime/nativeRuntime';
@@ -555,10 +556,11 @@ const CallApp: React.FC = () => {
   });
   const [recordDetailId, setRecordDetailId] = useState<string>('');
   const [callState, setCallState] = useState<CallState>('idle');
-  const [callMode, setCallMode] = useState<CallMode>(() => {
+  const [preferredMode, setCallMode] = useState<CallMode>(() => {
     try { return localStorage.getItem('sully-call-mode-v1') === 'video' ? 'video' : 'voice'; }
     catch { return 'voice'; }
   });
+  const callMode = activeScene?.mode ?? preferredMode;
   const [callPreferences, setCallPreferences] = useState<CallPreferences>(loadCallPreferences);
   const callViewport = useCallComposerViewport(callMode === 'video' && viewMode === 'in-call');
   const [showCallPreferences, setShowCallPreferences] = useState(false);
@@ -665,6 +667,7 @@ const CallApp: React.FC = () => {
   const [voiceFavoriteSaved, setVoiceFavoriteSaved] = useState(false);
   const [voiceFavoriteBusy, setVoiceFavoriteBusy] = useState(false);
   const [showHangupConfirm, setShowHangupConfirm] = useState(false);
+  const [finishing, setFinishing] = useState(false);
   const [deleteConfirmRecord, setDeleteConfirmRecord] = useState<CallRecord | null>(null);
   const [voiceLang, setVoiceLang] = useState('');
   const [showLangPicker, setShowLangPicker] = useState(false);
@@ -1055,10 +1058,10 @@ const CallApp: React.FC = () => {
   };
   const recordDetail = useMemo(() => callRecords.find(r => r.id === recordDetailId) || null, [callRecords, recordDetailId]);
   // 面试白蓝专业皮肤：activeScene.skin==='proLight' 时整通话界面翻成浅底深字的商务风
-  const isProLight = activeScene?.skin === 'proLight';
+  const isProLight = callMode === 'voice' && activeScene?.skin === 'proLight';
   useEffect(() => {
-    try { localStorage.setItem('sully-call-mode-v1', callMode); } catch { /* localStorage may be unavailable */ }
-  }, [callMode]);
+    try { localStorage.setItem('sully-call-mode-v1', preferredMode); } catch { /* localStorage may be unavailable */ }
+  }, [preferredMode]);
 
   useEffect(() => {
     // The analyser is a video-only enhancement. Voice calls stay entirely on the
@@ -1347,7 +1350,7 @@ const CallApp: React.FC = () => {
     if (suspendedCall && viewMode === 'role-select') {
       setSelectedCharId(suspendedCall.charId);
       setActiveScene(suspendedCall.scene ?? null);
-      if (suspendedCall.mode) setCallMode(suspendedCall.mode);
+      if (!suspendedCall.scene && suspendedCall.mode) setCallMode(suspendedCall.mode);
       if (suspendedCall.speaker != null) setIsSpeakerOn(suspendedCall.speaker);
       if (suspendedCall.draft) setDraftInput(suspendedCall.draft);
       analysisResultsRef.current = suspendedCall.analysis ?? [];
@@ -1372,20 +1375,22 @@ const CallApp: React.FC = () => {
     }
   }, [suspendedCall]);
   // 上岸计划等场景拨通：消费 callAutoStart → 切到该角色、进 in-call、记录场景（挂断即清）
-  const callAutoConsumedRef = useRef(false);
+  const callAutoConsumedRef = useRef<CallAutoStartConfig | null>(null);
   useEffect(() => {
-    if (!callAutoStart || callAutoConsumedRef.current) return;
-    callAutoConsumedRef.current = true;
-    const ch = characters.find(c => c.id === callAutoStart.charId);
-    if (ch) {
-      setSelectedCharId(ch.id);
-      resetCurrentCall();
-      setActiveScene(callAutoStart);
-      // 面试/场景通话：把该场景的「关闭角色语音播放」持久设置种成外放初值（未带时不覆盖通话默认）
-      if (typeof callAutoStart.mutePlayback === 'boolean') setIsSpeakerOn(!callAutoStart.mutePlayback);
-      setViewMode('in-call');
-    }
+    if (!callAutoStart || callAutoConsumedRef.current === callAutoStart) return;
+    callAutoConsumedRef.current = callAutoStart;
     consumeCallAutoStart();
+    if (suspendedCall || viewMode === 'in-call') {
+      addToast('请先结束当前通话', 'info');
+      return;
+    }
+    const ch = characters.find(c => c.id === callAutoStart.charId);
+    if (!ch) { addToast('面试角色已删除', 'error'); return; }
+    if (callLockFor(ch.id)) { setBlockedCallCharId(ch.id); return; }
+    setSelectedCharId(ch.id);
+    startCallSession();
+    setActiveScene(callAutoStart);
+    if (callAutoStart.mutePlayback !== undefined) setIsSpeakerOn(!callAutoStart.mutePlayback);
   }, [callAutoStart]);
   const isListeningRef = useRef(false);
   const discardTake = () => {
@@ -1776,6 +1781,7 @@ const CallApp: React.FC = () => {
     avatarTouchEffectTimersRef.current = [];
     idleNudgeCountRef.current = 0;
     setCallState('idle');
+    if (activeScene) setIsSpeakerOn(!callSettings.mutePlayback);
     setActiveScene(null);
     analysisResultsRef.current = [];
     setAnalysisBar(null);
@@ -1827,19 +1833,19 @@ const CallApp: React.FC = () => {
       primeVoiceAudio(element);
     }
   };
-  const beginSelectedCall = (cameraMode: UserCameraMode = 'off') => {
-    closeCallSetupGuide();
-    if (callLockFor(selectedChar?.id)) { setBlockedCallCharId(selectedChar!.id); return; }
+  const startCallSession = () => {
     resetCurrentCall();
-    primeCallAudioFromGesture();
     setViewMode('in-call');
     setCallStartedAt(Date.now());
     setCallState('listening');
     trackEvent('发起通话');
-    if (callMode !== 'video' || cameraMode === 'off') {
-      stopUserCamera();
-      return;
-    }
+  };
+  const beginSelectedCall = (cameraMode: UserCameraMode = 'off') => {
+    closeCallSetupGuide();
+    if (callLockFor(selectedChar?.id)) { setBlockedCallCharId(selectedChar!.id); return; }
+    startCallSession();
+    primeCallAudioFromGesture();
+    if (callMode !== 'video' || cameraMode === 'off') return;
     if (cameraMode === 'fake') {
       stopUserCamera();
       if (fakeUserCameraRef) setUserCameraMode('fake');
@@ -1865,6 +1871,7 @@ const CallApp: React.FC = () => {
   const finishCall = async () => {
     if (savingCall.current) return;
     savingCall.current = true;
+    setFinishing(true);
     endCallMedia();
     let practiceSaved = false;
     let analysisFailed = false;
@@ -1907,7 +1914,7 @@ const CallApp: React.FC = () => {
           const spoke = msgs.some(m => m.role === 'user');
           if (spoke) {
             const startedAt = callStartedAt || msgs[0]?.ts || Date.now();
-            const session: JobSession = {
+            const session: JobSession & {planId: string} = {
               id: `jses-voice-${currentSessionId}`,
               charId: selectedChar.id,
               topic: 'interview',
@@ -1922,7 +1929,7 @@ const CallApp: React.FC = () => {
               createdAt: startedAt,
               updatedAt: Date.now(),
             };
-            await DB.saveJobSession(session);
+            await DB.saveCallPractice(session);
             practiceSaved = true;
           }
         } catch {
@@ -1968,7 +1975,7 @@ const CallApp: React.FC = () => {
       }
       if (review && (!activeScene?.practice || practiceSaved)) {
         try {
-          if (review.sessionId) await DB.commitJobReview(review.sessionId);
+          if (review.sessionId) await DB.commitJobReview(review.sessionId, activeScene?.practice?.planId);
           else await DB.saveJobNote(review);
         } catch { analysisFailed = true; }
       }
@@ -1983,6 +1990,7 @@ const CallApp: React.FC = () => {
       addToast('通话未保存，请重试', 'error');
     } finally {
       savingCall.current = false;
+      setFinishing(false);
     }
   };
   const handleHangup = () => {
@@ -2205,10 +2213,13 @@ ${sentencePlan}`;
     callTextAbortRef.current = textAbort;
     let liveSpeech: ReturnType<typeof streamingVoice.sequence> | null = null;
     try {
-      const dialogueApi = resolveDialogueApi(apiConfig, selectedChar);
-      // 场景通话的 API 覆盖（fork）优先于角色默认与全局设置。
-      const apiOv = activeScene?.apiOverride;
-      const baseUrl = (apiOv?.baseUrl || dialogueApi.baseUrl)?.replace(/\/+$/, '');
+      const practice = activeScene?.practice;
+      if (practice) {
+        verifyInterviewAccess(await DB.getJobPlans(), practice.planId, activeScene.charId, practice.revision);
+        textAbort.signal.throwIfAborted();
+      }
+      const dialogueApi = resolveDialogueApi(apiConfig, selectedChar, activeScene?.apiOverride);
+      const baseUrl = dialogueApi.baseUrl?.replace(/\/+$/, '');
       if (!baseUrl) throw new Error('请先在设置里配置聊天 API URL');
       const userName = userProfile?.name?.trim() || '用户';
       if (selectedChar) {
@@ -2303,9 +2314,9 @@ ${sentencePlan}`;
       ) => safeFetchJson(`${baseUrl}/chat/completions`, {
         method: 'POST',
         signal: textAbort.signal,
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiOv?.apiKey || dialogueApi.apiKey || 'sk-none'}` },
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${dialogueApi.apiKey || 'sk-none'}` },
         body: JSON.stringify({
-          model: apiOv?.model || dialogueApi.model,
+          model: dialogueApi.model,
           messages: [{ role: 'system', content: nextSystemPrompt }, ...nextMessages],
           temperature: dialogueApi.temperature ?? 0.85,
           // max_tokens 是 Claude 原生 API 的必填字段；缺了它，OpenAI→Claude 中转会被
@@ -4613,7 +4624,7 @@ ${sentencePlan}`;
             <div className="text-lg font-semibold text-white">要挂了吗？</div>
             <p className="mt-2 text-sm text-white/65 leading-relaxed">和{selectedChar?.name || '对方'}聊了 {formatDuration(elapsedSeconds)}，这通电话会好好保存下来。</p>
             <div className="mt-5 space-y-2">
-              <button onClick={() => {
+              <button disabled={finishing} onClick={() => {
                 setShowHangupConfirm(false);
                 if (selectedChar) {
                   endCallMedia();
@@ -4636,12 +4647,12 @@ ${sentencePlan}`;
                   addToast('通话已挂起，点击顶部绿色条可随时回来', 'success');
                   trackEvent('挂起通话到后台');
                 }
-              }} className="keep-white w-full py-2.5 rounded-2xl bg-emerald-500/80 text-white font-semibold transition active:scale-[0.97] flex items-center justify-center gap-2">
+              }} className="keep-white w-full py-2.5 rounded-2xl disabled:opacity-50 focus-visible:ring-2 focus-visible:ring-white enabled:hover:bg-emerald-500 bg-emerald-500/80 text-white font-semibold transition active:scale-[0.97] flex items-center justify-center gap-2">
                 <span>先忙别的</span><span className="text-xs opacity-70">（挂起通话）</span>
               </button>
               <div className="grid grid-cols-2 gap-2">
-                <button onClick={() => setShowHangupConfirm(false)} className="py-2.5 rounded-2xl border border-white/20 text-white/80 transition active:scale-[0.97]">再聊会儿</button>
-                <button onClick={finishCall} className="py-2.5 rounded-2xl bg-rose-500/20 border border-rose-300/40 text-rose-200 font-semibold transition active:scale-[0.97]">挂了吧</button>
+                <button disabled={finishing} onClick={() => setShowHangupConfirm(false)} className="disabled:opacity-50 enabled:hover:brightness-125 focus-visible:ring-2 focus-visible:ring-white py-2.5 rounded-2xl border border-white/20 text-white/80 transition active:scale-[0.97]">再聊会儿</button>
+                <button disabled={finishing} onClick={finishCall} className="disabled:opacity-50 enabled:hover:brightness-125 focus-visible:ring-2 focus-visible:ring-white py-2.5 rounded-2xl bg-rose-500/20 border border-rose-300/40 text-rose-200 font-semibold transition active:scale-[0.97]">{finishing ? '保存中…' : '挂了吧'}</button>
               </div>
             </div>
           </div>

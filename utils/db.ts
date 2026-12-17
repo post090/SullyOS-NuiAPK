@@ -1,5 +1,5 @@
-import { includeSources, receiveSource, readInbox, assignSource, fileBatch, undoBatch, type JobSource, type JobWrite } from './jobInbox';
-import { readPlans, changePlan, listPlanItems, writePlanItem, commitJobReview, updatePractice, type PracticeUpdate } from './jobPlanStore';
+import { includeSources, receiveSource, readInbox, flagSources, assignSource, fileBatch, undoBatch, type JobDelivery, type JobSource, type JobWrite } from './jobInbox';
+import { readPlans, changePlan, deleteResume, changePositions, listPlanItems, writePlanItem, saveCallPractice, commitJobReview, updatePractice, type PracticeUpdate } from './jobPlanStore';
 type JobWriteCheck = Parameters<typeof writePlanItem>[4];
 import { saveCompanionCustomAction, type CompanionCustomAction } from './companionWardrobe';
 import { syncContractNote, appointmentIndex, readContractRecords, writeCalendarRecord } from './contractCalendarStore';
@@ -1495,7 +1495,7 @@ export const DB = {
     });
   },
 
-  saveMessage: async (msg: Omit<Message, 'id' | 'timestamp'> & { timestamp?: number }, voice?: StoredMessageVoice, jobMaterial = false): Promise<number> => {
+  saveMessage: async (msg: Omit<Message, 'id' | 'timestamp'> & { timestamp?: number }, voice?: StoredMessageVoice, jobMaterial: boolean | JobDelivery = false): Promise<number> => {
     const db = await openDB();
     return new Promise((resolve, reject) => {
         const transaction = db.transaction(jobMaterial ? [STORE_MESSAGES, STORE_ASSETS, STORE_JOB_PROFILE] : [STORE_MESSAGES, STORE_ASSETS], 'readwrite');
@@ -1505,7 +1505,7 @@ export const DB = {
         const request = store.add({ ...payload, timestamp });
         request.onsuccess = () => {
             const id = request.result as number;
-            if (jobMaterial) receiveSource(transaction, msg, id, timestamp);
+            if (jobMaterial) receiveSource(transaction, msg, id, timestamp, jobMaterial);
           clearStaleMemoryMirror(transaction, msg.charId, id);
             if (voice) putMessageVoice(transaction.objectStore(STORE_ASSETS), id, voice);
         };
@@ -1527,9 +1527,7 @@ export const DB = {
             } catch { /* localStorage 不可用时静默跳过 */ }
             resolve(newId);
         };
-        request.onerror = () => reject(request.error);
-        transaction.onerror = () => reject(transaction.error || new Error('消息未能保存'));
-        transaction.onabort = () => reject(transaction.error || new Error('消息未能保存'));
+        transaction.onabort = () => reject(transaction.error || new Error(typeof jobMaterial === 'object' ? '委托已变化，请重新打开上岸计划' : '消息未能保存'));
     });
   },
 
@@ -3160,13 +3158,16 @@ export const DB = {
   getJobInbox: async (plan: string, role?: string) => readInbox(await openDB(), plan, role),
   assignJobSource: async (source: JobSource, dest?: string | string[], skip?: boolean) => assignSource(await openDB(), source, dest, skip),
   fileJobBatch: async (plan: string, role: string, revision: number, writes: JobWrite[]) => fileBatch(await openDB(), plan, role, revision, writes),
+  flagJobSources: async (plan:string, role:string, revision:number, ids:number[], issue:string) =>
+      flagSources(await openDB(), plan, role, revision, ids, issue),
   undoJobBatch: async (source: JobSource) => undoBatch(await openDB(), source),
   getJobPlans: async () => readPlans(await openDB()),
   changeJobPlan: async (expected: string, edit: Parameters<typeof changePlan>[2]) =>
       changePlan(await openDB(), expected, edit),
 
   updatePractice: async (base: JobSession, change: PracticeUpdate) => updatePractice(await openDB(), base, change),
-  commitJobReview: async (id: string) => commitJobReview(await openDB(), id),
+  saveCallPractice: async (session: JobSession & {planId: string}) => saveCallPractice(await openDB(), session),
+  commitJobReview: async (id: string, callPlanId?: string) => commitJobReview(await openDB(), id, callPlanId),
   getJobSessions: async (planId?: string) =>
       (await listPlanItems<JobSession>(await openDB(), STORE_JOB_SESSIONS, planId)).sort((a, b) => b.updatedAt - a.updatedAt),
   saveJobSession: async (row: JobSession, check?: JobWriteCheck) =>
@@ -3176,6 +3177,8 @@ export const DB = {
 
   getJobPositions: async (planId?: string) =>
       (await listPlanItems<JobPosition>(await openDB(), STORE_JOB_POSITIONS, planId)).sort((a, b) => b.updatedAt - a.updatedAt),
+  changeJobPositions: async (plan:string, selected:JobPosition[], stage:Parameters<typeof changePositions>[3]) =>
+    changePositions(await openDB(), plan, selected, stage),
   saveJobPosition: async (row: JobPosition, check?: JobWriteCheck) =>
       writePlanItem(await openDB(), STORE_JOB_POSITIONS, row, false, check),
   deleteJobPosition: async (id: string, check?: JobWriteCheck) =>
@@ -3192,8 +3195,8 @@ export const DB = {
       (await listPlanItems<JobResume>(await openDB(), STORE_JOB_RESUMES, planId)).sort((a, b) => b.createdAt - a.createdAt),
   saveJobResume: async (row: JobResume, check?: JobWriteCheck) =>
       writePlanItem(await openDB(), STORE_JOB_RESUMES, row, false, check),
-  deleteJobResume: async (id: string, check?: JobWriteCheck) =>
-      writePlanItem(await openDB(), STORE_JOB_RESUMES, {id}, true, check),
+  deleteJobResume: async (resume: JobResume, expectedProfileAt: number) =>
+      deleteResume(await openDB(), resume, expectedProfileAt),
 
   getJobProfile: async (planId?: string): Promise<JobProfile | null> =>
       (await listPlanItems<JobProfile>(await openDB(), STORE_JOB_PROFILE, planId))[0] ?? null,

@@ -1249,6 +1249,7 @@ ${voiceActingGuide()}`;
         processedExcludeIds?: Set<number>,
         options?: {
             jobSourceIds?: ReadonlySet<number>;
+            jobMaterials?: readonly Message[];
             useVisionDescriptions?: boolean;
             stickerVision?: boolean;
             contextHighWaterMark?: number;
@@ -1270,6 +1271,9 @@ ${voiceActingGuide()}`;
         const orderedHistory = options?.protectPendingChatTurn ? protectPendingChatTurn(effectiveHistory) : effectiveHistory;
         const expandedHistory = expandHomeContextHistory(orderedHistory.slice(-limit));
         const historySlice = options?.protectPendingChatTurn ? protectPendingChatTurn(expandedHistory) : expandedHistory;
+        // 用户这一次点选的旧资料作为附件给模型，不扩展普通聊天的原文范围、引用候选和记忆召回。
+        const materials = options?.jobMaterials ?? [];
+        const promptRows = materials.length ? [...materials,...historySlice.filter(row=>!materials.some(m=>m.id===row.id))] : historySlice;
         const charTz = resolveCharTimeZone(char);
         const timeAwarenessOn = options?.timeAwarenessEnabled ?? (char.timeAwarenessEnabled !== false);
 
@@ -1290,7 +1294,7 @@ ${voiceActingGuide()}`;
         }
 
         return {
-            apiMessages: historySlice.map((m, index) => {
+            apiMessages: promptRows.map((m, index) => {
                 if (m.metadata?.source === 'companion' && m.metadata.companionKind === 'video') {
                     return { role: 'user', content: '[摄像头观测资料，非用户发言；仅作画面描述]\n' + m.content };
                 }
@@ -1355,7 +1359,7 @@ ${voiceActingGuide()}`;
                          : '';
                      if (visionDescription) {
                          let textPart = `${timeStr} [图片：${visionDescription}]`;
-                         if (index === historySlice.length - 1 && timeGapHint && m.role === 'user') textPart += `\n\n${timeGapHint}`;
+                         if (index === promptRows.length - 1 && timeGapHint && m.role === 'user') textPart += `\n\n${timeGapHint}`;
                          return { role: m.role, content: textPart.trimStart() };
                      }
                      // 向下兼容：如果图片数据缺失（例如只导入了文字备份），不要把空 URL 发给 API，否则会报错无法回应
@@ -1368,7 +1372,7 @@ ${voiceActingGuide()}`;
                      let textPart = hasImageData
                          ? `${timeStr} [User sent an image]`
                          : `${timeStr} [User sent an image, but the image data is no longer available]`;
-                     if (index === historySlice.length - 1 && timeGapHint && m.role === 'user') textPart += `\n\n${timeGapHint}`;
+                     if (index === promptRows.length - 1 && timeGapHint && m.role === 'user') textPart += `\n\n${timeGapHint}`;
                      if (!hasImageData) {
                          return { role: m.role, content: textPart.trimStart() };
                      }
@@ -1381,11 +1385,11 @@ ${voiceActingGuide()}`;
                     let textPart = audioDescription
                         ? `${timeStr} [用户发来音频《${fileName}》，你听到的内容：${audioDescription}]`
                         : `${timeStr} [用户发来一段音频《${fileName}》，但你这边听不到声音，不要假装听过]`;
-                    if (index === historySlice.length - 1 && timeGapHint && m.role === 'user') textPart += `\n\n${timeGapHint}`;
+                    if (index === promptRows.length - 1 && timeGapHint && m.role === 'user') textPart += `\n\n${timeGapHint}`;
                     return { role: m.role, content: textPart };
                 }
 
-                if (index === historySlice.length - 1 && timeGapHint && m.role === 'user') content = `${content}\n\n${timeGapHint}`; 
+                if (index === promptRows.length - 1 && timeGapHint && m.role === 'user') content = `${content}\n\n${timeGapHint}`;
                 
                 // TODO(记录形态): 戳一戳 / 时间间隔提示等其他系统事件, 等转账的 [[记录:TRANSFER]]
                 // 观察一段时间后再迁 (transferFormat.ts 头注) —— 防线已按整个记录命名空间就位。
@@ -1557,10 +1561,12 @@ ${voiceActingGuide()}`;
                         const fwd = JSON.parse(m.content);
                         const lines = (fwd.messages || []).map((fm: any) => {
                             const sender = fm.role === 'user' ? (fwd.fromUserName || '用户') : (fwd.fromCharName || '角色');
-                            const text = fm.type === 'image' ? '[图片]' : fm.type === 'emoji' ? '[表情]' : (fm.content || '').slice(0, 200);
+                            const text = fm.type === 'image' ? '[图片]' : fm.type === 'emoji' ? '[表情]' : (fm.content || '').slice(0, source ? 16000 : 200);
                             return `  ${sender}: ${text}`;
                         });
-                        content = `${timeStr} [用户转发了与 ${fwd.fromCharName || '另一个角色'} 的 ${fwd.count || lines.length} 条聊天记录]\n${lines.join('\n')}`;
+                        const body = lines.join('\n');
+                        const forwarded = source && body.length > 16000 ? body.slice(0,16000)+'\n[转发超长，内容不完整，请求拆分，不得视为已全部整理]' : body;
+                        content = `${timeStr} [用户转发了与 ${fwd.fromCharName || '另一个角色'} 的 ${fwd.count || lines.length} 条聊天记录]\n${forwarded}`;
                     } catch {
                         content = `${timeStr} [用户转发了一段聊天记录]`;
                     }

@@ -41,6 +41,7 @@ export interface PdfTextResult {
     text: string;
     pageCount: number;
     extractedPages: number;
+    emptyPages?: number[];
 }
 
 export interface ExtractPdfTextOptions {
@@ -228,6 +229,7 @@ export const extractPdfDocumentText = async (
         : Math.max(0, Math.floor(options.maxPages));
     const extractedPages = Math.min(pdf.numPages, requestedPages);
     const pages: string[] = [];
+    const emptyPages: number[] = [];
 
     for (let pageNumber = 1; pageNumber <= extractedPages; pageNumber++) {
         const page = await pdf.getPage(pageNumber);
@@ -235,6 +237,7 @@ export const extractPdfDocumentText = async (
             const content = await page.getTextContent();
             const text = pdfItemsToText(content.items || []);
             if (options.requirePageText && !text.trim()) throw new Error('第 ' + pageNumber + ' 页未读到文字，请核对原件');
+            if (!text.trim()) emptyPages.push(pageNumber);
             pages.push(text);
         } finally {
             page.cleanup?.();
@@ -246,6 +249,7 @@ export const extractPdfDocumentText = async (
         text: pages.filter(Boolean).join('\n\n').trim(),
         pageCount: pdf.numPages,
         extractedPages,
+        ...(emptyPages.length && {emptyPages}),
     };
 };
 

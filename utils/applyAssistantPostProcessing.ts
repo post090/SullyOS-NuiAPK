@@ -559,6 +559,7 @@ export interface PostProcessHooks {
 }
 
 export interface PostProcessCtx {
+    jobTask?: import('./jobInbox').JobChatTask;
     replyRun?: ReplyRun;
     char: CharacterProfile;
     userProfile: UserProfile;
@@ -1928,17 +1929,15 @@ export async function applyAssistantPostProcessing(
         }
         aiContent = stripMemoTags(aiContent);
 
-        // 5.9d Handle Job Hunt directives (上岸计划：岗位卡/求职笔记增删改 + 查看/搜索)
-        // 编辑类：同一轮所有指令合并落一张聚合 job_card（metadata.jobCards 数组），不刷屏。
-        // 查看类：结果全文单独落一条 system 消息（AI 下轮历史可见 = 回灌 tool result）。
-        if (/\[\[JOB_(?:SCOPE|VIEW|SEARCH|NOTE_READ|SET|EDIT|UPDATE|ROUND|INTERVIEW|WAITING|DEL|NOTE|NOTE_EDIT|NOTE_DEL|EDGE_ADD|EDGE_DEL|GAP_ADD|GAP_DEL|DIRECTION)(?:\]|\:)/.test(aiContent)) {
+        // 即时对话在末段交回整批操作。普通多轮回复也只在结束时核对漏件。
+        if ((isLastRound && ctx.jobTask?.kind === 'retry') || /\[\[JOB_/.test(aiContent)) {
             try {
                 const { parseJobHuntCommands } = await import('./jobHuntParser');
                 const { applyJobDirectives, describeJobBatch } = await import('./jobDirectives');
                 const scope = aiContent.match(/\[\[JOB_SCOPE:([^\]\n]+)\]\]/)?.[1]?.trim();
                 const parsedJob = parseJobHuntCommands(aiContent.replace(/\[\[JOB_SCOPE:[^\]\n]*\]\]/g, ''));
                 aiContent = parsedJob.cleanText;
-                const { cards, rejected, toolResults } = await applyJobDirectives(parsedJob, char.id, undefined, scope);
+                const {cards, rejected, toolResults, awaiting=[]} = await applyJobDirectives(parsedJob, char.id, undefined, scope, ctx.jobTask);
                 if (toolResults.length > 0) {
                     try {
                         await DB.saveMessage({
@@ -1983,41 +1982,20 @@ export async function applyAssistantPostProcessing(
                         setMessages(latest);
                     } catch { /* 刷新失败不影响落库，下次重进聊天可见 */ }
                 }
-                // 失败指令：回灌给 AI（下轮历史可见，让其自我纠正）+ 落一条 system 消息让用户可见
-                if (rejected.length > 0) {
-                    const rejectedText = rejected.join('\n');
-                    try {
-                        await DB.saveMessage({
-                            charId: char.id,
-                            role: 'system',
-                            type: 'job_card',
-                            content: `⚠️ 工具调用失败：\n${rejectedText}`,
-                            metadata: { source: 'job-error', charName: char.name, charAvatar: char.avatar, isJobError: true },
-                        });
-                        const latest = await replyStep(readRefreshTail);
-                        setMessages(latest);
-                    } catch (msgErr) {
-                        console.warn('💼 [JobHunt] saveMessage for error result failed:', msgErr);
-                    }
-                    rejected.forEach(r => console.warn('💼 [JobHunt] 拒绝指令:', r));
-                    addToast(`💼 ${char.name} 有 ${rejected.length} 条指令执行失败`, 'error');
-                }
-            } catch (e: any) {
-                console.error('💼 [JobHunt] 指令处理失败:', e);
-                // 整体解析/执行崩了：同样回灌给 AI + 落 system 消息让用户可见
-                const errMsg = e?.message || String(e);
-                try {
+                if (rejected.length || awaiting.length) {
+                    const reasons = rejected.map(reason => reason.replace(/^JOB_\w+[^:：]*[:：]\s*/, ''));
+                    const notices = [...new Set([...awaiting, ...reasons])];
+                    const summary = notices.slice(0, 2).join('。') + (notices.length > 2 ? '，另有 ' + (notices.length-2) + ' 项' : '');
                     await DB.saveMessage({
-                        charId: char.id,
-                        role: 'system',
-                        type: 'job_card',
-                        content: `⚠️ 求职工作台处理失败：${errMsg}`,
-                        metadata: { source: 'job-error', charName: char.name, charAvatar: char.avatar, isJobError: true },
+                        charId: char.id, role: 'system', type: 'job_card',
+                        content: summary,
+                        metadata: { source: rejected.length ? 'job-error' : 'job-review', isJobError: !!rejected.length },
                     });
-                    const latest = await replyStep(readRefreshTail);
-                    setMessages(latest);
-                } catch { /* 落库失败就算了 */ }
-                addToast(`💼 求职指令处理失败`, 'error');
+                    setMessages(await replyStep(readRefreshTail));
+                    addToast(awaiting.length ? '上岸计划有资料待核对' : '上岸计划有未处理的项目', rejected.length ? 'error' : 'info');
+                }
+            } catch (e) {
+                addToast('求职资料处理未完成，' + (e as Error).message, 'error');
             }
         }
 

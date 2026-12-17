@@ -1,4 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest';
+import { DB } from './db';
+import {DEFAULT_JH_SETTINGS} from './jobHuntSettings';
 import { readHelpDeskSettings } from './sullyHelpSettings';
 
 vi.mock('./activeMsgStore', async importOriginal => {
@@ -12,6 +14,20 @@ vi.mock('./customApps/installed', () => ({ getInstalledCustomAppsSnapshot: () =>
 
 const base = { isDataLoaded: true, apiConfig: {}, memoryPalaceConfig: { lightLLM: {}, embedding: {} }, realtimeConfig: {}, theme: {} } as any;
 
+it('只向指定角色的设置答疑提供本轮求职开关，不带私人资料或计划名', async()=>{
+    const role={id:'private-role',jobHuntEnabled:true} as any;
+    const access={enabled:true,collect:true,checkIn:true,pauseUntil:Date.now()+60000,inject:DEFAULT_JH_SETTINGS.inject,aiPerms:DEFAULT_JH_SETTINGS.aiPerms};
+    const plans=vi.spyOn(DB,'getJobPlans').mockResolvedValue({id:'plans',active:'main',entries:[{id:'main',title:'私人计划名',roles:{[role.id]:access}}]});
+    try {
+        await readHelpDeskSettings(base);
+        expect(plans).not.toHaveBeenCalled();
+        const view=await readHelpDeskSettings(base,role);
+        expect(view).toMatchObject({指定角色设置:{上岸计划:{连续收件:true,允许整理:true,单聊关心:'已暂停'}}});
+        expect(JSON.stringify(view)).not.toMatch(/私人计划名|private-role|pauseUntil/);
+        access.enabled=false;
+        expect(await readHelpDeskSettings(base,role)).toMatchObject({指定角色设置:{上岸计划:'未委托'}});
+    } finally {plans.mockRestore();}
+});
 it('summarizes the manual avatar choice without sending the whitebox stylesheet', async () => {
     const role = { id: 'a', chromeCustomCss: '.PRIVATE_AVATAR { display: none }' };
     const manual = { enabled: true, chatAvatarLayoutManual: true, chatAvatarVisibility: 'hide_ai', chatAvatarPlacement: 'above_group' };

@@ -3,6 +3,22 @@ import type {Message,JobPosition} from '../types';
 import type {JobPlans} from './jobPlans';
 import {activePlan} from './jobPlans';
 
+export const jobFieldLabels = {
+    code:'代号', title:'岗位名', projectName:'项目', location:'地点', stage:'阶段',
+    jd:'岗位描述', salary:'薪资', notes:'岗位笔记', nextStep:'下一步', deadlineAt:'投递截止',
+    interviewAt:'面试时间', submittedAt:'提交状态', submittedResumeId:'投递简历', waitingSince:'等反馈', rounds:'面试与笔试',
+} as const;
+export type JobFact = keyof typeof jobFieldLabels;
+export const jobFacts = Object.keys(jobFieldLabels) as JobFact[];
+
+export function manualJobEdit(after: JobPosition, before?: JobPosition): JobPosition {
+    const fields = new Set(before?.manualFields);
+    for (const key of jobFacts) {
+        if (before ? before[key] !== after[key] : key !== 'stage' && after[key] !== undefined) fields.add(key);
+    }
+    return {...after,manualFields:[...fields],updatedAt:before ? Math.max(after.updatedAt,before.updatedAt+1) : after.updatedAt};
+}
+
 export type JobSource = {
     id: string;
     planId: string;
@@ -14,15 +30,88 @@ export type JobSource = {
     additional?: string[];
     batch?: string;
     skipped?: boolean;
+    fingerprint?: string;
+    length?: number;
+    duplicateOf?: number;
+    review?: string;
+    issue?: string;
+    blocked?: 'changed' | 'missing' | 'incomplete';
+    evidence?: { position: string; fields: JobFact[]; updatedAt?:number }[];
+    replyTo?: number;
 };
-const sourceKey = (planId: string, message: number) => 'source/' + planId + '/' + message;
+export const sourceKey = (planId: string, message: number) => 'source/' + planId + '/' + message;
+export const sourceRange = (planId: string) => IDBKeyRange.bound('source/'+planId+'/', 'source/'+planId+'/\uffff');
 export function isJobMaterial(type: Message['type'], content: string) {
     return ['image','chat_forward','collaboration_file'].includes(type) ||
-        (type === 'text' && /求职|投递|面试|[一二三四终]面|初面|复试|笔试|岗位|招聘|应聘|简历|校招|秋招|春招|网申|猎头|录用|求职资料|入职|职位|薪资|上岸计划|\b(?:offer|JD|HR)\b/i.test(content));
+        (type === 'text' && /求职|投递|面试|[一二三四终]面|初面|复试|笔试|岗位|招聘|应聘|简历|校招|秋招|春招|网申|猎头|录用|求职资料|入职|职位|薪资|上岸计划|面邀|作品集提交|\b(?:offer|JD|HR)\b/i.test(content));
 }
 
 export const canSubmit = (msg: Message, role: string) => msg.charId === role && msg.role === 'user' && !msg.groupId
     && isVisibleChatMessage(msg) && ['text','image','chat_forward','collaboration_file'].includes(msg.type);
+
+function contentKey(text: string) {
+    let hash = 2166136261;
+    for (let i=0; i<text.length; i++) hash = Math.imul(hash ^ text.charCodeAt(i), 16777619);
+    return text.length + '-' + (hash >>> 0).toString(36);
+}
+
+export function currentSource(row: JobSource, m: Message | undefined) {
+    return !!m && canSubmit(m,row.role) && m.timestamp === row.received && m.type === row.kind
+        && (!row.fingerprint || row.fingerprint === contentKey(m.content));
+}
+
+function unreadable(msg:Message) {
+    if (msg.type==='collaboration_file') return '只有附件名，请用选文件补发正文';
+    if (msg.type!=='chat_forward') return;
+    try {
+        const forward=JSON.parse(msg.content);
+        let length=0;
+        for(const row of forward.messages) {
+            if(row.type==='image') return '转发里有图片，请单独补发原图和正文';
+            if (row.type==='collaboration_file') return '转发里有附件，请补发正文';
+            const name=row.role==='user' ? forward.fromUserName || '用户' : forward.fromCharName || '角色';
+            length+=name.length+row.content.length+5;
+        }
+        if(length>16001) return '转发内容过长，请拆开发送';
+        if(!length) return '没读到转发正文';
+    } catch { return '没读到转发正文'; }
+}
+
+function addSource(tx: IDBTransaction, planId: string, msg: Message, manual = false) {
+    const store = tx.objectStore('job_profile');
+    const row: JobSource = {
+        id: sourceKey(planId,msg.id), planId, role: msg.charId, message: msg.id, received: msg.timestamp,
+        kind: msg.type, fingerprint:contentKey(msg.content), replyTo:msg.replyTo?.id, length:msg.content.length,
+    };
+    const issue=unreadable(msg);
+    if (issue) {
+        store.add({...row,issue,blocked:'incomplete'});
+        return;
+    }
+    // 短回复经常相同。只对完整正文、长文本或图片查重，命中后仍要比对原消息。
+    if (msg.type !== 'image' && msg.type !== 'chat_forward' && !(msg.type === 'text' && (msg.metadata?.jobDocument || msg.content.length >= 24))) {
+        store.add(row);
+        return;
+    }
+    const id = ['match',planId,encodeURIComponent(msg.charId),msg.type,row.fingerprint].join('/');
+    const match = store.get(id);
+    const remember = () => {
+        store.put({id, message:msg.id});
+        store.add(row);
+    };
+    match.onsuccess = () => {
+        if (!match.result || manual) return remember();
+        const message = match.result.message;
+        const source = store.get(sourceKey(planId,message));
+        const original = tx.objectStore('messages').get(message);
+        original.onsuccess = () => {
+            const other: JobSource = source.result;
+            if (!other || other.skipped || other.role !== msg.charId || !currentSource(other,original.result)
+                || original.result.content !== msg.content) return remember();
+            store.add({...row,duplicateOf:message});
+        };
+    };
+}
 
 export function includeSources(db: IDBDatabase, plan: string, role: string, messages: number[]): Promise<void> {
     return new Promise((resolve, reject) => {
@@ -39,32 +128,40 @@ export function includeSources(db: IDBDatabase, plan: string, role: string, mess
                 get.onsuccess = () => {
                     const m: Message = get.result;
                     if (!m || !canSubmit(m,role)) return tx.abort();
-                    const source: JobSource = {id:sourceKey(plan,message), planId:plan, role, message, received:m.timestamp, kind:m.type};
-                    store.add(source);
+                    addSource(tx,plan,m,true);
                 };
             }
         };
     });
 }
 
-export function receiveSource(tx: IDBTransaction, msg: Pick<Message,'charId'|'type'>, id: number, received: number) {
+export type JobDelivery = {plan: string; role: string; revision: number; command?: true};
+
+export function receiveSource(tx: IDBTransaction, msg: Omit<Message,'id'|'timestamp'>, id: number, received: number, delivery: true | JobDelivery) {
     const store = tx.objectStore('job_profile');
     const request = store.get('plans');
     request.onsuccess = () => {
         const plans: JobPlans | undefined = request.result;
-        if (!plans) return;
-        const scope = activePlan(plans).roles[msg.charId];
-        if (!scope?.enabled || !scope.collect) return;
-        const source: JobSource = {id:sourceKey(plans.active,id), role:msg.charId, planId:plans.active, kind:msg.type, message:id, received};
-        store.add(source);
+        const scope = plans && activePlan(plans).roles[msg.charId];
+        if (delivery !== true) {
+            if (delivery.command && !scope && delivery.plan === 'main' && (!plans || plans.active === 'main') && delivery.revision === 0 && msg.charId === delivery.role) return;
+            if (!scope?.enabled || plans?.active !== delivery.plan || msg.charId !== delivery.role || scope.revision !== delivery.revision) return tx.abort();
+            if (delivery.command) return;
+            if (!scope.collect) return tx.abort();
+        }
+        if (!plans || !scope?.enabled || !scope.collect) return;
+        const message = {...msg,id,timestamp:received};
+        if (canSubmit(message,msg.charId)) {
+            addSource(tx,plans.active,message);
+            if (typeof window !== 'undefined') tx.addEventListener('complete',()=>window.dispatchEvent(new CustomEvent('sully-job-updated')));
+        }
     };
 }
 
 export function readInbox(db: IDBDatabase, plan: string, role?: string): Promise<JobSource[]> {
     return new Promise((resolve, reject) => {
         const store = db.transaction('job_profile').objectStore('job_profile');
-        const prefix = 'source/' + plan + '/';
-        const req = store.getAll(IDBKeyRange.bound(prefix, prefix + '\uffff'));
+        const req = store.getAll(sourceRange(plan));
         req.onsuccess = () => resolve((req.result as JobSource[]).filter(s => !role || s.role === role).sort((a,b) => b.message - a.message));
         req.onerror = () => reject(req.error);
     });
@@ -73,22 +170,41 @@ export function readInbox(db: IDBDatabase, plan: string, role?: string): Promise
 export const targets = (source: JobSource) => source.position ? [source.position,...source.additional ?? []] : [];
 
 export type JobWrite = { before?: JobPosition; after: JobPosition; sources: number[] };
-type Batch = {
+export type JobBatch = {
     id: string;
     messages: number[];
-    changes: { id: string; updatedAt: number; previous?: Partial<JobPosition> }[];
+    changes: { id: string; updatedAt: number; previous?: Partial<JobPosition>; clear?: (keyof JobPosition)[] }[];
 };
 
-function link(tx: IDBTransaction, source: JobSource, ids: string[], batch?: string) {
-    const req = tx.objectStore('messages').get(source.message);
-    req.onsuccess = () => {
-        const m: Message = req.result;
-        if (!m || !canSubmit(m,source.role) || m.timestamp !== source.received || m.type !== source.kind) return tx.abort();
-        tx.objectStore('job_profile').put({...source,position:ids[0],additional:ids.slice(1),batch,skipped:false});
+export function releaseBatch(tx: IDBTransaction,row:JobSource) {
+    const store=tx.objectStore('job_profile');
+    const get=store.get(row.batch!);
+    get.onsuccess=()=>{
+        const batch: JobBatch=get.result;
+        if (!batch) return tx.abort();
+        for (const id of batch.messages) {
+            if (id === row.message) continue;
+            const sibling=store.get(sourceKey(row.planId,id));
+            sibling.onsuccess=()=>{
+                if(sibling.result?.batch!==batch.id) return tx.abort();
+                store.put({...sibling.result,batch:undefined});
+            };
+        }
+        store.delete(batch.id);
     };
 }
 
-export function fileBatch(db: IDBDatabase, planId: string, role: string, revision: number, writes: JobWrite[]): Promise<void> {
+export function link(tx: IDBTransaction, source: JobSource, ids: string[], batch?: string, evidence?: JobSource['evidence']) {
+    const req = tx.objectStore('messages').get(source.message);
+    req.onsuccess = () => {
+        const m: Message = req.result;
+        if (!currentSource(source,m)) return tx.abort();
+        tx.objectStore('job_profile').put({...source,review:undefined,position:ids[0],additional:ids.slice(1),batch,skipped:false,duplicateOf:undefined,issue:undefined,
+            evidence:evidence ?? source.evidence?.filter(item=>ids.includes(item.position))});
+    };
+}
+
+export function fileBatch(db: IDBDatabase, planId: string, role: string, revision: number, writes: JobWrite[], review?:string): Promise<void> {
     return new Promise((resolve,reject) => {
         const tx = db.transaction(['job_profile','job_positions','messages'],'readwrite');
         tx.oncomplete = () => resolve();
@@ -97,7 +213,7 @@ export function fileBatch(db: IDBDatabase, planId: string, role: string, revisio
         const plans = store.get('plans');
         plans.onsuccess = () => {
             const scope = activePlan(plans.result).roles[role];
-            if (plans.result.active !== planId || !scope?.enabled || !scope.collect || scope.revision !== revision) return tx.abort();
+            if (plans.result.active !== planId || !scope?.enabled || !scope.collect || !scope.inject.positions || !scope.aiPerms.posProgress || scope.revision !== revision) return tx.abort();
         };
         const links = new Map<number,string[]>();
         const positions = tx.objectStore('job_positions');
@@ -122,20 +238,128 @@ export function fileBatch(db: IDBDatabase, planId: string, role: string, revisio
             }
             const keys = Object.keys(after) as (keyof JobPosition)[];
             const previous = before && Object.fromEntries(keys.filter(k => after[k] !== before[k]).map(k => [k,before[k]]));
-            return {id:after.id,updatedAt:after.updatedAt,previous};
+            const clear = before && keys.filter(k => before[k] === undefined && after[k] !== undefined);
+            return {id:after.id,updatedAt:after.updatedAt,previous,clear};
         });
-        const batch: Batch = {id:'batch/'+planId+'/'+crypto.randomUUID(), messages:[...links.keys()], changes};
+        const batch: JobBatch = {id:'batch/'+planId+'/'+crypto.randomUUID(), messages:[...links.keys()], changes};
         store.add(batch);
+        if(review) {
+            const check=store.get(review);
+            check.onsuccess=()=>{
+                const proposal=check.result;
+                if(proposal?.kind!=='edit' || proposal.position!==writes[0].after.id || proposal.updatedAt!==writes[0].before?.updatedAt
+                    || proposal.role!==role || proposal.revision!==revision || proposal.messages.length!==links.size || proposal.messages.some((id:number)=>!links.has(id))) return tx.abort();
+                store.delete(review);
+            };
+        }
         for (const [id,ids] of links) {
             const req = store.get(sourceKey(planId,id));
             req.onsuccess = () => {
                 const source: JobSource = req.result;
-                if (!source || source.role !== role || source.skipped || source.position) return tx.abort();
-                link(tx,source,ids,batch.id);
+                if (!source || source.blocked || source.review!==review || source.role !== role || source.skipped || source.position || source.duplicateOf) return tx.abort();
+                const evidence = writes.filter(w=>w.sources.includes(id)).map(({before,after}) => ({
+                    position:after.id, updatedAt:after.updatedAt, fields:jobFacts.filter(key=>after[key] !== before?.[key]),
+                }));
+                link(tx,source,ids,batch.id,evidence);
             };
         }
     });
 }
+
+export function flagSources(db: IDBDatabase, plan: string, role: string, revision: number, ids: number[], issue: string): Promise<void> {
+    const tx = db.transaction('job_profile','readwrite');
+    const store = tx.objectStore('job_profile');
+    return new Promise((resolve,reject) => {
+        tx.oncomplete = () => resolve();
+        tx.onabort = () => reject(tx.error);
+        const plans = store.get('plans');
+        plans.onsuccess = () => {
+            const current = activePlan(plans.result);
+            if (current.id !== plan || current.roles[role]?.revision !== revision) return;
+            for (const id of ids) {
+                const read = store.get(sourceKey(plan,id));
+                read.onsuccess = () => {
+                    const row: JobSource = read.result;
+                    if (row && row.role === role && isPendingSource(row)) store.put({...row,issue});
+                };
+            }
+        };
+    });
+}
+
+export const isPendingSource = (row: JobSource) => !row.skipped && !row.position && !row.duplicateOf && !row.review && !row.blocked;
+
+export function nextJobBatch(items: Pick<JobSource,'message'|'kind'|'length'>[]) {
+    let length = 0;
+    const batch: number[] = [];
+    for (const row of items) {
+        const cost = row.kind === 'image' ? 3000 : Math.min(16000,row.length ?? 16000);
+        if (batch.length >= 12 || length + cost > 24000) break;
+        batch.push(row.message);
+        length += cost;
+    }
+    return batch;
+}
+
+export function prepareJobRetry(db:IDBDatabase,scope:JobDelivery,ids:number[]):Promise<number[]> {
+    const tx=db.transaction(['job_profile','messages'],'readwrite');
+    const store=tx.objectStore('job_profile');
+    const valid:number[]=[];
+    return new Promise((resolve,reject)=>{
+        tx.onabort=()=>reject(tx.error ?? new Error('委托已变更，请重新打开上岸计划'));
+        tx.oncomplete=()=>resolve(valid);
+        const plans=store.get('plans');
+        plans.onsuccess=()=>{
+            const access=plans.result && activePlan(plans.result).roles[scope.role];
+            if(!access?.enabled || !access.collect || !access.inject.positions || !access.aiPerms.posProgress || plans.result.active!==scope.plan || access.revision!==scope.revision) return tx.abort();
+            for(const id of ids) {
+                const row=store.get(sourceKey(scope.plan,id));
+                const original=tx.objectStore('messages').get(id);
+                original.onsuccess=()=>{
+                    const source:JobSource=row.result;
+                    const msg:Message=original.result;
+                    if(!source || source.role!==scope.role || !isPendingSource(source)) return;
+                    if(currentSource(source,msg)){
+                        const issue=unreadable(msg);
+                        if(issue) store.put({...source,issue,blocked:'incomplete'});
+                        else valid.push(id);
+                    } else if(msg && canSubmit(msg,scope.role) && msg.type===source.kind && msg.timestamp===source.received) {
+                        store.put({...source,issue:'原消息已修改',blocked:'changed'});
+                    } else store.put({...source,issue:'原消息已删除或不可见',blocked:'missing'});
+                };
+            }
+        };
+    });
+}
+
+export function useEditedSource(db:IDBDatabase,source:JobSource,preview:Message):Promise<void> {
+    const tx=db.transaction(['job_profile','messages'],'readwrite');
+    const store=tx.objectStore('job_profile');
+    return new Promise((resolve,reject)=>{
+        tx.onabort=()=>reject(tx.error ?? new Error('原件或归属又有变化，请重新核对'));
+        tx.oncomplete=()=>resolve();
+        const plans=store.get('plans');
+        const row=store.get(source.id);
+        const original=tx.objectStore('messages').get(source.message);
+        original.onsuccess=()=>{
+            const access=plans.result && activePlan(plans.result).roles[source.role];
+            const msg:Message=original.result;
+            const actual:JobSource=row.result;
+            if(!access?.enabled || !access.collect || plans.result.active!==source.planId || !actual || actual.blocked!=='changed' ||
+                actual.role!==source.role || actual.position || actual.skipped || actual.review || !msg || !canSubmit(msg,source.role) ||
+                msg.timestamp!==actual.received || msg.type!==actual.kind || msg.id!==preview.id || msg.content!==preview.content) return tx.abort();
+            store.delete(source.id);
+            addSource(tx,source.planId,msg,true);
+        };
+    });
+}
+
+export type JobChatTask = {
+    commandId?:number;
+    plan: string;
+    role: string;
+    revision: number;
+} & ({kind:'retry'; messages:number[]} | {kind:'practice'; position:string});
 
 export function undoBatch(db: IDBDatabase, source: JobSource): Promise<void> {
     return new Promise((resolve,reject) => {
@@ -147,7 +371,7 @@ export function undoBatch(db: IDBDatabase, source: JobSource): Promise<void> {
         plans.onsuccess = () => { if (plans.result.active !== source.planId) tx.abort(); };
         const req = store.get(source.batch!);
         req.onsuccess = () => {
-            const batch: Batch = req.result;
+            const batch: JobBatch = req.result;
             if (!batch || !batch.messages.includes(source.message)) return tx.abort();
             const created = new Set(batch.changes.filter(c => !c.previous).map(c => c.id));
             const positions = tx.objectStore('job_positions');
@@ -156,7 +380,11 @@ export function undoBatch(db: IDBDatabase, source: JobSource): Promise<void> {
                 get.onsuccess = () => {
                     const row: JobPosition = get.result;
                     if (!row || row.planId !== source.planId || row.updatedAt !== change.updatedAt) return tx.abort();
-                    if (change.previous) positions.put({...row,...change.previous});
+                    if (change.previous) {
+                        const restored = {...row,...change.previous};
+                        for (const field of change.clear ?? []) delete restored[field];
+                        positions.put(restored);
+                    }
                     else positions.delete(row.id);
                 };
             }
@@ -165,8 +393,8 @@ export function undoBatch(db: IDBDatabase, source: JobSource): Promise<void> {
             inbox.onsuccess = () => {
                 const receipts: JobSource[] = inbox.result;
                 const own = receipts.filter(row => row.batch === batch.id);
-                if (own.length !== batch.messages.length || receipts.some(row => row.batch !== batch.id && targets(row).some(id => created.has(id)))) return tx.abort();
-                for (const row of own) store.put({...row,position:undefined,additional:undefined,batch:undefined});
+                if (own.some(row=>row.review) || own.length !== batch.messages.length || receipts.some(row => row.batch !== batch.id && targets(row).some(id => created.has(id)))) return tx.abort();
+                for (const row of own) store.put({...row,position:undefined,additional:undefined,batch:undefined,evidence:undefined});
                 store.delete(batch.id);
             };
             if (created.size) for (const name of ['job_sessions','job_notes']) {
@@ -195,21 +423,10 @@ export function assignSource(db: IDBDatabase, source: JobSource, destination?: s
             const req = store.get(source.id);
             req.onsuccess = () => {
                 const row: JobSource = req.result;
-                if (!row || row.batch !== source.batch || row.skipped !== source.skipped || JSON.stringify(targets(row)) !== JSON.stringify(targets(source))) return tx.abort();
+                if (!row || row.review || row.role !== source.role || row.message !== source.message || row.planId !== source.planId || row.duplicateOf !== source.duplicateOf || row.batch !== source.batch || row.skipped !== source.skipped || JSON.stringify(targets(row)) !== JSON.stringify(targets(source))) return tx.abort();
                 const ids = typeof destination === 'string' ? [destination] : destination ?? [];
-                if (row.batch) {
-                    const get = store.get(row.batch);
-                    get.onsuccess = () => {
-                        const batch: Batch = get.result;
-                        for (const id of batch.messages) {
-                            if (id === row.message) continue;
-                            const sibling = store.get(sourceKey(source.planId,id));
-                            sibling.onsuccess = () => store.put({...sibling.result,batch:undefined});
-                        }
-                        store.delete(batch.id);
-                    };
-                }
-                if (!ids.length) return void store.put({...row,position:undefined,additional:undefined,batch:undefined,skipped:skip});
+                if (row.batch) releaseBatch(tx,row);
+                if (!ids.length) return void store.put({...row,position:undefined,additional:undefined,batch:undefined,skipped:skip,duplicateOf:undefined,issue:row.blocked ? row.issue : undefined,evidence:undefined});
                 for (const id of ids) {
                     const p = tx.objectStore('job_positions').get(id);
                     p.onsuccess = () => {

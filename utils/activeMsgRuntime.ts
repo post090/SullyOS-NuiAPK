@@ -725,7 +725,9 @@ const processInboxMessageWithPostProcessing = async (
     }, offloadedCleanups),
   ));
 
+  const chatPending = message.taskUuid ? getInstantChatPending(message.charId) : null;
   await replyStep(async () => applyAssistantPostProcessing(message.body || '', {
+    jobTask:replayDirectives && isLastChunk(message) && chatPending?.uuid === message.taskUuid ? chatPending?.jobTask : undefined,
     replyRun,
     char,
     userProfile,

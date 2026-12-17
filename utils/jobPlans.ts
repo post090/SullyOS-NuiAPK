@@ -5,6 +5,8 @@ export type JobAccess = Pick<JobHuntSettings, 'inject' | 'aiPerms'> & {
     enabled: boolean;
     revision?: number;
     collect?: boolean;
+    checkIn?: boolean;
+    pauseUntil?: number;
 };
 export interface JobPlan {
     id: string;
@@ -31,6 +33,12 @@ export function accessFor(plan: JobPlan, charId: string, enabled: boolean, setti
         inject: legacy ? settings.inject : { ...settings.inject, resume: 'none' },
         aiPerms: { ...settings.aiPerms, posDelete: false, noteDelete: false, posSalary: legacy && settings.aiPerms.posSalary },
     };
+}
+
+export function verifyInterviewAccess(plans: JobPlans, planId: string, charId: string, revision: number) {
+    if (plans.active !== planId || (activePlan(plans).roles[charId]?.revision ?? 0) !== revision) {
+        throw new Error('计划或授权已变更，请回到上岸计划重新开始');
+    }
 }
 
 export function matchPosition(all: JobPosition[], code: string, title?: string, boundId?: string) {

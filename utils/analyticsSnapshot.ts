@@ -42,6 +42,7 @@ import { countYearReviewRows, type YearReviewCounts } from './usageStats';
 import { readStorageOverview } from './storageStats';
 import { BUILTIN_SOUNDS } from './whiteboxSound';
 import { DB } from './db';
+import {activePlan, type JobPlan} from './jobPlans';
 import { isStandaloneDisplayMode } from './iosStandalone';
 import { loadMcpServers, getMcpUseNativeTools, getMcpAllowCloudDestructive } from './mcpClient';
 import { getLuckinToken, isLuckinEnabled } from './luckinMcpClient';
@@ -523,6 +524,7 @@ export function collectSARFeatureFlags(api?: Partial<APIConfig>): Record<string,
 
 /** OSContext 手上有、这里读不到的那部分状态。 */
 export interface FeatureSources {
+    jobPlan?: JobPlan | null;
     realtimeConfig: RealtimeConfig;
     cloudBackupConfig: CloudBackupConfig;
     memoryPalaceConfig: MemoryPalaceConfigShape;
@@ -727,6 +729,10 @@ export function collectFeatureFlags(src: FeatureSources): Record<string, string>
 
         // ── 应用锁 ──
         应用锁: appLockStage(src.characters),
+        单聊求职关心: src.jobPlan === null ? '读取失败' : onOff(src.characters.some(c => {
+            const role = src.jobPlan?.roles[c.id];
+            return c.jobHuntEnabled && role?.enabled && role.inject.positions && role.checkIn;
+        })),
 
         // ── Spark ──
         // 「最多留」和「保存多久」压成一格（如「300条 一直留」），省一格属性宽度；没定过默认值报「未设定」。
@@ -751,15 +757,15 @@ function customAppNoAskFlag(): Record<string, string> {
 }
 
 /**
- * collectFeatureFlags 的异步外壳：把要去 IndexedDB 取的那一项先取回来。
+ * collectFeatureFlags 的异步外壳，集中读取 IndexedDB 中的设置。
  * 调用方（OSContext）只管把自己 state 里那几份递进来，不必知道彼方的独立线路
  * 存在哪、要不要 await。
  */
 export async function collectFeatureFlagsAsync(
-    src: Omit<FeatureSources, 'vrIndependentApi' | 'amsg2Global' | 'collaborationUsage' | 'customAppCount'>,
+    src: Omit<FeatureSources, 'vrIndependentApi' | 'amsg2Global' | 'collaborationUsage' | 'customAppCount' | 'jobPlan'>,
 ): Promise<Record<string, string>> {
     // 读不出来就当没配。为一条统计去打断启动流程不值得。
-    const [vrIndependentApi, amsg2Global, collaborationUsage, customAppCount] = await Promise.all([
+    const [vrIndependentApi, amsg2Global, collaborationUsage, customAppCount, jobPlan] = await Promise.all([
         getVRApi().then(cfg => Boolean(cfg)).catch(() => false),
         ActiveMsgStore.getGlobalConfig().catch(() => ({ workerUrl: '' })),
         import('../features/collaboration/store')
@@ -767,6 +773,7 @@ export async function collectFeatureFlagsAsync(
             .catch(() => ({ sessions: 0, messages: 0, assets: 0 })),
         // count() 只回行数：包里的代码一个包就能有 20 MB，不为一个数整表读出来
         packageHas('customApps') ? DB.countStoreRows('custom_apps').catch(() => 0) : 0,
+        src.characters.some(c=>c.jobHuntEnabled) ? DB.getJobPlans().then(activePlan,()=>null) : undefined,
     ]);
-    return collectFeatureFlags({ ...src, vrIndependentApi, amsg2Global, collaborationUsage, customAppCount });
+    return collectFeatureFlags({ ...src, jobPlan, vrIndependentApi, amsg2Global, collaborationUsage, customAppCount });
 }
