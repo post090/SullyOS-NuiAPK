@@ -1,11 +1,11 @@
 import {meetingAppearance} from '../../../utils/meetingAppearance';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { loadStoryActorContext, replaceStoryTheaterReply, STORY_REROLL_INSTRUCTION } from '../../../utils/storyTheaterReply';
+import { deleteStoryFloors } from '../../../utils/storyTheaterDeletion';
 import {
     buildDeleteActiveTailConfirmMessage,
     buildDeleteArchiveTailConfirmMessage,
     buildUnpackStoryArchiveConfirmMessage,
-    collectStoryRelatedMessageIds,
     describeStoryMessageFloorActions,
     generateStoryArchiveSummary,
     isStoryMessageArchived,
@@ -57,6 +57,7 @@ import {
     RELATIONSHIP_TEXTURE_GUIDE,
     resolveStoryTheaterMask,
     hasStoryTheaterParticipant,
+    isStoryTheaterFloor,
     resolveStoryPresetDocument,
     selectStoryArchiveBatch,
     storyTheaterMemoryRecipientIds,
@@ -354,7 +355,7 @@ const StoryTheaterSession: React.FC<Props> = ({ entry, preset, masks, onBack, on
 
     const loadMessages = useCallback(async () => {
         const rows = await DB.getMessagesByCharId(threadId, true);
-        setMessages(rows.filter(message => message.metadata?.source === 'story_theater').sort((a, b) => a.id - b.id));
+        setMessages(rows.filter(message => isStoryTheaterFloor(message, threadId)).sort((a, b) => a.id - b.id));
     }, [threadId]);
 
     useEffect(() => { void loadMessages(); }, [loadMessages]);
@@ -420,7 +421,6 @@ const StoryTheaterSession: React.FC<Props> = ({ entry, preset, masks, onBack, on
         onContextMenu: (event: React.MouseEvent<HTMLElement>) => openMessageMenu(message, event),
     });
 
-    const relatedMessageIds = useCallback((message: Message): number[] => collectStoryRelatedMessageIds([message]), []);
     // Hold both sendLock and archiveLock during floor/box mutations so background post-reply archiving cannot interleave.
     const runExclusiveMutation = useCallback(async (work: () => Promise<void>): Promise<boolean> => {
         if (sendLock.current || archiveLock.current || memoryPipelineLock.current || mutatingMessage) {
@@ -443,7 +443,7 @@ const StoryTheaterSession: React.FC<Props> = ({ entry, preset, masks, onBack, on
         if (!editingMessage || !editDraft.trim() || mutatingMessage) return;
         await runExclusiveMutation(async () => {
             try {
-                await Promise.all(relatedMessageIds(editingMessage).map(id => DB.updateMessage(id, editDraft.trim())));
+                await replaceStoryTheaterReply(threadId, editingMessage, editDraft.trim());
                 await loadMessages();
                 setEditingMessage(null);
                 setEditDraft('');
@@ -452,13 +452,13 @@ const StoryTheaterSession: React.FC<Props> = ({ entry, preset, masks, onBack, on
                 addToast(`修改失败：${error?.message || error}`, 'error');
             }
         });
-    }, [addToast, editDraft, editingMessage, entry.writesToCharacterMemory, loadMessages, mutatingMessage, relatedMessageIds, runExclusiveMutation]);
+    }, [addToast, editDraft, editingMessage, entry.writesToCharacterMemory, loadMessages, mutatingMessage, threadId, runExclusiveMutation]);
     const deleteStoryMessage = useCallback(async () => {
         if (!deletingMessage || mutatingMessage) return;
         const deletingLatest = deletingMessage.id === messages[messages.length - 1]?.id;
         await runExclusiveMutation(async () => {
             try {
-                await DB.deleteMessages(relatedMessageIds(deletingMessage));
+                await deleteStoryFloors(threadId, [deletingMessage]);
                 if (deletingLatest) {
                     setContextTokens(0);
                     setContextTokensExact(false);
@@ -470,7 +470,7 @@ const StoryTheaterSession: React.FC<Props> = ({ entry, preset, masks, onBack, on
                 addToast(`删除失败：${error?.message || error}`, 'error');
             }
         });
-    }, [addToast, deletingMessage, entry.writesToCharacterMemory, loadMessages, messages, mutatingMessage, relatedMessageIds, runExclusiveMutation]);
+    }, [addToast, deletingMessage, entry.writesToCharacterMemory, loadMessages, messages, mutatingMessage, threadId, runExclusiveMutation]);
     const confirmUnpackLatestBox = useCallback(async (archive: StoryTheaterArchive, boxNumber: number, restorableFloorCount: number) => {
         if (sessionBusy) return;
         const ok = await requestConfirm({
@@ -798,7 +798,7 @@ const StoryTheaterSession: React.FC<Props> = ({ entry, preset, masks, onBack, on
         setRerollingId(rerollTarget?.id || null);
         try {
             const before = (await DB.getMessagesByCharId(threadId, true))
-                .filter(message => message.metadata?.source === 'story_theater')
+                .filter(message => isStoryTheaterFloor(message, threadId))
                 .sort((a, b) => a.id - b.id);
             const latest = before[before.length - 1];
             const isReroll = Boolean(rerollTarget && latest?.id === rerollTarget.id && latest.role === 'assistant' && !mirrorArchived(latest, entry));
@@ -849,7 +849,7 @@ const StoryTheaterSession: React.FC<Props> = ({ entry, preset, masks, onBack, on
             throwIfAborted(generation.signal);
 
             const current = (await DB.getMessagesByCharId(threadId, true))
-                .filter(message => message.metadata?.source === 'story_theater')
+                .filter(message => isStoryTheaterFloor(message, threadId))
                 .sort((a, b) => a.id - b.id);
             const history = current.filter(message => message.id !== userMessageId && message.id !== rerollTarget?.id);
             const visibleHistory = history.filter(message => !mirrorArchived(message, promptEntry));
@@ -951,7 +951,7 @@ const StoryTheaterSession: React.FC<Props> = ({ entry, preset, masks, onBack, on
             };
             if (isReroll && rerollTarget) {
                 if (mirrorArchived(rerollTarget, promptEntry)) throw new Error('这条回复已进入记忆归档，请刷新后查看');
-                await replaceStoryTheaterReply(rerollTarget, content, replyMetadata);
+                await replaceStoryTheaterReply(threadId, rerollTarget, content, replyMetadata);
             } else {
                 await saveCentralAndMirrors('assistant', content, replyMetadata);
             }

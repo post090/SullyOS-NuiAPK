@@ -1080,6 +1080,12 @@ export const abandonInstantChatQuery = (charId: string, uuid: string): boolean =
   return true;
 };
 
+export function abandonCharacterReplies(charId: string) {
+  for (const round of listInstantChatReconciliations()) {
+    if (round.charId === charId) abandonInstantChatQuery(charId, round.uuid);
+  }
+}
+
 const cancelStoppedInstantChat = async (charId: string, uuid: string) => {
   const result = await ActiveMsgClient.cancelTask(uuid);
   if (!result.alreadyGone && getInstantChatRound(charId, uuid)?.stopped) clearInstantChatPending(charId, uuid);

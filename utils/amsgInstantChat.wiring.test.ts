@@ -20,6 +20,14 @@ import { fileURLToPath } from 'node:url';
 const read = (relative: string) =>
   readFileSync(fileURLToPath(new URL(relative, import.meta.url)), 'utf8');
 
+it('角色从库里删除成功后才放弃对应的即时回复，客户端代码不进入共享数据库', () => {
+  const src = read('../context/OSContext.tsx');
+  const remove = src.indexOf('await DB.deleteCharacter(id');
+  expect(remove).toBeGreaterThan(0);
+  expect(src.indexOf('abandonCharacterReplies(id);')).toBeGreaterThan(remove);
+  expect(read('./db.ts')).not.toContain("'./amsgInstantChat'");
+});
+
 const chatAiSrc = read('../hooks/useChatAI.ts');
 const chatSrc = read('../apps/Chat.tsx');
 const settingsSrc = read('../components/settings/ActiveMsgGlobalSettingsModal.tsx');

@@ -1,10 +1,10 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { StoryTheaterEntry } from '../types';
 import type { MemoryNode } from './memoryPalace/types';
 import { MemoryLinkDB, MemoryNodeDB, MemoryVectorDB } from './memoryPalace/db';
 import { DB } from './db';
 import { storyTheaterThreadId } from './storyTheater';
-import { deleteStoryTheaterData } from './storyTheaterDeletion';
+import { deleteStoryFloors, deleteStoryTheaterData } from './storyTheaterDeletion';
 import { listStoryVectorMemories } from './storyTheaterVectorMemory';
 
 const ENTRY_A = 'story-delete-a';
@@ -62,6 +62,37 @@ describe('删除整个剧情', () => {
             MemoryNodeDB.delete(NODE_A),
             MemoryNodeDB.delete(NODE_B),
         ]);
+    });
+
+    it('重导入后保留旧编号指向的同文私聊和别剧镜像，清理已离场角色的旧镜像', async () => {
+        const row = { role: 'assistant', type: 'text', content: '同文' } as const;
+        const chat = await DB.saveMessage({ ...row, charId: ACTOR_ID });
+        const other = await DB.saveMessage({ ...row, charId: 'other', metadata: { source: 'story_theater_memory', theaterId: ENTRY_B } });
+        const left = await DB.saveMessage({ ...row, charId: 'left', metadata: { source: 'story_theater_memory', theaterId: ENTRY_A } });
+        const charId = storyTheaterThreadId(ENTRY_A);
+        const unrelated = await DB.saveMessage({ ...row, charId });
+        const floor = await DB.saveMessage({ ...row, charId, metadata: { source: 'story_theater', theaterId: ENTRY_A, theaterMirrorIds: { [ACTOR_ID]: chat, other, left } } });
+        messageIds.push(chat, other, left, unrelated, floor);
+        await deleteStoryTheaterData(entry(ENTRY_A));
+        for (const id of [chat, other, unrelated]) expect((await DB.getMessageById(id))?.content).toBe(row.content);
+        for (const id of [left, floor]) expect(await DB.getMessageById(id)).toBeNull();
+    });
+
+    it('核对后再发生编辑时回滚整次删除，保留原楼层和后来编辑的镜像', async () => {
+        const threadId = storyTheaterThreadId(ENTRY_A);
+        const mirror = await DB.saveMessage({ charId: ACTOR_ID, role: 'assistant', type: 'text', content: '台词', metadata: { source: 'story_theater_memory', theaterId: ENTRY_A } });
+        const floor = await DB.saveMessage({ charId: threadId, role: 'assistant', type: 'text', content: '台词', metadata: { source: 'story_theater', theaterId: ENTRY_A, theaterMirrorIds: { [ACTOR_ID]: mirror } } });
+        messageIds.push(floor, mirror);
+        const remove = DB.deleteMessages;
+        const spy = vi.spyOn(DB, 'deleteMessages').mockImplementationOnce(async (...args) => {
+            await DB.updateMessage(mirror, '刚刚修改');
+            return remove(...args);
+        });
+        try {
+            await expect(deleteStoryFloors(threadId, [(await DB.getMessageById(floor))!])).rejects.toThrow('消息已变化');
+            expect((await DB.getMessageById(floor))?.content).toBe('台词');
+            expect((await DB.getMessageById(mirror))?.content).toBe('刚刚修改');
+        } finally { spy.mockRestore(); }
     });
 
     it('只清理选中剧情的条目、楼层、角色镜像与向量分区', async () => {

@@ -88,7 +88,6 @@ import { exportMcdLocal, importMcdLocal } from './mcdMcpClient';
 import { exportMcpLocal, importMcpLocal } from './mcpClient';
 import { exportHome3DLocal, importHome3DLocal, HOME3D_LOCAL_KEYS } from './home3DBackup';
 import { exportAmsg2GlobalConfig, importAmsg2GlobalConfig } from './activeMsgStore';
-import { listInstantChatReconciliations } from './instantChatPending';
 import { ChatTextDraft } from './chatTextDraft';
 import { exportSubtitleSettings, importSubtitleSettings } from './chatTranslationStyle';
 import { exportWorldHomeLocal, importWorldHomeLocal } from './worldHome/localBackup';
@@ -1043,11 +1042,6 @@ export const DB = {
       transaction.onabort = transaction.onerror = () => reject(transaction.error || new Error('角色删除失败'));
     });
     ChatTextDraft.forget(id);
-    const pending = listInstantChatReconciliations().filter(p => p.charId === id);
-    if (pending.length) {
-      const { abandonInstantChatQuery } = await import('./amsgInstantChat');
-      for (const round of pending) abandonInstantChatQuery(id, round.uuid);
-    }
     await deleteCharacterSafetySnapshots(SESSION_SPACE_ID, id);
   },
 
@@ -1760,7 +1754,7 @@ export const DB = {
     await DB.deleteMessages([id]);
   },
 
-  deleteMessages: async (ids: number[], diary?: DiaryEntry): Promise<void> => {
+  deleteMessages: async (ids: number[], diary?: DiaryEntry, matches?: (message: Message) => boolean): Promise<void> => {
       if (!ids.length && !diary) return;
       const { preserveContentFavoritesBeforeMessageDeletion } = await import('./contentFavorites');
       if (ids.length) await preserveContentFavoritesBeforeMessageDeletion({ ids });
@@ -1781,6 +1775,7 @@ export const DB = {
           const deletedMessages: Message[] = [];
           let effects: ReturnType<typeof applyLibraryCardDeletionsInTx> | null = null;
           let remaining = uniqueIds.length;
+          let changed = false;
           if (diary) {
               const entries = transaction.objectStore(STORE_DIARIES);
               const current = entries.get(diary.id);
@@ -1795,6 +1790,10 @@ export const DB = {
               const req = store.get(id);
               req.onsuccess = () => {
                   const msg = req.result as Message | undefined;
+                  if (matches && (!msg || !matches(msg))) {
+                      changed = true;
+                      return transaction.abort();
+                  }
                   if (msg) {
                       if (diary && !matchesDiaryCard(msg, diary)) return transaction.abort();
                       deletedMessages.push(msg);
@@ -1819,7 +1818,7 @@ export const DB = {
               resolve();
           };
           transaction.onerror = () => reject(transaction.error);
-          transaction.onabort = () => reject(transaction.error || new Error('deleteMessages aborted'));
+          transaction.onabort = () => reject(changed ? new Error('消息已变化，请刷新后重试') : transaction.error || new Error('deleteMessages aborted'));
       });
   },
 

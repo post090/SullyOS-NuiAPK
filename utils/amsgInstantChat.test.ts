@@ -79,6 +79,7 @@ import {
   clearInstantChatPending,
   findInstantChatByAnchor,
   getInstantChatRound,
+  abandonCharacterReplies,
   abandonInstantChatQuery,
   discardInstantChatExpiredNotices,
   drainOutbox,
@@ -1085,6 +1086,7 @@ describe('待收记录（「正在输入…」那盏灯的唯一依据）', () =
     setInstantChatPending(charId, 'new-delete', 2);
     setInstantChatPending('other-target', 'other-id', 3);
     await DB.deleteCharacter(charId);
+    abandonCharacterReplies(charId);
     expect(getInstantChatRound(charId, 'legacy-delete')).toBeUndefined();
     expect(getInstantChatRound(charId, 'new-delete')).toBeUndefined();
     expect(getInstantChatPending('other-target')?.uuid).toBe('other-id');

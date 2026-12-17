@@ -139,6 +139,27 @@ export const makeStoryTheaterId = (): string => (
 
 export const storyTheaterThreadId = (entryId: string): string => `story-theater:${entryId}`;
 
+export const isStoryTheaterFloor = (row: Message, threadId: string): boolean =>
+    !row.groupId && row.charId === threadId && row.metadata?.source === 'story_theater'
+    && (row.metadata.theaterId == null || (typeof row.metadata.theaterId === 'string' && storyTheaterThreadId(row.metadata.theaterId) === threadId));
+
+/** 旧镜像可能没有反向编号，离场角色仍以该层保存的角色编号为准。 */
+export function readStoryMirrors(store: IDBObjectStore, floor: Message, visit: (mirror: Message) => void) {
+    for (const [charId, rawId] of Object.entries(floor.metadata?.theaterMirrorIds || {})) {
+        const id = typeof rawId === 'string' ? Number(rawId) : rawId;
+        if (typeof id !== 'number' || !Number.isSafeInteger(id) || id <= 0) continue;
+        const read = store.get(id);
+        read.onsuccess = () => {
+            const mirror = read.result as Message | undefined;
+            if (!mirror || mirror.groupId || mirror.charId !== charId || mirror.role !== floor.role
+                || mirror.metadata?.source !== 'story_theater_memory'
+                || typeof mirror.metadata.theaterId !== 'string' || storyTheaterThreadId(mirror.metadata.theaterId) !== floor.charId) return;
+            const centralId = mirror.metadata.theaterCentralId;
+            if (centralId == null || centralId === floor.id || centralId === String(floor.id)) visit(mirror);
+        };
+    }
+}
+
 const formatStoryExportTime = (timestamp: number): string => {
     const date = new Date(timestamp);
     if (!Number.isFinite(date.getTime())) return '未知时间';

@@ -352,7 +352,8 @@ describe('unpacking latest story archive and rewinding floors', () => {
   const realEntry: StoryTheaterEntry = { ...createStoryTheaterDraft(), id: realId, title: '真实陪伴', writesToCharacterMemory: true, characterIds: [actorCharId] };
   await DB.saveStoryTheater(realEntry);
   const cOld = await DB.saveMessage({ charId: storyTheaterThreadId(realId), role: 'user', type: 'text', content: '已归档中央层', metadata: { source: 'story_theater', theaterId: realId, theaterMirrorIds: { [actorCharId]: mirrorOld } } });
-  const cTail1 = await DB.saveMessage({ charId: storyTheaterThreadId(realId), role: 'user', type: 'text', content: '未归档中央1', metadata: { source: 'story_theater', theaterId: realId, theaterMirrorIds: { [actorCharId]: mirrorTail1 } } });
+  const chat = await DB.saveMessage({ charId: 'former', role: 'user', type: 'text', content: '未归档中央1' });
+  const cTail1 = await DB.saveMessage({ charId: storyTheaterThreadId(realId), role: 'user', type: 'text', content: '未归档中央1', metadata: { source: 'story_theater', theaterId: realId, theaterMirrorIds: { [actorCharId]: mirrorTail1, former: chat } } });
   await DB.saveMessage({ charId: storyTheaterThreadId(realId), role: 'assistant', type: 'text', content: '未归档中央2', metadata: { source: 'story_theater', theaterId: realId, theaterMirrorIds: { [actorCharId]: mirrorTail2 } } });
 
   await expect(truncateStoryTheaterFrom(realId, { fromMessageId: cOld })).rejects.toThrow('已归档');
@@ -361,6 +362,7 @@ describe('unpacking latest story archive and rewinding floors', () => {
   expect(res.deletedFloorCount).toBe(2);
   expect((await DB.getMessagesByCharId(storyTheaterThreadId(realId), true)).map(r => r.id)).toEqual([cOld]);
   expect((await DB.getMessagesByCharId(actorCharId, true)).map(r => r.id)).toEqual([mirrorOld]);
+  expect((await DB.getMessageById(chat))?.content).toBe('未归档中央1');
   localStorage.removeItem(`mp_lastMsgId_${actorCharId}`);
  });
 
