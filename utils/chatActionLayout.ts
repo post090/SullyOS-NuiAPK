@@ -43,7 +43,7 @@ export function normalizeLayout(value: unknown): ActionLayout | undefined {
     if (!value || typeof value !== 'object') return;
     const {shared, personal} = value as ActionLayout;
     const valid = (ids: unknown) => Array.isArray(ids)
-        ? [...new Set(ids.filter((id): id is string => typeof id === 'string' && Object.hasOwn(actions, id)))].slice(0, 8)
+        ? [...new Set(ids.filter((id): id is string => typeof id === 'string' && Object.hasOwn(actions, id)))]
         : [];
     const common = valid(shared);
     return {

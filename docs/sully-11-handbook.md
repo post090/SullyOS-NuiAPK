@@ -74,7 +74,7 @@ a 语音失败 → 页面标明「语音失败，正文已展示」，保留 a �
 核对：[Chat.tsx](../apps/Chat.tsx)、[conversation-favorites.md](conversation-favorites.md)、[collaboration-chat-bridge.md](collaboration-chat-bridge.md)、[角色名片](../components/chat/ChatCharacterProfile.tsx)、[消息尾部手势](../hooks/useChatTailProfileGesture.ts)、[聊天装扮](../components/appearance/BeautyShareChannel.tsx)、[in-use-notices.md](in-use-notices.md)、[热线卡片](../components/chat/SelfHarmNoticeCard.tsx)、[本机判断](../utils/selfHarmNotice.ts)、[输入框](../components/chat/ChatInputArea.tsx)、[相册发图](../components/chat/AlbumPhotoPicker.tsx)
 
 ### 加号菜单与常用功能
-在单聊点「＋」打开常用功能，点「全部」可搜索名称和别名。点「编辑」后选「通用」或「此角色」，最多保留八项。点两项交换顺序，也可拖动交换。选定一个位置后点下面的功能可替换。减号移除常用入口，仍能在「全部」找到。编辑时点图标不会发消息。点「撤销」可回一步，「完成」才保存。「跟随通用」移除当前角色的单独布局，「恢复默认」只改通用布局。群聊和家园里的手机保留各自的菜单。
+在单聊点「＋」打开常用功能，点「全部」可搜索名称和别名。常用项每页八个，左右滑动或点分页按钮切换。点「编辑」后选「通用」或「此角色」，添加更多功能会自动分页。点两项交换顺序，可跨页，也可拖动交换。选定一个位置后点下面的功能可替换。减号移除常用入口，仍能在「全部」找到。编辑时点图标不会发消息。可连续点「撤销」逐步退回，取消编辑不保存，点「完成」才保存。「跟随通用」移除当前角色的单独布局，「恢复默认」只改通用布局。群聊和家园里的手机保留各自的菜单。
 
 「设置」可搜字幕、语音、备忘录、记忆、上岸计划等。「保存并打开」先保存本页改过的输入、消息显示、上下文与 HTML 提示词，再打开对应功能。修改后直接返回，可继续编辑或放弃修改。已立即生效的开关会保留。长按 HTML 入口只定位设置。若想恢复重新生成前的确认，在「输入与发送」关闭「重新生成时跳过确认」并保存。
 
