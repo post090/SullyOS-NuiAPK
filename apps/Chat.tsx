@@ -3358,7 +3358,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
                     .map(format)
                     .join('\n');
                 
-                const day = dailySummary(char, 'archive', dateStr, dayMsgs.map(m => m.id), rawLog, template);
+                const day = dailySummary(char, 'archive', dateStr, dayMsgs.map(m => m.id), rawLog, template, format);
                 if (day.previous) {
                     retained.push(day.previous);
                     continue;

@@ -34,7 +34,7 @@ export function archivePrompt(template: string, dateStr: string, character: stri
 // 相同日期可以有多份不同来源、范围或模板的总结。正文指纹用来识别后来手改过的结果。
 export function dailySummary(
     character: CharacterProfile, mood: 'auto' | 'archive', date: string,
-    messageIds: number[], rawLog: string, template: string,
+    messageIds: number[], rawLog: string, template: string, format?: (message: Message) => string,
 ) {
     const hash = sha256.create().update(JSON.stringify([character.id, date, messageIds, template])).update(rawLog).hex();
     const prefix = `mem-${mood}-${hash}-`;
@@ -43,7 +43,11 @@ export function dailySummary(
         prefix, previous,
         async save(summary: string) {
             const memory = { id: prefix + sha256(summary), date, mood, summary };
-            await commitMemorySummary(character.id, { kind: 'day', prefix, memory });
+            const saved = await commitMemorySummary(character.id, { kind: 'day', prefix, memory }, format && {
+                ids: messageIds,
+                matches: (_, rows) => rows.map(format).join('\n') === rawLog,
+            });
+            if (!saved) throw new Error(`${date} 的原文已变化，未保存该日总结`);
             return memory;
         },
     };
@@ -61,8 +65,9 @@ export function summaryDays(messages: Message[], range: { start: string; end: st
 
 export function summaryInput(character: CharacterProfile, userName: string, date: string, messages: Message[], template: string) {
     const clock = (ts: number) => new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
-    const rawLog = messages.map(m => formatMessageWithTime(m, character.name, userName, clock)).join('\n');
-    return { rawLog, ...dailySummary(character, 'auto', date, messages.map(m => m.id), rawLog, template) };
+    const format = (m: Message) => formatMessageWithTime(m, character.name, userName, clock);
+    const rawLog = messages.map(format).join('\n');
+    return { rawLog, ...dailySummary(character, 'auto', date, messages.map(m => m.id), rawLog, template, format) };
 }
 
 export function editedDailySummary(memory: MemoryFragment) {
@@ -113,11 +118,16 @@ type Commit = Exclude<Change, { kind: 'hide' }>
     | { kind: 'hide'; before: number; processed: MemoryFragment[]; total: number; editsConfirmed: boolean;
         sources: Message[]; format: (message: Message) => string };
 
-export async function commitMemorySummary(charId: string, command: Commit) {
+export interface SummarySource {
+    ids: number[];
+    matches: (current: CharacterProfile, messages: Message[]) => boolean;
+}
+
+export async function commitMemorySummary(charId: string, command: Commit, source?: SummarySource) {
     const db = await openDB();
     const change: Change = command.kind === 'hide' ? { kind: 'hide', before: command.before } : command;
     const saved = await new Promise<CharacterProfile | undefined>((resolve, reject) => {
-        const tx = db.transaction(command.kind === 'hide' ? ['characters', 'messages'] : 'characters', 'readwrite');
+        const tx = db.transaction(command.kind === 'hide' || source ? ['characters', 'messages'] : 'characters', 'readwrite');
         const store = tx.objectStore('characters');
         const request = store.get(charId);
         let updated: CharacterProfile | undefined;
@@ -142,6 +152,21 @@ export async function commitMemorySummary(charId: string, command: Commit) {
                 updated = next;
                 store.put(next);
             };
+            if (source && command.kind === 'day') {
+                // 只读这次用过的原文。签收上一天时，下一天可能已经被编辑或撤回。
+                const messages = tx.objectStore('messages');
+                const reads = source.ids.map(id => messages.get(id));
+                reads[reads.length - 1].onsuccess = () => {
+                    const rows: Message[] = reads.map(req => req.result);
+                    if (rows.some(m => !m || m.groupId || m.charId !== charId || toLocalDateStr(new Date(m.timestamp)) !== command.memory.date)
+                        || !source.matches(current, rows)) {
+                        conflict = '';
+                        return;
+                    }
+                    persist();
+                };
+                return;
+            }
             if (command.kind !== 'hide') return persist();
 
             // 只核对将隐藏的记录。游标按 ID 前进，期间收到的新消息不参与本次归档。

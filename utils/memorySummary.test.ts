@@ -118,6 +118,7 @@ it('所选日期首尾都包含，本机按同一输入识别中断后再次选�
     } as Message));
     const days = summaryDays(rows, { start: date, end: '2026-12-02' });
     expect(Object.keys(days)).toEqual([date, '2026-12-02']);
+    (await openDB()).transaction('messages', 'readwrite').objectStore('messages').put(rows[1]);
     const first = summaryInput(character, '小齐', date, days[date], '第一版');
     expect(first.rawLog).toContain('日记31');
     expect(first.rawLog).not.toContain('日记32');
@@ -125,6 +126,21 @@ it('所选日期首尾都包含，本机按同一输入识别中断后再次选�
     expect(saved.id.startsWith(first.prefix)).toBe(true);
     expect(summaryInput(await read(), '小齐', date, days[date], '第一版').previous).toEqual(saved);
     expect(summaryInput(await read(), '小齐', date, days[date], '另一版').previous).toBeUndefined();
+});
+
+it.each(['编辑', '撤回', '改日', '移到群聊', '换人'])('批量总结写入前核对本日原文，%s后不写入过时结果', async change => {
+    const { character, read } = await setup('summary-race-' + change);
+    const row = { id: 301, charId: character.id, timestamp: new Date(2026, 11, 1, 14).getTime(),
+        role: 'user', type: 'text', content: '明天见' } as Message;
+    const db = await openDB();
+    db.transaction('messages', 'readwrite').objectStore('messages').put(row);
+    const old = summaryInput(character, '小齐', date, [row], '日记');
+    const store = db.transaction('messages', 'readwrite').objectStore('messages');
+    if (change === '撤回') store.delete(row.id);
+    else store.put({ ...row, ...(change === '换人' ? { charId: 'someone' } : change === '移到群聊' ? { groupId: 'room' }
+        : change === '改日' ? { timestamp: new Date(2026, 11, 2, 14).getTime() } : { content: '改天见' }) });
+    await expect(old.save('明天有约')).rejects.toThrow('原文已变化');
+    expect((await read()).memories).toEqual([]);
 });
 
 it('模板保留长日记的末尾和替换符，插入的姓名与正文不做二次替换', () => {
