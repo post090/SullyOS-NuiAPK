@@ -2,12 +2,12 @@
 import React,{act} from 'react';
 import {createRoot} from 'react-dom/client';
 import {afterEach,beforeEach,expect,it,vi} from 'vitest';
-import {useJobQueue} from '../hooks/useJobQueue';
+import {saveJobCommand,useJobQueue} from '../hooks/useJobQueue';
 import {jobQueueSnapshot,readJobQueue,finishJobBatch,startJobQueue,changeJobQueue,enqueueJobSource,type JobRetry} from './jobQueue';
 import {privateLocalExcluded} from './userSpaceBackup';
 import {prepareJobRetry} from './jobInbox';
-const m=vi.hoisted(()=>({getInbox:vi.fn(),getCommand:vi.fn(),pending:vi.fn()}));
-vi.mock('./db',()=>({DB:{getJobInbox:m.getInbox,getMessageById:m.getCommand},openDB:async()=>({})}));
+const m=vi.hoisted(()=>({save:vi.fn(),getInbox:vi.fn(),getCommand:vi.fn(),pending:vi.fn()}));
+vi.mock('./db',()=>({DB:{saveMessage:m.save,getJobInbox:m.getInbox,getMessageById:m.getCommand},openDB:async()=>({})}));
 vi.mock('./instantChatPending',async imp=>({...await imp<typeof import('./instantChatPending')>(),getInstantChatPending:m.pending}));
 vi.mock('./jobInbox',async imp=>({...await imp<typeof import('./jobInbox')>(),prepareJobRetry:vi.fn()}));
 
@@ -17,11 +17,11 @@ const state=()=>readJobQueue(jobQueueSnapshot('c'),'c');
 let root:ReturnType<typeof createRoot>;
 const fail=vi.fn();
 const reply=vi.fn();
-function Worker({blocked}:{blocked:boolean}){
-    useJobQueue('c',blocked,reply,fail);
+function Worker({blocked,role}:{blocked:boolean;role:string}){
+    useJobQueue(role,blocked,reply,fail);
     return null;
 }
-const mount=(blocked=false)=>act(async()=>{root.render(React.createElement(Worker,{blocked}));});
+const mount=(blocked=false,role='c')=>act(async()=>{root.render(React.createElement(Worker,{blocked,role}));});
 beforeEach(()=>{
     vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT',true);
     vi.clearAllMocks();
@@ -39,6 +39,48 @@ afterEach(async()=>{
     document.body.replaceChildren();
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
+});
+it('保存指令期间切角色，提交后只在原单聊按原标记接续一次',async()=>{
+    changeJobQueue(state()!,'stop');
+    await mount();
+    let commit!:(id:number)=>void;
+    m.save.mockReturnValueOnce(new Promise<number>(resolve=>{commit=resolve;}));
+    const saved=saveJobCommand({...task,messages:[2,1]},command.content);
+    await mount(false,'other');
+    expect(state()).toBeUndefined();
+    await act(async()=>{commit(command.id);await saved;});
+    const message=m.save.mock.calls[0][0];
+    expect(message.charId).toBe(task.role);
+    const dispatch=message.metadata.jobDispatch;
+    expect(dispatch).toBeTruthy();
+    expect(state()).toMatchObject({commandId:command.id,dispatch,messages:[2,1]});
+    expect(jobQueueSnapshot('other')).toBeNull();
+    expect(reply).not.toHaveBeenCalled();
+    m.getCommand.mockResolvedValueOnce({...message,id:command.id});
+    await mount();
+    await mount(false,'other');
+    await mount();
+    expect(reply).toHaveBeenCalledTimes(1);
+    expect(reply.mock.calls[0][1]).toMatchObject({commandId:command.id,dispatch,messages:[2,1]});
+    expect(state()).toBeUndefined();
+});
+it('指令写入回滚不排队，切回单聊不发送',async()=>{
+    changeJobQueue(state()!,'stop');
+    m.save.mockRejectedValueOnce(new Error('委托已变化'));
+    await expect(saveJobCommand(task,command.content)).rejects.toThrow('委托已变化');
+    expect(state()).toBeUndefined();
+    await mount();
+    expect(reply).not.toHaveBeenCalled();
+});
+it('读取委托消息时结束排队，迟到的读取结果不能重新发起整理',async()=>{
+    m.getCommand.mockImplementationOnce(async()=>{
+        changeJobQueue(state()!,'stop');
+        return command;
+    });
+    await mount();
+    expect(m.getCommand).toHaveBeenCalledWith(command.id);
+    expect(state()).toBeUndefined();
+    expect(reply).not.toHaveBeenCalled();
 });
 it('整批有序交接，本机队列不送往其他设备',async()=>{
     expect(privateLocalExcluded('sully_job_queue/c')).toBe(true);

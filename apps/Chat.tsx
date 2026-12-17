@@ -1,6 +1,6 @@
 import { activePlan } from '../utils/jobPlans';
-import {useJobQueue} from '../hooks/useJobQueue';
-import {startJobQueue,jobQueueSnapshot,readJobQueue} from '../utils/jobQueue';
+import {saveJobCommand,useJobQueue} from '../hooks/useJobQueue';
+import {jobQueueSnapshot,readJobQueue} from '../utils/jobQueue';
 import { isJobMaterial, prepareJobRetry, type JobChatTask, type JobDelivery } from '../utils/jobInbox';
 import ChatRecordManager from '../components/chat/ChatRecordManager';
 import { buildChatRerollPrompt } from '../utils/chatRerollPrompt';
@@ -5390,17 +5390,15 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
                             }
                         }
                         autoReply.cancel();
-                        const dispatch=task.kind==='retry'?crypto.randomUUID():undefined;
-                        const commandId=await DB.saveMessage({charId:char.id,role:'user',type:'text',content:text,...(dispatch&&{metadata:{jobDispatch:dispatch}})},undefined,
-                            {plan:task.plan,role:task.role,revision:task.revision,command:true});
+                        const commandId=await saveJobCommand(task,text);
+                        if (activeCharIdRef.current !== task.role) return;
                         const recent = await DB.getRecentMessagesByCharId(char.id, 200);
                         if (activeCharIdRef.current !== task.role) return;
                         resetNoResponseCount(char.id);
                         setMessages(recent);
                         setJobPanel(undefined);
                         setShowPanel('none');
-                        if(task.kind==='retry')startJobQueue(task,commandId,dispatch!);
-                        else void triggerAI(recent,undefined,{jobTask:{...task,commandId}});
+                        if(task.kind==='practice')void triggerAI(recent,undefined,{jobTask:{...task,commandId}});
                     }}
                 />
             )}

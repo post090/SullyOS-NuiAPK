@@ -1,9 +1,18 @@
 import {useEffect,useRef,useSyncExternalStore} from 'react';
 import {DB,openDB} from '../utils/db';
-import {canSubmit,prepareJobRetry} from '../utils/jobInbox';
+import {canSubmit,prepareJobRetry,type JobChatTask} from '../utils/jobInbox';
 import {getInstantChatPending} from '../utils/instantChatPending';
-import {subscribeJobQueue,jobQueueSnapshot,readJobQueue,claimJobBatch,planJobBatch,omitFromQueue,pauseJobBatch,changeJobQueue,type JobRetry} from '../utils/jobQueue';
+import {subscribeJobQueue,jobQueueSnapshot,readJobQueue,startJobQueue,claimJobBatch,planJobBatch,omitFromQueue,pauseJobBatch,changeJobQueue,type JobRetry} from '../utils/jobQueue';
 import type {Message} from '../types';
+
+export async function saveJobCommand(task:JobChatTask,text:string){
+    const {plan,role,revision}=task;
+    const dispatch=task.kind==='retry'?crypto.randomUUID():undefined;
+    const commandId=await DB.saveMessage({charId:role,role:'user',type:'text',content:text,...(dispatch&&{metadata:{jobDispatch:dispatch}})},
+        undefined,{plan,role,revision,command:true});
+    if(task.kind==='retry')startJobQueue(task,commandId,dispatch!);
+    return commandId;
+}
 
 export function useJobQueueState(role?:string){
     const raw=useSyncExternalStore(subscribeJobQueue,()=>jobQueueSnapshot(role),()=>null);
