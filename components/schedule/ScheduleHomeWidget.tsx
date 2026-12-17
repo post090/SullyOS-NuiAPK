@@ -174,6 +174,7 @@ export const ScheduleSquareWidget: React.FC<ScheduleSquareWidgetProps> = ({
 
 interface ScheduleHomeWidgetProps {
     staticPreview?: boolean;
+    board?: boolean;
     schedule: DailySchedule | null;
     notice?: string;
     character: CharacterProfile | null;
@@ -186,6 +187,7 @@ interface ScheduleHomeWidgetProps {
 export const ScheduleHomeWidget: React.FC<ScheduleHomeWidgetProps> = ({
     schedule,
     notice,
+    board=false,
     character,
     contentColor: inheritedContentColor = '#ffffff',
     onOpen,
@@ -209,16 +211,17 @@ export const ScheduleHomeWidget: React.FC<ScheduleHomeWidgetProps> = ({
     const reducedBlur = useReducedBlur();
     const effectivePaper = paper && palette.isOriginal;
     const effectiveAcnh = acnh && palette.isOriginal;
-    const contentColor = palette.text;
-    const accentHsl = effectivePaper ? '#788369' : palette.accent;
-    const accentSoft = effectivePaper ? 'rgba(120,131,105,0.14)' : palette.accentSoft;
+    const originalBoard = board && palette.isOriginal;
+    const contentColor = originalBoard ? 'var(--board-ink)' : palette.text;
+    const accentHsl = originalBoard ? 'var(--board-accent)' : effectivePaper ? '#788369' : palette.accent;
+    const accentSoft = originalBoard ? 'var(--board-tint)' : effectivePaper ? 'rgba(120,131,105,0.14)' : palette.accentSoft;
     const scheduleVars = {
         '--schedule-bg': effectiveAcnh
             ? 'rgb(247,243,223)'
             : effectivePaper
                 ? 'rgba(224,221,215,0.40)'
                 : palette.background,
-        '--schedule-text': effectiveAcnh ? '#725d42' : palette.text,
+        '--schedule-text': effectiveAcnh ? '#725d42' : contentColor,
         '--schedule-accent': effectiveAcnh ? '#5a9e1e' : accentHsl,
         '--schedule-accent-soft': effectiveAcnh ? '#dff0c8' : accentSoft,
         '--schedule-base': effectiveAcnh ? '#f7f3df' : effectivePaper ? '#e0ddd7' : palette.base,
@@ -318,7 +321,10 @@ export const ScheduleHomeWidget: React.FC<ScheduleHomeWidgetProps> = ({
             role="button"
             tabIndex={0}
             className="sully-schedule-root sully-schedule-widget w-full h-full group text-left rounded-3xl overflow-hidden transition-transform duration-200 active:scale-[0.98] relative"
-            style={effectivePaper ? {
+            style={originalBoard ? {
+                ...scheduleVars, background:'var(--board-control)', border:'1px solid var(--board-line)',
+                boxShadow:'var(--board-shadow)', color:contentColor,
+            } : effectivePaper ? {
                 ...scheduleVars,
                 background: 'rgba(224,221,215,0.40)',
                 border: '1px solid rgba(91,72,51,0.07)',
@@ -349,7 +355,7 @@ export const ScheduleHomeWidget: React.FC<ScheduleHomeWidgetProps> = ({
                 {!staticPreview && <ScheduleAppearanceButton compact />}
             </div>
             {/* Blurred avatar glow（动森与无实时模糊模式下省略） */}
-            {!effectivePaper && !reducedBlur && palette.isOriginal && avatarUrl && (
+            {!originalBoard && !effectivePaper && !reducedBlur && palette.isOriginal && avatarUrl && (
                 <div
                     className="absolute inset-0 opacity-25 pointer-events-none"
                     style={{
@@ -364,7 +370,7 @@ export const ScheduleHomeWidget: React.FC<ScheduleHomeWidgetProps> = ({
             {/* Accent corner glow */}
             <div
                 className={`absolute -top-12 -right-12 w-32 h-32 rounded-full pointer-events-none ${effectivePaper ? 'opacity-10' : 'opacity-40'}`}
-                style={{ background: `radial-gradient(circle, ${accentHsl}, transparent 70%)` }}
+                style={{ background: originalBoard ? 'none' : `radial-gradient(circle, ${accentHsl}, transparent 70%)` }}
             />
 
             <div className="relative flex flex-col justify-center h-full p-4 gap-3">
@@ -377,7 +383,7 @@ export const ScheduleHomeWidget: React.FC<ScheduleHomeWidgetProps> = ({
 
                 {/* Main row: avatar | activity */}
                 <div className="flex items-center gap-4">
-                    <div
+                    {!originalBoard && <div
                         className={`w-[72px] h-[72px] shrink-0 rounded-2xl overflow-hidden relative ${effectivePaper ? 'bg-[#ded2c1]' : 'bg-slate-800/60'}`}
                         style={{
                             border: effectivePaper ? '1px solid rgba(91,72,51,0.14)' : `1.5px solid ${palette.line}`,
@@ -397,7 +403,7 @@ export const ScheduleHomeWidget: React.FC<ScheduleHomeWidgetProps> = ({
                                 {character?.name?.[0] || '✦'}
                             </div>
                         )}
-                    </div>
+                    </div>}
 
                     <div className="flex-1 min-w-0">
                         <div className="flex items-center gap-1.5 mb-1">
@@ -465,7 +471,7 @@ export const ScheduleHomeWidget: React.FC<ScheduleHomeWidgetProps> = ({
                                         className="w-full h-[3px] rounded-full transition-all"
                                         style={{
                                             background: isCurrent ? accentHsl : isPast ? (effectivePaper ? 'rgba(91,72,51,0.22)' : 'color-mix(in srgb, var(--schedule-text) 32%, transparent)') : (effectivePaper ? 'rgba(91,72,51,0.10)' : 'color-mix(in srgb, var(--schedule-text) 14%, transparent)'),
-                                            boxShadow: isCurrent && !effectivePaper ? `0 0 8px ${accentHsl}` : 'none',
+                                            boxShadow: isCurrent && !effectivePaper && !originalBoard ? `0 0 8px ${accentHsl}` : 'none',
                                         }}
                                     ></div>
                                     <span

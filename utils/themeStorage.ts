@@ -2,7 +2,7 @@ import type { ChatTheme, OSTheme } from '../types';
 import { DB, openDB } from './db';
 import {
     deleteBlobRefIfUnreferenced, getBlobForRef, isBlobRef, migrateChatThemeBlobRefs,
-    migrateDataUrlToRef, migrateWidgetInstanceImages, stripInlineWidgetInstanceImages,
+    migrateDataUrlToRef, migrateThemeWidgetImages, stripInlineThemeWidgetImages,
 } from './blobRef';
 import { toSavedFontRef } from './fontLibrary';
 
@@ -42,13 +42,12 @@ function serializeTheme(theme: OSTheme) {
             .filter(([slot]) => slot !== 'bl' && slot !== 'br')
             .map(([slot, value]) => [slot, value.startsWith('data:') ? '' : value]));
     }
-    stored.launcherWidgetInstances = stripInlineWidgetInstanceImages(stored.launcherWidgetInstances);
     if (stored.desktopDecorations) {
         stored.desktopDecorations = stored.desktopDecorations.map(d => d.type === 'image' && d.content?.startsWith('data:')
             ? { ...d, content: '' } : d);
     }
     if (stored.customFont?.startsWith('data:')) stored.customFont = '';
-    return JSON.stringify(stored);
+    return JSON.stringify(stripInlineThemeWidgetImages(stored));
 }
 
 function saveLocal(json: string) {
@@ -109,7 +108,7 @@ async function writeTheme(json: string, assets: Assets, prefixes: string[], bubb
 
 /** 普通设置按字段合并，外观预设和还原则替换主题。临时图片地址在提交之后才交接。 */
 export async function saveThemeChange(previous: OSTheme, patch: Partial<OSTheme>, replace?: Replacement) {
-    const next = { ...(replace ? {} : previous), ...patch, launcherWidgetImage: undefined } as OSTheme;
+    let next = { ...(replace ? {} : previous), ...patch, launcherWidgetImage: undefined } as OSTheme;
     const assets: Assets = new Map();
     const prefixes: string[] = [];
     const bubbles: ChatTheme[] = [];
@@ -124,9 +123,7 @@ export async function saveThemeChange(previous: OSTheme, patch: Partial<OSTheme>
         }
     }
     for (const theme of replace?.bubbles ?? []) bubbles.push(await migrateChatThemeBlobRefs(theme));
-    if (patch.launcherWidgetInstances && stripInlineWidgetInstanceImages(patch.launcherWidgetInstances) !== patch.launcherWidgetInstances) {
-        next.launcherWidgetInstances = await migrateWidgetInstanceImages(patch.launcherWidgetInstances);
-    }
+    if (stripInlineThemeWidgetImages(patch) !== patch) next = await migrateThemeWidgetImages(next);
     if (replace || 'launcherWidgets' in patch) {
         const widgets: Record<string, string> = {};
         if (replace?.reset) prefixes.push('widget_');

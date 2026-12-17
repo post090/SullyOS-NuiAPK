@@ -1,6 +1,9 @@
 import {useApiStations} from '../hooks/useApiStations';
 import {slotFromPreset} from '../utils/apiSlots';
 import BackupProgressDialog from '../components/settings/BackupProgressDialog';
+import DatabaseRescue from '../components/DatabaseRescue';
+import { isLargeValueReadError } from '../utils/indexedDbRead';
+import type { RescueExportOptions } from '../utils/userSpaceBackup';
 import AutoBackupSettings from '../components/settings/AutoBackupSettings';
 import { isAutoBackupSupported } from '../utils/autoBackup';
 import { ApiInput, ApiTextarea, ApiSecretInput } from '../components/settings/ApiInput';
@@ -780,6 +783,7 @@ const Settings: React.FC = () => {
   const [showVisionModelModal, setShowVisionModelModal] = useState(false);
   const [visionModelFilter, setVisionModelFilter] = useState('');
   const [showExportModal, setShowExportModal] = useState(false); // Used for completion now
+  const [rescueOptions, setRescueOptions] = useState<RescueExportOptions | null>(null);
   const [exportController, setExportController] = useState<AbortController | null>(null);
   const [exportMissingAssets, setExportMissingAssets] = useState<BackupMissingAsset[]>([]);
   const [showResetConfirm, setShowResetConfirm] = useState(false);
@@ -2168,6 +2172,12 @@ const Settings: React.FC = () => {
           let blob: Blob;
           try {
               blob = await exportSystem(mode, { userScope: exportUserScope, onMissingAssets: setExportMissingAssets, signal: controller.signal });
+          } catch (error) {
+              // 只在打包读取失败后提供自救入口。取消、保存失败和云端任务不进入抢救流程。
+              if (controller.signal.aborted || !isLargeValueReadError(error)) throw error;
+              trackEvent('导出备份失败', { mode });
+              setRescueOptions({ scope: exportUserScope, includeApiKeys: includesKeys });
+              return;
           } finally {
               backupClockStart.current = 0;
               setExportController(null);
@@ -5354,6 +5364,8 @@ const Settings: React.FC = () => {
               );
           })()}
       </Modal>
+
+      {rescueOptions && <DatabaseRescue settings={{ options: rescueOptions, onClose: () => setRescueOptions(null) }} />}
 
       {/* 强制导出 Modal */}
       <Modal isOpen={showExportModal} title="备份下载" onClose={() => { revokeDownloadUrl(); setShowExportModal(false); }} footer={

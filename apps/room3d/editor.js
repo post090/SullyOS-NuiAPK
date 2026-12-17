@@ -222,7 +222,7 @@ export async function mountHomeEditor(host,{assetBase,initialState,onChange,onBa
  const stage=host.querySelector('.h3-stage'),ui=host.querySelector('.h3-ui');
  const abort=new AbortController();
  const actionOrbit=document.createElement('div');actionOrbit.className='h3-interaction';actionOrbit.hidden=true;host.append(actionOrbit);
- const portraitRail=document.createElement('nav');portraitRail.className='h3-resident-rail';portraitRail.setAttribute('aria-label','定位房间成员');host.append(portraitRail);
+ const portraitRail=document.createElement('nav');portraitRail.className='h3-resident-rail';portraitRail.setAttribute('aria-label','定位房间成员');portraitRail.hidden=firstPerson;host.append(portraitRail);
  let residentPortraits={},cameraResident=null,portraitSignature='',scheduleLabel='';
  portraitRail.addEventListener('click',event=>{const pet=event.target.closest('button[data-home-pets]');if(pet){petSystem?.open(pet.dataset.homePets||undefined);return;}const call=event.target.closest('button[data-summon-all]');if(call){summonAll();return;}const button=event.target.closest('button[data-resident]');if(button){centerResident(button.dataset.resident);if(button.dataset.resident===primaryResidentId)onMenu?.('mood',primaryResidentId);}},{signal:abort.signal});
  portraitRail.addEventListener('error',event=>{if(event.target.tagName==='IMG')event.target.hidden=true;},true);
@@ -283,6 +283,18 @@ export async function mountHomeEditor(host,{assetBase,initialState,onChange,onBa
   if(!manual&&!destroyed&&!suspended&&!document.hidden&&Number.isFinite(delay))faceTimer=setTimeout(()=>{faceTimer=0;dirty=true;wake();},Math.ceil(delay*1000));
  }
  function setResidentExpression(id,settings){if(!id)return;residentExpressions.set(id,{eyes:['closed','happy'].includes(settings.eyes)?settings.eyes:'auto',blink:settings.blink!==false});dirty=true;wake();}
+ // Three sorts even uncullable meshes by sphere centre. A null skinned
+ // sphere would CPU-skin every vertex solely to get a draw-order key.
+ // Lend the body a rest-pose centre only during these synchronous passes.
+ const homelySortSphere=new THREE.Sphere();
+ function prepareHomelySort(){
+  if(!firstPerson||photoSession||!resident.visible)return;
+  const mesh=visitor?.rig?.mesh;
+  if(!mesh?.isSkinnedMesh||mesh.frustumCulled||mesh.boundingSphere!==null)return;
+  if(!mesh.geometry.boundingSphere)mesh.geometry.computeBoundingSphere();
+  mesh.boundingSphere=homelySortSphere.copy(mesh.geometry.boundingSphere);
+  return mesh;
+ }
  function renderScene(){if(destroyed)return;let finishBlend=null;
   if(phaseBlendFrom){
    // 时段过渡推进：灯色/环境/角色染色/色罩逐帧插值，重资产半程切，完成后收敛。
@@ -297,7 +309,7 @@ export async function mountHomeEditor(host,{assetBase,initialState,onChange,onBa
    if(t>=1){phaseCurrent=ROOM_LIGHT_PHASES[phaseBlendTargetKey];phaseCurrentKey=phaseBlendTargetKey;phaseBlendFrom=null;phaseBlendFromKey=null;phaseBlendTargetKey=null;}
    else{dirty=true;wake();}
   }
-  updateHomelyAttention();if(firstPerson&&!photoSession){syncHomelyCamera();faceHomelyCamera();}const restorePresence=applyHomelyPresence(),restorePoke=applyHomelyPoke();if(interaction?.petId)positionInteraction();syncPortraitRail();syncAutomaticWalls();syncInteriorPresentation();lampGlow.update((finishEnabled&&quality!=='eco'&&lightPhase==='night'&&!overview)||(photoSession&&photoLampForce),renderer.domElement.height);walkFeedback.update(elapsed,[current().x*ROOM_STEP.x,current().z*ROOM_STEP.z],!edit&&!overview,Math.max(1,28*(camera.right-camera.left)/(camera.zoom*size.w*.69)));syncResidentLight(visitor);for(const e of comparisonEntries)syncResidentLight(e.visitor);for(const e of socialEntries)syncResidentLight(e.visitor);if(!photoSession){placeComparisonVisitors();placeSocialVisitors();updateResidentFaces();}bathroomEffects.update(objects,!edit&&!overview?visitorActivity:null,elapsed-visitorStart,reducedMotion);const reset=renderer.info.autoReset;renderer.info.autoReset=false;renderer.info.reset();let restoreForeground;try{if(firstPerson){if(homelyAttention?.close&&!photoSession){homelyForeground??=createHomelyForeground({renderer,scene,camera,resident,container:host.parentElement,stage});restoreForeground=homelyForeground.capture(homelyAttention.close,visitor?.getHeadWorldPosition?.());}else homelyForeground?.hide();}if(furnitureStyle==='toon'){camera.updateMatrixWorld();camera.matrixWorldInverse.copy(camera.matrixWorld).invert();characterLightDirection.value.copy(key.position).sub(key.target.position).normalize().transformDirection(camera.matrixWorldInverse);dropShadow.render(scene,camera,characterOutlineRoots(),key);}else dropShadow.off();
+  updateHomelyAttention();if(firstPerson&&!photoSession){syncHomelyCamera();faceHomelyCamera();}const restorePresence=applyHomelyPresence(),restorePoke=applyHomelyPoke();if(interaction?.petId)positionInteraction();syncPortraitRail();syncAutomaticWalls();syncInteriorPresentation();lampGlow.update((finishEnabled&&quality!=='eco'&&lightPhase==='night'&&!overview)||(photoSession&&photoLampForce),renderer.domElement.height);walkFeedback.update(elapsed,[current().x*ROOM_STEP.x,current().z*ROOM_STEP.z],!edit&&!overview,Math.max(1,28*(camera.right-camera.left)/(camera.zoom*size.w*.69)));syncResidentLight(visitor);for(const e of comparisonEntries)syncResidentLight(e.visitor);for(const e of socialEntries)syncResidentLight(e.visitor);if(!photoSession){placeComparisonVisitors();placeSocialVisitors();updateResidentFaces();}bathroomEffects.update(objects,!edit&&!overview?visitorActivity:null,elapsed-visitorStart,reducedMotion);const reset=renderer.info.autoReset;renderer.info.autoReset=false;renderer.info.reset();let restoreForeground,sortMesh;try{if(firstPerson){sortMesh=prepareHomelySort();if(homelyAttention?.close&&!photoSession){homelyForeground??=createHomelyForeground({renderer,scene,camera,resident,container:host.parentElement,stage});restoreForeground=homelyForeground.capture(homelyAttention.close,visitor?.getHeadWorldPosition?.());}else homelyForeground?.hide();}if(furnitureStyle==='toon'){camera.updateMatrixWorld();camera.matrixWorldInverse.copy(camera.matrixWorld).invert();characterLightDirection.value.copy(key.position).sub(key.target.position).normalize().transformDirection(camera.matrixWorldInverse);dropShadow.render(scene,camera,characterOutlineRoots(),key);}else dropShadow.off();
   // 外壳描边：toon 画风逐 mesh 背面外壳（宽度按正交相机换算成恒定屏幕像素），
   // 预算不足时整层隐藏；角色与宠物根每帧幂等补挂壳。
   const shellsOn=furnitureStyle==='toon'&&furnitureOutlineEnabled&&lightBudget().outline;
@@ -327,7 +339,7 @@ export async function mountHomeEditor(host,{assetBase,initialState,onChange,onBa
   if(photoSession&&photoDofEnabled){
    // 部位对焦：绑定脸/身体时逐帧重取世界坐标，相机怎么动焦点都钉在角色身上。
    if(photoFocusPart){const t=photoSession.focusTarget(photoFocusPart.id);if(t)photoFocusDepth=camera.position.distanceTo(photoFocusPart.part==='body'?t.body:t.head);}
-     photoDof.render({focus:photoFocusDepth,aperture:photoDofAperture,range:photoDofRange,strength:photoDofStrength,bokeh:photoDofBokeh});}}finally{restoreForeground?.();restorePoke?.();restorePresence?.();renderer.info.autoReset=reset;}}
+     photoDof.render({focus:photoFocusDepth,aperture:photoDofAperture,range:photoDofRange,strength:photoDofStrength,bokeh:photoDofBokeh});}}finally{if(sortMesh)sortMesh.boundingSphere=null;restoreForeground?.();restorePoke?.();restorePresence?.();renderer.info.autoReset=reset;}}
  const controls=new OrbitControls(camera,renderer.domElement);controls.enableDamping=false;controls.enablePan=true;controls.screenSpacePanning=true;controls.target.set(0,2,0);
  const effectiveRoomScope=()=>onMenu||viewMode==='flat'?'room':roomScope;
  const displayOffset=(r,anchor)=>overview?[(homeDisplayX(state,r)-homeDisplayX(state,anchor))*ROOM_STEP.x,(r.z-anchor.z)*ROOM_STEP.z]:roomOffset(r,anchor);
@@ -2080,6 +2092,7 @@ export async function mountHomeEditor(host,{assetBase,initialState,onChange,onBa
  }
  function roomResidents(){return [...(visitor&&resident.visible?[{id:activeResidentId(),group:resident}]:[]),...socialEntries.filter(e=>e.group.visible)].map(e=>({...e,label:residentPortraits[e.id]?.label||(e.id===primaryResidentId?ownerName:e.label)||'你'}));}
  function syncPortraitRail(){
+  if(firstPerson)return; // No portrait rail here, so skip serialising avatars on every frame.
   const entries=onMenu&&!edit&&!overview?roomResidents():[];
   const pets=petSystem?.life.data.pets||[];
   const signature=JSON.stringify([pets.map(p=>[p.id,p.name,p.color,p.materialColors]),residentRoom,current().id,onMenu,edit,overview,entries.map(e=>[e.id,e.label,residentPortraits[e.id]?.avatar]),cameraResident]);if(signature===portraitSignature)return;portraitSignature=signature;
