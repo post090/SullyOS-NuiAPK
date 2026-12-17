@@ -31,9 +31,7 @@ import {
     normalizeXhsLiteDetail,
 } from './xhsMcpClient';
 import { getLocalDateKey } from './localDate';
-import { DB } from './db';
-import { extractWebpageContent, ExtractedWebpage } from './webpageExtractor';
-import { isVideoShareUrl, parseVideoShareUrl } from './videoParser';
+import type { ExtractedWebpage } from './webpageExtractor';
 import { fetchWeatherWithFallback } from './realtimeWorldCore';
 
 // ─── 共用类型 ────────────────────────────────────────────────────────────────
@@ -262,8 +260,10 @@ export async function runReadNews(
     args: { title: string },
     _ctx: AgenticToolCtx,
 ): Promise<ReadNewsResult> {
+    // 只有本机工具读取热点快照。顶层导入会把 IndexedDB 和 React 带进主动消息 Worker。
+    const { DB } = await import('./db');
     const title = (args.title || '').trim();
-    const snap = await DB.getLatestHotNewsSnapshot().catch(() => null);
+    const snap = await DB.getLatestHotNewsSnapshot();
     if (!snap?.items?.length) return { ok: false, reason: 'no_snapshot', title };
     const hit = snap.items.find(it => it.title === title)
         || snap.items.find(it => !!title && (it.title.includes(title) || title.includes(it.title)));
@@ -271,12 +271,14 @@ export async function runReadNews(
     if (!hit.url) return { ok: false, reason: 'no_url', title: hit.title, message: '该热点没有原文链接' };
 
     try {
+        const { isVideoShareUrl, parseVideoShareUrl } = await import('./videoParser');
         const isVideo = isVideoShareUrl(hit.url);
         let page: ExtractedWebpage | null = null;
         if (isVideo) {
             page = await parseVideoShareUrl(hit.url).catch(() => null);
         }
         if (!page) {
+            const { extractWebpageContent } = await import('./webpageExtractor');
             page = await extractWebpageContent(hit.url);
         }
         const contentText = (page.content || '').slice(0, READ_NEWS_MAX_CHARS).trim();

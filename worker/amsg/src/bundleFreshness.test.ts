@@ -13,15 +13,22 @@ it('提交的 worker.bundle.js 和源码版本号一致（改了 worker 要重�
   expect(bundled, '版本号对不上就跑 pnpm run build:workers，再把 worker/amsg/worker.bundle.js 一起提交').toBe(AMSG_BUNDLE_VERSION);
 });
 
-it('Worker 成品包能在没有 Vite 环境的模块运行时启动', () => {
+it('成品包在没有 Node process、Vite 和浏览器的环境启动，模块初始化不发请求', () => {
   const runtime = 'export class DurableObject {} export class WorkerEntrypoint {}';
   const runtimeUrl = 'data:text/javascript;base64,' + Buffer.from(runtime).toString('base64');
   const source = bundle.replaceAll('"cloudflare:workers"', JSON.stringify(runtimeUrl));
   const result = spawnSync(process.execPath, ['--input-type=module', '-'], {
-    input: source,
+    input: `delete globalThis.process;
+globalThis.fetch = () => { throw new Error('Worker 初始化不应联网'); };
+${source}`,
     encoding: 'utf8',
     timeout: 5000,
   });
   expect(result.error).toBeUndefined();
   expect(result.status, result.stderr).toBe(0);
+});
+
+it('主动消息不打包前端数据库和 React', () => {
+  const clientModules = [...bundle.matchAll(/^\/\/ (utils\/db\.ts|node_modules\/.*\/react\/index\.js)$/gm)];
+  expect(clientModules.map(match => match[1])).toEqual([]);
 });

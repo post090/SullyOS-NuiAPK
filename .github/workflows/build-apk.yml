@@ -50,6 +50,9 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      - name: Check the committed Worker used by self-update before rebuilding it
+        run: pnpm exec vitest run worker/amsg/src/bundleFreshness.test.ts utils/agenticTools.news.test.ts --minWorkers=1 --maxWorkers=1
+
       - name: Prepare the reviewed Canary changes on this build
         shell: bash
         run: |
@@ -128,6 +131,8 @@ jobs:
           for source in "$GITHUB_WORKSPACE" "$APK_CANARY_DIR"; do
             pnpm --dir "$source" exec vitest run worker/amsg/src/bundleFreshness.test.ts --minWorkers=1 --maxWorkers=1
           done
+          cmp worker/amsg/worker.bundle.js dist/amsg-worker.bundle.js
+          cmp "$APK_CANARY_DIR/worker/amsg/worker.bundle.js" dist/canary/amsg-worker.bundle.js
 
       - name: Add Android platform
         run: pnpm exec cap add android
