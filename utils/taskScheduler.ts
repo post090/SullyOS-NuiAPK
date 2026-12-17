@@ -17,7 +17,20 @@
 
 import { TaskV2, TaskHistoryEntry, TaskHistoryStatus } from '../types';
 
-/** 把 Date 折算成用户本地时区的 YYYY-MM-DD 字符串。 */
+export function taskReminderError(task: Pick<TaskV2, 'type' | 'deadline' | 'reminderEnabled' | 'reminderTime'>) {
+    if (!task.reminderEnabled) return;
+    if (!task.reminderTime || !/^(?:[01]?\d|2[0-3]):[0-5]\d$/.test(task.reminderTime)) return '请设置有效的提醒时间';
+    if (task.type !== 'oneshot') return;
+    if (!task.deadline) return '请设置截止时间';
+    const deadline = new Date(task.deadline);
+    if (!Number.isFinite(deadline.getTime())) return '请核对截止时间';
+    const [hours, minutes] = task.reminderTime.split(':').map(Number);
+    const reminder = new Date(deadline);
+    reminder.setHours(hours, minutes, 0, 0);
+    if (reminder.getHours() !== hours || reminder.getMinutes() !== minutes) return '截止日没有这个时刻';
+    if (reminder > deadline) return '提醒时间晚于截止时间';
+}
+
 export function toLocalDateStr(d: Date): string {
     const y = d.getFullYear();
     const m = (d.getMonth() + 1).toString().padStart(2, '0');
@@ -218,6 +231,7 @@ export function reminderDecision(task: TaskV2, now: Date): { shouldRemind: boole
     const todayStr = toLocalDateStr(now);
     const todayDone = task.history.some(h => h.date === todayStr && h.status === 'done');
     if (todayDone) return { shouldRemind: false, reason: 'already-done' };
+    if (task.history.some(h => h.date === todayStr && h.status === 'skipped')) return { shouldRemind: false, reason: 'on-leave' };
 
     if (task.type === 'recurring') {
         if (!isScheduledDay(task, now)) {

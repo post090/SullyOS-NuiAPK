@@ -2,6 +2,7 @@ import { manualJobEdit } from './jobInbox';
 import type { JobChatMessage, JobProfile, JobResume, JobSession, JobStage, JobPosition } from '../types';
 import { activePlan, canOrganize, initialPlans, type JobAccess, type JobPlans } from './jobPlans';
 import { retireJobQueue } from './jobQueue';
+import { loadJhSettings } from './jobHuntSettings';
 
 const catalog = 'job_profile';
 const getPlans = (tx: IDBTransaction, read: (p: JobPlans) => void) => {
@@ -197,6 +198,7 @@ export function saveCallPractice(db: IDBDatabase, session: JobSession & {planId:
 export type PracticeUpdate =
     | { index: number; voiceKey: string }
     | { synced: true }
+    | { page: number; part: { fingerprint: string; summary: string }; revision: number }
     | { message?: JobChatMessage; interview: JobSession['interview']; revision?: number; review?: JobSession['pendingReview'] };
 
 export function updatePractice(db: IDBDatabase, base: JobSession, change: PracticeUpdate): Promise<JobSession> {
@@ -222,13 +224,23 @@ export function updatePractice(db: IDBDatabase, base: JobSession, change: Practi
                 } else {
                     if (current.updatedAt !== base.updatedAt || current.messages.length !== base.messages.length) return tx.abort();
                     if (change.revision !== undefined && (activePlan(plans).roles[base.charId]?.revision ?? 0) !== change.revision) return tx.abort();
-                if (change.review) {
-                    if (current.pendingReview) return tx.abort();
-                    current.pendingReview = change.review;
-                }
-                if (change.message) current.messages.push(change.message);
-                    current.interview = change.interview;
-                    current.updatedAt = Math.max(Date.now(), current.updatedAt + 1);
+                    if ('page' in change) {
+                        if (!current.interview || current.interview.evaluationIndex !== undefined) return tx.abort();
+                        const parts = current.interview.evaluationParts ??= [];
+                        const previous = parts[change.page];
+                        if (change.page > parts.length || previous && previous.fingerprint !== base.interview?.evaluationParts?.[change.page]?.fingerprint
+                            && previous.fingerprint !== change.part.fingerprint) return tx.abort();
+                        parts[change.page] = change.part;
+                    } else {
+                        if (change.review) {
+                            if (current.pendingReview) return tx.abort();
+                            current.pendingReview = change.review;
+                        }
+                        if (change.message) current.messages.push(change.message);
+                        current.interview = change.interview && { ...change.interview };
+                        if (current.interview && change.message) delete current.interview.evaluationParts;
+                        current.updatedAt = Math.max(Date.now(), current.updatedAt + 1);
+                    }
                 }
                 sessions.put(current);
                 tx.oncomplete = () => resolve(current);
@@ -237,10 +249,11 @@ export function updatePractice(db: IDBDatabase, base: JobSession, change: Practi
     });
 }
 
-export function commitJobReview(db: IDBDatabase, id: string, callPlanId?: string): Promise<void> {
+export function commitJobReview(db: IDBDatabase, id: string, callPlanId?: string, revision?: number): Promise<JobSession | undefined> {
     const tx = db.transaction([catalog,'job_sessions','job_notes'],'readwrite');
     return new Promise((resolve,reject) => {
-        tx.oncomplete = () => resolve();
+        let kept: JobSession | undefined;
+        tx.oncomplete = () => resolve(kept);
         tx.onabort = () => reject(tx.error ?? new Error('练习或计划已变化，请重新打开'));
         const sessions = tx.objectStore('job_sessions');
         const notes = tx.objectStore('job_notes');
@@ -249,11 +262,24 @@ export function commitJobReview(db: IDBDatabase, id: string, callPlanId?: string
             read.onsuccess = () => {
                 const session: JobSession = read.result;
                 const planId = callPlanId ?? plans.active;
-            if (!session || (session.planId ?? 'main') !== planId || !plans.entries.some(p => p.id === planId)) return tx.abort();
+                const plan = plans.entries.find(p => p.id === planId);
+                if (!session || (session.planId ?? 'main') !== planId || !plan) return tx.abort();
                 const review = session.pendingReview;
                 if (!review) return;
-            if (review.charId !== session.charId || (review.planId && review.planId !== planId) ||
-                (review.sessionId && review.sessionId !== id)) return tx.abort();
+                if (review.charId !== session.charId || (review.planId && review.planId !== planId) ||
+                    (review.sessionId && review.sessionId !== id)) return tx.abort();
+                const access = plan.roles[session.charId];
+                const allowed = access ? access.enabled && access.aiPerms.noteCreate : loadJhSettings().aiPerms.noteCreate;
+                if (!allowed || revision !== undefined && (access?.revision ?? 0) !== revision) {
+                    if (review.kind === 'analysis') {
+                        session.interview ??= { questions: [], currentIndex: session.messages.length, finished: true };
+                        session.interview.expressionReview = review.content;
+                    }
+                    delete session.pendingReview;
+                    sessions.put(session);
+                    kept = session;
+                    return;
+                }
                 const existing = notes.get(review.id);
                 existing.onsuccess = () => {
                     if (existing.result && (existing.result.sessionId !== id || (existing.result.planId ?? 'main') !== planId)) return tx.abort();

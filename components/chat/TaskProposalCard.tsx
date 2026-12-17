@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
 import { Message } from '../../types';
-import { TaskProposalMeta } from '../../utils/chatParser';
+import type { TaskProposalMeta } from '../../utils/chatParser';
+import { taskReminderError } from '../../utils/taskScheduler';
+import Switch from '../os/Switch';
 
 /**
  * 时光契约提议卡片 —— 渲染 chatParser 解析 [[TASK_PROPOSE: 标题 | 频率 | HH:mm]] 落库的
@@ -35,14 +37,14 @@ interface ThemeTokens {
 
 const THEMES: Record<ThemeMode, ThemeTokens> = {
     cyber: {
-        container: 'w-[280px] rounded-2xl overflow-hidden border border-slate-700/60 shadow-lg shadow-cyan-500/5 bg-slate-900/80 backdrop-blur-md',
+        container: 'w-[280px] max-w-full rounded-2xl overflow-hidden border border-slate-700/60 shadow-lg shadow-cyan-500/5 bg-slate-900/80 backdrop-blur-md',
         headerBar: 'bg-gradient-to-r from-cyan-600/30 to-cyan-500/10 border-b border-cyan-500/20',
         headerText: 'text-cyan-300 font-mono font-bold tracking-wider text-[11px] uppercase',
         headerSub: 'text-slate-500 font-mono text-[9px]',
         body: 'p-3 space-y-2.5',
         label: 'text-slate-400 font-mono text-[9px] uppercase tracking-wider',
         value: 'text-slate-100 font-mono text-[12px]',
-        input: 'bg-slate-800/60 border border-slate-700/60 rounded-lg px-2 py-1.5 text-[12px] text-slate-100 font-mono focus:outline-none focus:border-cyan-500/60 focus:ring-1 focus:ring-cyan-500/30 transition',
+        input: 'bg-slate-800/60 border border-slate-700/60 rounded-lg px-2 py-1.5 text-[12px] text-slate-100 [color-scheme:dark] font-mono focus:outline-none focus:border-cyan-500/60 focus:ring-1 focus:ring-cyan-500/30 transition',
         divider: 'border-slate-800',
         pill: 'bg-slate-800/70 border border-slate-700/60 rounded-lg',
         primaryBtn: 'flex-1 py-2 rounded-lg bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-mono font-bold text-[11px] tracking-wider transition active:scale-95',
@@ -52,7 +54,7 @@ const THEMES: Record<ThemeMode, ThemeTokens> = {
         footerText: 'text-slate-600 font-mono text-[9px] tracking-wider',
     },
     soft: {
-        container: 'w-[280px] rounded-[1.5rem] overflow-hidden border border-white shadow-md shadow-pink-100/40 bg-white/90 backdrop-blur-xl',
+        container: 'w-[280px] max-w-full rounded-[1.5rem] overflow-hidden border border-white shadow-md shadow-pink-100/40 bg-white/90 backdrop-blur-xl',
         headerBar: 'bg-gradient-to-r from-pink-100 to-rose-50 border-b border-pink-100',
         headerText: 'text-pink-500 font-bold text-[12px]',
         headerSub: 'text-slate-400 text-[10px]',
@@ -69,7 +71,7 @@ const THEMES: Record<ThemeMode, ThemeTokens> = {
         footerText: 'text-slate-400 text-[9px]',
     },
     minimal: {
-        container: 'w-[280px] rounded-2xl overflow-hidden border border-transparent bg-[#eef2f6] shadow-[6px_6px_12px_#d1d9e6,-6px_-6px_12px_#ffffff]',
+        container: 'w-[280px] max-w-full rounded-2xl overflow-hidden border border-transparent bg-[#eef2f6] shadow-[6px_6px_12px_#d1d9e6,-6px_-6px_12px_#ffffff]',
         headerBar: 'border-b border-slate-200/60',
         headerText: 'text-indigo-500 font-bold text-[12px]',
         headerSub: 'text-slate-400 text-[10px]',
@@ -99,14 +101,14 @@ function readThemeMode(): ThemeMode {
 
 function describeFrequency(meta: TaskProposalMeta): string {
     if (meta.type === 'oneshot') {
-        return meta.deadline ? `一次性 · 截止 ${meta.deadline.replace('T', ' ')}` : '一次性契约';
+        return meta.deadline ? `一次性，截止 ${meta.deadline.replace('T', ' ')}` : '一次性契约';
     }
     if (meta.frequency === 'daily') return '每天';
     if (meta.frequency === 'weekly') return '每周';
     if (meta.frequency === 'custom') {
         const days = (meta.customDays || []).slice().sort();
         if (days.length === 0) return '自定义周期';
-        return `每周${days.map(d => WEEKDAY_LABELS[d] || String(d)).join('·')}`;
+        return `每周${days.map(d => WEEKDAY_LABELS[d] || String(d)).join('、')}`;
     }
     return '重复任务';
 }
@@ -147,7 +149,7 @@ const TaskProposalCard: React.FC<TaskProposalCardProps> = ({
         supervisorId: initialMeta?.supervisorId || '',
         status: 'pending',
     }));
-    const [submitting, setSubmitting] = useState(false);
+    const [submitting, setSubmitting] = useState<'confirm' | 'dismiss' | null>(null);
     const [error, setError] = useState<string | null>(null);
 
     const update = <K extends keyof TaskProposalMeta>(k: K, v: TaskProposalMeta[K]) => {
@@ -172,17 +174,19 @@ const TaskProposalCard: React.FC<TaskProposalCardProps> = ({
         if (draft.type === 'oneshot' && !draft.deadline) {
             setError('一次性契约需要截止时间'); return;
         }
-        if (draft.rewardCoins < 0 || draft.penaltyCoins < 0) {
-            setError('奖惩币数不能为负'); return;
+        const problem = taskReminderError(draft);
+        if (problem) { setError(problem); return; }
+        if (![draft.rewardCoins, draft.penaltyCoins].every(n => Number.isSafeInteger(n) && n >= 0)) {
+            setError('奖惩金额请填写非负整数'); return;
         }
         setError(null);
-        setSubmitting(true);
+        setSubmitting('confirm');
         try {
             await onConfirm(m, { ...draft, title: draft.title.trim() });
         } catch (e: any) {
             console.warn('[TaskProposalCard] onConfirm failed:', e);
             setError(e?.message || '建立失败，请重试');
-            setSubmitting(false);
+            setSubmitting(null);
         }
         // 成功路径不重置 submitting —— 卡片会被父组件 reload 切到 confirmed 终态。
     };
@@ -190,13 +194,13 @@ const TaskProposalCard: React.FC<TaskProposalCardProps> = ({
     const handleDismiss = async () => {
         if (!onDismiss || submitting) return;
         setError(null);
-        setSubmitting(true);
+        setSubmitting('dismiss');
         try {
             await onDismiss(m);
         } catch (e: any) {
             console.warn('[TaskProposalCard] onDismiss failed:', e);
             setError(e?.message || '操作失败');
-            setSubmitting(false);
+            setSubmitting(null);
         }
     };
 
@@ -258,7 +262,7 @@ const TaskProposalCard: React.FC<TaskProposalCardProps> = ({
                         type="text"
                         value={draft.title}
                         onChange={e => update('title', e.target.value)}
-                        disabled={!canInteract}
+                        disabled={!canInteract || !!submitting}
                         className={`${theme.input} w-full disabled:opacity-60`}
                         placeholder="给这件事起个名字"
                         maxLength={40}
@@ -275,14 +279,14 @@ const TaskProposalCard: React.FC<TaskProposalCardProps> = ({
                                     type="datetime-local"
                                     value={draft.deadline || ''}
                                     onChange={e => update('deadline', e.target.value)}
-                                    disabled={!canInteract}
+                                    disabled={!canInteract || !!submitting}
                                     className={`${theme.input} w-full border-0 bg-transparent p-0 disabled:opacity-60`}
                                 />
                             </div>
                             <button
                                 type="button"
                                 onClick={() => update('type', 'recurring')}
-                                disabled={!canInteract}
+                                disabled={!canInteract || !!submitting}
                                 className={`${theme.label} underline-offset-2 hover:underline disabled:opacity-50`}
                             >改为重复任务</button>
                         </div>
@@ -294,7 +298,7 @@ const TaskProposalCard: React.FC<TaskProposalCardProps> = ({
                                         key={f}
                                         type="button"
                                         onClick={() => update('frequency', f)}
-                                        disabled={!canInteract}
+                                        disabled={!canInteract || !!submitting}
                                         className={`flex-1 py-1.5 rounded-lg text-[11px] font-medium transition disabled:opacity-60 ${
                                             draft.frequency === f
                                                 ? 'bg-slate-700/80 text-white shadow-sm'
@@ -314,7 +318,7 @@ const TaskProposalCard: React.FC<TaskProposalCardProps> = ({
                                                 key={dow}
                                                 type="button"
                                                 onClick={() => toggleCustomDay(dow)}
-                                                disabled={!canInteract}
+                                                disabled={!canInteract || !!submitting}
                                                 className={`w-7 h-7 rounded-full text-[11px] font-medium transition disabled:opacity-60 ${
                                                     active
                                                         ? 'bg-indigo-500 text-white shadow-sm'
@@ -328,7 +332,7 @@ const TaskProposalCard: React.FC<TaskProposalCardProps> = ({
                             <button
                                 type="button"
                                 onClick={() => update('type', 'oneshot')}
-                                disabled={!canInteract}
+                                disabled={!canInteract || !!submitting}
                                 className={`${theme.label} underline-offset-2 hover:underline disabled:opacity-50`}
                             >改为一次性任务</button>
                         </div>
@@ -337,22 +341,16 @@ const TaskProposalCard: React.FC<TaskProposalCardProps> = ({
 
                 {/* 提醒时间 */}
                 <div className={`flex items-center justify-between pt-1 ${canInteract ? '' : 'opacity-60'}`}>
-                    <label className={theme.label}>到点提醒</label>
+                    <span className={theme.label}>{draft.type === 'oneshot' ? '截止日提醒' : '计划日提醒'}</span>
                     <div className="flex items-center gap-2">
-                        <button
-                            type="button"
-                            onClick={() => update('reminderEnabled', !draft.reminderEnabled)}
-                            disabled={!canInteract}
-                            className={`relative w-9 h-5 rounded-full transition ${draft.reminderEnabled ? 'bg-emerald-400' : 'bg-slate-300'}`}
-                        >
-                            <span className={`absolute top-0.5 left-0.5 w-4 h-4 rounded-full bg-white shadow transition-transform ${draft.reminderEnabled ? 'translate-x-4' : ''}`} />
-                        </button>
+                        <Switch size="sm" aria-label="到点提醒" checked={draft.reminderEnabled} disabled={!canInteract || !!submitting}
+                            onChange={enabled => update('reminderEnabled', enabled)} />
                         {draft.reminderEnabled && (
                             <input
                                 type="time"
-                                value={draft.reminderTime || '20:00'}
+                                aria-label="提醒时间" value={draft.reminderTime ?? ''}
                                 onChange={e => update('reminderTime', e.target.value)}
-                                disabled={!canInteract}
+                                disabled={!canInteract || !!submitting}
                                 className={`${theme.input} w-[88px] py-1`}
                             />
                         )}
@@ -373,7 +371,7 @@ const TaskProposalCard: React.FC<TaskProposalCardProps> = ({
                                 max={999}
                                 value={draft.rewardCoins}
                                 onChange={e => update('rewardCoins', Math.max(0, parseInt(e.target.value || '0', 10)))}
-                                disabled={!canInteract}
+                                disabled={!canInteract || !!submitting}
                                 className={`${theme.input} flex-1 w-full border-0 bg-transparent p-0 py-0.5 disabled:opacity-60`}
                             />
                         </div>
@@ -388,7 +386,7 @@ const TaskProposalCard: React.FC<TaskProposalCardProps> = ({
                                 max={999}
                                 value={draft.penaltyCoins}
                                 onChange={e => update('penaltyCoins', Math.max(0, parseInt(e.target.value || '0', 10)))}
-                                disabled={!canInteract}
+                                disabled={!canInteract || !!submitting}
                                 className={`${theme.input} flex-1 w-full border-0 bg-transparent p-0 py-0.5 disabled:opacity-60`}
                             />
                         </div>
@@ -396,7 +394,7 @@ const TaskProposalCard: React.FC<TaskProposalCardProps> = ({
                 </div>
 
                 {error && (
-                    <div className="text-[10px] text-rose-500 leading-snug">{error}</div>
+                    <div role="alert" className="text-xs text-rose-500 leading-snug">{error}</div>
                 )}
 
                 {/* 监督人 */}
@@ -411,15 +409,15 @@ const TaskProposalCard: React.FC<TaskProposalCardProps> = ({
                         <button
                             type="button"
                             onClick={handleDismiss}
-                            disabled={submitting}
-                            className={`${theme.ghostBtn} disabled:opacity-50`}
-                        >先不要</button>
+                            disabled={!!submitting || !onDismiss}
+                            className={`${theme.ghostBtn} disabled:opacity-50 focus-visible:ring-2 focus-visible:ring-current`}
+                        >{submitting === 'dismiss' ? '处理中…' : '先不要'}</button>
                         <button
                             type="button"
                             onClick={handleConfirm}
-                            disabled={submitting}
-                            className={`${theme.primaryBtn} disabled:opacity-50`}
-                        >{submitting ? '建立中…' : '建立契约'}</button>
+                            disabled={!!submitting || !onConfirm}
+                            className={`${theme.primaryBtn} disabled:opacity-50 focus-visible:ring-2 focus-visible:ring-current`}
+                        >{submitting === 'confirm' ? '建立中…' : '建立契约'}</button>
                     </div>
                 )}
             </div>

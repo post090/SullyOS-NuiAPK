@@ -1,6 +1,8 @@
 import { describe, expect, it, vi, afterEach } from 'vitest';
 import { ChatParser } from './chatParser';
 import { DB } from './db';
+import { LocalNotifications } from '@capacitor/local-notifications';
+import { SESSION_SPACE_ID } from './userSpaces';
 
 // `[schedule_message | 时间 | fixed | 内容]` 排不上的两种情况：时间解析不出来、时间已经
 // 过去。角色在正文里往往已经把话说出去了（「我到点叫你」），排不上就是一句空头承诺。
@@ -9,9 +11,16 @@ import { DB } from './db';
 // 时约定的八点已经过去。以前这种情况一行日志都没有，排查时只能看到「角色说了但什么都
 // 没发生」。现在会留一行 warn 说清是哪条、晚了多久。
 
+vi.mock('@capacitor/local-notifications', () => ({
+    LocalNotifications: {
+        checkPermissions: vi.fn(async () => ({ display: 'denied' })),
+        schedule: vi.fn(async () => ({ notifications: [] })),
+    },
+}));
+
 const noop = () => {};
 
-afterEach(() => { vi.restoreAllMocks(); });
+afterEach(() => { vi.restoreAllMocks(); vi.mocked(LocalNotifications.checkPermissions).mockResolvedValue({ display: 'denied' }); });
 
 const run = (content: string, charTz?: string) =>
     ChatParser.parseAndExecuteActions(content, `c-sched-${Date.now()}`, '阿一', noop, undefined, undefined, charTz);
@@ -42,6 +51,36 @@ describe('[schedule_message] 排不上时留痕', () => {
         expect(save).not.toHaveBeenCalled();
         expect(warn).toHaveBeenCalledTimes(1);
         expect(warn.mock.calls[0].join(' ')).toContain('时间解析不了');
+    });
+
+    it('同一条补收任务重复解析时，已过期的指令不挤掉后面的编号，通知带上角色和所属空间', async () => {
+        const charId = 'c-sched-repeat';
+        const warn = vi.spyOn(console, 'warn').mockImplementation(noop);
+        vi.mocked(LocalNotifications.checkPermissions).mockResolvedValue({ display: 'granted' });
+        const schedule = vi.mocked(LocalNotifications.schedule).mockClear();
+        const tags = [
+            '[schedule_message | 2020-01-01 08:00:00 | fixed | 早安]',
+            '[schedule_message | 2099-09-01 08:00:00 | fixed | 花开了]',
+            '[schedule_message | 2099-09-01 09:00:00 | fixed | 来看花]',
+        ].join('\n');
+        const replay = () => ChatParser.parseAndExecuteActions(tags, charId, '阿一', noop,
+            undefined, undefined, undefined, 1, { activeMsg2: { messageId: 'mail' } });
+        const save = vi.spyOn(DB, 'saveScheduledMessage');
+        try {
+            await replay();
+            await replay();
+            expect(warn).toHaveBeenCalledTimes(2);
+            const ids = save.mock.calls.map(([m]) => m.id);
+            expect(ids[0]).toEqual(ids[2]);
+            expect(ids[1]).toEqual(ids[3]);
+            expect(ids[0]).not.toEqual(ids[1]);
+            expect(schedule.mock.calls[0][0].notifications[0].extra).toEqual({
+                charId, spaceId: SESSION_SPACE_ID, source: 'scheduled-message',
+            });
+            expect(schedule.mock.calls[0][0].notifications[0].id).toBe(schedule.mock.calls[2][0].notifications[0].id);
+        } finally {
+            for (const [item] of save.mock.calls) await DB.deleteScheduledMessage(item.id);
+        }
     });
 
     it('时间还没到 → 照常落库, 不 warn', async () => {

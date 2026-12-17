@@ -16,6 +16,7 @@ import { updateVirtualTimeIfChanged } from '../utils/blurPolicy';
 import {isHomeAssetDisposal,isHomeLeaveCancellation} from '../utils/homeAssetCancellation';
 import { processHomeMemoryAfterSave } from '../utils/homeMemoryPostHook';
 import { appendJournalMemory, JOURNAL_ARCHIVED, type JournalArchiveEvent } from '../utils/journalEditor';
+import { mergeMemorySummary, MEMORY_SUMMARY_COMMITTED, type MemorySummaryEvent } from '../utils/memorySummary';
 import { homeSharedRecipients } from '../utils/homeSharedEvents';
 import { homeRecords } from '../utils/homeRecords';
 import { readFriendFeed } from '../utils/friendFeed';
@@ -211,7 +212,7 @@ import { LocalNotifications } from '@capacitor/local-notifications';
 import { Capacitor } from '@capacitor/core';
 import { App as CapApp } from '@capacitor/app';
 import { nativeFetch } from '../utils/nativeFetch';
-import { isTaskReminderNotification, getCharIdFromReminder } from '../utils/taskReminderScheduler';
+import { localNotificationTarget } from '../utils/taskReminderScheduler';
 import { formatBytes, formatBackupTimestamp } from '../utils/format';
 import { isEmotionEvalSkipped } from '../utils/devDebug';
 import { isBenignApplicationConsoleMessage } from '../utils/applicationConsole';
@@ -1303,7 +1304,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           }
           const permStatus = await LocalNotifications.checkPermissions();
           if (permStatus.display !== 'granted') return;
-          // 确定性 id：charId+内容折成 31-bit 正整数（参照 taskReminderScheduler.deterministicNotifId）
+          // 任务提醒使用另一段编号。
           let h = 0;
           for (let i = 0; i < key.length; i++) h = ((h << 5) - h + key.charCodeAt(i)) | 0;
           await LocalNotifications.schedule({
@@ -1312,7 +1313,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                   body,
                   id: Math.abs(h) & 0x3FFFFFFF,
                   smallIcon: 'ic_stat_icon_config_sample',
-                  extra: { charId, source: 'proactive-chat' }
+                  extra: { charId, source: 'proactive-chat', spaceId: SESSION_SPACE_ID }
               }]
           });
       } catch {
@@ -1320,35 +1321,20 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
       }
   }, []);
 
-  // 任务提醒通知点击监听：用户从系统通知点开「该做 XX 了」→ 切到该角色聊天
-  // 只处理 source='task-reminder'，其他通知（proactive-chat 等）由各自的入口兜底。
-  // listener 用 ref 闸门保证整个 app 生命周期只挂一次。
-  const notifListenerRegistered = useRef(false);
   useEffect(() => {
-      if (notifListenerRegistered.current) return;
       if (!Capacitor.isNativePlatform()) return;
-      notifListenerRegistered.current = true;
+      let active = true;
       const handle = LocalNotifications.addListener('localNotificationActionPerformed', (event) => {
-          try {
-              const extra = event.notification?.extra as Record<string, unknown> | undefined;
-              if (extra?.source === 'proactive-chat' && typeof extra.charId === 'string') {
-                  const charId = extra.charId;
-                  void import('../utils/nativeNotificationNavigation').then(m => m.requestNativeNotificationOpen(charId));
-                  return;
-              }
-              if (!isTaskReminderNotification(extra)) return;
-              const charId = getCharIdFromReminder(extra);
-              if (!charId) return;
-              setActiveCharacterId(charId);
-              setActiveApp(AppID.Chat);
-          } catch (err) {
-              console.warn('[OSContext] task-reminder notif handler failed:', err);
-          }
+          if (!active) return;
+          const target = localNotificationTarget(event.notification?.extra);
+          if (!target) return;
+          void import('../utils/nativeNotificationNavigation')
+              .then(m => m.requestNativeNotificationOpen(target.charId, target.spaceId))
+              .catch(() => addToast('打开通知失败，请重试', 'error'));
       });
       return () => {
-          // Capacitor PluginListener 的 then 返回 Promise<PluginListenerHandle>，这里有 race，
-          // 但 app 整个生命周期不会真正卸载 OSContext，cleanup 仅作 hygiene。
-          handle.then(h => { try { h.remove(); } catch { /* ignore */ } });
+          active = false;
+          void handle.then(h => h.remove());
       };
   }, []);
 
@@ -2897,19 +2883,9 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                   // 通话中（含挂起）同理：定时消息这轮先压着，离开通话后下一轮再送达。
                   if ((activeAppRef.current === AppID.Call && activeCharIdScheduleRef.current === char.id)
                       || suspendedCallRef.current?.charId === char.id) continue;
-                  const dueMessages = await DB.getDueScheduledMessages(char.id);
+                  const dueMessages = await DB.deliverDueScheduledMessages(char.id);
                   if (cancelled) return;
                   if (dueMessages.length > 0) {
-                      for (const msg of dueMessages) {
-                          await DB.saveMessage({
-                               charId: msg.charId,
-                               role: 'assistant',
-                               type: 'text',
-                               content: msg.content
-                          });
-                          await DB.deleteScheduledMessage(msg.id);
-                      }
-                      if (cancelled) return;
                       hasNewMessage = true;
                       // Use refs for latest state (avoids stale closure & unnecessary deps)
                       const isChattingWithThisChar = !document.hidden && (isViewingChatWith({ activeApp: activeAppRef.current, activeCharId: activeCharIdScheduleRef.current }, char.id, readAppLocks(), Date.now()));
@@ -3025,13 +3001,13 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
       };
 
       let openingNotification = false;
-      const openHandler = async (e: Event) => {
+      const openHandler = async (e: Event, spaceId?: string) => {
           const { charId } = (e as CustomEvent).detail as { charId?: string };
           if (!charId || openingNotification) return;
           openingNotification = true;
           try {
               const { routeCharacterNotification } = await import('../utils/userSpaceNavigation');
-              const result = await routeCharacterNotification(charId);
+              const result = await routeCharacterNotification(charId, spaceId);
               if (result === 'current') {
                   setActiveApp(AppID.Chat);
                   setActiveCharacterId(charId);
@@ -3206,8 +3182,8 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
       // iOS 包的 VITE_AMSG_NATIVE_PUSH 是 false，但点通知冷启动同样要走这条接力（utils/iosNativePush.ts）。
       if (import.meta.env.VITE_AMSG_NATIVE_PUSH === 'true' || IS_IOS_PACKAGE || isNativeRuntimePlatform()) {
           void import('../utils/nativeNotificationNavigation').then(({ subscribeNativeNotificationOpen }) => {
-              if (!nativeOpenCancelled) disposeNativeOpen = subscribeNativeNotificationOpen(charId => {
-                  void openHandler(new CustomEvent('active-msg-open', { detail: { charId } }));
+              if (!nativeOpenCancelled) disposeNativeOpen = subscribeNativeNotificationOpen((charId, spaceId) => {
+                  void openHandler(new CustomEvent('active-msg-open', { detail: { charId } }), spaceId);
               });
           });
       }
@@ -4195,6 +4171,16 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           }));
       };
       window.addEventListener(JOURNAL_ARCHIVED, onJournalArchived);
+      const onMemorySummary = (event: Event) => {
+          const { charId, change } = (event as CustomEvent<MemorySummaryEvent>).detail;
+          setCharacters(previous => previous.map(character => {
+              if (character.id !== charId) return character;
+              const next = mergeMemorySummary(character, change);
+              if (next !== character) markAmsgStateDirty({ char: next, userProfile: userProfileRef.current, groups: groupsRef.current, realtimeConfig: realtimeConfigRef.current });
+              return next;
+          }));
+      };
+      window.addEventListener(MEMORY_SUMMARY_COMMITTED, onMemorySummary);
       const phoneEvidenceSyncHandler = (event: Event) => {
           const link = (event as CustomEvent<PhoneEvidenceChatLink>).detail;
           setCharacters(previous => previous.map(character => {
@@ -4273,6 +4259,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           window.removeEventListener('char-memos-updated', memosSyncHandler);
           window.removeEventListener(PHONE_GENERATION_COMMITTED, phoneGenerationHandler);
           window.removeEventListener(JOURNAL_ARCHIVED, onJournalArchived);
+          window.removeEventListener(MEMORY_SUMMARY_COMMITTED, onMemorySummary);
           window.removeEventListener(PHONE_EVIDENCE_SYNCED, phoneEvidenceSyncHandler);
           window.removeEventListener(INVITATIONS_CHANGED, onVoyageMessage);
           window.removeEventListener(PERSONA_SIM_LOG_LANDED, personaSimLogLandedHandler);

@@ -39,6 +39,7 @@ import { isVisibleChatMessage } from '../utils/chatMessageVisibility';
 import { chatCharacterDisplayName } from '../utils/characterRemark';
 import { useChatViewportAnchor } from '../utils/useChatViewportAnchor';
 import { AppID, Message, MessageType, MemoryFragment, Emoji, EmojiCategory, DailySchedule, ScheduleSlot, TaskV2 } from '../types';
+import { archivePrompt, commitMemorySummary, dailySummary, editedDailySummary } from '../utils/memorySummary';
 import { processImageToBlob } from '../utils/file';
 import { sendChatFiles, storeChatImage, storeChatAudio, type DesktopFiles } from '../utils/chatFiles';
 import { safeResponseJson, extractContent } from '../utils/safeApi';
@@ -53,7 +54,7 @@ import { useLocalDateKey } from '../hooks/useLocalDateKey';
 import { resolveCharTimeZone } from '../utils/timezone';
 import { generateSlotTheater } from '../utils/theaterGenerator';
 import TheaterPlayer from '../components/schedule/TheaterPlayer';
-import { buildSARMemoryBoundaryInstruction, formatMessageWithTime, normalizeMessageContent } from '../utils/messageFormat';
+import { formatMessageWithTime, normalizeMessageContent } from '../utils/messageFormat';
 import { getRoomLabel } from '../utils/memoryPalace/types';
 import { XhsMcpClient, extractNotesFromMcpData, normalizeXhsLiteDetail } from '../utils/xhsMcpClient';
 import { extractWebpageContent, detectFirstUrl, detectXhsShortUrl, extractXhsShareTitle, isXhsUrl, extractXhsNoteLink, expandShortUrl, type ExtractedWebpage } from '../utils/webpageExtractor';
@@ -64,6 +65,7 @@ import { audioMimeFromName, isAudioApiReady, MAX_AUDIO_BYTES } from '../utils/au
 import { buildReplySnapshotContent } from '../utils/applyAssistantPostProcessing';
 import { mergeLifeRecordReview, resolveLifeRecordCard } from '../utils/lifeRecords';
 import { createTask } from '../utils/taskSettlement';
+import { dismissTaskProposal } from '../utils/taskSettlementStore';
 import { settleTransfer } from '../utils/walletOps';
 import { syncTaskReminders } from '../utils/taskReminderScheduler';
 import type { TaskProposalMeta } from '../utils/chatParser';
@@ -2035,10 +2037,6 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
         }
     }, [char, addToast, characters, userProfile, groups, realtimeConfig, requestConfirm]);
 
-    // 用户在「时光契约提议」卡片上确认建立契约：
-    // 1) 用编辑后的 meta 构造 TaskV2 落库（createTask 内部会塞一条 system 消息告诉监督人）
-    // 2) 把原 task_proposal 消息的 metadata.status 标为 confirmed 并回填 taskId
-    // 3) reload 让卡片切到终态展示
     const handleConfirmTaskProposal = useCallback(async (msg: Message, editedMeta: TaskProposalMeta) => {
         if (!char) return;
         if (msg.metadata?.status && msg.metadata.status !== 'pending') return;
@@ -2060,16 +2058,12 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
             archived: false,
             createdAt: now,
         };
-        await createTask(task, userProfile.name);
-        await DB.updateMessageMetadata(msg.id, (prev) => ({
-            ...(prev || {}),
-            ...editedMeta,
-            status: 'confirmed',
-            taskId,
-        }));
-        addToast(`已建立契约：${task.title}`, 'success');
+        const saved = await createTask(task, userProfile.name, char.name, char.avatar, {
+            messageId: msg.id, charId: msg.charId, metadata: editedMeta,
+        });
+        addToast(saved.id === taskId ? `已建立契约：${saved.title}` : '契约已建立', 'success');
         // 新建契约落地后重排本地通知（今天到点要响）
-        syncTaskReminders().catch(err => console.warn('[Chat] syncTaskReminders after confirm task failed:', err));
+        void syncTaskReminders().catch(() => addToast('任务提醒未更新，请重新打开任务页', 'error'));
         await reloadMessages(visibleCountRef.current);
     }, [char, userProfile.name, reloadMessages, addToast]);
 
@@ -2078,11 +2072,8 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
     // 会让 ta 自然感知到，不需要额外 system 消息。
     const handleDismissTaskProposal = useCallback(async (msg: Message) => {
         if (msg.metadata?.status && msg.metadata.status !== 'pending') return;
-        await DB.updateMessageMetadata(msg.id, (prev) => ({
-            ...(prev || {}),
-            status: 'dismissed',
-        }));
-        addToast('已拒绝契约提议', 'info');
+        const dismissed = await dismissTaskProposal(msg.id, msg.charId);
+        addToast(dismissed ? '已拒绝契约提议' : '提议已处理', 'info');
         await reloadMessages(visibleCountRef.current);
     }, [reloadMessages, addToast]);
 
@@ -3329,33 +3320,33 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
             addToast('请先配置 API Key', 'error');
             return;
         }
-        const allMessages = await DB.getMessagesByCharId(char.id, true);
-        const msgsByDate: Record<string, Message[]> = {};
-        allMessages
-        .filter(m => !char.hideBeforeMessageId || m.id >= char.hideBeforeMessageId)
-        .forEach(m => {
-            const d = new Date(m.timestamp);
-            const dateStr = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-            if (!msgsByDate[dateStr]) msgsByDate[dateStr] = [];
-            msgsByDate[dateStr].push(m);
-        });
-
-        const datesToProcess = Object.keys(msgsByDate).sort();
-        if (datesToProcess.length === 0) {
-            addToast('聊天记录为空，无法归档', 'info');
-            return;
-        }
-
+        const newMemories: MemoryFragment[] = [];
+        const retained: MemoryFragment[] = [];
         setIsSummarizing(true);
-        setShowPanel('none');
-        setArchiveProgress(`准备归档 ${datesToProcess.length} 天...`);
-        addToast(`开始归档 ${datesToProcess.length} 天聊天记录`, 'info');
-        trackEvent('归档聊天记录');
-
         try {
-            let processedCount = 0;
+            const allMessages = await DB.getMessagesByCharId(char.id, true, true);
+            const format = (m: Message) => formatMessageWithTime(m, char.name, userProfile.name, formatTime);
+            const msgsByDate: Record<string, Message[]> = {};
+            const visibleIds: number[] = [];
+            for (const m of allMessages) {
+                if (char.hideBeforeMessageId && m.id < char.hideBeforeMessageId) continue;
+                const d = new Date(m.timestamp);
+                const dateStr = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+                (msgsByDate[dateStr] ??= []).push(m);
+                visibleIds.push(m.id);
+            }
+            const datesToProcess = Object.keys(msgsByDate).sort();
+            if (datesToProcess.length === 0) {
+                addToast('聊天记录为空，无法归档', 'info');
+                return;
+            }
+
+            setShowPanel('none');
+            setArchiveProgress(`准备归档 ${datesToProcess.length} 天...`);
+            addToast(`开始归档 ${datesToProcess.length} 天聊天记录`, 'info');
+            trackEvent('归档聊天记录');
+
             let hitOutputLimit = false;
-            const newMemories: MemoryFragment[] = [];
             const templateObj = archivePrompts.find(p => p.id === selectedPromptId) || DEFAULT_ARCHIVE_PROMPTS[0];
             const template = templateObj.content;
 
@@ -3364,16 +3355,16 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
                 setArchiveProgress(`归档中 ${dateStr} (${idx + 1}/${datesToProcess.length})`);
                 const dayMsgs = msgsByDate[dateStr];
                 const rawLog = dayMsgs
-                    .map(m => formatMessageWithTime(m, char.name, userProfile.name, formatTime))
+                    .map(format)
                     .join('\n');
                 
-                let prompt = template;
-                const sarMemoryBoundary = buildSARMemoryBoundaryInstruction(rawLog);
-                if (sarMemoryBoundary) prompt = `${sarMemoryBoundary}\n\n${prompt}`;
-                prompt = prompt.replace(/\$\{dateStr\}/g, dateStr);
-                prompt = prompt.replace(/\$\{char\.name\}/g, char.name);
-                prompt = prompt.replace(/\$\{userProfile\.name\}/g, userProfile.name);
-                prompt = prompt.replace(/\$\{rawLog.*?\}/g, rawLog.substring(0, 200000));
+                const day = dailySummary(char, 'archive', dateStr, dayMsgs.map(m => m.id), rawLog, template);
+                if (day.previous) {
+                    retained.push(day.previous);
+                    continue;
+                }
+
+                const prompt = archivePrompt(template, dateStr, char.name, userProfile.name, rawLog);
 
                 const response = await fetch(`${apiConfig.baseUrl.replace(/\/+$/, '')}/chat/completions`, {
                     method: 'POST',
@@ -3388,7 +3379,6 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
                 } as RequestInit);
 
                 if (!response.ok) throw new Error(`API Error on ${dateStr}`);
-                // 循环外才统一保存：这里报错会把已经总结好的那些天一起丢掉，空的一天照旧跳过
                 const data = await safeResponseJson(response, undefined, { allowEmptyAtOutputLimit: true });
                 // 达到输出上限的这天不存：空的没东西存，有正文的是半句摘要，存成记忆之后就补不回来了
                 if (isOutputLimitReason(readFinishReason(data))) {
@@ -3400,67 +3390,45 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
                 summary = summary.replace(/^["']|["']$/g, '').trim();
 
                 if (summary) {
-                    newMemories.push({ id: `mem-${Date.now()}-${idx}`, date: dateStr, summary: summary, mood: 'archive' });
-                    processedCount++;
+                    newMemories.push(await day.save(summary));
                 }
                 await new Promise(r => setTimeout(r, 500));
             }
 
             const total = datesToProcess.length;
-
-            if (processedCount === 0) {
+            const processed = [...newMemories, ...retained];
+            const result = `已保存 ${newMemories.length} 天` + (retained.length ? `，保留已有 ${retained.length} 天` : '');
+            if (!processed.length) {
                 addToast(hitOutputLimit
                     ? `归档失败：${total} 天均未生成摘要。${outputLimitShortMessage(true)}`
                     : `归档失败：${total} 天均未生成摘要（请检查 API/模型）`, 'error');
-                setModalType('none');
+            } else if (processed.length < total) {
+                addToast(`归档：${result}，失败 ${total - processed.length} 天，未隐藏原文${hitOutputLimit ? `。${outputLimitShortMessage(true)}` : ''}`, 'info');
             } else {
-                const finalMemories = [...(char.memories || []), ...newMemories];
-
-                // 关键修复：全量归档成功后把 hideBeforeMessageId 推到"倒数第 reserve 条"的位置。
-                // 不推的话下次再点归档，hideBefore 过滤没作用，之前已归档的几天会被重总结一遍，
-                // 往 char.memories 里堆重复条目。保留最近 max(100, 15%) 条不隐藏（和 palace
-                // auto-archive 的 hot-zone 概念对齐），这样聊天 UI 不会突然空掉。
-                //
-                // 部分失败时不推 hideBefore —— 那几天的原消息没写进 MemoryFragment，推了
-                // 就真的读不到了。用户下次重试归档会把失败的那几天补上。
-                let newHideBefore = char.hideBeforeMessageId;
-                let reservedCount = 0;
-                let hiddenCount = 0;
-                if (processedCount === total) {
-                    const allArchivedMsgs: Message[] = [];
-                    for (const d of datesToProcess) allArchivedMsgs.push(...msgsByDate[d]);
-                    allArchivedMsgs.sort((a, b) => a.id - b.id);
-                    const RESERVE = Math.max(100, Math.ceil(allArchivedMsgs.length * 0.15));
-                    if (allArchivedMsgs.length > RESERVE) {
-                        const candidate = allArchivedMsgs[allArchivedMsgs.length - RESERVE].id;
-                        // 只前进不后退
-                        if (!char.hideBeforeMessageId || candidate > char.hideBeforeMessageId) {
-                            newHideBefore = candidate;
-                            reservedCount = RESERVE;
-                            hiddenCount = allArchivedMsgs.length - RESERVE;
-                        }
+                const reserve = Math.max(100, Math.ceil(visibleIds.length * 0.15));
+                let hidden = '';
+                if (visibleIds.length > reserve) {
+                    const edited = retained.filter(editedDailySummary);
+                    const editsConfirmed = edited.length > 0 && activeCharIdRef.current === char.id && await requestConfirm({
+                        title: '保留手改摘要并隐藏旧消息？',
+                        message: `${char.name} 有 ${edited.length} 天的归档已经修改。取消后不再隐藏更多消息。`,
+                        confirmText: '保留并隐藏',
+                        variant: 'warning',
+                    });
+                    if (edited.length && !editsConfirmed) {
+                        addToast(`${result}，未隐藏原文`, 'info');
+                        return;
                     }
+                    visibleIds.sort((a, b) => a - b);
+                    const before = visibleIds[visibleIds.length - reserve];
+                    const advanced = await commitMemorySummary(char.id, { kind: 'hide', before, processed, total, editsConfirmed, sources: allMessages, format });
+                    if (advanced) hidden = `（保留最近 ${reserve} 条消息）`;
                 }
-
-                const updates: Partial<typeof char> = { memories: finalMemories };
-                if (newHideBefore !== char.hideBeforeMessageId) {
-                    (updates as any).hideBeforeMessageId = newHideBefore;
-                }
-                updateCharacter(char.id, updates as any);
-
-                const hideStr = hiddenCount > 0
-                    ? `（已隐藏 ${hiddenCount} 条旧消息，保留最近 ${reservedCount} 条可见）`
-                    : '';
-                if (processedCount < total) {
-                    addToast(`归档完成：${processedCount}/${total} 天成功（部分失败，下次再点会补上）${hitOutputLimit ? `。${outputLimitShortMessage(true)}` : ''}`, 'info');
-                } else {
-                    addToast(`归档完成：成功归档 ${processedCount} 天${hideStr}`, 'success');
-                }
-                setModalType('none');
+                addToast(`归档完成：${result}${hidden}`, 'success');
             }
-
+            if (activeCharIdRef.current === char.id) setModalType('none');
         } catch (e: any) {
-            addToast(`归档中断: ${e.message}`, 'error');
+            addToast(`归档中断: ${e.message}（已保存 ${newMemories.length} 天）`, 'error');
         } finally {
             setIsSummarizing(false);
             setArchiveProgress('');

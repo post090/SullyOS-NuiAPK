@@ -652,7 +652,7 @@ const JobWorkspace: React.FC<{plans: JobPlans; onChange: (plans: JobPlans) => vo
     useEffect(() => { scrollToBottom(); }, [activeSession?.messages.length, typingText, scrollToBottom]);
 
     // ─── 会话持久化 ───
-    const pagedInterview=useMemo(()=>!!activeSession?.interview && practicePages(activeSession).length>1,[activeSession]);
+    const interviewPages=useMemo(()=>activeSession?.interview ? practicePages(activeSession).length : 0,[activeSession?.messages]);
     const pendingPractice=useRef(new Map<string,{version:string;response:string}>());
     const persistSession = useCallback(async (base: JobSession, change: Parameters<typeof DB.updatePractice>[1]) => {
         const session = await DB.updatePractice(base, change);
@@ -667,12 +667,14 @@ const JobWorkspace: React.FC<{plans: JobPlans; onChange: (plans: JobPlans) => vo
 
     const practiceRequest = async (session: JobSession, speaker: CharacterProfile, purpose: Parameters<typeof practiceReply>[0]['purpose']) => {
         const revision=plan.roles[speaker.id]?.revision ?? 0;
-        const version=JSON.stringify([session.planId,speaker.id,session.createdAt,session.updatedAt,session.messages.length,revision,purpose]);
+        const material=interviewContext(speaker, positions.find(p => p.id === session.positionId), session.practiceTarget?.resumeId).text;
+        const version=JSON.stringify([session.planId,speaker.id,session.createdAt,session.updatedAt,session.messages.length,revision,purpose,material]);
         const prior=pendingPractice.current.get(session.id);
         if(prior?.version===version)return prior.response;
         const response=await practiceReply({
             session, speaker, purpose, profile:userProfile, apiConfig, realtimeConfig,
-            material:interviewContext(speaker, positions.find(p => p.id === session.positionId), session.practiceTarget?.resumeId).text,
+            material,
+            savePart:(page,part)=>persistSession(session,{page,part,revision}),
             revision, appApi:jhSettings.api.chat,
         });
         if(purpose==='面试出题')readQuestions(response);
@@ -845,13 +847,13 @@ const JobWorkspace: React.FC<{plans: JobPlans; onChange: (plans: JobPlans) => vo
         }
     };
 
-    const saveReview = async (id: string) => {
+    const saveReview = async (id: string, revision?: number) => {
         setSavingReview(id);
         try {
-            await DB.commitJobReview(id);
-            setActiveSession(prev => prev?.id === id ? {...prev,pendingReview:undefined} : prev);
+            const kept = await DB.commitJobReview(id, undefined, revision);
+            setActiveSession(prev => prev?.id === id ? kept ?? {...prev,pendingReview:undefined} : prev);
             await reloadAll();
-            addToast('复盘已保存到笔记本', 'success');
+            addToast(kept ? '复盘已留在练习记录' : '复盘已保存到笔记本', 'success');
         } catch (error) { addToast('练习已保存，可补存复盘。' + (error as Error).message, 'error'); }
         finally { setSavingReview(''); }
     };
@@ -876,7 +878,7 @@ const JobWorkspace: React.FC<{plans: JobPlans; onChange: (plans: JobPlans) => vo
                 } : undefined,
             });
             if (visibleSession.current === s.id) typeOut(text, () => {});
-            if (archive) await saveReview(s.id);
+            if (archive) await saveReview(s.id, access?.revision ?? 0);
         } catch (e) {
             const prefix=pendingPractice.current.has(id)?'评价已生成，请重试保存。':'评价生成失败：';
             addToast(prefix+(e as Error).message,'error');
@@ -1834,7 +1836,8 @@ const JobWorkspace: React.FC<{plans: JobPlans; onChange: (plans: JobPlans) => vo
                                     <button onClick={generateInterviewEval} disabled={isSending || !sessionChar || !msgs.some(m => m.role === 'user')}
                                         className="rounded-lg px-2 py-1 text-sky-700 font-semibold hover:bg-sky-50 focus-visible:ring-2 focus-visible:ring-sky-400 disabled:opacity-50">
                                         {pendingPractice.current.has(activeSession.id) && interview.finished ? '补存评价'
-                                            : pagedInterview ? (interview.finished?'分段评价':'提前结束并分段评价')
+                                            : interview.evaluationParts?.length ? (interview.evaluationParts.length===interviewPages ? '继续汇总' : `继续评价 ${interview.evaluationParts.length}/${interviewPages}`)
+                                            : interviewPages>1 ? (interview.finished?'分段评价':'提前结束并分段评价')
                                             : interview.finished ? '生成评价报告' : '提前结束并生成评价'}
                                     </button>
                                 )}
@@ -1887,6 +1890,12 @@ const JobWorkspace: React.FC<{plans: JobPlans; onChange: (plans: JobPlans) => vo
                             </div>
                         );
                     })}
+                    {interview?.expressionReview && (
+                        <section className="rounded-2xl border border-slate-200/70 bg-white p-4 shadow-sm">
+                            <h3 className="mb-2 text-xs font-semibold text-sky-700">面试表达复盘</h3>
+                            <MarkdownBlock text={interview.expressionReview} />
+                        </section>
+                    )}
                     {!isSending && msgs.at(-1)?.role === 'user' && (
                         <button onClick={() => sendMessage(undefined,true)} disabled={!sessionChar}
                             className="rounded-xl bg-sky-50 px-3 py-2 text-xs font-semibold text-sky-700 hover:bg-sky-100 focus-visible:ring-2 focus-visible:ring-sky-400 disabled:opacity-50">继续上次回答</button>

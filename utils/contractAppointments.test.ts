@@ -1,6 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import type { Anniversary, Task } from '../types';
-import { DB } from './db';
+import { DB, openDB } from './db';
+import { CalendarRecordConflict, writeCalendarRecord } from './contractCalendarStore';
 import { editDailyScheduleSlot, getLocalDailySchedule } from './dailySchedule';
 import { CONTRACT_APPOINTMENTS_CHANGED, contractSlotsForDay, contractTimestamp, findContractConflict, previewContractAppointment } from './contractAppointments';
 import { ChatParser } from './chatParser';
@@ -48,6 +49,18 @@ it('固定时段按读取时的约定覆盖，改期/取消准确还原被遮住
     expect((await read())?.slots.map(s => s.activity)).toEqual(['早餐', '一起看电影', '散步']);
     await DB.deleteAnniversary(entry.id);
     expect(await read()).toEqual({ ...base, coverImage: 'new cover' });
+});
+
+it('从空白创建约定和按旧版改删均复核最新条目', async () => {
+    const db = await openDB();
+    const entry = make('both-created', 'both-created-role');
+    const other = { ...entry, title: '不同标题' };
+    const putNew = (row: Anniversary) => writeCalendarRecord(db, 'anniversaries', row.id, row, undefined, null);
+    await putNew(entry);
+    await expect(putNew(other)).rejects.toBeInstanceOf(CalendarRecordConflict);
+    await writeCalendarRecord(db, 'anniversaries', entry.id, other, undefined, entry);
+    await expect(writeCalendarRecord(db, 'anniversaries', entry.id, undefined, undefined, entry)).rejects.toBeInstanceOf(CalendarRecordConflict);
+    expect(await DB.getContractRecords(entry.charId)).toEqual([other]);
 });
 
 it('跨表并发确认同一约定只成功一次，另一角色的私事不进入查询', async () => {

@@ -272,6 +272,11 @@ describe('reminderDecision', () => {
         expect(out.shouldRemind).toBe(false);
         expect(out.reason).toBe('already-done');
     });
+    it('当天已请假不再催', () => {
+        const now = T(2026, 7, 20, 20, 30);
+        const task = {...baseTask,history:[{date:'2026-07-20',status:'skipped' as const,settledAt:now.getTime()}]};
+        expect(reminderDecision(task,now)).toEqual({shouldRemind:false,reason:'on-leave'});
+    });
     it('未开提醒不催', () => {
         const task = makeDailyTask({ reminderEnabled: false, reminderTime: '20:00' });
         expect(reminderDecision(task, T(2026, 7, 20, 20, 30)).shouldRemind).toBe(false);

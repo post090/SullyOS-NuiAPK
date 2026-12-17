@@ -56,6 +56,7 @@ it('routes notification to its owner without changing any character schedule or 
     const reload = vi.fn(), fetch = vi.fn();
     vi.stubGlobal('window', { sessionStorage, location: { reload } }); vi.stubGlobal('fetch', fetch);
     expect(await findCharacterSpace('notified')).toBe('u_audit');
+    expect(await routeCharacterNotification('notified', 'default')).toBe('missing');
     expect(await routeCharacterNotification('notified')).toBe('switching');
     expect(reload).toHaveBeenCalledOnce(); expect(fetch).not.toHaveBeenCalled();
     expect(localStorage.getItem('sully_active_user_space_v1')).toBe('u_audit');
@@ -72,6 +73,13 @@ it('refuses ambiguous notification ownership and leaves missing characters alone
     expect(await routeCharacterNotification('gone')).toBe('missing');
     for (const id of ['default', 'u_audit']) await commitSpaceRows(await openSpaceDB(id), { characters: [{ id: 'duplicate' }] });
     await expect(findCharacterSpace('duplicate')).rejects.toThrow('两个用户空间');
+    expect(await findCharacterSpace('duplicate', undefined, 'skip')).toBeNull();
+    expect(await routeCharacterNotification('duplicate', 'default')).toBe('current');
+    expect(await routeCharacterNotification('duplicate', 'u_removed')).toBe('missing');
+    const reload = vi.fn();
+    vi.stubGlobal('window', { sessionStorage: createSpaceStorage(localStorage, 'default'), location: { reload } });
+    expect(await routeCharacterNotification('duplicate', 'u_audit')).toBe('switching');
+    expect(reload).toHaveBeenCalledOnce();
 });
 
 it('copies reading dependencies and legacy public furniture, keeping prose intact and experiences absent', async () => {

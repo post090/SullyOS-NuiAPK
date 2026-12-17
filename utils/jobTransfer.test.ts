@@ -36,6 +36,7 @@ async function prepare(){
     await DB.saveJobProfile({id:'main',resumeId:'resume',direction:'设计',strengths:[],gaps:[],resumeDigest:'方向',updatedAt:3});
     await DB.saveJobPosition({id:'one',code:'A',title:'策划',stage:'applied',timeline:[],charId:role,createdAt:2,updatedAt:3,submittedResumeId:'resume',companyNameLocal:'公司名'});
     await DB.saveJobSession({id:'sess',topic:'interview',title:'练习',charId:role,positionId:'one',practiceTarget:{kind:'position',positionId:'one',resumeId:'resume'},
+        interview:{questions:['开场'],currentIndex:1,finished:true,expressionReview:'表达建议',evaluationParts:[{summary:'不应打包',fingerprint:'internal'}]},
         messages:[{content:'原练习',role:'user',ts:2,voiceKey:'缓存音频'}],createdAt:2,updatedAt:3});
     await DB.saveJobNote({id:'note',charId:role,content:'复盘内容',title:'面试',positionIds:['one'],sessionId:'sess',kind:'eval',createdAt:3});
     const active=await DB.changeJobPlan('main',{create:'下一轮'});
@@ -63,6 +64,8 @@ it('整轮跨档恢复保留投递版本、原件、证据、练习和复盘，�
         expect(resume.id).not.toBe('resume');
         expect(position).toMatchObject({submittedResumeId:resume.id,companyNameLocal:'公司名'});
         expect(session).toMatchObject({positionId:position.id,practiceTarget:{positionId:position.id,resumeId:resume.id}});
+        expect(session.interview?.expressionReview).toBe('表达建议');
+        expect(session.interview?.evaluationParts).toBeUndefined();
         expect(note).toMatchObject({positionIds:[position.id],sessionId:session.id});
         expect(await DB.getJobProfile(saved.id)).toMatchObject({resumeId:resume.id});
         const receipts=await DB.getJobInbox(saved.id);

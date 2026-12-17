@@ -6,8 +6,9 @@ import { CharacterProfile, TaskV2 } from '../types';
 import Modal from '../components/os/Modal';
 import BackButton from '../components/os/BackButton';
 import Switch from '../components/os/Switch';
+import OverflowRow from '../components/os/OverflowRow';
 import { CharacterGroupFilterBar, filterCharactersByGroup, GROUP_FILTER_ALL } from '../components/character/CharacterGroupFilter';
-import { markTaskDone, skipToday, archiveTaskManual } from '../utils/taskSettlement';
+import { markTaskDone, skipToday, archiveTaskManual, updateTaskSettings } from '../utils/taskSettlement';
 import { syncTaskReminders } from '../utils/taskReminderScheduler';
 import {
     computeCurrentStreak,
@@ -15,8 +16,8 @@ import {
     computeThisWeekDoneCount,
     toLocalDateStr,
     fromLocalDateStr,
+    taskReminderError,
     addDays,
-    reminderDecision,
 } from '../utils/taskScheduler';
 import {
     Plus, Timer as TimerIcon,
@@ -24,8 +25,6 @@ import {
     Bell, Coins, Fire, Trophy, Warning, Clock,
 } from '@phosphor-icons/react';
 import { trackEvent } from '../utils/analytics';
-import { splitInlineThinking } from '../utils/assistantThinking';
-import { resolveTimeContractTheme, notifyTimeContractChanged } from '../utils/timeContract';
 import TokenImg from '../components/os/TokenImg';
 import { useConfirmDialog } from '../hooks/useConfirmDialog';
 
@@ -165,15 +164,15 @@ const THEMES: Record<ThemeMode, {
 // The official time-contract app uses a different task model. Keep the
 // recurring schedules, balances and check-in history of existing plans.
 const LegacyScheduleTasks: React.FC<{ onBack: () => void }> = ({ onBack }) => {
-    const { characters, apiConfig, addToast, userProfile, characterGroups, activeCharacterId } = useOS();
+    const { characters, apiConfig, addToast, userProfile, characterGroups } = useOS();
     const { requestConfirm, confirmDialog } = useConfirmDialog();
     const [tasks, setTasks] = useState<TaskV2[]>([]);
 
-    // Processing State for feedback
-    const [processingTaskIds, setProcessingTaskIds] = useState<Set<string>>(new Set());
+    const pendingWrites = useRef(new Map<string | null, string>());
+    const [writing, setWriting] = useState(() => new Map<string | null, string>());
+    const creating = writing.has(null);
     const [currentThemeMode, setCurrentThemeMode] = useState<ThemeMode>('cyber');
     const [detailTaskId, setDetailTaskId] = useState<string | null>(null);
-    const [editTask, setEditTask] = useState<TaskV2 | null>(null); // 编辑模式时填入
 
     // 新建任务表单状态
     const [showTaskModal, setShowTaskModal] = useState(false);
@@ -195,8 +194,8 @@ const LegacyScheduleTasks: React.FC<{ onBack: () => void }> = ({ onBack }) => {
         supervisorId: string;
         reminderEnabled: boolean;
         reminderTime: string;
-        rewardCoins: number;
-        penaltyCoins: number;
+        rewardCoins: string;
+        penaltyCoins: string;
     }>({
         title: '',
         type: 'recurring',
@@ -208,11 +207,12 @@ const LegacyScheduleTasks: React.FC<{ onBack: () => void }> = ({ onBack }) => {
         supervisorId: '',
         reminderEnabled: true,
         reminderTime: '20:00',
-        rewardCoins: 10,
-        penaltyCoins: 3,
+        rewardCoins: '10',
+        penaltyCoins: '3',
     });
     const [supervisorGroupId, setSupervisorGroupId] = useState<string>(GROUP_FILTER_ALL);
-
+    const supervisorId = form.supervisorId || characters[0]?.id || '';
+    const reminderLabel = form.type === 'oneshot' ? '截止日提醒' : '计划日提醒';
     const theme = THEMES[currentThemeMode];
     const now = useMemo(() => new Date(), [tasks]); // tasks 变化时刷新 now 让 streak 显示最新
 
@@ -224,12 +224,14 @@ const LegacyScheduleTasks: React.FC<{ onBack: () => void }> = ({ onBack }) => {
         }
     }, []);
 
+    const refreshReminders = () => {
+        void syncTaskReminders().catch(() => addToast('任务提醒更新失败，请重新打开任务页', 'error'));
+    };
+
     const loadData = async () => {
         const t = await DB.getAllTaskV2();
         setTasks(t.sort((a, b) => b.createdAt - a.createdAt));
-        // 进入 App 时重排本地通知（任务状态可能已经变，比如跨日打卡）；
-        // Web 平台 / 未授权 syncTaskReminders 内部静默跳过。
-        syncTaskReminders().catch(err => console.warn('[ScheduleApp] syncTaskReminders failed:', err));
+        refreshReminders();
     };
 
     const toggleTheme = () => {
@@ -241,8 +243,23 @@ const LegacyScheduleTasks: React.FC<{ onBack: () => void }> = ({ onBack }) => {
         trackEvent('切换日程界面主题', { theme: nextMode });
     };
 
-    // --- Actions ---
-    const pendingWrites = useRef(new Set<string>());
+    const runWrite = async (id: string | null, action: string, write: () => Promise<void>) => {
+        if (pendingWrites.current.has(id)) return false;
+        pendingWrites.current.set(id, action);
+        setWriting(new Map(pendingWrites.current));
+        try {
+            await write();
+            refreshReminders();
+            return true;
+        } catch (err) {
+            addToast(`${action}失败${err instanceof Error ? '：' + err.message : ''}`, 'error');
+            if (action === '打卡') refreshReminders();
+            return false;
+        } finally {
+            pendingWrites.current.delete(id);
+            setWriting(new Map(pendingWrites.current));
+        }
+    };
 
     // --- 任务操作 ---
     const handleAddTask = async () => {
@@ -254,10 +271,23 @@ const LegacyScheduleTasks: React.FC<{ onBack: () => void }> = ({ onBack }) => {
             addToast('一次性任务需要截止时间', 'error');
             return;
         }
+        if (form.type === 'recurring' && form.frequency === 'weekly' && !form.customDays.length) {
+            addToast('请至少选择一周中的一天', 'error');
+            return;
+        }
+        const problem = taskReminderError(form);
+        if (problem) {
+            addToast(problem, 'error');
+            return;
+        }
+        if (![form.rewardCoins, form.penaltyCoins].every(n => /^\d+$/.test(n) && Number.isFinite(Number(n)))) {
+            addToast('奖惩金额请填写非负整数', 'error');
+            return;
+        }
         const newTask: TaskV2 = {
-            id: `task-${Date.now()}`,
+            id: `task-${crypto.randomUUID()}`,
             title: form.title.trim(),
-            supervisorId: form.supervisorId || characters[0]?.id || '',
+            supervisorId,
             type: form.type,
             frequency: form.type === 'recurring' ? form.frequency : undefined,
             targetCount: form.frequency === 'weekly' ? form.targetCount : undefined,
@@ -265,19 +295,20 @@ const LegacyScheduleTasks: React.FC<{ onBack: () => void }> = ({ onBack }) => {
             monthlyDay: form.type === 'recurring' && form.frequency === 'monthly' ? form.monthlyDay : undefined,
             deadline: form.type === 'oneshot' ? form.deadline : undefined,
             history: [],
-            rewardCoins: Math.max(0, form.rewardCoins),
-            penaltyCoins: Math.max(0, form.penaltyCoins),
+            rewardCoins: Number(form.rewardCoins),
+            penaltyCoins: Number(form.penaltyCoins),
             reminderEnabled: form.reminderEnabled,
             reminderTime: form.reminderEnabled ? form.reminderTime : undefined,
             archived: false,
             createdAt: Date.now(),
         };
-        await DB.saveTaskV2(newTask);
-        setTasks(prev => [newTask, ...prev]);
-        setShowTaskModal(false);
-        resetForm();
-        addToast('已创建契约', 'success');
-        syncTaskReminders().catch(err => console.warn('[ScheduleApp] syncTaskReminders after create failed:', err));
+        await runWrite(null, '创建契约', async () => {
+            await DB.saveTaskV2(newTask);
+            setTasks(prev => [newTask, ...prev]);
+            setShowTaskModal(false);
+            resetForm();
+            addToast('已创建契约', 'success');
+        });
     };
 
     const resetForm = () => {
@@ -285,56 +316,47 @@ const LegacyScheduleTasks: React.FC<{ onBack: () => void }> = ({ onBack }) => {
             title: '', type: 'recurring', frequency: 'daily',
             customDays: [1, 3, 5], monthlyDay: 1, targetCount: 7, deadline: '',
             supervisorId: '', reminderEnabled: true, reminderTime: '20:00',
-            rewardCoins: 10, penaltyCoins: 3,
+            rewardCoins: '10', penaltyCoins: '3',
         });
     };
 
-    const handleCheckin = async (task: TaskV2) => {
-        if (processingTaskIds.has(task.id)) return;
-        setProcessingTaskIds(prev => new Set(prev).add(task.id));
-        try {
-            const result = await markTaskDone(task, characters, userProfile, apiConfig);
-            setTasks(prev => prev.map(t => t.id === task.id ? result.updatedTask : t));
-            const supervisor = characters.find(c => c.id === task.supervisorId);
-            const newStreak = computeCurrentStreak(result.updatedTask, new Date());
-            if (result.newEntries[0]?.reaction) {
-                addToast(`${supervisor?.name || '监督人'}：${result.newEntries[0].reaction}`, 'success');
-            } else {
-                addToast(`已完成 · 连胜 ${newStreak} 天`, 'success');
-            }
-            if (result.coinDelta) addToast(`流通币 ${result.coinDelta > 0 ? '+' : ''}${result.coinDelta}`, 'success');
-        } catch (err: any) {
-            addToast(`打卡失败: ${err?.message || '未知错误'}`, 'error');
-        } finally {
-            setProcessingTaskIds(prev => { const n = new Set(prev); n.delete(task.id); return n; });
-            syncTaskReminders().catch(err => console.warn('[ScheduleApp] syncTaskReminders after checkin failed:', err));
+    const handleCheckin = (task: TaskV2) => runWrite(task.id, '打卡', async () => {
+        const result = await markTaskDone(task, characters, userProfile, apiConfig);
+        setTasks(prev => prev.map(t => t.id === task.id ? result.updatedTask : t));
+        if (!result.newEntries.length) {
+            addToast('任务已处理', 'info');
+            return;
         }
-    };
+        const supervisor = characters.find(c => c.id === task.supervisorId);
+        const newStreak = computeCurrentStreak(result.updatedTask, new Date());
+        if (result.newEntries[0]?.reaction) {
+            addToast(`${supervisor?.name || '监督人'}：${result.newEntries[0].reaction}`, 'success');
+        } else {
+            addToast(task.type === 'recurring' ? `已完成，连胜 ${newStreak} 天` : '已完成', 'success');
+        }
+        if (result.coinDelta) addToast(`流通币 ${result.coinDelta > 0 ? '+' : ''}${result.coinDelta}`, 'success');
+    });
 
-    const handleSkip = async (task: TaskV2) => {
+    const handleSkip = (task: TaskV2) => runWrite(task.id, '请假', async () => {
         const updated = await skipToday(task);
         setTasks(prev => prev.map(t => t.id === task.id ? updated : t));
-        addToast('已请假跳过今天', 'info');
-        syncTaskReminders().catch(err => console.warn('[ScheduleApp] syncTaskReminders after skip failed:', err));
-    };
+        const skipped = updated.history.some(h => h.date === toLocalDateStr(new Date()) && h.status === 'skipped');
+        addToast(skipped ? '已请假跳过今天' : '任务已处理', 'info');
+        setDetailTaskId(id => id === task.id ? null : id);
+    });
 
-    const handleArchive = async (task: TaskV2) => {
+    const handleArchive = (task: TaskV2) => runWrite(task.id, '归档', async () => {
         const updated = await archiveTaskManual(task);
         setTasks(prev => prev.map(t => t.id === task.id ? updated : t));
         addToast('已归档', 'info');
-        syncTaskReminders().catch(err => console.warn('[ScheduleApp] syncTaskReminders after archive failed:', err));
-    };
+        setDetailTaskId(id => id === task.id ? null : id);
+    });
 
-    /** 更新已有契约的字段（截止时间、提醒时间等）。保留 history 不动。 */
-    const handleUpdateTask = async (taskId: string, patch: Partial<TaskV2>) => {
-        const task = tasks.find(t => t.id === taskId);
-        if (!task) return;
-        const updated: TaskV2 = { ...task, ...patch };
-        await DB.saveTaskV2(updated);
-        setTasks(prev => prev.map(t => t.id === taskId ? updated : t));
+    const handleUpdateTask = (task: TaskV2, patch: Partial<TaskV2>) => runWrite(task.id, '更新契约', async () => {
+        const updated = await updateTaskSettings(task, patch);
+        setTasks(prev => prev.map(t => t.id === task.id ? updated : t));
         addToast('契约已更新', 'success');
-        syncTaskReminders().catch(err => console.warn('[ScheduleApp] syncTaskReminders after update failed:', err));
-    };
+    });
 
     const handleDelete = async (id: string) => {
         const task = tasks.find(t => t.id === id);
@@ -345,9 +367,10 @@ const LegacyScheduleTasks: React.FC<{ onBack: () => void }> = ({ onBack }) => {
             variant: 'danger',
         });
         if (!confirmed) return;
-        await DB.deleteTaskV2(id);
-        setTasks(prev => prev.filter(t => t.id !== id));
-        syncTaskReminders().catch(err => console.warn('[ScheduleApp] syncTaskReminders after delete failed:', err));
+        await runWrite(id, '删除任务', async () => {
+            await DB.deleteTaskV2(id);
+            setTasks(prev => prev.filter(t => t.id !== id));
+        });
     };
 
     // 顶部统计：今日完成 / 总数
@@ -387,11 +410,7 @@ const LegacyScheduleTasks: React.FC<{ onBack: () => void }> = ({ onBack }) => {
 
     // --- 渲染 ---
     return (
-        <div data-statusbar-tone={currentThemeMode === 'cyber' ? 'light' : undefined} className={`h-full w-full flex flex-col ${theme.font} ${theme.bg} ${theme.text} relative overflow-hidden transition-colors duration-500`}>
-            {processingTaskIds.size > 0 && <div role="status" aria-live="polite" className="relative z-20 shrink-0 mx-4 mt-3 rounded-xl border border-cyan-700 bg-slate-900 text-white px-4 py-3 flex items-center gap-3">
-                <span aria-hidden className="h-4 w-4 shrink-0 rounded-full border-2 border-white border-t-transparent animate-spin" />
-                <span className="text-sm">正在生成完成评价…<small className="block mt-1 text-xs text-slate-300">正在使用 API 额度，请勿重复提交</small></span>
-            </div>}
+        <div data-statusbar-tone={currentThemeMode === 'cyber' ? 'light' : undefined} className={`h-full w-full flex flex-col ${theme.font} ${theme.bg} ${theme.text} relative overflow-hidden transition-colors duration-500 [&_button:focus-visible]:ring-2 [&_button:focus-visible]:ring-current [&_button:disabled]:opacity-50 [&_button:disabled]:cursor-not-allowed [&_input:focus-visible]:ring-2 [&_input:focus-visible]:ring-current`}>
             {/* 主题背景：纹理 + 顶部辉光（扁平玻璃的"光源"，让毛玻璃卡有内容可折射） */}
             {theme.bgPattern?.kind === 'grid' && (
                 <div className="absolute inset-0 pointer-events-none" style={{ opacity: theme.bgPattern.opacity, backgroundImage: 'linear-gradient(rgba(56,189,248,1) 1px, transparent 1px), linear-gradient(90deg, rgba(56,189,248,1) 1px, transparent 1px)', backgroundSize: '40px 40px' }} />
@@ -416,14 +435,18 @@ const LegacyScheduleTasks: React.FC<{ onBack: () => void }> = ({ onBack }) => {
                             <span className={`w-1.5 h-1.5 rounded-full ${theme.accent.replace('text-', 'bg-')}`} />
                             <span className={`text-[10px] font-bold uppercase tracking-widest ${theme.textSub}`}>{{ cyber: '深色', soft: '柔光', minimal: '浅色' }[currentThemeMode]}</span>
                         </button>
-                        <button onClick={() => { resetForm(); setEditTask(null); setShowTaskModal(true); }} className={`p-2 rounded-full active:scale-90 transition-transform ${currentThemeMode === 'cyber' ? 'hover:bg-white/10' : 'hover:bg-black/5'}`} aria-label="新建">
+                        <button disabled={creating} onClick={() => { resetForm(); setSupervisorGroupId(GROUP_FILTER_ALL); setShowTaskModal(true); }} className={`p-2 rounded-full active:scale-90 transition-transform ${currentThemeMode === 'cyber' ? 'hover:bg-white/10' : 'hover:bg-black/5'}`} aria-label="新建">
                             <Plus size={22} className={theme.accent} weight="bold" />
                         </button>
                     </div>
                 </div>
             </div>
+            {Array.from(writing.values()).includes('打卡') && <div role="status" aria-live="polite" className={`relative z-20 shrink-0 mx-4 mt-3 px-4 py-3 flex items-center gap-3 ${theme.card}`}>
+                <span aria-hidden className="h-4 w-4 shrink-0 rounded-full border-2 border-current border-t-transparent animate-spin" />
+                <span className="text-sm">正在生成完成评价…<small className="block mt-1 text-xs">正在使用 API 额度，请勿重复提交</small></span>
+            </div>}
 
-            <main className="relative z-10 flex-1 overflow-y-auto px-5 pt-4 pb-[calc(1.25rem+var(--safe-bottom))]">
+            <main className="relative z-10 flex-1 overflow-y-auto no-scrollbar space-y-4 px-5 pt-4 pb-[calc(1.25rem+var(--safe-bottom))]">
                 {(
                     <>
                         {/* 顶部统计卡 */}
@@ -444,7 +467,7 @@ const LegacyScheduleTasks: React.FC<{ onBack: () => void }> = ({ onBack }) => {
                                         </div>
                                     </div>
                                     <div className="text-right">
-                                        <div className={`text-[10px] font-bold uppercase tracking-widest ${theme.textSub}`}>本周结算</div>
+                                        <div className={`text-[10px] font-bold uppercase tracking-widest ${theme.textSub}`}>本周基础奖惩</div>
                                         <div className={`text-xl font-bold tabular-nums flex items-center gap-1 ${weekCoins >= 0 ? theme.coinColor : theme.iconMissed}`}>
                                             <Coins size={16} weight="fill" />
                                             {weekCoins >= 0 ? '+' : ''}{weekCoins}
@@ -465,7 +488,7 @@ const LegacyScheduleTasks: React.FC<{ onBack: () => void }> = ({ onBack }) => {
                             {tasks.filter(t => !t.archived).length === 0 && (
                                 <div className={`${theme.card} text-center py-10`}>
                                     <div className={theme.textSub + ' text-sm'}>还没有进行中的契约</div>
-                                    <button onClick={() => { resetForm(); setEditTask(null); setShowTaskModal(true); }} className={`mt-3 text-xs font-bold ${theme.accent}`}>+ 新建契约</button>
+                                    <button disabled={creating} onClick={() => { resetForm(); setSupervisorGroupId(GROUP_FILTER_ALL); setShowTaskModal(true); }} className={`mt-3 px-3 py-2 text-xs font-bold ${theme.buttonGhost}`}>+ 新建契约</button>
                                 </div>
                             )}
                             <div className="space-y-3">
@@ -476,11 +499,9 @@ const LegacyScheduleTasks: React.FC<{ onBack: () => void }> = ({ onBack }) => {
                                         theme={theme}
                                         themeMode={currentThemeMode}
                                         supervisor={characters.find(c => c.id === task.supervisorId)}
-                                        isProcessing={processingTaskIds.has(task.id)}
+                                        isProcessing={writing.has(task.id)}
                                         now={now}
                                         onCheckin={() => handleCheckin(task)}
-                                        onSkip={() => handleSkip(task)}
-                                        onArchive={() => handleArchive(task)}
                                         onDetail={() => setDetailTaskId(task.id)}
                                     />
                                 ))}
@@ -497,7 +518,7 @@ const LegacyScheduleTasks: React.FC<{ onBack: () => void }> = ({ onBack }) => {
                                             key={task.id}
                                             task={task}
                                             theme={theme}
-                                            themeMode={currentThemeMode}
+                                            isProcessing={writing.has(task.id)}
                                             supervisor={characters.find(c => c.id === task.supervisorId)}
                                             onDetail={() => setDetailTaskId(task.id)}
                                             onDelete={() => handleDelete(task.id)}
@@ -507,10 +528,6 @@ const LegacyScheduleTasks: React.FC<{ onBack: () => void }> = ({ onBack }) => {
                             </div>
                         )}
 
-                        {/* 提示 */}
-                        <div className={`text-[10px] ${theme.textMuted} px-1 leading-relaxed`}>
-                            打开本应用时自动结算昨日漏的契约；到提醒时间监督角色会主动找你。
-                        </div>
                     </>
                 )}
 
@@ -522,23 +539,23 @@ const LegacyScheduleTasks: React.FC<{ onBack: () => void }> = ({ onBack }) => {
                 title="新建任务"
                 onClose={() => setShowTaskModal(false)}
                 footerClassName="pt-2"
-                footer={<button onClick={handleAddTask} className={`w-full py-3 transition-all ${theme.buttonPrimary}`}>保存契约</button>}
+                footer={<button disabled={creating} onClick={handleAddTask} className={`w-full py-3 transition-all ${theme.buttonPrimary}`}>{creating ? '保存中…' : '保存契约'}</button>}
             >
-                <div className="space-y-5">
+                <fieldset disabled={creating} aria-busy={creating} className={`min-w-0 space-y-5 disabled:opacity-70 ${currentThemeMode === 'cyber' ? 'rounded-2xl bg-slate-900 p-3' : ''}`}>
                     {/* 标题 */}
                     <div>
-                        <label className={`text-[10px] font-bold uppercase tracking-widest ${theme.textSub} block mb-2`}>契约标题</label>
-                        <input value={form.title} onChange={e => setForm({ ...form, title: e.target.value })} placeholder="例如：每天背 30 个单词" className={`w-full px-4 py-3 text-sm focus:outline-none ${currentThemeMode === 'minimal' ? 'bg-slate-100/80 text-slate-700 rounded-xl border border-slate-200/60' : currentThemeMode === 'soft' ? 'bg-pink-50 text-slate-700 border border-pink-100 rounded-xl' : 'bg-slate-800 text-white [color-scheme:dark] placeholder:text-slate-400 rounded-xl border-none'}`} />
+                        <label htmlFor="task-title" className={`text-[10px] font-bold uppercase tracking-widest ${theme.textSub} block mb-2`}>契约标题</label>
+                        <input id="task-title" required value={form.title} onChange={e => setForm({ ...form, title: e.target.value })} placeholder="例如：每天背 30 个单词" className={`w-full px-4 py-3 text-sm focus:outline-none ${currentThemeMode === 'minimal' ? 'bg-slate-100/80 text-slate-700 rounded-xl border border-slate-200/60' : currentThemeMode === 'soft' ? 'bg-pink-50 text-slate-700 border border-pink-100 rounded-xl' : 'bg-slate-800 text-white [color-scheme:dark] placeholder:text-slate-400 rounded-xl border-none'}`} />
                     </div>
 
                     {/* 类型 */}
                     <div>
                         <label className={`text-[10px] font-bold uppercase tracking-widest ${theme.textSub} block mb-2`}>类型</label>
                         <div className="flex gap-2">
-                            <button onClick={() => setForm({ ...form, type: 'recurring' })} className={`flex-1 py-3 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-all ${form.type === 'recurring' ? (currentThemeMode === 'minimal' ? 'bg-indigo-500 text-white shadow-sm' : currentThemeMode === 'soft' ? 'bg-pink-400 text-white shadow-md' : 'bg-cyan-500 text-slate-950') : theme.buttonGhost}`}>
+                            <button aria-pressed={form.type === 'recurring'} onClick={() => setForm({ ...form, type: 'recurring' })} className={`flex-1 py-3 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-all ${form.type === 'recurring' ? (currentThemeMode === 'minimal' ? 'bg-indigo-500 text-white shadow-sm' : currentThemeMode === 'soft' ? 'bg-pink-400 text-white shadow-md' : 'bg-cyan-500 text-slate-950') : theme.buttonGhost}`}>
                                 <TimerIcon size={14} weight="fill" /> 重复契约
                             </button>
-                            <button onClick={() => setForm({ ...form, type: 'oneshot' })} className={`flex-1 py-3 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-all ${form.type === 'oneshot' ? (currentThemeMode === 'minimal' ? 'bg-indigo-500 text-white shadow-sm' : currentThemeMode === 'soft' ? 'bg-pink-400 text-white shadow-md' : 'bg-cyan-500 text-slate-950') : theme.buttonGhost}`}>
+                            <button aria-pressed={form.type === 'oneshot'} onClick={() => setForm({ ...form, type: 'oneshot' })} className={`flex-1 py-3 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-all ${form.type === 'oneshot' ? (currentThemeMode === 'minimal' ? 'bg-indigo-500 text-white shadow-sm' : currentThemeMode === 'soft' ? 'bg-pink-400 text-white shadow-md' : 'bg-cyan-500 text-slate-950') : theme.buttonGhost}`}>
                                 <TargetIcon /> 一次性
                             </button>
                         </div>
@@ -551,7 +568,7 @@ const LegacyScheduleTasks: React.FC<{ onBack: () => void }> = ({ onBack }) => {
                                 <label className={`text-[10px] font-bold uppercase tracking-widest ${theme.textSub} block mb-2`}>频率</label>
                                 <div className="flex gap-2">
                                     {(['daily', 'weekly', 'monthly'] as const).map(f => (
-                                        <button key={f} onClick={() => setForm({ ...form, frequency: f })} className={`flex-1 py-2 rounded-lg text-xs font-bold transition-all ${form.frequency === f ? (currentThemeMode === 'minimal' ? 'bg-indigo-100/80 text-indigo-600' : currentThemeMode === 'soft' ? 'bg-pink-100 text-pink-600' : 'bg-cyan-900/40 text-cyan-400') : theme.textSub}`}>
+                                        <button aria-pressed={form.frequency === f} key={f} onClick={() => setForm({ ...form, frequency: f })} className={`flex-1 py-2 rounded-lg text-xs font-bold transition-all ${form.frequency === f ? (currentThemeMode === 'minimal' ? 'bg-indigo-100/80 text-indigo-600' : currentThemeMode === 'soft' ? 'bg-pink-100 text-pink-600' : 'bg-cyan-900/40 text-cyan-400') : theme.buttonGhost}`}>
                                             {f === 'daily' ? '每天' : f === 'weekly' ? '每周' : '每月'}
                                         </button>
                                     ))}
@@ -569,7 +586,7 @@ const LegacyScheduleTasks: React.FC<{ onBack: () => void }> = ({ onBack }) => {
                                         {[['一', 1], ['二', 2], ['三', 3], ['四', 4], ['五', 5], ['六', 6], ['日', 0]].map(([label, dow]) => {
                                             const active = form.customDays.includes(dow as number);
                                             return (
-                                                <button key={dow} onClick={() => setForm({ ...form, customDays: active ? form.customDays.filter(d => d !== dow) : [...form.customDays, dow as number].sort() })} className={`flex-1 py-2 rounded-lg text-xs font-bold transition-all ${active ? (currentThemeMode === 'minimal' ? 'bg-indigo-500 text-white' : currentThemeMode === 'soft' ? 'bg-pink-400 text-white' : 'bg-cyan-500 text-slate-950') : theme.buttonGhost}`}>
+                                                <button aria-pressed={active} aria-label={`周${label}`} key={dow} onClick={() => setForm({ ...form, customDays: active ? form.customDays.filter(d => d !== dow) : [...form.customDays, dow as number].sort() })} className={`flex-1 py-2 rounded-lg text-xs font-bold transition-all ${active ? (currentThemeMode === 'minimal' ? 'bg-indigo-500 text-white' : currentThemeMode === 'soft' ? 'bg-pink-400 text-white' : 'bg-cyan-500 text-slate-950') : theme.buttonGhost}`}>
                                                     {label}
                                                 </button>
                                             );
@@ -585,7 +602,7 @@ const LegacyScheduleTasks: React.FC<{ onBack: () => void }> = ({ onBack }) => {
                                         {Array.from({ length: 31 }, (_, i) => i + 1).map(d => {
                                             const active = form.monthlyDay === d;
                                             return (
-                                                <button key={d} onClick={() => setForm({ ...form, monthlyDay: d })} className={`aspect-square rounded-lg text-xs font-bold transition-all ${active ? (currentThemeMode === 'minimal' ? 'bg-indigo-500 text-white' : currentThemeMode === 'soft' ? 'bg-pink-400 text-white' : 'bg-cyan-500 text-slate-950') : theme.buttonGhost}`}>
+                                                <button aria-pressed={active} aria-label={`${d} 号`} key={d} onClick={() => setForm({ ...form, monthlyDay: d })} className={`aspect-square rounded-lg text-xs font-bold transition-all ${active ? (currentThemeMode === 'minimal' ? 'bg-indigo-500 text-white' : currentThemeMode === 'soft' ? 'bg-pink-400 text-white' : 'bg-cyan-500 text-slate-950') : theme.buttonGhost}`}>
                                                     {d}
                                                 </button>
                                             );
@@ -599,64 +616,65 @@ const LegacyScheduleTasks: React.FC<{ onBack: () => void }> = ({ onBack }) => {
                     {/* 一次性任务配置 */}
                     {form.type === 'oneshot' && (
                         <div>
-                            <label className={`text-[10px] font-bold uppercase tracking-widest ${theme.textSub} block mb-2`}>截止时间</label>
-                            <input type="datetime-local" value={form.deadline} onChange={e => setForm({ ...form, deadline: e.target.value })} className={`w-full px-4 py-3 text-sm focus:outline-none ${currentThemeMode === 'minimal' ? 'bg-slate-100/80 text-slate-700 rounded-xl border border-slate-200/60' : currentThemeMode === 'soft' ? 'bg-pink-50 text-slate-700 border border-pink-100 rounded-xl' : 'bg-slate-800 text-white [color-scheme:dark] placeholder:text-slate-400 rounded-xl border-none'}`} />
+                            <label htmlFor="task-deadline" className={`text-[10px] font-bold uppercase tracking-widest ${theme.textSub} block mb-2`}>截止时间</label>
+                            <input id="task-deadline" type="datetime-local" required value={form.deadline} onChange={e => setForm({ ...form, deadline: e.target.value })} className={`min-w-0 max-w-full w-full px-4 py-3 text-sm focus:outline-none ${currentThemeMode === 'minimal' ? 'bg-slate-100/80 text-slate-700 rounded-xl border border-slate-200/60' : currentThemeMode === 'soft' ? 'bg-pink-50 text-slate-700 border border-pink-100 rounded-xl' : 'bg-slate-800 text-white [color-scheme:dark] placeholder:text-slate-400 rounded-xl border-none'}`} />
                         </div>
                     )}
 
                     {/* 监督人 */}
                     <div>
                         <label className={`text-[10px] font-bold uppercase tracking-widest ${theme.textSub} block mb-2`}>监督人</label>
-                        <CharacterGroupFilterBar characters={characters} groups={characterGroups} value={supervisorGroupId} onChange={setSupervisorGroupId} className="mb-2" />
-                        <div className="flex gap-3 overflow-x-auto no-scrollbar pb-2">
+                        <CharacterGroupFilterBar dark={currentThemeMode === 'cyber'} characters={characters} groups={characterGroups} value={supervisorGroupId} onChange={setSupervisorGroupId} className="mb-2" />
+                        <OverflowRow className="flex gap-3 overflow-x-auto no-scrollbar p-1">
                             {filterCharactersByGroup(characters, characterGroups, supervisorGroupId).map(c => (
-                                <button key={c.id} onClick={() => setForm({ ...form, supervisorId: c.id })} className={`flex flex-col items-center gap-2 p-2 rounded-lg border transition-all min-w-[60px] ${(form.supervisorId || activeCharacterId) === c.id ? (currentThemeMode === 'minimal' ? 'bg-indigo-50/70 border-indigo-300' : currentThemeMode === 'cyber' ? 'border-cyan-500 bg-cyan-50' : 'border-current') : (currentThemeMode === 'cyber' ? 'border-slate-200 bg-white' : 'border-transparent opacity-50')}`}>
-                                    <TokenImg value={c.avatar} className="w-10 h-10 rounded-md object-cover" />
-                                    <span className="text-[10px] font-bold whitespace-nowrap text-slate-700">{c.name}</span>
+                                <button aria-pressed={supervisorId === c.id} key={c.id} onClick={() => setForm({ ...form, supervisorId: c.id })} className={`flex flex-col items-center gap-2 p-2 rounded-lg border transition-all shrink-0 w-[68px] ${supervisorId === c.id ? (currentThemeMode === 'minimal' ? 'bg-indigo-50/70 border-indigo-300' : currentThemeMode === 'cyber' ? 'border-cyan-500 bg-cyan-50' : 'border-pink-400 bg-pink-50') : (currentThemeMode === 'cyber' ? 'border-slate-200 bg-white' : 'border-transparent opacity-50')}`}>
+                                    <TokenImg alt="" value={c.avatar} className="w-10 h-10 rounded-md object-cover" />
+                                    <span className="text-[10px] font-bold max-w-full truncate text-slate-700">{c.name}</span>
                                 </button>
                             ))}
-                        </div>
+                        </OverflowRow>
+                        {!characters.length && <span className={`text-xs ${theme.textSub}`}>暂无监督人</span>}
                     </div>
 
                     {/* 提醒 */}
-                    <div className={`p-3 rounded-xl ${currentThemeMode === 'minimal' ? 'bg-slate-100/70' : currentThemeMode === 'soft' ? 'bg-pink-50/60' : 'bg-slate-800/60'}`}>
+                    <div className={`p-3 rounded-xl ${currentThemeMode === 'minimal' ? 'bg-slate-100/70' : currentThemeMode === 'soft' ? 'bg-pink-50/60' : 'bg-slate-800'}`}>
                         <div className="flex items-center justify-between">
                             <div className="flex items-center gap-2">
                                 <Bell size={16} className={theme.accent} weight="fill" />
-                                <span className={`text-sm font-bold ${theme.text}`}>到点提醒</span>
+                                <span className={`text-sm font-bold ${theme.text}`}>{reminderLabel}</span>
                             </div>
-                            <Switch aria-label="到点提醒" checked={form.reminderEnabled} onChange={reminderEnabled => setForm({ ...form, reminderEnabled })} />
+                            <Switch aria-label={reminderLabel} checked={form.reminderEnabled} onChange={reminderEnabled => setForm({ ...form, reminderEnabled })} />
                         </div>
                         {form.reminderEnabled && (
                             <div className="mt-3 flex items-center gap-2">
                                 <Clock size={14} className={theme.textSub} />
-                                <input type="time" value={form.reminderTime} onChange={e => setForm({ ...form, reminderTime: e.target.value })} className={`px-3 py-1.5 text-sm rounded-lg focus:outline-none ${currentThemeMode === 'minimal' ? 'bg-slate-100/80 border border-slate-200/60' : currentThemeMode === 'soft' ? 'bg-white border border-pink-100' : 'bg-slate-900 border border-slate-700 [color-scheme:dark]'}`} />
-                                <span className={`text-[10px] ${theme.textSub}`}>到点监督角色会主动找你</span>
+                                <input type="time" required aria-label="提醒时间" value={form.reminderTime} onChange={e => setForm({ ...form, reminderTime: e.target.value })} className={`min-w-0 px-3 py-1.5 text-sm rounded-lg focus:outline-none ${currentThemeMode === 'minimal' ? 'bg-slate-100/80 border border-slate-200/60' : currentThemeMode === 'soft' ? 'bg-white border border-pink-100' : 'bg-slate-900 text-slate-100 border border-slate-700 [color-scheme:dark]'}`} />
                             </div>
                         )}
+                        {form.reminderEnabled && <p className={`mt-2 text-[10px] ${theme.textSub}`}>通知已授权时，仅安排今天尚未到点的提醒</p>}
                     </div>
 
                     {/* 奖惩 */}
                     <div className="grid grid-cols-2 gap-3">
                         <div>
-                            <label className={`text-[10px] font-bold uppercase tracking-widest ${theme.textSub} block mb-2`}>完成奖励</label>
+                            <label htmlFor="task-reward" className={`text-[10px] font-bold uppercase tracking-widest ${theme.textSub} block mb-2`}>完成奖励</label>
                             <div className={`flex items-center gap-2 px-3 py-2.5 rounded-xl ${currentThemeMode === 'minimal' ? 'bg-slate-100/80 border border-slate-200/60' : currentThemeMode === 'soft' ? 'bg-pink-50 border border-pink-100' : 'bg-slate-800'}`}>
                                 <Coins size={16} className={theme.coinColor} weight="fill" />
                                 <span className={theme.textSub}>+</span>
-                                <input type="number" min="0" value={form.rewardCoins} onChange={e => setForm({ ...form, rewardCoins: parseInt(e.target.value) || 0 })} className={`flex-1 bg-transparent text-sm focus:outline-none ${theme.text} w-full`} />
+                                <input id="task-reward" type="text" inputMode="numeric" value={form.rewardCoins} onChange={e => setForm({ ...form, rewardCoins: e.target.value })} className={`min-w-0 flex-1 bg-transparent text-sm focus:outline-none ${theme.text} w-full`} />
                             </div>
                         </div>
                         <div>
-                            <label className={`text-[10px] font-bold uppercase tracking-widest ${theme.textSub} block mb-2`}>漏做惩罚</label>
+                            <label htmlFor="task-penalty" className={`text-[10px] font-bold uppercase tracking-widest ${theme.textSub} block mb-2`}>漏做惩罚</label>
                             <div className={`flex items-center gap-2 px-3 py-2.5 rounded-xl ${currentThemeMode === 'minimal' ? 'bg-slate-100/80 border border-slate-200/60' : currentThemeMode === 'soft' ? 'bg-pink-50 border border-pink-100' : 'bg-slate-800'}`}>
                                 <Coins size={16} className={theme.iconMissed} weight="fill" />
                                 <span className={theme.textSub}>-</span>
-                                <input type="number" min="0" value={form.penaltyCoins} onChange={e => setForm({ ...form, penaltyCoins: parseInt(e.target.value) || 0 })} className={`flex-1 bg-transparent text-sm focus:outline-none ${theme.text} w-full`} />
+                                <input id="task-penalty" type="text" inputMode="numeric" value={form.penaltyCoins} onChange={e => setForm({ ...form, penaltyCoins: e.target.value })} className={`min-w-0 flex-1 bg-transparent text-sm focus:outline-none ${theme.text} w-full`} />
                             </div>
                         </div>
                     </div>
-                    <div className={`text-[10px] ${theme.textMuted} leading-relaxed`}>连续漏做惩罚会翻倍（最多 3 倍）。流通币走存钱罐自动加减。</div>
-                </div>
+                    <div className={`text-[10px] ${theme.textSub} leading-relaxed`}>连续漏做最多罚 3 倍，奖惩自动计入存钱罐。</div>
+                </fieldset>
             </Modal>
 
             {/* 任务详情 Modal */}
@@ -672,9 +690,10 @@ const LegacyScheduleTasks: React.FC<{ onBack: () => void }> = ({ onBack }) => {
                         themeMode={currentThemeMode}
                         supervisor={characters.find(c => c.id === detailTask.supervisorId)}
                         now={now}
-                        onSkip={() => { handleSkip(detailTask); setDetailTaskId(null); }}
-                        onArchive={() => { handleArchive(detailTask); setDetailTaskId(null); }}
-                        onUpdate={(patch) => handleUpdateTask(detailTask.id, patch)}
+                        isProcessing={writing.has(detailTask.id)}
+                        onSkip={() => handleSkip(detailTask)}
+                        onArchive={() => handleArchive(detailTask)}
+                        onUpdate={patch => handleUpdateTask(detailTask, patch)}
                     />
                 )}
             </Modal>
@@ -693,6 +712,24 @@ const TargetIcon: React.FC<{ size?: number; className?: string }> = ({ size = 14
     </svg>
 );
 
+function taskFrequency(task: TaskV2) {
+    if (task.frequency === 'daily') return '每天';
+    if (task.frequency === 'monthly') return task.monthlyDay ? `每月 ${task.monthlyDay} 号` : '未选择日期';
+    const days = task.customDays;
+    if (days?.length) {
+        return [1, 2, 3, 4, 5, 6, 0].filter(d => days.includes(d)).map(d => '周' + '日一二三四五六'[d]).join('、');
+    }
+    return task.frequency === 'weekly' ? '每天' : '未选择日期';
+}
+
+function taskReminder(task: TaskV2) {
+    if (task.archived) return '已归档，不提醒';
+    if (!task.reminderEnabled) return '提醒已关闭';
+    const problem = taskReminderError(task);
+    if (problem) return problem;
+    return `${task.type === 'oneshot' ? '截止日' : '计划日'} ${task.reminderTime} 提醒`;
+}
+
 // --- 任务卡 ---
 const TaskCard: React.FC<{
     task: TaskV2;
@@ -702,10 +739,8 @@ const TaskCard: React.FC<{
     isProcessing: boolean;
     now: Date;
     onCheckin: () => void;
-    onSkip: () => void;
-    onArchive: () => void;
     onDetail: () => void;
-}> = ({ task, theme, themeMode, supervisor, isProcessing, now, onCheckin, onSkip, onArchive, onDetail }) => {
+}> = ({ task, theme, themeMode, supervisor, isProcessing, now, onCheckin, onDetail }) => {
     const todayStr = toLocalDateStr(now);
     const todayEntry = task.history.find(h => h.date === todayStr);
     const isDoneToday = todayEntry?.status === 'done';
@@ -720,47 +755,18 @@ const TaskCard: React.FC<{
             : (task.targetCount || 7))
         : 0;
 
-    // 进度条：recurring 显示本周进度；oneshot 显示距离 deadline 还剩几天
-    const progress = task.type === 'recurring' && weekTarget > 0
-        ? Math.min(100, (weekDone / weekTarget) * 100)
-        : task.type === 'oneshot' && task.deadline
-            ? 50  // 一次性任务进度条用占位（实际显示倒计时天数）
-            : 0;
-
-    // 元信息行
-    let metaLine = '';
-    if (task.type === 'recurring') {
-        if (task.frequency === 'daily') metaLine = '每天';
-        else if (task.frequency === 'weekly') {
-            const names = ['日', '一', '二', '三', '四', '五', '六'];
-            metaLine = task.customDays?.length
-                ? '周' + task.customDays.map(d => names[d]).join('·')
-                : `每周目标 ${task.targetCount || 7} 次`;
-        }
-        else if (task.frequency === 'monthly') metaLine = `每月 ${task.monthlyDay || 1} 号`;
-        else if (task.frequency === 'custom') {
-            const names = ['日', '一', '二', '三', '四', '五', '六'];
-            metaLine = '周' + (task.customDays || []).map(d => names[d]).join('·');
-        }
-        if (task.reminderEnabled && task.reminderTime) metaLine += ` · 提醒 ${task.reminderTime}`;
-    } else {
-        if (task.deadline) {
-            const dl = new Date(task.deadline);
-            const diffMs = dl.getTime() - now.getTime();
-            const diffDays = Math.ceil(diffMs / (1000 * 60 * 60 * 24));
-            metaLine = diffDays > 0 ? `还剩 ${diffDays} 天` : diffDays === 0 ? '今天截止' : `已超期 ${Math.abs(diffDays)} 天`;
-        }
-    }
-
-    const statusText = isDoneToday ? '今日已完成' : isSkippedToday ? '今日请假' : (task.type === 'recurring' ? '今日未打卡' : '未开始');
+    const progress = weekTarget > 0 ? Math.min(100, (weekDone / weekTarget) * 100) : 0;
+    const deadline = task.deadline ? new Date(task.deadline) : null;
+    const overdue = deadline && deadline < now;
+    const statusText = isDoneToday ? '今日已完成' : isSkippedToday ? '今日请假' : '今日未打卡';
 
     return (
         <div className={`${theme.card} p-4 transition-all ${themeMode === 'cyber' ? 'hover:bg-white/[0.07] hover:border-white/[0.14]' : themeMode === 'soft' ? 'hover:shadow-md hover:shadow-pink-100/60' : 'hover:bg-white/90'}`}>
             <div className="flex items-start gap-3">
                 {/* 头像：监督人有图就带主题化描边；没监督人给主题化占位而不是灰方块 */}
                 <div className="relative shrink-0">
-                    {supervisor ? (
-                        <img src={supervisor.avatar} className={`w-12 h-12 rounded-xl object-cover ${themeMode === 'cyber' ? 'ring-1 ring-slate-600/60' : themeMode === 'soft' ? 'ring-2 ring-white shadow-sm' : 'ring-2 ring-white/90 shadow-sm'}`} alt="" />
+                    {supervisor?.avatar ? (
+                        <TokenImg value={supervisor.avatar} className={`w-12 h-12 rounded-xl object-cover ${themeMode === 'cyber' ? 'ring-1 ring-slate-600/60' : themeMode === 'soft' ? 'ring-2 ring-white shadow-sm' : 'ring-2 ring-white/90 shadow-sm'}`} alt="" />
                     ) : (
                         <div className={`w-12 h-12 rounded-xl flex items-center justify-center ${themeMode === 'cyber' ? 'bg-gradient-to-br from-slate-700 to-slate-800 text-cyan-400/70' : themeMode === 'soft' ? 'bg-gradient-to-br from-pink-100 to-rose-100 text-pink-400' : 'bg-gradient-to-br from-slate-200 to-slate-300 text-indigo-400'}`}>
                             <TimerIcon size={20} weight="fill" />
@@ -778,11 +784,13 @@ const TaskCard: React.FC<{
                     <div className="flex items-start justify-between gap-2">
                         <div className="min-w-0">
                             <div className={`text-sm font-bold ${theme.text} truncate`}>{task.title}</div>
-                            <div className={`text-[10px] ${theme.textSub} mt-0.5`}>
-                                {supervisor?.name || '未指定'} 监督 · {metaLine}
+                            <div className={`flex flex-wrap gap-x-2 mt-0.5 text-[10px] ${theme.textSub}`}>
+                                <span className="truncate">{supervisor ? `监督人 ${supervisor.name}` : '未指定监督人'}</span>
+                                {task.type === 'recurring' && <span>{taskFrequency(task)}</span>}
+                                <span>{taskReminder(task)}</span>
                             </div>
                         </div>
-                        <button onClick={onDetail} className={`p-1.5 rounded-lg ${theme.textSub} hover:bg-black/5`} aria-label="详情">
+                        <button disabled={isProcessing} onClick={onDetail} className={`p-1.5 rounded-lg ${theme.textSub} shrink-0 hover:bg-slate-400/20`} aria-label={`查看${task.title}详情`}>
                             <DotsThree size={18} weight="bold" />
                         </button>
                     </div>
@@ -801,17 +809,20 @@ const TaskCard: React.FC<{
                     )}
                     {task.type === 'oneshot' && (
                         <div className="mt-2.5 flex items-center gap-2">
-                            {task.deadline && new Date(task.deadline) < now ? (
+                            {overdue ? (
                                 <Warning size={14} className={theme.iconMissed} weight="fill" />
                             ) : (
                                 <Clock size={14} className={theme.textSub} />
                             )}
-                            <span className={`text-[10px] ${task.deadline && new Date(task.deadline) < now ? theme.iconMissed : theme.textSub} font-bold`}>{statusText} · {metaLine}</span>
+                            <span className={`text-[10px] ${overdue ? theme.iconMissed : theme.textSub} font-bold`}>
+                                {deadline ? `${overdue ? '已超期' : '截止'} ${deadline.toLocaleString()}` : '未设置截止时间'}
+                            </span>
+                            {isSkippedToday && <span className={`text-[10px] ${theme.textSub}`}>今日请假</span>}
                         </div>
                     )}
 
                     {/* 信息行：连胜 / 奖惩做成小 chip，奖惩用底色区分正负 */}
-                    <div className="flex items-center gap-1.5 mt-2 text-[10px]">
+                    <div className="flex flex-wrap items-center gap-1.5 mt-2 text-[10px]">
                         {task.type === 'recurring' && (
                             <div className={`flex items-center gap-1 px-2 py-1 rounded-lg ${theme.streakColor} ${themeMode === 'cyber' ? 'bg-white/5' : themeMode === 'soft' ? 'bg-amber-50' : 'bg-black/[0.03]'}`}>
                                 <Fire size={12} weight="fill" />
@@ -834,7 +845,7 @@ const TaskCard: React.FC<{
                         <button
                             onClick={onCheckin}
                             disabled={isDoneToday || isProcessing}
-                            className={`flex-1 py-2.5 text-xs font-bold transition-all active:scale-[0.98] flex items-center justify-center gap-1.5 ${isDoneToday ? theme.buttonGhost + ' opacity-50' : theme.buttonPrimary}`}
+                            className={`flex-1 py-2.5 text-xs font-bold transition-all active:scale-[0.98] flex items-center justify-center gap-1.5 ${isDoneToday ? theme.buttonGhost : theme.buttonPrimary}`}
                         >
                             {isProcessing ? (
                                 <span className="animate-pulse">处理中…</span>
@@ -855,15 +866,15 @@ const TaskCard: React.FC<{
 const ArchivedTaskRow: React.FC<{
     task: TaskV2;
     theme: typeof THEMES[ThemeMode];
-    themeMode: ThemeMode;
+    isProcessing: boolean;
     supervisor?: CharacterProfile;
     onDetail: () => void;
     onDelete: () => void;
-}> = ({ task, theme, themeMode, supervisor, onDetail, onDelete }) => {
+}> = ({ task, theme, isProcessing, supervisor, onDetail, onDelete }) => {
     const bestStreak = computeBestStreak(task);
     return (
         <div className={`${theme.card} p-3 flex items-center gap-3`}>
-            <button onClick={onDetail} className="flex items-center gap-3 flex-1 min-w-0 text-left">
+            <button disabled={isProcessing} onClick={onDetail} className="flex items-center gap-3 flex-1 min-w-0 rounded-lg text-left hover:bg-slate-400/10">
                 {task.archiveReason === 'completed' ? (
                     <CheckCircle size={16} className={theme.iconDone} weight="fill" />
                 ) : task.archiveReason === 'expired' ? (
@@ -873,16 +884,16 @@ const ArchivedTaskRow: React.FC<{
                 )}
                 <div className="min-w-0">
                     <div className={`text-xs font-bold truncate ${theme.text}`}>{task.title}</div>
-                    <div className={`text-[10px] ${theme.textSub}`}>
-                        {supervisor?.name || '—'}
-                        {task.type === 'recurring' && bestStreak > 0 && ` · 最佳连胜 ${bestStreak} 天`}
-                        {task.archiveReason === 'completed' && ' · 已完成'}
-                        {task.archiveReason === 'expired' && ' · 超期失效'}
-                        {task.archiveReason === 'manual' && ' · 手动归档'}
+                    <div className={`flex flex-wrap gap-x-2 text-[10px] ${theme.textSub}`}>
+                        <span className="truncate">{supervisor?.name || '未指定监督人'}</span>
+                        {task.type === 'recurring' && bestStreak > 0 && <span>最佳连胜 {bestStreak} 天</span>}
+                        {task.archiveReason === 'completed' && <span>已完成</span>}
+                        {task.archiveReason === 'expired' && <span>超期失效</span>}
+                        {task.archiveReason === 'manual' && <span>手动归档</span>}
                     </div>
                 </div>
             </button>
-            <button onClick={onDelete} className={`p-1.5 ${theme.textSub} hover:text-rose-500`} aria-label="删除">
+            <button disabled={isProcessing} onClick={onDelete} className={`shrink-0 p-2 ${theme.buttonDanger}`} aria-label={`删除${task.title}`}>
                 <XCircle size={14} />
             </button>
         </div>
@@ -898,8 +909,9 @@ const TaskDetail: React.FC<{
     now: Date;
     onSkip: () => void;
     onArchive: () => void;
-    onUpdate: (patch: Partial<TaskV2>) => void;
-}> = ({ task, theme, themeMode, supervisor, now, onSkip, onArchive, onUpdate }) => {
+    isProcessing: boolean;
+    onUpdate: (patch: Partial<TaskV2>) => Promise<boolean>;
+}> = ({ task, theme, themeMode, supervisor, now, isProcessing, onSkip, onArchive, onUpdate }) => {
     const streak = computeCurrentStreak(task, now);
     const best = computeBestStreak(task);
     const recent30 = useMemo(() => {
@@ -926,51 +938,50 @@ const TaskDetail: React.FC<{
     const [draftReminderEnabled, setDraftReminderEnabled] = useState(task.reminderEnabled);
     const [draftReminderTime, setDraftReminderTime] = useState(task.reminderTime || '20:00');
 
-    // 频率展示行
-    const freqLine = task.type === 'recurring'
-        ? (task.frequency === 'daily' ? '每天'
-            : task.frequency === 'weekly' ? (task.customDays?.length ? '周' + task.customDays.map(d => '日一二三四五六'[d]).join('·') : `每周目标 ${task.targetCount || 7} 次`)
-            : task.frequency === 'monthly' ? `每月 ${task.monthlyDay || 1} 号`
-            : task.customDays?.length ? '周' + task.customDays.map(d => '日一二三四五六'[d]).join('·') : '自定义')
-        : '';
+    const todayStatus = task.history.find(h => h.date === toLocalDateStr(now))?.status;
+    const reminderLabel = task.type === 'oneshot' ? '截止日提醒' : '计划日提醒';
+    const timeInput = `min-w-0 max-w-full px-2 py-1.5 text-xs rounded-lg focus:outline-none ${themeMode === 'minimal' ? 'bg-slate-100/80 border border-slate-200/60' : themeMode === 'soft' ? 'bg-white border border-pink-100' : 'bg-slate-900 text-slate-100 border border-slate-700 [color-scheme:dark]'}`;
 
     return (
-        <div className="space-y-5">
+        <fieldset disabled={isProcessing} aria-busy={isProcessing} className={`min-w-0 space-y-5 disabled:opacity-70 ${themeMode === 'cyber' ? 'rounded-2xl bg-slate-900 p-3' : ''}`}>
             {/* 头部 */}
             <div>
-                <div className={`text-base font-bold ${theme.text}`}>{task.title}</div>
-                <div className={`text-[10px] ${theme.textSub} mt-1`}>
-                    {supervisor?.name || '—'} 监督 · 创建于 {new Date(task.createdAt).toLocaleDateString()}
+                <div className={`break-words text-base font-bold ${theme.text}`}>{task.title}</div>
+                <div className={`flex flex-wrap gap-x-2 text-[10px] ${theme.textSub} mt-1`}>
+                    <span className="truncate">{supervisor ? `监督人 ${supervisor.name}` : '未指定监督人'}</span>
+                    <span>创建于 {new Date(task.createdAt).toLocaleDateString()}</span>
                 </div>
             </div>
 
             {/* 频率 + 截止时间 + 提醒时间（行内可编辑） */}
-            <div className={`space-y-3 p-3 rounded-xl ${themeMode === 'minimal' ? 'bg-slate-100/70' : themeMode === 'soft' ? 'bg-pink-50/60' : 'bg-slate-800/60'}`}>
+            <div className={`space-y-3 p-3 rounded-xl ${themeMode === 'minimal' ? 'bg-slate-100/70' : themeMode === 'soft' ? 'bg-pink-50/60' : 'bg-slate-800'}`}>
                 {/* 频率 */}
                 {task.type === 'recurring' && (
                     <div className="flex items-center justify-between">
                         <span className={`text-[10px] font-bold uppercase tracking-widest ${theme.textSub}`}>频率</span>
-                        <span className={`text-xs ${theme.text}`}>{freqLine}</span>
+                        <span className={`text-xs ${theme.text}`}>{taskFrequency(task)}</span>
                     </div>
                 )}
 
                 {/* 截止时间（oneshot 可编辑） */}
                 {task.type === 'oneshot' && (
-                    <div>
-                        <div className="flex items-center justify-between">
-                            <span className={`text-[10px] font-bold uppercase tracking-widest ${theme.textSub}`}>截止时间</span>
-                            {!editingDeadline ? (
-                                <button onClick={() => { setDraftDeadline(task.deadline || ''); setEditingDeadline(true); }} className={`rounded-lg px-3 py-1.5 text-xs ${theme.buttonGhost}`}>
-                                    {task.deadline ? new Date(task.deadline).toLocaleString() : '未设置 · 点此修改'}
-                                </button>
-                            ) : (
-                                <div className="flex items-center gap-2">
-                                    <input type="datetime-local" value={draftDeadline} onChange={e => setDraftDeadline(e.target.value)} className={`px-2 py-1 text-xs rounded-lg focus:outline-none ${themeMode === 'minimal' ? 'bg-slate-100/80 border border-slate-200/60' : themeMode === 'soft' ? 'bg-white border border-pink-100' : 'bg-slate-900 border border-slate-700 [color-scheme:dark]'}`} />
-                                    <button onClick={() => { onUpdate({ deadline: draftDeadline || undefined }); setEditingDeadline(false); }} className={`px-2 py-1 text-[10px] font-bold rounded-md ${theme.buttonPrimary}`}>保存</button>
-                                    <button onClick={() => setEditingDeadline(false)} className={`px-2 py-1 text-[10px] font-bold rounded-md ${theme.buttonGhost}`}>取消</button>
-                                </div>
-                            )}
-                        </div>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className={`text-[10px] font-bold uppercase tracking-widest ${theme.textSub}`}>截止时间</span>
+                        {!editingDeadline ? (
+                            <button disabled={editingReminder} onClick={() => { setDraftDeadline(task.deadline || ''); setEditingDeadline(true); }}
+                                className={`rounded-lg px-3 py-1.5 text-xs ${theme.buttonGhost}`}>
+                                <span className="sr-only">修改截止时间</span>
+                                {task.deadline ? new Date(task.deadline).toLocaleString() : '设置截止时间'}
+                            </button>
+                        ) : (
+                            <div className="flex w-full flex-wrap items-center justify-end gap-2">
+                                <input type="datetime-local" aria-label="截止时间" required value={draftDeadline} onChange={e => setDraftDeadline(e.target.value)} className={`w-full ${timeInput}`} />
+                                <button disabled={!draftDeadline} onClick={async () => {
+                                    if (await onUpdate({ deadline: draftDeadline })) setEditingDeadline(false);
+                                }} className={`px-3 py-2 text-xs font-bold ${theme.buttonPrimary}`}>{isProcessing ? '保存中…' : '保存'}</button>
+                                <button onClick={() => setEditingDeadline(false)} className={`px-3 py-2 text-xs font-bold ${theme.buttonGhost}`}>取消</button>
+                            </div>
+                        )}
                     </div>
                 )}
 
@@ -978,21 +989,29 @@ const TaskDetail: React.FC<{
                 <div>
                     {!editingReminder ? (
                         <div className="flex items-center justify-between">
-                            <span className={`text-[10px] font-bold uppercase tracking-widest ${theme.textSub}`}>到点提醒</span>
-                            <button onClick={() => { setDraftReminderEnabled(task.reminderEnabled); setDraftReminderTime(task.reminderTime || '20:00'); setEditingReminder(true); }} className={`rounded-lg px-3 py-1.5 text-xs ${theme.buttonGhost}`}>
-                                {task.reminderEnabled ? `每天 ${task.reminderTime}` : '关闭 · 点此修改'}
-                            </button>
+                            <span className={`text-[10px] font-bold uppercase tracking-widest ${theme.textSub}`}>系统提醒</span>
+                            {task.archived ? <span className={`text-xs ${theme.textSub}`}>{taskReminder(task)}</span> : (
+                                <button disabled={editingDeadline} onClick={() => {
+                                    setDraftReminderEnabled(task.reminderEnabled);
+                                    setDraftReminderTime(task.reminderTime || '20:00');
+                                    setEditingReminder(true);
+                                }} className={`rounded-lg px-3 py-1.5 text-xs ${theme.buttonGhost}`}>
+                                    <span className="sr-only">修改提醒</span>{taskReminder(task)}
+                                </button>
+                            )}
                         </div>
                     ) : (
                         <div className="space-y-2">
                             <div className="flex items-center justify-between">
-                                <span className={`text-[10px] font-bold uppercase tracking-widest ${theme.textSub}`}>到点提醒</span>
-                                <Switch aria-label="到点提醒" checked={draftReminderEnabled} onChange={setDraftReminderEnabled} />
+                                <span className={`text-[10px] font-bold uppercase tracking-widest ${theme.textSub}`}>{reminderLabel}</span>
+                                <Switch aria-label={reminderLabel} checked={draftReminderEnabled} onChange={setDraftReminderEnabled} />
                             </div>
                             <div className="flex flex-wrap items-center gap-2">
-                                {draftReminderEnabled && <input type="time" value={draftReminderTime} onChange={e => setDraftReminderTime(e.target.value)} className={`px-2 py-1 text-xs rounded-lg focus:outline-none ${themeMode === 'minimal' ? 'bg-slate-100/80 border border-slate-200/60' : themeMode === 'soft' ? 'bg-white border border-pink-100' : 'bg-slate-900 border border-slate-700 [color-scheme:dark]'}`} />}
-                                    <button onClick={() => { onUpdate({ reminderEnabled: draftReminderEnabled, reminderTime: draftReminderEnabled ? draftReminderTime : undefined }); setEditingReminder(false); }} className={`px-2 py-1 text-[10px] font-bold rounded-md ${theme.buttonPrimary}`}>保存</button>
-                                    <button onClick={() => setEditingReminder(false)} className={`px-2 py-1 text-[10px] font-bold rounded-md ${theme.buttonGhost}`}>取消</button>
+                                {draftReminderEnabled && <input type="time" aria-label="提醒时间" required value={draftReminderTime} onChange={e => setDraftReminderTime(e.target.value)} className={timeInput} />}
+                                <button disabled={draftReminderEnabled && !draftReminderTime} onClick={async () => {
+                                    if (await onUpdate({ reminderEnabled: draftReminderEnabled, reminderTime: draftReminderEnabled ? draftReminderTime : undefined })) setEditingReminder(false);
+                                }} className={`px-3 py-2 text-xs font-bold ${theme.buttonPrimary}`}>{isProcessing ? '保存中…' : '保存'}</button>
+                                <button onClick={() => setEditingReminder(false)} className={`px-3 py-2 text-xs font-bold ${theme.buttonGhost}`}>取消</button>
                             </div>
                         </div>
                     )}
@@ -1001,13 +1020,16 @@ const TaskDetail: React.FC<{
                 {/* 奖惩（只读展示） */}
                 <div className="flex items-center justify-between">
                     <span className={`text-[10px] font-bold uppercase tracking-widest ${theme.textSub}`}>奖惩</span>
-                    <span className={`text-xs ${theme.text}`}>完成 +{task.rewardCoins} · 漏做 -{task.penaltyCoins}</span>
+                    <div className={`flex min-w-0 flex-wrap justify-end gap-x-2 break-all text-xs ${theme.text}`}>
+                        <span>完成 +{task.rewardCoins}</span>
+                        <span>漏做 -{task.penaltyCoins}</span>
+                    </div>
                 </div>
             </div>
 
             {/* 连胜 */}
             {task.type === 'recurring' && (
-                <div className={`flex items-center justify-around p-4 rounded-xl ${themeMode === 'minimal' ? 'bg-slate-100/70' : themeMode === 'soft' ? 'bg-pink-50/60' : 'bg-slate-800/60'}`}>
+                <div className={`flex items-center justify-around p-4 rounded-xl ${themeMode === 'minimal' ? 'bg-slate-100/70' : themeMode === 'soft' ? 'bg-pink-50/60' : 'bg-slate-800'}`}>
                     <div className="text-center">
                         <div className={`flex items-center gap-1 justify-center ${theme.streakColor}`}>
                             <Fire size={18} weight="fill" />
@@ -1034,10 +1056,11 @@ const TaskDetail: React.FC<{
                         const isDone = d.status === 'done';
                         const isMissed = d.status === 'missed';
                         const isSkipped = d.status === 'skipped';
+                        const description = `${d.date} ${isDone ? '完成' : isMissed ? '漏做' : isSkipped ? '请假' : '未记录'}`;
                         return (
                             <div
                                 key={d.date}
-                                title={`${d.date} · ${isDone ? '完成' : isMissed ? '漏做' : isSkipped ? '请假' : '未记录'}`}
+                                role="img" aria-label={description} title={description}
                                 className={`aspect-square rounded-[4px] transition-transform hover:scale-125 ${isDone ? (themeMode === 'cyber' ? 'bg-cyan-500 shadow-[0_0_6px_rgba(34,211,238,0.5)]' : themeMode === 'soft' ? 'bg-pink-400 shadow-sm shadow-pink-200' : 'bg-indigo-500') : isMissed ? (themeMode === 'cyber' ? 'bg-rose-500/60' : themeMode === 'soft' ? 'bg-rose-300' : 'bg-rose-300') : isSkipped ? (themeMode === 'cyber' ? 'bg-slate-600' : themeMode === 'soft' ? 'bg-slate-200' : 'bg-slate-300') : (themeMode === 'cyber' ? 'bg-slate-800/80' : themeMode === 'soft' ? 'bg-pink-50' : 'bg-[#e2e8f0]')}`}
                             />
                         );
@@ -1075,15 +1098,15 @@ const TaskDetail: React.FC<{
             {/* 操作 */}
             {!task.archived && (
                 <div className="flex gap-2 pt-2">
-                    <button onClick={onSkip} className={`flex-1 py-2.5 text-xs font-bold ${theme.buttonGhost} flex items-center justify-center gap-1.5`}>
-                        <SkipForward size={14} weight="bold" /> 请假今天
+                    <button disabled={editingDeadline || editingReminder || todayStatus === 'done' || todayStatus === 'skipped'} onClick={onSkip} className={`flex-1 py-2.5 text-xs font-bold ${theme.buttonGhost} flex items-center justify-center gap-1.5`}>
+                        <SkipForward size={14} weight="bold" /> {todayStatus === 'done' ? '今日已完成' : todayStatus === 'skipped' ? '今日已请假' : '今天请假'}
                     </button>
-                    <button onClick={onArchive} className={`flex-1 py-2.5 text-xs font-bold ${theme.buttonDanger} flex items-center justify-center gap-1.5`}>
+                    <button disabled={editingDeadline || editingReminder} onClick={onArchive} className={`flex-1 py-2.5 text-xs font-bold ${theme.buttonDanger} flex items-center justify-center gap-1.5`}>
                         <ArchiveIcon size={14} weight="bold" /> 归档契约
                     </button>
                 </div>
             )}
-        </div>
+        </fieldset>
     );
 };
 

@@ -1,58 +1,40 @@
-/**
- * 任务提醒本地通知调度器 —— Capacitor local-notifications 版。
- *
- * 取代 InstantPush 用于 APK 版本的"到点催打卡"。InstantPush 是 Web Push（VAPID），
- * APK 里不通；APK 走 Capacitor 的本地通知，到点系统状态栏响。
- *
- * 设计：
- *  - 每次进入 ScheduleApp / 创建新任务 / Launcher 启动钩子跑完后调 syncTaskReminders()
- *  - 先 cancel 掉所有 source='task-reminder' 的 pending 通知，再按当前未归档任务重新排
- *  - 只排"今天还没过提醒时间"的通知（最简版，不排未来 7 天 —— 反正每次进 app 都会重排）
- *  - 通知 id 用确定性算法（taskId 哈希），方便 cancel；不依赖 getPending() 也能 cancel
- *
- * 通知文案：标题=监督角色名，body=`该做「${task.title}」了`
- *  - 不调 LLM 生成台词（本地通知要在没网的锁屏上响，LLM 调用不可靠）
- *  - 用户点通知 → opensApp URL → 打开 chat with charId（Capacitor 6 支持 extra）
- */
-
+/** 只同步当前用户今天尚未到点的本地任务提醒。 */
 import { Capacitor } from '@capacitor/core';
-import { LocalNotifications } from '@capacitor/local-notifications';
+import { LocalNotifications, type LocalNotificationSchema } from '@capacitor/local-notifications';
 import { DB } from './db';
-import { TaskV2 } from '../types';
-import { isScheduledDay, toLocalDateStr } from './taskScheduler';
+import type { TaskV2 } from '../types';
+import { isScheduledDay, toLocalDateStr, taskReminderError } from './taskScheduler';
+import { SESSION_SPACE_ID } from './userSpaces';
+import { findCharacterSpace } from './userSpaceNavigation';
 
 const NOTIF_SOURCE = 'task-reminder';
 
-/**
- * 把 taskId 折成一个 31-bit 正整数当 notification id。
- * 同一个 taskId 每次都得到同一个 id，cancel 时不用先 getPending()。
- */
-function deterministicNotifId(taskId: string): number {
+// 聊天通知使用低 30 位。任务使用正整数的另一半，仍须避开实际占用的编号。
+function allocateId(taskId: string, occupied: Set<number>): number {
+    const key = `${SESSION_SPACE_ID}:${taskId}`;
     let h = 0;
-    for (let i = 0; i < taskId.length; i++) {
-        h = ((h << 5) - h + taskId.charCodeAt(i)) | 0;
+    for (let i = 0; i < key.length; i++) {
+        h = ((h << 5) - h + key.charCodeAt(i)) | 0;
     }
-    // 取绝对值并 mask 到 0x3FFFFFFF（避免 32-bit 负数 / 边界）
-    return Math.abs(h) & 0x3FFFFFFF;
+    let id = 0x40000000 | (h & 0x3fffffff);
+    while (occupied.has(id)) id = id === 0x7fffffff ? 0x40000000 : id + 1;
+    occupied.add(id);
+    return id;
 }
 
 /**
  * 把 "HH:mm" + 今天日期 组合成今天的 Date（已过则返回 null）。
  */
 function todayAtTime(hhmm: string, now: Date): Date | null {
-    const m = /^(\d{1,2}):(\d{2})$/.exec(hhmm.trim());
-    if (!m) return null;
-    const h = parseInt(m[1], 10);
-    const min = parseInt(m[2], 10);
-    if (!Number.isFinite(h) || !Number.isFinite(min) || h < 0 || h > 23 || min < 0 || min > 59) return null;
+    const [hours, minutes] = hhmm.split(':').map(Number);
     const d = new Date(now);
-    d.setHours(h, min, 0, 0);
-    return d.getTime() > now.getTime() ? d : null;
+    d.setHours(hours, minutes, 0, 0);
+    return d > now && d.getHours() === hours && d.getMinutes() === minutes ? d : null;
 }
 
 /** 该任务今天是否需要提醒（recurring 按周期，oneshot 按截止日）。 */
 function shouldRemindToday(task: TaskV2, now: Date): boolean {
-    if (!task.reminderEnabled || !task.reminderTime) return false;
+    if (!task.reminderEnabled || taskReminderError(task)) return false;
     if (task.archived) return false;
     if (task.type === 'recurring') return isScheduledDay(task, now);
     if (task.type === 'oneshot' && task.deadline) {
@@ -66,108 +48,111 @@ function shouldRemindToday(task: TaskV2, now: Date): boolean {
 /** 今天已经打卡 / 请假的任务不需要再提醒。 */
 function alreadySettledToday(task: TaskV2, now: Date): boolean {
     const todayStr = toLocalDateStr(now);
-    const today = task.history.find(h => h.date === todayStr);
-    return today?.status === 'done' || today?.status === 'skipped';
+    return task.history.some(h => h.date === todayStr || (task.type === 'oneshot' && h.status !== 'skipped'));
 }
 
-/**
- * 重新同步所有任务的提醒通知。
- *
- * 流程：
- *  1. cancel 掉之前用我们的 id 排过的通知（用确定性 id，无需 getPending()）
- *  2. 加载所有未归档任务
- *  3. 对每个"今天该做、未打卡、有提醒时间、提醒时间未过"的任务排一条通知
- *  4. 通知标题=监督角色名（找不到角色则用任务 title 兜底），body=`该做「${title}」了`
- *
- * Web 平台 / 未授权时静默跳过 —— 调用方不用关心环境。
- */
-export async function syncTaskReminders(now: Date = new Date()): Promise<{ scheduled: number; cancelled: number }> {
-    if (!Capacitor.isNativePlatform()) {
-        return { scheduled: 0, cancelled: 0 };
-    }
-    let permStatus;
-    try {
-        permStatus = await LocalNotifications.checkPermissions();
-    } catch {
-        return { scheduled: 0, cancelled: 0 };
-    }
-    if (permStatus.display !== 'granted') {
-        // 没授权就不排，但也不报错（用户可能还没在系统设置里允许）
-        return { scheduled: 0, cancelled: 0 };
-    }
+type ReminderExtra = Record<string, unknown> | undefined;
 
-    // 1. 加载所有未归档任务 + 角色档案
-    const [allTasks, chars] = await Promise.all([
-        DB.getAllTaskV2(),
-        DB.getAllCharacters(),
+export function localNotificationTarget(extra: ReminderExtra) {
+    if (extra?.source !== NOTIF_SOURCE && extra?.source !== 'proactive-chat' && extra?.source !== 'scheduled-message') return;
+    const { charId, spaceId } = extra;
+    if (typeof charId !== 'string' || !charId) return;
+    if (spaceId !== undefined && (typeof spaceId !== 'string' || !spaceId)) return;
+    return { charId, spaceId };
+}
+
+type SyncResult = { scheduled: number; cancelled: number };
+let latest = 0;
+let previous: Promise<SyncResult> | undefined;
+
+// 原生写入不能中断。等它完成再读 pending，排队期间被取代的刷新不用读库。
+export function syncTaskReminders(now?: Date): Promise<SyncResult> {
+    const revision = ++latest;
+    const run = () => reconcile(revision, now);
+    previous = previous ? previous.then(run, run) : run();
+    return previous;
+}
+
+async function reconcile(revision: number, fixedNow?: Date): Promise<SyncResult> {
+    const result = { scheduled: 0, cancelled: 0 };
+    if (revision !== latest || !Capacitor.isNativePlatform()) return result;
+    if ((await LocalNotifications.checkPermissions()).display !== 'granted') return result;
+
+    const [tasks, { notifications: pending }] = await Promise.all([
+        DB.getAllTaskV2(), LocalNotifications.getPending(),
     ]);
-    const charNameById = new Map(chars.map(c => [c.id, c.name]));
+    if (revision !== latest) return result;
 
-    // 2. cancel 之前所有任务的提醒（用确定性 id 列表）
-    const allIds = allTasks.map(t => deterministicNotifId(t.id));
-    let cancelled = 0;
-    if (allIds.length > 0) {
-        try {
-            await LocalNotifications.cancel({ notifications: allIds.map(id => ({ id })) });
-            cancelled = allIds.length;
-        } catch (e) {
-            console.warn('[TaskReminder] cancel failed:', e);
+    const occupied = new Set(pending.map(n => n.id));
+    const owned = [];
+    const legacyOwners = new Map<string, string | undefined>();
+    for (const n of pending) {
+        const extra: ReminderExtra = n.extra;
+        if (extra?.source !== NOTIF_SOURCE || typeof extra.taskId !== 'string') continue;
+        let owner = extra.spaceId;
+        if (owner === undefined) {
+            const charId = localNotificationTarget(extra)?.charId;
+            if (!charId) continue;
+            if (!legacyOwners.has(charId)) {
+                legacyOwners.set(charId, (await findCharacterSpace(charId, undefined, 'skip')) ?? undefined);
+            }
+            owner = legacyOwners.get(charId);
         }
+        if (owner === SESSION_SPACE_ID) owned.push(n);
     }
 
-    // 3. 排今天的提醒
-    const candidates = allTasks.filter(t =>
-        !t.archived &&
-        shouldRemindToday(t, now) &&
-        !alreadySettledToday(t, now),
-    );
-
-    const notifs = [] as { id: number; title: string; body: string; schedule: { at: Date }; smallIcon: string; extra: Record<string, unknown> }[];
-    for (const task of candidates) {
+    const now = fixedNow ?? new Date();
+    const wanted = new Map<string, { title: string; body: string; charId: string; at: Date }>();
+    const names = new Map<string, string | undefined>();
+    for (const task of tasks) {
+        if (!shouldRemindToday(task, now) || alreadySettledToday(task, now)) continue;
         const at = todayAtTime(task.reminderTime!, now);
-        if (!at) continue; // 时间已过
-        const supervisorName = charNameById.get(task.supervisorId) || task.title;
-        notifs.push({
-            id: deterministicNotifId(task.id),
-            title: supervisorName,
+        if (!at) continue;
+        const charId = task.supervisorId;
+        if (charId && !names.has(charId)) {
+            names.set(charId, (await DB.getCharacter(charId))?.name);
+        }
+        wanted.set(task.id, {
+            title: names.get(charId) || task.title,
             body: `该做「${task.title}」了`,
-            schedule: { at },
-            smallIcon: 'ic_stat_icon_config_sample',
-            extra: {
-                source: NOTIF_SOURCE,
-                taskId: task.id,
-                charId: task.supervisorId,
-            },
+            charId, at,
         });
     }
 
-    if (notifs.length > 0) {
-        try {
-            await LocalNotifications.schedule({ notifications: notifs });
-        } catch (e) {
-            console.warn('[TaskReminder] schedule failed:', e);
-            return { scheduled: 0, cancelled };
+    const cancel = [];
+    for (const { id, extra, title, body, schedule } of owned) {
+        const next = wanted.get(extra.taskId);
+        if (next && extra.spaceId === SESSION_SPACE_ID && extra.charId === next.charId
+            && extra.at === next.at.getTime() && !schedule?.repeats
+            && title === next.title && body === next.body) {
+            wanted.delete(extra.taskId);
+        } else {
+            cancel.push({ id });
+            occupied.delete(id);
         }
     }
-
-    return { scheduled: notifs.length, cancelled };
-}
-
-/**
- * 用户点击本地通知后的分发钩子。
- *
- * 在 OSContext / PhoneShell 启动时注册 listener；notification 收到 extra.charId 时
- * 把会话切到该角色。用户已经在 app 里时不响（Capacitor 6 listener 会自动判断）。
- *
- * 这里只暴露 handler，listener 注册由调用方做（PhoneShell 已经在监听 proactive 来源
- * 的通知，复用同一套基础设施更稳）。
- */
-export function isTaskReminderNotification(extra: Record<string, unknown> | undefined): boolean {
-    return !!extra && extra.source === NOTIF_SOURCE;
-}
-
-export function getCharIdFromReminder(extra: Record<string, unknown> | undefined): string | undefined {
-    if (!isTaskReminderNotification(extra)) return undefined;
-    const v = extra?.charId;
-    return typeof v === 'string' ? v : undefined;
+    if (revision !== latest) return result;
+    if (cancel.length) {
+        await LocalNotifications.cancel({ notifications: cancel });
+        result.cancelled = cancel.length;
+    }
+    if (revision !== latest) return result;
+    const cutoff = fixedNow ?? new Date();
+    const notifications: LocalNotificationSchema[] = [];
+    for (const [taskId, { title, body, charId, at }] of wanted) {
+        if (at <= cutoff) continue;
+        notifications.push({
+            id: allocateId(taskId, occupied),
+            title, body,
+            schedule: { at },
+            smallIcon: 'ic_stat_icon_config_sample',
+            // Android 插件 6.1.3 的 pending.schedule.at 来自 Java Date，时区缩写不可靠。
+            extra: { source: NOTIF_SOURCE, spaceId: SESSION_SPACE_ID, taskId, charId, at: at.getTime() },
+        });
+    }
+    if (notifications.length) {
+        await LocalNotifications.schedule({ notifications });
+        result.scheduled = notifications.length;
+    }
+    return result;
 }

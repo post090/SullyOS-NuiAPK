@@ -7,6 +7,7 @@ import { CONTRACT_APPOINTMENTS_CHANGED, CONTRACT_CONFLICT_MESSAGE, contractTimes
 
 type CalendarRecord = Task | Anniversary;
 const stores = ['tasks', 'anniversaries'];
+export class CalendarRecordConflict extends Error {}
 export const appointmentIndex = 'appointmentCharId';
 
 function read<T>(request: IDBRequest<T>): Promise<T> {
@@ -113,7 +114,7 @@ function transactionDone(tx: IDBTransaction) {
     });
 }
 
-export async function writeCalendarRecord(db: IDBDatabase, name: 'tasks' | 'anniversaries', id: string, record?: CalendarRecord, mode?: 'preserve-thought' | 'insert-only', expected?: CalendarRecord, withCard?: ChatStamp): Promise<void> {
+export async function writeCalendarRecord(db: IDBDatabase, name: 'tasks' | 'anniversaries', id: string, record?: CalendarRecord, mode?: 'preserve-thought' | 'insert-only', expected?: CalendarRecord | null, withCard?: ChatStamp): Promise<void> {
     const tx = db.transaction([...(record?.appointment ? stores : [name]), ...(withCard ? ['messages', 'assets'] : [])], 'readwrite');
     const done = new Promise<void>((resolve, reject) => {
         tx.oncomplete = () => resolve();
@@ -123,11 +124,12 @@ export async function writeCalendarRecord(db: IDBDatabase, name: 'tasks' | 'anni
     let previous: CalendarRecord | undefined;
     try {
         previous = await read(store.get(id));
+        if (expected === null && previous) throw new CalendarRecordConflict('已有同编号的条目，请核对');
         if (expected) {
             // 留言由独立事务生成，编辑表单只比较它能修改的字段。
             const snapshot = (value?: CalendarRecord) => JSON.stringify(value,
                 (key, field) => mode === 'preserve-thought' && (key === 'aiThought' || key === 'thoughtMessageId' || key === 'lastThoughtGeneratedAt') ? undefined : field);
-            if (snapshot(previous) !== snapshot(expected)) throw new Error('条目已变更，请重新打开后再操作');
+            if (snapshot(previous) !== snapshot(expected)) throw new CalendarRecordConflict('条目已变更，请重新打开后再操作');
         }
         if (mode === 'insert-only') {
             if (previous) { await done; return; }
@@ -147,10 +149,10 @@ export async function writeCalendarRecord(db: IDBDatabase, name: 'tasks' | 'anni
             if (appointment) {
                 const date = nextContractDate(record);
                 if (!appointment.charId || !appointment.activity?.trim() || !Number.isFinite(contractTimestamp(date, appointment.time, appointment.timeZone))) {
-                    throw new Error('请核对角色、活动及约定日期时间，该时区可能跳过了这个时刻。');
+                    throw new CalendarRecordConflict('请核对角色、活动及约定日期时间，该时区可能跳过了这个时刻。');
                 }
                 const [tasks, anniversaries] = await appointmentsInTransaction(tx, appointment.charId);
-                if (findContractConflict(record, tasks, anniversaries)) throw new Error(CONTRACT_CONFLICT_MESSAGE);
+                if (findContractConflict(record, tasks, anniversaries)) throw new CalendarRecordConflict(CONTRACT_CONFLICT_MESSAGE);
             }
             if (mode === 'preserve-thought' && previous && 'date' in previous && 'date' in record) {
                 record = { ...record, aiThought: previous.aiThought, thoughtMessageId: previous.thoughtMessageId, lastThoughtGeneratedAt: previous.lastThoughtGeneratedAt };

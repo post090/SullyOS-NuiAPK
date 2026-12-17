@@ -114,7 +114,7 @@ import {
   type AvatarTouchHit,
   type AvatarTouchRecord,
 } from '../utils/avatarTouch';
-import { dataUrlToBlob, deleteBlobRef, isBlobRef, putImageBlob, useBlobRefUrl } from '../utils/blobRef';
+import { dataUrlToBlob, deleteBlobRef, isBlobRef, putImageBlob, resolveRefToDataUrl, useBlobRefUrl } from '../utils/blobRef';
 import TokenImg from '../components/os/TokenImg';
 import BackButton from '../components/os/BackButton';
 import { CALL_LIGHT_THEME_CSS } from '../components/call/callLightTheme';
@@ -176,6 +176,14 @@ type CallBubble = {
   cameraSnapshotRef?: string;
   cameraSnapshotExpired?: boolean;
 };
+type PendingCallTurn = {
+  bubbleId: string;
+  audioBlob?: Blob;
+  statusNote?: string;
+  snapshot?: string;
+};
+// 普通通话的挂起状态会被 JSON 序列化。媒体只跟随本次挂起的气泡数组存活。
+const suspendedTurns = new WeakMap<CallBubble[], PendingCallTurn>();
 type CallRecord = {
   id: string;
   characterId: string;
@@ -601,6 +609,7 @@ const CallApp: React.FC = () => {
   const [sttLevels, setSttLevels] = useState<number[]>([]);
   const [capture] = useState(() => new CallCapture());
   const callEpoch = useRef(0);
+  const pendingTurnRef = useRef<PendingCallTurn | undefined>(undefined);
   const epoch = callEpoch.current;
   const staleCall = () => callEpoch.current !== epoch;
   const discardLateAudio = (url: string) => {
@@ -869,6 +878,7 @@ const CallApp: React.FC = () => {
     addToast('已移除假摄像头图片', 'success');
   };
   const selectUserCameraMode = (nextMode: UserCameraMode) => {
+    if (nextMode !== 'snapshot' && pendingTurnRef.current) pendingTurnRef.current.snapshot = undefined;
     trackEvent('选择用户摄像头模式', {
       模式: nextMode === 'off'
         ? '关闭'
@@ -1371,6 +1381,11 @@ const CallApp: React.FC = () => {
       analysisResultsRef.current = suspendedCall.analysis ?? [];
       setCallStartedAt(suspendedCall.startedAt);
       if (suspendedCall.bubbles?.length) {
+        const pending = suspendedTurns.get(suspendedCall.bubbles);
+        if (pending) {
+          pendingTurnRef.current = pending;
+          suspendedTurns.delete(suspendedCall.bubbles);
+        }
         setBubbles(suspendedCall.bubbles);
         const lastPerformance = [...suspendedCall.bubbles].reverse().find((bubble: CallBubble) => bubble.performance)?.performance;
         if (lastPerformance) {
@@ -1505,6 +1520,7 @@ const CallApp: React.FC = () => {
           return;
         }
         const note = p.analysis ? buildStatusNote(p.analysis) : undefined;
+        utterRef.current = null;
         void handleTurn(text, note, p.blob ?? undefined, p.analysis);
       };
       // 统一回调：托管流程（面试）走自动发送；普通通话把转写落输入框手动发。
@@ -1760,6 +1776,7 @@ const CallApp: React.FC = () => {
   };
   const endCallMedia = () => {
     callEpoch.current++;
+    pendingTurnRef.current = undefined;
     discardTake();
     stopUserCamera();
     stopPlayback();
@@ -1873,9 +1890,10 @@ const CallApp: React.FC = () => {
     endCallMedia();
     let practiceSaved = false;
     let analysisFailed = false;
+    let keptInPractice = false;
     try {
       let review: JobNote | undefined;
-      if (activeScene && analysisResultsRef.current.length >= 2 && selectedChar?.id) {
+      if (activeScene?.practice && analysisResultsRef.current.length >= 2 && selectedChar?.id) {
         const rs = analysisResultsRef.current;
         const avg = (arr: number[]) => Math.round((arr.reduce((a, b) => a + b, 0) / arr.length) * 10) / 10;
         const fast = rs.filter(r => r.pace === 'fast').length;
@@ -1895,7 +1913,7 @@ const CallApp: React.FC = () => {
           id: `jnote-calleval-${currentSessionId}`,
           planId: activeScene.practice?.planId,
           positionId: activeScene.practice?.target.positionId,
-          sessionId: activeScene.practice ? `jses-voice-${currentSessionId}` : undefined,
+          sessionId: `jses-voice-${currentSessionId}`,
           kind: 'analysis',
           title: `面试表达复盘 ${new Date().toLocaleDateString('zh-CN')}`,
           content: lines.join('\u000a'),
@@ -1949,11 +1967,11 @@ const CallApp: React.FC = () => {
           callMode,
           endedAt: Date.now(),
         };
-        await DB.saveMessage({
+        await DB.saveMessageOnce(`call-end/${currentSessionId}`, {
           charId: selectedChar.id,
           role: 'system',
           type: 'system',
-          content: `通话结束 · ${selectedChar.name}｜${formatDuration(elapsedSeconds)}｜${Math.max(1, userTurns)}轮对话`,
+          content: `通话结束  ${selectedChar.name}｜${formatDuration(elapsedSeconds)}｜${Math.max(1, userTurns)}轮对话`,
           metadata: { source: 'call-end-popup', callSessionId: currentSessionId, ...payload },
         });
         await loadCallRecords(selectedChar.id);
@@ -1972,10 +1990,9 @@ const CallApp: React.FC = () => {
         markCallTurnDirty();
         runCallMemoryPalaceHook(selectedChar);
       }
-      if (review && (!activeScene?.practice || practiceSaved)) {
+      if (review?.sessionId && activeScene?.practice && practiceSaved) {
         try {
-          if (review.sessionId) await DB.commitJobReview(review.sessionId, activeScene?.practice?.planId);
-          else await DB.saveJobNote(review);
+          keptInPractice = !!await DB.commitJobReview(review.sessionId, activeScene.practice.planId, activeScene.practice.revision);
         } catch { analysisFailed = true; }
       }
       // 上岸计划语音模拟练习：挂断时把这场练习补一条 interview 记录进「练习记录」（有说过话才记）。
@@ -1984,6 +2001,7 @@ const CallApp: React.FC = () => {
       setViewMode('history');
       setShowHangupConfirm(false);
       if (analysisFailed) addToast(practiceSaved ? '练习已保存，可到练习记录补存复盘' : '通话已保存，表达复盘未保存', 'error');
+      else if (keptInPractice) addToast('表达复盘已留在练习记录', 'success');
       else addToast(practiceSaved ? '通话和面试练习已保存' : '通话记录已保存', 'success');
     } catch {
       setCallState('listening');
@@ -2205,7 +2223,7 @@ ${sentencePlan}`;
     skipDbId?: number,
     pendingTouches: AvatarTouchRecord[] = [],
     includeUserCameraContext = false,
-    userCameraSnapshotForTurn?: string,
+    userCameraSnapshotForTurn = '',
     audioBlob?: Blob,
   ): Promise<ParsedCallReply> => {
     callTextAbortRef.current?.abort();
@@ -2254,11 +2272,9 @@ ${sentencePlan}`;
       const userCameraSnapshot = includeUserCameraContext
         && callMode === 'video'
         && userCameraMode === 'snapshot'
-        ? (userCameraSnapshotForTurn ?? captureUserCameraSnapshotContext())
+        && captureModeRef.current === 'snapshot'
+        ? userCameraSnapshotForTurn
         : '';
-      if (includeUserCameraContext && callMode === 'video' && userCameraMode === 'snapshot' && !userCameraSnapshot && userCameraSnapshotForTurn === undefined) {
-        addToast('摄像头画面还没准备好，本轮已只发送文字', 'info');
-      }
       const snapshotHistory = prepareUserCameraSnapshot(messages, userCameraSnapshot);
       if (audioBlob && userCameraSnapshot) {
         // 快照工具按纯文字贴图，面试末轮还需保留转写和原音。
@@ -2907,8 +2923,6 @@ ${sentencePlan}`;
     const retryInput = getPendingReplyText(bubbles);
     const input = typedInput || retryInput;
     if (!input) return addToast('说点什么吧', 'info');
-    // 语音链路：把「表达状态标注」拼在这轮发给模型的话后面（只发给模型；气泡与落库只存转写本体）
-    const modelInput = statusNote ? `${input}\n\n${statusNote}` : input;
     if (['connecting', 'thinking'].includes(callState)) return addToast(`${selectedChar?.name || '对方'}还在想，等一等`, 'info');
     if (isListeningRef.current || utterRef.current?.active) discardTake();
     editVersion.current++;
@@ -2917,14 +2931,19 @@ ${sentencePlan}`;
     idleNudgeCountRef.current = 0;
     const pendingTouchesForTurn = pendingAvatarTouchesRef.current.slice();
     const latestBubble = bubbles[bubbles.length - 1];
-    const retryBubble = latestBubble?.role === 'user' && latestBubble.text.trim() === input
+    const retryBubble = latestBubble?.role === 'user' && !typedInput
       ? latestBubble
       : null;
-    const isRetry = !!retryBubble;
-    const userCameraSnapshotForTurn = callMode === 'video' && userCameraMode === 'snapshot'
-      ? captureUserCameraSnapshotContext()
-      : '';
-    if (callMode === 'video' && userCameraMode === 'snapshot' && !userCameraSnapshotForTurn) {
+    const pending = retryBubble && pendingTurnRef.current?.bubbleId === retryBubble.id
+      ? pendingTurnRef.current : undefined;
+    if (pending && audioAnalysis?.enabled) {
+      if (audioAnalysis.mode === 'follow') audioBlob = pending.audioBlob;
+      else statusNote = pending.statusNote;
+    }
+    const modelInput = statusNote ? `${input}\n\n${statusNote}` : input;
+    const shareSnapshot = callMode === 'video' && userCameraMode === 'snapshot' && captureModeRef.current === 'snapshot';
+    let userCameraSnapshotForTurn = !retryBubble && shareSnapshot ? captureUserCameraSnapshotContext() : '';
+    if (!retryBubble && shareSnapshot && !userCameraSnapshotForTurn) {
       addToast('摄像头画面还没准备好，本轮已只发送文字', 'info');
     }
     let newSnapshotRef: string | undefined;
@@ -2941,30 +2960,30 @@ ${sentencePlan}`;
       if (newSnapshotRef) await deleteBlobRef(newSnapshotRef);
       return;
     }
-    if (analysis && !isRetry) {
+    if (analysis && !retryBubble) {
       analysisResultsRef.current = [...analysisResultsRef.current, analysis];
       setAnalysisBar(analysis);
     }
     const nowTs = Date.now();
     const now = formatTime();
-    const userBubble: CallBubble = retryBubble
-      ? { ...retryBubble, ...(newSnapshotRef ? { cameraSnapshotRef: newSnapshotRef, cameraSnapshotExpired: false } : {}) }
-      : {
-          id: `${nowTs}-u`,
-          role: 'user',
-          text: input,
-          time: now,
-          timestamp: nowTs,
-          ...(newSnapshotRef ? { cameraSnapshotRef: newSnapshotRef } : {}),
-        };
-    if (isRetry && newSnapshotRef) {
-      setBubbles(previous => previous.map(bubble => bubble.id === userBubble.id ? userBubble : bubble));
-    } else if (!isRetry) {
+    const userBubble: CallBubble = retryBubble ?? {
+      id: `${nowTs}-u`,
+      role: 'user',
+      text: input,
+      time: now,
+      timestamp: nowTs,
+      ...(newSnapshotRef ? { cameraSnapshotRef: newSnapshotRef } : {}),
+    };
+    if (!retryBubble) {
+      pendingTurnRef.current = {
+        bubbleId: userBubble.id, audioBlob, statusNote,
+        snapshot: newSnapshotRef || userCameraSnapshotForTurn,
+      };
       setBubbles(prev => [...prev, userBubble]);
     }
     setDraftInput('');
     setShowInputPanel(false);
-    let userDbId: number | undefined = isRetry ? userBubble.dbId : undefined;
+    let userDbId = userBubble.dbId;
     if (selectedChar?.id) {
       if (!userDbId) {
         userDbId = await DB.saveMessage({
@@ -2976,7 +2995,7 @@ ${sentencePlan}`;
             source: 'call',
             callSessionId: currentSessionId,
             callMode,
-            ...(newSnapshotRef ? { cameraSnapshotRef: newSnapshotRef } : {}),
+            ...(userBubble.cameraSnapshotRef ? { cameraSnapshotRef: userBubble.cameraSnapshotRef } : {}),
             ...(pendingTouchesForTurn.length ? {
               avatarTouches: pendingTouchesForTurn.map(({ zone, part, rawAreas, timestamp }) => ({
                 zone,
@@ -2989,29 +3008,6 @@ ${sentencePlan}`;
         });
         setBubbles(prev => prev.map(b => (b.id === userBubble.id ? { ...b, dbId: userDbId } : b)));
         markCallTurnDirty();
-      } else if (newSnapshotRef) {
-        const previousSnapshotRef = retryBubble?.cameraSnapshotRef;
-        try {
-          await DB.updateMessageMetadata(userDbId, (previous: any) => ({
-            ...(previous || {}),
-            source: 'call',
-            callSessionId: currentSessionId,
-            callMode,
-            cameraSnapshotRef: newSnapshotRef,
-            cameraSnapshotExpired: false,
-          }));
-          if (previousSnapshotRef && previousSnapshotRef !== newSnapshotRef) {
-            await deleteBlobRef(previousSnapshotRef);
-          }
-          markCallTurnDirty();
-        } catch (error) {
-          await deleteBlobRef(newSnapshotRef);
-          newSnapshotRef = undefined;
-          setBubbles(previous => previous.map(bubble => bubble.id === userBubble.id
-            ? { ...bubble, cameraSnapshotRef: previousSnapshotRef }
-            : bubble));
-          console.warn('[camera-snapshot] failed to update the retried call turn:', error);
-        }
       }
       await pruneCallSnapshots(selectedChar.id, currentSessionId);
     }
@@ -3027,11 +3023,17 @@ ${sentencePlan}`;
     let turnPerformanceCues: AvatarPerformanceCue[] = [];
     try {
       setCallState('thinking');
+      if (shareSnapshot && pending?.snapshot && !userBubble.cameraSnapshotExpired
+          && (!isBlobRef(pending.snapshot) || pending.snapshot === userBubble.cameraSnapshotRef)) {
+        userCameraSnapshotForTurn = await resolveRefToDataUrl(pending.snapshot);
+        if (staleCall()) return;
+      }
       const reply = prepareCallAssistantReply(
         await requestAssistantReply(modelInput, userDbId, pendingTouchesForTurn, true, userCameraSnapshotForTurn, audioBlob),
         callMode === 'video' && roleCamera.view === 'model' && selectedChar?.videoCallPerformanceQuality !== 'high',
       );
       if (staleCall()) return;
+      pendingTurnRef.current = undefined;
       if (pendingTouchesForTurn.length) {
         const remainingTouches = consumePendingAvatarTouches(
           pendingAvatarTouchesRef.current,
@@ -3346,7 +3348,7 @@ ${sentencePlan}`;
   useEffect(() => {
     if (!callPreferences.idleNudgeEnabled || showHangupConfirm || isListening || processingSpeech) return;
     if (viewMode !== 'in-call' || callState !== 'listening' || isAudioPlaying) return;
-    if (!bubbles.length || idleNudgeCountRef.current >= 2 || idleNudgeBusyRef.current) return;
+    if (!bubbles.length || pendingCallRetryText || idleNudgeCountRef.current >= 2 || idleNudgeBusyRef.current) return;
     const silenceMs = 50_000 + Math.random() * 30_000 + idleNudgeCountRef.current * 40_000;
     const timer = window.setTimeout(() => { void fireIdleNudge(); }, silenceMs);
     return () => window.clearTimeout(timer);
@@ -4649,6 +4651,8 @@ ${sentencePlan}`;
               <button disabled={finishing} onClick={() => {
                 setShowHangupConfirm(false);
                 if (selectedChar) {
+                  const suspendedBubbles = bubbles.map(b => b.audioUrl?.startsWith('blob:') ? { ...b, audioUrl: undefined } : b);
+                  if (pendingTurnRef.current) suspendedTurns.set(suspendedBubbles, pendingTurnRef.current);
                   endCallMedia();
                   suspendCall({
                     scene: activeScene ?? undefined,
@@ -4660,7 +4664,7 @@ ${sentencePlan}`;
                     charName: selectedChar.name,
                     charAvatar: selectedChar.avatar,
                     startedAt: callStartedAt || Date.now(),
-                    bubbles: bubbles.map(b => b.audioUrl?.startsWith('blob:') ? { ...b, audioUrl: undefined } : b),
+                    bubbles: suspendedBubbles,
                     sessionId: currentSessionId,
                     elapsedSeconds,
                     voiceLang,

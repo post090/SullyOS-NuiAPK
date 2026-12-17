@@ -1,6 +1,7 @@
 import { withReplyCancellation, type ReplyRun } from './chatReplyCancellation';
 
 import { DB } from './db';
+import { SESSION_SPACE_ID } from './userSpaces';
 import { BUILTIN_SULLY_ID } from './sullyIdentity';
 import { SULLY_HELP_COMMAND, SULLY_HELP_PREVIEW } from './sullyHelpCommand';
 import { LocalNotifications } from '@capacitor/local-notifications';
@@ -23,6 +24,7 @@ import {
     archiveTaskManual,
 } from './taskSettlement';
 import { syncTaskReminders } from './taskReminderScheduler';
+import { toLocalDateStr } from './taskScheduler';
 import { wallClockToTimestamp } from './timezone';
 import { settleTransfer, settleCharExpense } from './walletOps';
 import { recordHomeLifeEvent, HomeLifeEventInput, type HomeTurn } from './homeOps';
@@ -708,8 +710,11 @@ export const ChatParser = {
 
         // SCHEDULE
         const scheduleRegex = /\[schedule_message \| (.*?) \| fixed \| (.*?)\]/g;
+        const scheduledSource = inheritMeta?.activeMsg2?.messageId;
+        let scheduledIndex = 0;
         let match;
         while ((match = scheduleRegex.exec(content)) !== null) {
+            const position = scheduledIndex++;
             const timeStr = match[1].trim();
             const msgContent = match[2].trim();
             // 角色照着自己那边的钟写时间，按设备时区解释会整体偏一个时差：
@@ -730,17 +735,24 @@ export const ChatParser = {
                 );
                 continue;
             }
-            await replyStep(async () => DB.saveScheduledMessage({ id: `sched-${Date.now()}-${Math.random()}`, charId, content: msgContent, dueAt: dueTime, createdAt: Date.now() }));
+            const id = scheduledSource
+                ? `sched-source-${JSON.stringify([charId, scheduledSource, position])}`
+                : `sched-${Date.now()}-${Math.random()}`;
+            await replyStep(async () => DB.saveScheduledMessage({ id, charId, content: msgContent, dueAt: dueTime, createdAt: Date.now() }));
             try {
                 let hasPerm = await replyStep(async () => LocalNotifications.checkPermissions());
                 // iOS 包启动时不申请通知权限，角色第一次约好稍后找你时才问（docs/ios-package.md）。
                 if (IS_IOS_PACKAGE && hasPerm.display.startsWith('prompt')) hasPerm = await replyStep(async () => LocalNotifications.requestPermissions());
                 if (hasPerm.display === 'granted') {
                     // 确定性 id：同一条定时消息重复解析时不会叠出多条通知（参照 taskReminderScheduler）
-                    const notifKey = `${charId}|${msgContent}|${dueTime}`;
+                    const notifKey = `${SESSION_SPACE_ID}|${charId}|${msgContent}|${dueTime}`;
                     let nh = 0;
                     for (let i = 0; i < notifKey.length; i++) nh = ((nh << 5) - nh + notifKey.charCodeAt(i)) | 0;
-                    await replyStep(async () => LocalNotifications.schedule({ notifications: [{ title: charName, body: msgContent, id: Math.abs(nh) & 0x3FFFFFFF, schedule: { at: new Date(dueTime) }, smallIcon: 'ic_stat_icon_config_sample' }] }));
+                    await replyStep(async () => LocalNotifications.schedule({ notifications: [{
+                        title: charName, body: msgContent, id: Math.abs(nh) & 0x3FFFFFFF,
+                        schedule: { at: new Date(dueTime) }, smallIcon: 'ic_stat_icon_config_sample',
+                        extra: { source: 'scheduled-message', spaceId: SESSION_SPACE_ID, charId },
+                    }] }));
                 }
             } catch (e) { replyRun?.check(); console.log("Notification schedule skipped (web mode)"); }
 
@@ -813,13 +825,13 @@ export const ChatParser = {
                     supervisorId: taskHooks.char.id,
                     status: 'pending',
                 };
-                await DB.saveMessage({
+                await replyStep(() => persist({
                     charId,
                     role: 'assistant',
                     type: 'task_proposal',
                     content: `[契约提议：${title}]`,
                     metadata: meta as any,
-                });
+                }));
                 addToast(`${charName} 提议了一份新契约：${title}`, 'info');
                 content = content.replace(PROPOSE_GLOBAL_RE, '').trim();
             }
@@ -834,8 +846,8 @@ export const ChatParser = {
                 const task = await findTaskByTitle(taskHooks.char.id, keyword);
                 if (task) {
                     try {
-                        await markTaskDone(task, [taskHooks.char], taskHooks.userProfile, taskHooks.apiConfig);
-                        addToast(`已完成「${task.title}」+${task.rewardCoins}`, 'success');
+                        const {newEntries, coinDelta} = await markTaskDone(task, [taskHooks.char], taskHooks.userProfile, taskHooks.apiConfig);
+                        if (newEntries.length) addToast(`已完成「${task.title}」${coinDelta ? '+' + coinDelta : ''}`, 'success');
                         taskTouched = true;
                     } catch (err) {
                         console.warn('[TaskAction] markTaskDone failed:', err);
@@ -856,8 +868,10 @@ export const ChatParser = {
                 const task = await findTaskByTitle(taskHooks.char.id, keyword);
                 if (task) {
                     try {
-                        await skipToday(task);
-                        addToast(`已请假：${task.title}`, 'info');
+                        const saved = await skipToday(task);
+                        if (saved.history.some(h => h.date === toLocalDateStr(new Date()) && h.status === 'skipped')) {
+                            addToast(`已请假：${task.title}`, 'info');
+                        }
                         taskTouched = true;
                     } catch (err) {
                         console.warn('[TaskAction] skipToday failed:', err);
@@ -893,7 +907,7 @@ export const ChatParser = {
 
             // 任一任务状态变化后，重排本地通知（今天已打卡/请假/归档的不再催）
             if (taskTouched) {
-                syncTaskReminders().catch(err => console.warn('[TaskAction] syncTaskReminders failed:', err));
+                void syncTaskReminders().catch(() => addToast('任务提醒未更新，请重新打开任务页', 'error'));
             }
         } else if (!taskHooks && content.includes('[[TASK_')) {
             // taskHooks 没提供（不该发生但容错）—— 静默剥 tag

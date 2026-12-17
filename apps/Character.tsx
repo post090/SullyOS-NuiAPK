@@ -26,7 +26,7 @@ import { DEFAULT_ARCHIVE_PROMPTS } from '../components/chat/ChatConstants';
 import ImpressionPanel from '../components/character/ImpressionPanel';
 import RoomPlatePanel from '../components/character/RoomPlatePanel';
 import MemoryArchivist from '../components/character/MemoryArchivist';
-import { isReplacedByForceArchive } from '../utils/memoryArchiveIndex';
+import { archivePrompt, commitMemorySummary, dailySummary, forceArchiveTargets } from '../utils/memorySummary';
 import MonthlyRecallSetting, { MemoryEyeHelpButton } from '../components/character/MonthlyRecallSetting';
 import { resolveLinkedArchives, useLinkedArchives } from '../utils/memoryPalace/linkedArchive';
 import { updateStoredMemoryNode } from '../utils/memoryPalace/vectorStore';
@@ -845,6 +845,7 @@ const Character: React.FC<{ profileCharacterId?: string }> = ({ profileCharacter
               })
           }, 0, 0, { appId: 'character', appName: '神经链接', charId: targetId, charName: formData.name, purpose: '月度核心记忆提炼' });
           const dt = Math.round(performance.now() - t0);
+          if (isTruncatedCompletionAtOutputLimit(data)) throw new Error(outputLimitIncompleteMessage());
           const summary = extractContent(data);
           if (!summary) {
               // 失败时留一条诊断 warn：Gemini 3.1 preview 在某些 prompt 下会静默拒答
@@ -859,15 +860,10 @@ const Character: React.FC<{ profileCharacterId?: string }> = ({ profileCharacter
           }
           const key = `${year}-${month}`;
 
-          // CHECK IF USER SWITCHED
+          await commitMemorySummary(targetId, { kind: 'month', key, expected: formData.refinedMemories?.[key], summary });
           if (editingIdRef.current === targetId) {
-              // Still on same page
-              handleChange('refinedMemories', { ...(formData.refinedMemories || {}), [key]: summary });
               addToast(`${year}年${month}月记忆精炼完成`, 'success');
           } else {
-              // Switched page - Save to DB directly
-              const currentRefined = characters.find(c => c.id === targetId)?.refinedMemories || {};
-              updateCharacter(targetId, { refinedMemories: { ...currentRefined, [key]: summary } });
               addToast('后台任务完成：记忆已保存到原角色', 'success');
           }
       } catch (e: any) { addToast(`精炼失败: ${e.message}`, 'error'); }
@@ -904,6 +900,13 @@ const Character: React.FC<{ profileCharacterId?: string }> = ({ profileCharacter
 
       if (!apiConfig.apiKey || !formData) { addToast('请先配置 API Key', 'error'); return; }
       const targetId = formData.id;
+      const expected = forceArchiveTargets(formData, dateStr);
+      if (expected.length && !await requestConfirm({
+          title: '重新总结当天记忆？',
+          message: `将替换 ${dateStr} 的 ${expected.length} 条归档，含手动修改。`,
+          confirmText: '确认替换',
+          variant: 'warning',
+      })) return;
       try {
           const allMsgs = await DB.getMessagesByCharId(targetId, true);
           // 忽略 hideBeforeMessageId —— 这是强制重总结的关键
@@ -923,13 +926,7 @@ const Character: React.FC<{ profileCharacterId?: string }> = ({ profileCharacter
           const effectivePromptId = overridePromptId || selectedPromptId;
           const templateObj = archivePrompts.find(p => p.id === effectivePromptId) || DEFAULT_ARCHIVE_PROMPTS[0];
           const characterContextInput = { char: formData, user: userProfile };
-          let prompt = '' + '\n\n' + templateObj.content;
-          const sarMemoryBoundary = buildSARMemoryBoundaryInstruction(rawLog);
-          if (sarMemoryBoundary) prompt = `${sarMemoryBoundary}\n\n${prompt}`;
-          prompt = prompt.replace(/\$\{dateStr\}/g, dateStr);
-          prompt = prompt.replace(/\$\{char\.name\}/g, formData.name);
-          prompt = prompt.replace(/\$\{userProfile\.name\}/g, userProfile.name);
-          prompt = prompt.replace(/\$\{rawLog.*?\}/g, rawLog.substring(0, 200000));
+          const prompt = archivePrompt(templateObj.content, dateStr, formData.name, userProfile.name, rawLog);
 
           const data = await safeFetchJson(`${apiConfig.baseUrl.replace(/\/+$/, '')}/chat/completions`, {
               method: 'POST',
@@ -939,12 +936,9 @@ const Character: React.FC<{ profileCharacterId?: string }> = ({ profileCharacter
           }, 0, 0, { appId: 'character', appName: '神经链接', charId: targetId, charName: formData.name, purpose: '单日记忆强制归档' });
           // 半句摘要不存：存成记忆之后补不回来，原来那条也会被它替换掉
           if (isTruncatedCompletionAtOutputLimit(data)) throw new Error(outputLimitIncompleteMessage(true));
-          let summary = extractContent(data).replace(/^["']|["']$/g, '');
+          const summary = extractContent(data).replace(/^["']|["']$/g, '').trim();
           if (!summary) throw new Error('空响应');
 
-          // upsert：同日期的 mood='archive' 替换；'palace' 自动归档不碰
-          const existing = formData.memories || [];
-          const kept = existing.filter(m => !isReplacedByForceArchive(m, dateStr));
           const newFrag: MemoryFragment = {
               id: `mem-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
               date: dateStr,
@@ -952,14 +946,7 @@ const Character: React.FC<{ profileCharacterId?: string }> = ({ profileCharacter
               mood: 'archive',
           };
 
-          if (editingIdRef.current === targetId) {
-              handleChange('memories', [...kept, newFrag]);
-          } else {
-              // 用户切角色了 —— 直接写回目标角色
-              const currentMems = characters.find(c => c.id === targetId)?.memories || [];
-              const curKept = currentMems.filter(m => !isReplacedByForceArchive(m, dateStr));
-              updateCharacter(targetId, { memories: [...curKept, newFrag] });
-          }
+          await commitMemorySummary(targetId, { kind: 'replace', expected, memory: newFrag });
           addToast(`${dateStr} 已强制重新总结`, 'success');
       } catch (e: any) {
           addToast(isOutputLimitError(e) ? `重总结失败。${outputLimitShortMessage(true)}` : `重总结失败: ${e.message || '未知错误'}`, 'error');
@@ -1050,15 +1037,12 @@ const Character: React.FC<{ profileCharacterId?: string }> = ({ profileCharacter
                   mood: memory.mood || '记录',
               };
           });
+          await commitMemorySummary(targetId, { kind: 'import', memories: newMems });
           if (editingIdRef.current === targetId) {
-              handleChange('memories', [...(formData.memories || []), ...newMems]);
               setShowImportModal(false);
               setImportText('');
               addToast(`成功导入 ${newMems.length} 条记忆`, 'success');
           } else {
-              // Background update
-              const currentMems = characters.find(c => c.id === targetId)?.memories || [];
-              updateCharacter(targetId, { memories: [...currentMems, ...newMems] });
               addToast(`后台任务完成：已保存 ${newMems.length} 条导入记忆`, 'success');
           }
       } catch (e: any) { setImportStatus(`错误: ${e.message || '未知错误'}`); addToast('记忆清洗失败', 'error'); } finally { setIsProcessingMemory(false); } 
@@ -1070,13 +1054,14 @@ const Character: React.FC<{ profileCharacterId?: string }> = ({ profileCharacter
         
         const targetId = formData.id; // LOCK ID
         setIsBatchProcessing(true);
-        setBatchProgress('Initializing...');
+        setBatchProgress('准备总结…');
         trackEvent('执行批量记忆总结');
+        let savedCount = 0;
+        let keptCount = 0;
         
         try {
             const msgs = await DB.getMessagesByCharId(targetId, true);
-            const validMsgs = msgs.filter(m => !formData.hideBeforeMessageId || m.id >= formData.hideBeforeMessageId);
-            const msgsByDate: Record<string, any[]> = {};
+            const msgsByDate: Record<string, typeof msgs> = {};
             
             msgs.forEach(m => {
                 const d = new Date(m.timestamp);
@@ -1093,15 +1078,18 @@ const Character: React.FC<{ profileCharacterId?: string }> = ({ profileCharacter
             });
 
             const dates = Object.keys(msgsByDate).sort();
-            const newMemories: MemoryFragment[] = [];
+            if (!dates.length) {
+                addToast('所选日期没有聊天记录', 'info');
+                return;
+            }
             let hitOutputLimit = false;
 
-            await injectMemoryPalace(formData);
-            const characterContextInput = { char: formData, user: userProfile };
+            const characterContextInput = { char: { ...formData }, user: userProfile };
+            await injectMemoryPalace(characterContextInput.char);
 
             for (let i = 0; i < dates.length; i++) {
                 const date = dates[i];
-                setBatchProgress(`Processing ${date} (${i+1}/${dates.length})`);
+                setBatchProgress(`总结中 ${date} (${i+1}/${dates.length})`);
                 
                 const dayMsgs = msgsByDate[date];
                 const timeFmt = (ts: number) => new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
@@ -1111,13 +1099,12 @@ const Character: React.FC<{ profileCharacterId?: string }> = ({ profileCharacter
 
                 // Use selected template (same as ChatApp) with variable substitution
                 const templateObj = archivePrompts.find(p => p.id === selectedPromptId) || DEFAULT_ARCHIVE_PROMPTS[0];
-                let prompt = '' + '\n\n' + templateObj.content;
-                const sarMemoryBoundary = buildSARMemoryBoundaryInstruction(rawLog);
-                if (sarMemoryBoundary) prompt = `${sarMemoryBoundary}\n\n${prompt}`;
-                prompt = prompt.replace(/\$\{dateStr\}/g, date);
-                prompt = prompt.replace(/\$\{char\.name\}/g, formData.name);
-                prompt = prompt.replace(/\$\{userProfile\.name\}/g, userProfile.name);
-                prompt = prompt.replace(/\$\{rawLog.*?\}/g, rawLog.substring(0, 200000));
+                const day = dailySummary(formData, 'auto', date, dayMsgs.map(m => m.id), rawLog, templateObj.content);
+                if (day.previous) {
+                    keptCount++;
+                    continue;
+                }
+                const prompt = archivePrompt(templateObj.content, date, formData.name, userProfile.name, rawLog);
 
                 let data: any = null;
                 try {
@@ -1147,52 +1134,31 @@ const Character: React.FC<{ profileCharacterId?: string }> = ({ profileCharacter
                     summary = summary.replace(/^["']|["']$/g, '').trim();
 
                     if (summary) {
-                        newMemories.push({
-                            id: `mem-${Date.now()}-${newMemories.length}-${Math.random().toString(36).slice(2, 8)}`,
-                            date: date,
-                            summary: summary,
-                            mood: 'auto'
-                        });
+                        await day.save(summary);
+                        savedCount++;
                     }
                 }
                 await new Promise(r => setTimeout(r, 500));
             }
 
             const totalDays = dates.length;
-            const okCount = newMemories.length;
+            const okCount = savedCount + keptCount;
             const toastLevel: 'success' | 'info' | 'error' =
                 okCount === 0 ? 'error' : okCount < totalDays ? 'info' : 'success';
             const limitNotice = hitOutputLimit ? `。${outputLimitShortMessage(true)}` : '';
+            const kept = keptCount ? `，保留已有 ${keptCount} 天` : '';
             const toastMsg = okCount === 0
                 ? `批量总结失败：${totalDays} 天均未生成记忆${limitNotice || '（请检查 API/模型）'}`
                 : okCount < totalDays
-                    ? `批量总结完成：${okCount}/${totalDays} 天成功（部分失败）${limitNotice}`
-                    : `批量总结完成：已生成 ${okCount} 条记忆`;
-
-            if (editingIdRef.current === targetId) {
-                if (okCount > 0) handleChange('memories', [...(formData.memories || []), ...newMemories]);
-                setBatchProgress('Done!');
-                setTimeout(() => {
-                    setIsBatchProcessing(false);
-                    setShowBatchModal(false);
-                    addToast(toastMsg, toastLevel);
-                }, 1000);
-            } else {
-                // Background update
-                if (okCount > 0) {
-                    const currentMems = characters.find(c => c.id === targetId)?.memories || [];
-                    updateCharacter(targetId, { memories: [...currentMems, ...newMemories] });
-                }
-                setIsBatchProcessing(false);
-                setShowBatchModal(false);
-                addToast(`${formData.name}：${toastMsg}`, toastLevel);
-            }
+                    ? `批量总结：已保存 ${savedCount} 天${kept}，失败 ${totalDays - okCount} 天${limitNotice}`
+                    : `批量总结完成：已保存 ${savedCount} 天${kept}`;
+            addToast(editingIdRef.current === targetId ? toastMsg : `${formData.name}：${toastMsg}`, toastLevel);
 
         } catch (e: any) {
-            setBatchProgress(`Error: ${e.message}`);
+            addToast(`批量总结失败: ${e.message}（已保存 ${savedCount} 天）`, 'error');
+        } finally {
             setIsBatchProcessing(false);
-            setShowBatchModal(false);
-            addToast(`批量总结失败: ${e.message}`, 'error');
+            if (editingIdRef.current === targetId) setShowBatchModal(false);
         }
     };
 

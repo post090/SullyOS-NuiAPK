@@ -16,6 +16,49 @@ describe('通知前必须确认消息/定时任务已提交', () => {
         }
         expect(await DB.getScheduledDeliveryPlan()).toEqual({ dueCharacters: new Set(), nextDueAt: Infinity });
     });
+    it('两个窗口同时投递只入库一次，按到点顺序呈现，迟来的队列副本不重复提醒', async () => {
+        const charId = 'schedule-race';
+        const later = { id: 'a-later', charId, content: '回家', dueAt: 2, createdAt: 1 };
+        const earlier = { ...later, id: 'z-earlier', content: '出门', dueAt: 1 };
+        const future = { ...later, id: 'future', dueAt: Date.now() + 600_000 };
+        const other = { ...later, id: 'other', charId: 'other' };
+        for (const item of [later, earlier, future, other]) await DB.saveScheduledMessage(item);
+        try {
+            const runs = await Promise.all([DB.deliverDueScheduledMessages(charId), DB.deliverDueScheduledMessages(charId)]);
+            expect(runs.map(run => run.length).sort()).toEqual([0, 2]);
+            expect(runs.flat()).toEqual([earlier, later]);
+            expect(await DB.getDueScheduledMessages(other.charId)).toEqual([other]);
+            expect((await DB.getScheduledDeliveryPlan()).nextDueAt).toBe(future.dueAt);
+            await DB.saveScheduledMessage(earlier);
+            expect(await DB.deliverDueScheduledMessages(charId)).toEqual([]);
+            expect(await DB.getDueScheduledMessages(charId)).toEqual([]);
+            const saved = await DB.getMessagesByCharId(charId, true);
+            expect(saved.map(m => [m.content, m.metadata?.deliveryId])).toEqual([
+                ['出门', 'scheduled/z-earlier'], ['回家', 'scheduled/a-later'],
+            ]);
+        } finally {
+            for (const item of [later, earlier, future, other]) await DB.deleteScheduledMessage(item.id);
+        }
+    });
+
+    it('移出队列时中断，聊天和待发列表一起回滚，恢复后只送一次', async () => {
+        const charId = 'schedule-crash';
+        const item = { id: 'crash', charId, content: '出门啦', dueAt: 1, createdAt: 1 };
+        await DB.saveScheduledMessage(item);
+        const remove = IDBObjectStore.prototype.delete;
+        const spy = vi.spyOn(IDBObjectStore.prototype, 'delete').mockImplementation(function (this: IDBObjectStore, key) {
+            const request = remove.call(this, key);
+            if (this.name === 'scheduled_messages') request.addEventListener('success', () => this.transaction.abort());
+            return request;
+        });
+        await expect(DB.deliverDueScheduledMessages(charId)).rejects.toThrow();
+        spy.mockRestore();
+        expect(await DB.getMessagesByCharId(charId, true)).toEqual([]);
+        expect(await DB.getDueScheduledMessages(charId)).toEqual([item]);
+        expect(await DB.deliverDueScheduledMessages(charId)).toEqual([item]);
+        expect(await DB.getMessagesByCharId(charId, true)).toHaveLength(1);
+    });
+
     it('定时任务写入事务中止时不能报告成功', async () => {
         await openDB();
         const originalPut = IDBObjectStore.prototype.put;

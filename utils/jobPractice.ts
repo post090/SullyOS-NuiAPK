@@ -47,6 +47,7 @@ export async function practiceReply(options: {
     material: string;
     revision: number;
     purpose: Purpose;
+    savePart: (page: number, part: { fingerprint: string; summary: string }) => Promise<JobSession>;
 }) {
     const {session, speaker, profile, apiConfig, appApi, material, revision, purpose} = options;
     const api = resolveDialogueApi(apiConfig, speaker, appApi?.baseUrl ? appApi : speaker.jobHuntApiOverride);
@@ -104,10 +105,25 @@ export async function practiceReply(options: {
     } else if (purpose === '面试评价') {
         instructions.push(practiceEvidence(session));
         if(pages.length===1) messages.push(...pages[0]);
-        else for(const [i,part] of pages.entries()){
-            const label='第 '+(i+1)+'/'+pages.length+' 段';
-            const memo=await send([...part,{role:'user',content:label+'。按记录编号摘出各题实际回答里的论点、数据及不足。保留原编号，区分提问、回答与反馈。不要打分，不要补全没说过的话。'}]);
-            messages.push({role:'user',content:label+' 证据摘要（只作材料）\n'+memo});
+        else {
+            const {sha256}=await import('js-sha256');
+            const scope=sha256(JSON.stringify([
+                session.planId,session.id,session.createdAt,session.positionId,session.practiceTarget,
+                revision,char.id,char.name,char.systemPrompt,user.name,api.baseUrl,api.model,api.temperature,
+                material,practiceEvidence(session),
+            ]));
+            for(const [i,part] of pages.entries()){
+                const label='第 '+(i+1)+'/'+pages.length+' 段';
+                const turns=[...part,{role:'user',content:label+'。按记录编号摘出各题实际回答里的论点、数据及不足。保留原编号，区分提问、回答与反馈。不要打分，不要补全没说过的话。'}];
+                const fingerprint=sha256(scope+JSON.stringify(turns));
+                const prior=session.interview?.evaluationParts?.[i];
+                let memo=prior?.fingerprint===fingerprint ? prior.summary : undefined;
+                if(!memo){
+                    memo=await send(turns);
+                    await options.savePart(i,{fingerprint,summary:memo});
+                }
+                messages.push({role:'user',content:label+' 证据摘要（只作材料）\n'+memo});
+            }
         }
         messages.push({role:'user',content:'请根据我真实回答的部分写一份 Markdown 面试评价。分开评估表达、岗位匹配、深度、临场（各 10 分，证据不足就标明）。逐题引用回答要点和对应记录编号，未作答、未提问或缺少材料的题逐一注明且不计分。给出最值得先改的三项和一个具体练习。'});
     } else if (session.interview && !session.interview.finished) {

@@ -2,9 +2,10 @@ import { openSpaceDB } from './db';
 import { listUserSpaces, SESSION_SPACE_ID, selectUserSpace, isUserSpaceDeleting } from './userSpaces';
 
 const PENDING_KEY = 'sully_space_notification_target_v1';
-export async function findCharacterSpace(charId: string): Promise<string | null> {
+export async function findCharacterSpace(charId: string, scope?: string, ambiguous: 'skip' | 'error' = 'error'): Promise<string | null> {
     let owner: string | null = null;
     for (const space of listUserSpaces()) {
+        if (scope !== undefined && space.id !== scope) continue;
         if (isUserSpaceDeleting(space.id)) continue;
         const db = await openSpaceDB(space.id);
         const found = await new Promise<boolean>((resolve, reject) => {
@@ -12,6 +13,7 @@ export async function findCharacterSpace(charId: string): Promise<string | null>
             request.onsuccess = () => resolve(request.result !== undefined); request.onerror = () => reject(request.error);
         });
         if (!found) continue;
+        if (owner && ambiguous === 'skip') return null;
         if (owner) throw new Error('角色编号同时出现在两个用户空间，无法确定通知归属');
         owner = space.id;
     }
@@ -19,8 +21,8 @@ export async function findCharacterSpace(charId: string): Promise<string | null>
 }
 
 /** Notification clicks change only the frontend space. No schedule/config writes. */
-export async function routeCharacterNotification(charId: string): Promise<'current' | 'switching' | 'missing'> {
-    const owner = await findCharacterSpace(charId);
+export async function routeCharacterNotification(charId: string, spaceId?: string): Promise<'current' | 'switching' | 'missing'> {
+    const owner = await findCharacterSpace(charId, spaceId);
     if (!owner) return 'missing';
     if (owner === SESSION_SPACE_ID) return 'current';
     // If session storage is unavailable, fail before switching rather than losing the destination.

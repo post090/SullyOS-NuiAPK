@@ -77,7 +77,7 @@ function positionFields(p:JobPosition):Row{
 function sessionFields(s:JobSession):Row {
     return {...fields(s,'id charId topic positionId title createdAt updatedAt'),
         messages:s.messages.map(m=>fields(m,'role content ts')),
-        interview:s.interview&&{...fields(s.interview,'currentIndex finished evaluationIndex'),questions:strings(s.interview.questions)},
+        interview:s.interview&&{...fields(s.interview,'currentIndex finished evaluationIndex expressionReview'),questions:strings(s.interview.questions)},
         practiceTarget:s.practiceTarget&&fields(s.practiceTarget,'kind resumeId positionId mode extraPrompt'),
         pendingReview:s.pendingReview&&noteFields(s.pendingReview)};
 }

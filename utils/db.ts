@@ -307,6 +307,35 @@ function clearStaleMessageCursor(msg:Pick<Message,'charId'|'groupId'>,id:number)
     } catch { /* 持久化已成功，设备可能禁止写本地偏好。 */ }
 }
 
+function writeMessageOnce(
+    tx: IDBTransaction,
+    deliveryId: string,
+    msg: Omit<Message, 'id' | 'timestamp'> & { timestamp?: number },
+    done: (id: number, inserted: boolean) => void,
+) {
+    const store = tx.objectStore(STORE_MESSAGES);
+    const insert = () => {
+        const request = store.add({ ...msg, timestamp: msg.timestamp ?? Date.now(), metadata: { ...msg.metadata, deliveryId } });
+        request.onsuccess = () => {
+            const id = request.result as number;
+            clearStaleMemoryMirror(tx, msg.charId, id);
+            done(id, true);
+        };
+    };
+    if (store.indexNames.contains('charId_deliveryId')) {
+        const lookup = store.index('charId_deliveryId').getKey([msg.charId, deliveryId]);
+        lookup.onsuccess = () => lookup.result === undefined ? insert() : done(lookup.result as number, false);
+        return;
+    }
+    const previous = store.index('charId').openCursor(IDBKeyRange.only(msg.charId), 'prev');
+    previous.onsuccess = () => {
+        const cursor = previous.result;
+        if (!cursor) insert();
+        else if (cursor.value.metadata?.deliveryId === deliveryId) done(cursor.value.id, false);
+        else cursor.continue();
+    };
+}
+
 function matchesDiaryCard(msg: Message, entry: DiaryEntry) {
     return msg.charId === entry.charId && msg.type === 'score_card' && msg.metadata?.source === 'journal-exchange'
         && msg.metadata.scoreCard?.type === 'diary_card' && msg.metadata.scoreCard.date === entry.date;
@@ -1561,35 +1590,16 @@ export const DB = {
   /** One persisted message per logical delivery, including retries after a tab closes. */
   saveMessageOnce: async (deliveryId: string, msg: Omit<Message, 'id' | 'timestamp'> & { timestamp?: number }): Promise<number> => {
     const db = await openDB();
-    return new Promise((resolve, reject) => {
-      const tx = db.transaction([STORE_MESSAGES, STORE_ASSETS], 'readwrite');
-      const store = tx.objectStore(STORE_MESSAGES);
-      let savedId = 0;
-      let inserted = false;
-      const indexed = store.indexNames.contains('charId_deliveryId');
-      const cursorRequest = store.index(indexed ? 'charId_deliveryId' : 'charId').openCursor(
-        IDBKeyRange.only(indexed ? [msg.charId, deliveryId] : msg.charId), 'prev',
-      );
-      cursorRequest.onsuccess = () => {
-        const cursor = cursorRequest.result;
-        if (cursor) {
-          if (cursor.value.metadata?.deliveryId === deliveryId) { savedId = cursor.value.id; return; }
-          cursor.continue(); return;
-        }
-        const request = store.add({ ...msg, timestamp: msg.timestamp ?? Date.now(), metadata: { ...msg.metadata, deliveryId } });
-        request.onsuccess = () => {
-          savedId = request.result as number;
-          inserted = true;
-          clearStaleMemoryMirror(tx, msg.charId, savedId);
-        };
-      };
-      tx.oncomplete = () => {
-        if(inserted)clearStaleMessageCursor(msg,savedId);
-        resolve(savedId);
-      };
-      tx.onerror = () => reject(tx.error);
-      tx.onabort = () => reject(tx.error || new Error('消息未能保存'));
+    const tx = db.transaction([STORE_MESSAGES, STORE_ASSETS], 'readwrite');
+    let savedId = 0;
+    let inserted = false;
+    writeMessageOnce(tx, deliveryId, msg, (id, isNew) => {
+        savedId = id;
+        inserted = isNew;
     });
+    await transactionDone(tx, 'saveMessageOnce');
+    if (inserted) clearStaleMessageCursor(msg, savedId);
+    return savedId;
   },
 
   /**
@@ -2896,6 +2906,35 @@ export const DB = {
       });
   },
 
+  deliverDueScheduledMessages: async (charId: string): Promise<ScheduledMessage[]> => {
+      const db = await openDB();
+      const tx = db.transaction([STORE_SCHEDULED, STORE_MESSAGES, STORE_ASSETS], 'readwrite');
+      const queue = tx.objectStore(STORE_SCHEDULED);
+      const request = queue.index('charId').getAll(IDBKeyRange.only(charId));
+      const delivered: ScheduledMessage[] = [];
+      let firstId: number | undefined;
+      request.onsuccess = () => {
+          const now = Date.now();
+          const due = (request.result as ScheduledMessage[])
+              .filter(m => m.dueAt <= now)
+              .sort((a, b) => a.dueAt - b.dueAt || a.createdAt - b.createdAt);
+          for (const item of due) {
+              writeMessageOnce(tx, `scheduled/${item.id}`, {
+                  charId, role: 'assistant', type: 'text', content: item.content,
+              }, (id, inserted) => {
+                  queue.delete(item.id);
+                  if (inserted) {
+                      firstId ??= id;
+                      delivered.push(item);
+                  }
+              });
+          }
+      };
+      await transactionDone(tx, 'deliverDueScheduledMessages');
+      if (firstId !== undefined) clearStaleMessageCursor({ charId }, firstId);
+      return delivered;
+  },
+
   getDueScheduledMessages: async (charId: string): Promise<ScheduledMessage[]> => {
       const db = await openDB();
       return new Promise((resolve, reject) => {
@@ -3250,7 +3289,7 @@ export const DB = {
 
   updatePractice: async (base: JobSession, change: PracticeUpdate) => updatePractice(await openDB(), base, change),
   saveCallPractice: async (session: JobSession & {planId: string}) => saveCallPractice(await openDB(), session),
-  commitJobReview: async (id: string, callPlanId?: string) => commitJobReview(await openDB(), id, callPlanId),
+  commitJobReview: async (id: string, callPlanId?: string, revision?: number) => commitJobReview(await openDB(), id, callPlanId, revision),
   getJobSessions: async (planId?: string) =>
       (await listPlanItems<JobSession>(await openDB(), STORE_JOB_SESSIONS, planId)).sort((a, b) => b.updatedAt - a.updatedAt),
   saveJobSession: async (row: JobSession, check?: JobWriteCheck) =>

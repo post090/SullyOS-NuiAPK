@@ -3269,6 +3269,8 @@ export interface JobSession {
         currentIndex: number;
         finished: boolean;
         evaluationIndex?: number;
+        expressionReview?: string;
+        evaluationParts?: { fingerprint: string; summary: string }[];
     };
     /** 模拟练习目标（C4 面试与岗位解耦）：综合/岗位库任选 + 语音两档 + 附加提示词；positionId 允许空 */
     practiceTarget?: {
