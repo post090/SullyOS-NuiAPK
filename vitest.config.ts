@@ -23,6 +23,7 @@ export default defineConfig({
       'hooks/useCharacterRecord.test.tsx',
       'worker/**/*.test.{ts,mjs}',
       'scripts/**/*.test.ts',
+      'native/windows/phone/**/*.test.ts',
       // 3D 小人模型与动作的检查，命名沿用美术目录的 -qa
       'art/**/*-qa.ts',
     ],

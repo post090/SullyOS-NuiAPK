@@ -41,6 +41,10 @@ try {
     pnpm dlx @tauri-apps/cli@2.13.1 build --bundles nsis --config $config
     $bundles=@(Get-ChildItem -Path src-tauri/target/release/bundle/nsis -Filter "*_$($version)_x64-setup.exe" -File)
     if($bundles.Count -ne 1){throw 'Expected a single x64 NSIS installer for the current version'}
+    $identity=$bundles[0].VersionInfo
+    if($identity.ProductName -cne 'SullyOS' -or $identity.FileDescription -cne 'SullyOS' -or $identity.ProductVersion -ne $version){
+        throw 'Installer identity check failed'
+    }
     $out=Join-Path $root "windows-output/$version"
     New-Item -ItemType Directory -Force -Path $out|Out-Null
     $name="SullyOS-$version-windows-x64.exe"

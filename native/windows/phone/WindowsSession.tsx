@@ -29,7 +29,7 @@ export default function WindowsSession(){
                 if(!ready())return send('busy');
                 void readActivePets().then(record=>{
                     if(!ready())send('busy');
-                    else if(!record?.active.some(id=>state.current.characters.some(c=>c.id===id)))send('no-pet');
+                    else if(!record?.enabled||!record.active.some(id=>state.current.characters.some(c=>c.id===id)))send('no-pet');
                     else send('dock');
                 },()=>send('read-error'));
             }

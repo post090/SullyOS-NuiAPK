@@ -40,7 +40,7 @@ if ((Get-FileHash -Algorithm SHA256 -LiteralPath $name).Hash -ne $hash) { throw 
 
 ```powershell
 rustup default stable-x86_64-pc-windows-msvc
-pwsh -NoProfile -File ./native/windows/build.ps1
+pwsh -NoProfile -File ./native/windows/build.ps1 -UseLockedCrates
 ```
 
 成品位于 `windows-output/版本号/`。调试独立分支时保留同一应用标识和 HTTPS 来源，避免 WebView2 切换本地资料目录。不要把个人地址、密钥、备份、Android 工程或真实会话提交到仓库。
