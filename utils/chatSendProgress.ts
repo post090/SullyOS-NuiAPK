@@ -52,6 +52,11 @@ export function beginChatSendProgress(charId: string, messageId: number | null) 
     return {
         sending: () => update('sending'),
         accepted: () => update('accepted'),
+        tracking: () => {
+            if (entries.get(charId)?.token !== token) return;
+            entries.delete(charId);
+            notify();
+        },
         failed: () => update('failed'),
         cancelled: () => update('cancelled'),
         // A local route has no cloud handoff. Keep its existing generation UI.

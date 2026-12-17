@@ -1323,7 +1323,7 @@ export function recordApiCall(input: {
 // 对话之后「API 调用记录」里聊天这一格就是空的，看着像调用凭空消失了。
 //
 // 同一条记录分两笔写（DB 层按 id 合并非空字段，见 appendApiCallLog）：
-//   1. 云端受理时先落一笔——那会儿只知道「发给谁、用哪个模型、发过去些什么」；
+//   1. 即时对话在提交前先落一笔，其他云端任务在受理时登记——那会儿只知道「发给谁、用哪个模型、发过去些什么」；
 //   2. 回复回来时把 Token 补上（云端随最后一条推送捎回来）。
 // 中间这段时间记录是 pending，界面上写「云端生成中」。
 
@@ -1333,7 +1333,21 @@ export const cloudApiCallLogId = (uuid: string): string => `cloud-${uuid}`;
 /** 云端即时对话附带的并发情绪评估在本地日志里的记录 id。 */
 export const cloudEmotionApiCallLogId = (uuid: string): string => `cloud-emotion-${uuid}`;
 
-/** 第一笔：云端收下了这一轮。 */
+const cloudWrites = new Map<string, Promise<void>>();
+export function flushCloudLogs(...ids: string[]) {
+    return ids.length ? Promise.all(ids.map(id => cloudWrites.get(id))) : Promise.all(cloudWrites.values());
+}
+function writeCloudLog(entry: Partial<ApiCallLogEntry> & {id: string}) {
+    const write = Promise.all([import('./db'), cloudWrites.get(entry.id)])
+        .then(([{DB}]) => DB.appendApiCallLog(entry))
+        .catch(() => {});
+    cloudWrites.set(entry.id, write);
+    void write.then(() => {
+        if (cloudWrites.get(entry.id) === write) cloudWrites.delete(entry.id);
+    });
+}
+
+/** 第一笔记录发起时间和请求归属。 */
 export function recordCloudApiCall(input: {
     id: string;
     route: ApiCallRoute;
@@ -1371,9 +1385,7 @@ export function recordCloudApiCall(input: {
             charName: meta.charName,
             purpose: meta.purpose,
         };
-        import('./db')
-            .then(({ DB }) => DB.appendApiCallLog(entry))
-            .catch(() => {});
+        writeCloudLog(entry);
     } catch {
         // 同 recordApiCall：记日志不能反过来影响这一轮对话
     }
@@ -1419,9 +1431,7 @@ export function settleCloudApiCall(input: {
             tokensPartial: input.tokensPartial || undefined,
             ...(input.cloudUsageAggregated ? { cloudUsageAggregated: true } : {}),
         };
-        import('./db')
-            .then(({ DB }) => DB.appendApiCallLog(patch))
-            .catch(() => {});
+        writeCloudLog(patch);
     } catch {
         // 同上
     }

@@ -87,6 +87,7 @@ import {DecorationTab} from '../components/chat/ChatDecorationPanel';
 import {ChatTrialControls, type ChatDecorationTrial} from '../components/chat/ChatDecorationTrial';
 import ChatAppearanceWardrobe from '../components/chat/ChatAppearanceWardrobe';
 import ChatInputArea from '../components/chat/ChatInputArea';
+import { chatTextDraft } from '../utils/chatTextDraft';
 import ConfirmDialog from '../components/os/ConfirmDialog';
 import Checkbox from '../components/os/Checkbox';
 import SelfHarmNoticeCard from '../components/chat/SelfHarmNoticeCard';
@@ -241,7 +242,9 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
     const [messages, setMessages] = useState<Message[]>([]);
     // 即时对话：这一轮已经交给云端、还没等到回复。它跟 isTyping 不一样——生成不在这台
     // 设备上跑，所以要扛得住关页面重开（记录落在 localStorage，见 amsgInstantChat）。
-    const [instantChatPending, setInstantChatPending] = useState(false);
+    const [instantRound, setInstantRound] = useState<ReturnType<typeof getInstantChatPending>>(null);
+    const instantChatPending = !!instantRound && instantRound.charId === activeCharacterId;
+    const checkingReceipt = instantChatPending && (instantRound.unconfirmed || instantRound.queryFailed) && sendProgress?.phase !== 'sending';
     const [totalMsgCount, setTotalMsgCount] = useState(0);
     const [visibleCount, setVisibleCount] = useState(30);
     const [windowedFocusMsgId, setWindowedFocusMsgId] = useState<number | null>(null);
@@ -251,7 +254,14 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
     // 初值 false 让首次打开也是淡入、且不会有"先显示再变透明"的闪烁。
     // 角色切换「登场」过场是否显示。切换/进入角色时由 useLayoutEffect 在绘制前置真，覆盖住加载、避免闪到新聊天。
     const [showEntry, setShowEntry] = useState(false);
-    const [input, setInput] = useState('');
+    const composer = useMemo(() => chatTextDraft(`chat_draft_${activeCharacterId}`), [activeCharacterId]);
+    const draft = useSyncExternalStore(composer.subscribe, composer.snapshot, composer.snapshot);
+    const { input } = draft;
+    const { setReplyTarget, replyToCheck } = composer;
+    const replyTarget = replyToCheck === undefined ? draft.replyTarget : null;
+    useEffect(() => {
+        if (replyToCheck !== undefined) void composer.resolveReply(replyToCheck, DB.getMessageById, !!char?.hideSystemLogs);
+    }, [composer, replyToCheck, char?.hideSystemLogs]);
     const [isInputFocused, setIsInputFocused] = useState(false);
     const [showPanel, setShowPanel] = useState<'none' | 'actions' | 'emojis' | 'chars' | 'voice'>('none');
     const [collaborationOpen, setCollaborationOpen] = useState(false);
@@ -302,9 +312,6 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
     const soundSyncRef = useRef<{ charId: string | null; maxId: number | null; lastAt: number | null }>({ charId: null, maxId: null, lastAt: null });
     // 回合去重阈值：气泡间最大间隔 = clamp(字数×50,500,2000)=2s，取 3s 安全合并同一轮，跨轮(LLM 延迟)一般远大于此。
     const SOUND_ROUND_GAP_MS = 3000;
-
-    // Reply Logic
-    const [replyTarget, setReplyTarget] = useState<Message | null>(null);
 
     const [modalType, setModalType] = useState<'none' | 'transfer' | 'chat-settings' | 'message-options' | 'edit-message' | 'delete-emoji' | 'delete-category' | 'add-category' | 'history-manager' | 'memory-line-calibration' | 'archive-settings' | 'archive-legacy-warning' | 'prompt-editor' | 'category-options' | 'category-visibility' | 'emoji-options' | 'rename-emoji' | 'rename-category' | 'schedule' | 'chrome-css' | 'chrome-sound' | 'memory-vectorize-confirm' | 'memory-vectorize-result'>('none');
     // 「聊天装扮」悬浮态：不走全屏 modal——圆气泡挂在聊天上，点开小面板边看真聊天边调。
@@ -559,7 +566,6 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
         () => homePhone?HOME_PHONE_BUBBLES:liveTrial?.bubble ?? resolveChatTheme(currentThemeId, customThemes, PRESET_THEMES),
         [currentThemeId, customThemes,!!homePhone,liveTrial?.bubble],
     );
-    const draftKey = `chat_draft_${activeCharacterId}`;
     const scrollKey = `chat_scroll_${activeCharacterId}`;
 
     const loadSavedChatViewport = useCallback((): { top: number; visibleCount?: number; lastId?: number | null } | null => {
@@ -614,11 +620,11 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
     }, [saveCurrentScrollTop]);
     useEffect(() => {
         const refresh = (event: Event) => {
-            if ((event as CustomEvent).detail === activeCharacterId) setInput(localStorage.getItem(draftKey) || '');
+            if ((event as CustomEvent).detail === activeCharacterId) composer.reload();
         };
         window.addEventListener('desktop-pet-chat-draft', refresh);
         return () => window.removeEventListener('desktop-pet-chat-draft', refresh);
-    }, [activeCharacterId, draftKey]);
+    }, [activeCharacterId, composer]);
 
     // Filter categories and emojis by active character's visibility (used for both AI prompt and UI)
     const visibleCategories = useMemo(() => categories.filter(cat => {
@@ -662,7 +668,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
     // 这个 CustomEvent 只在本标签页内派发；别的标签页销账走下面那个 storage 监听
     //（搜 AMSG_INSTANT_CHAT_PENDING_LS_KEY）。
     useEffect(() => {
-        const sync = () => setInstantChatPending(!!activeCharacterId && !!getInstantChatPending(activeCharacterId));
+        const sync = () => setInstantRound(activeCharacterId ? getInstantChatPending(activeCharacterId) : null);
         sync();
         window.addEventListener(AMSG_INSTANT_CHAT_PENDING_EVENT, sync);
         return () => window.removeEventListener(AMSG_INSTANT_CHAT_PENDING_EVENT, sync);
@@ -1333,7 +1339,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
                 const { messages: recent, totalCount } = await DB.getRecentMessagesWithCount(activeCharacterId, fetchLimit, accept);
                 if (activeCharIdRef.current !== charIdAtStart) return;
                 applyResult(recent, totalCount);
-            } catch { /* give up silently */ }
+            } catch { return false; }
         }
     }, [activeCharacterId]);
 
@@ -1359,8 +1365,6 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
             setVisibleCount(initialVisibleCount);
             reloadMessages(initialVisibleCount);
             loadEmojiData();
-            const savedDraft = localStorage.getItem(draftKey);
-            setInput(savedDraft || '');
             if (char) {
                 setSettingsContextLimit(char.contextLimit || 500);
                 setSettingsContextRangeMode(resolveContextRangeMode(char));
@@ -1390,7 +1394,6 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
             lastMsgIdRef.current = null;
             scrollThrottleRef.current = 0;
             setLastTokenUsage(null);
-            setReplyTarget(null);
             setSelectionMode(false);
             setSelectedMsgIds(new Set());
             setRetainRecentForVectorize(false);
@@ -1508,7 +1511,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
             // 严格按 key 过滤，别的 localStorage 变动（草稿、翻译开关等）一概不理。
             if (e.key !== AMSG_INSTANT_CHAT_PENDING_LS_KEY) return;
             const charId = activeCharIdRef.current;
-            setInstantChatPending(!!charId && !!getInstantChatPending(charId));
+            setInstantRound(charId ? getInstantChatPending(charId) : null);
             if (charId) reloadMessages(visibleCountRef.current);
         };
         window.addEventListener('storage', onStorage);
@@ -1520,7 +1523,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
     useEffect(() => {
         if (!activeCharacterId || (activeApp !== AppID.Chat && !homePhone)) return;
         return subscribePageForeground(() => {
-            setInstantChatPending(!!getInstantChatPending(activeCharacterId));
+            setInstantRound(getInstantChatPending(activeCharacterId));
             if (!historyWindowRangeRef.current) void reloadMessages(visibleCountRef.current);
         });
     }, [activeCharacterId, activeApp, homePhone, reloadMessages]);
@@ -1537,9 +1540,11 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
     // 避免和 OSContext 双写.
 
     const handleInputChange = (val: string) => {
-        setInput(val);
-        if (val.trim()) localStorage.setItem(draftKey, val);
-        else localStorage.removeItem(draftKey);
+        try {
+            composer.edit(val);
+        } catch {
+            addToast('草稿未能保存，请勿关闭页面', 'error');
+        }
     };
 
     useLayoutEffect(() => {
@@ -1684,8 +1689,14 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
 
     // --- Actions ---
 
-    const sendText = async (customContent?: string, customType?: MessageType, metadata?: any, recording?: Blob, batch?: {first: boolean}) => {
+    const sendText = async (customContent?: string, customType?: MessageType, metadata?: any, recording?: Blob, batch?: {first: boolean}, onSaved?: () => void) => {
         if (!char || (!input.trim() && !customContent)) return;
+        const typed = onSaved !== undefined;
+        if (typed && (composer.snapshot() !== draft || activeCharIdRef.current !== char.id)) return;
+        if (typed && replyToCheck !== undefined) {
+            addToast(composer.replyError ? '请先取消或更换引用' : '正在读取引用', 'info');
+            return;
+        }
         // 只累加内存里的计数，这里不发任何请求；页面切走时才按区间报一次。见 utils/analytics.ts
         noteMessageSent();
         // 借用户"发送"这个手势解锁音频上下文，好让稍后 AI 回复时的白框提示音能顺利播放（移动端自动播放策略）。
@@ -1712,7 +1723,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
         // 用户手打"麦请求"三个字 → 等价于点击麦克风按钮 (拉起麦当劳菜单)
         // 不落库, 跟按钮点击行为完全一致, 避免出现"banner 在但菜单没拉起"的诡异状态
         if (!customContent && type === 'text' && text === MCD_ACTIVATE_TRIGGER) {
-            setInput(''); localStorage.removeItem(draftKey);
+            handleInputChange('');
             if (!isMcdConfigured()) {
                 addToast('请先到设置 → 麦当劳 启用并填入 MCP Token', 'info');
                 return;
@@ -1725,18 +1736,16 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
 
         // 用户手打"瑞一杯" → 激活角色瑞幸点单模式 (注入提示词+工具+定位, 角色自己点)
         if (!customContent && type === 'text' && text === LUCKIN_ACTIVATE_TRIGGER) {
-            setInput(''); localStorage.removeItem(draftKey);
+            handleInputChange('');
             activateLuckin();
             return;
         }
         if (!customContent && type === 'text' && text === LUCKIN_DEACTIVATE_TRIGGER) {
-            setInput(''); localStorage.removeItem(draftKey);
+            handleInputChange('');
             deactivateLuckin();
             return;
         }
 
-        if (!customContent) { setInput(''); localStorage.removeItem(draftKey); }
-        
         // 图片 / 表情消息存的是短令牌，图片二进制单独躺在 blob_assets 里，省掉 base64 那 ~33%
         // 的膨胀。同一张图之前存过就直接复用它的令牌；转不动时原样还回这条 data URL，图不会丢。
         // http 外链（网络表情）和已经是令牌的值都原样通过。
@@ -1768,11 +1777,13 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
                 content: buildReplySnapshotContent(replyTarget),
                 name: replyTarget.role === 'user' ? '我' : char.name
             };
-            setReplyTarget(null);
+            if (!typed) setReplyTarget(null);
         }
 
         const jobMaterial = !!char.jobHuntEnabled && !homePhone && !liveTrial && isJobMaterial(type, text, msgPayload.replyTo ? replyTarget ?? undefined : undefined);
-        const savedUserMsgId = await DB.saveMessage(msgPayload, recording ? { blob: recording, originalText: text } : undefined, jobMaterial);
+        const save = () => DB.saveMessage(msgPayload, recording ? { blob: recording, originalText: text } : undefined, jobMaterial);
+        const savedUserMsgId = typed ? await composer.submit(draft, save, onSaved) : await save();
+        if (savedUserMsgId === undefined) return;
 
         // 用户主动发消息 → 清零该角色的"无回应计数"（节制模式：用户回了就重新开始计数）
         if (char.id) resetNoResponseCount(char.id);
@@ -1937,7 +1948,10 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
 
         if (!batch) {
             // 自动回复模式下允许连续挑表情，用户主动收起加号等面板后才计时。
-            await reloadMessages(visibleCountRef.current);
+            if (typed && activeCharIdRef.current !== char.id) return true;
+            const refreshed = await reloadMessages(visibleCountRef.current);
+            if (typed && activeCharIdRef.current !== char.id) return true;
+            if (typed && refreshed === false) addToast('消息已保存，刷新失败，请重新打开会话', 'error');
             if (!inputPreferences.autoReply) setShowPanel('none');
         }
         return true;
@@ -1947,12 +1961,16 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
         // 只在 iOS 安装包里生效。只看用户在输入框里亲手打的字；只在本机判断，结果不进记录、不发给模型、不埋点。
         if (IS_IOS_PACKAGE && customContent === undefined && customType === undefined && !isSelfHarmNoticeDismissed() && matchesSelfHarmIntent(input)) setShowSelfHarmNotice(true);
         const finish = autoReply.beginSend(char?.id || null);
+        let saved = false;
+        const onSaved = customContent === undefined && customType === undefined ? () => { saved = true; } : undefined;
         try {
-            const sent = await sendText(customContent, customType, metadata, recording);
+            const sent = await sendText(customContent, customType, metadata, recording, undefined, onSaved);
             finish(sent === true && (!customType || ['text', 'image', 'emoji'].includes(customType)));
         } catch (error) {
-            finish(false);
-            throw error;
+            finish(saved);
+            if (!onSaved) throw error;
+            addToast(saved ? '消息已保存，后续处理失败，请勿重发'
+                : composer.storageWarning ? '发送失败，草稿仅在本页保留' : '发送失败，已保留草稿', 'error');
         }
     };
 
@@ -3510,7 +3528,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
             metadata: { ...message.metadata, senderName: message.role === 'user' ? '我' : char.name }
         });
         trackEvent('引用回复一条消息');
-    }, [char?.name]);
+    }, [char?.name, setReplyTarget]);
 
     const handleReplyMessage = () => {
         if (!selectedMessage) return;
@@ -4166,7 +4184,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
     }), [pickerEmojis, activeCategory]);
 
     // Memoize ChatInputArea callbacks
-    const handleSendCallback = useCallback(() => handleSendText(), [char, input, replyTarget, inputPreferences]);
+    const handleSendCallback = useCallback(() => handleSendText(), [char, draft, inputPreferences]);
     const toggleVoicePanel = useCallback(() => setShowPanel(panel => panel === 'voice' ? 'none' : 'voice'), []);
     const sendVoiceRef = useRef<(text: string, blob?: Blob) => Promise<void>>(async () => {});
     sendVoiceRef.current = async (text, blob) => {
@@ -4664,7 +4682,10 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
                     <div className="flex items-end gap-3 px-3 mb-6 animate-fade-in">
                         <button type="button" onClick={openCharacterProfile} aria-label={`查看${char.name}的角色名片`} className="shrink-0"><TokenImg value={char.avatar} className={chatPendingAvatarClass} /></button>
                         <div className="bg-white px-4 py-3 rounded-2xl shadow-sm">
-                            {inboxStatus ? (
+                            {checkingReceipt ? (
+                                <button type="button" className="rounded-lg px-1.5 py-1 text-xs text-slate-600 hover:bg-slate-50 focus-visible:ring-2 focus-visible:ring-primary active:bg-slate-100"
+                                    onClick={() => setShowActiveMsg2Modal(true)}>后台接收待确认，查看进度</button>
+                            ) : inboxStatus ? (
                                 <div role="status" className="flex items-center gap-2 text-xs text-slate-500 font-medium">
                                     <span className="h-3 w-3 shrink-0 rounded-full border-2 border-slate-300 border-t-slate-500 animate-spin" aria-hidden="true" />
                                     {inboxStatus}
@@ -4737,6 +4758,20 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
                               结束
                             </button>
                         </div>
+                    </div>
+                )}
+                {(composer.count > 0 || composer.storageWarning || replyToCheck !== undefined) && (
+                    <div className="flex flex-wrap items-center gap-2 px-4 py-1 bg-slate-50 border-b border-slate-200 text-xs text-slate-600">
+                        {composer.storageWarning && <span role="alert" className="text-red-600">{composer.storageWarning}</span>}
+                        {replyToCheck !== undefined && <>
+                            <span role="status">{composer.replyError || '正在读取引用'}</span>
+                            <button type="button" onClick={() => setReplyTarget(null)}
+                                className="rounded-full bg-slate-100 px-3 py-1.5 hover:bg-slate-200 focus-visible:ring-2 focus-visible:ring-primary">取消引用</button>
+                        </>}
+                        {composer.count > 0 && <button type="button" onClick={() => composer.cycle()}
+                            className="ml-auto rounded-full bg-slate-100 px-3 py-1.5 hover:bg-slate-200 focus-visible:ring-2 focus-visible:ring-primary">
+                            {input || replyTarget || replyToCheck !== undefined ? '切换草稿' : '取回草稿'}（{composer.count}）
+                        </button>}
                     </div>
                 )}
                 {replyTarget && (

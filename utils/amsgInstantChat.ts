@@ -36,6 +36,7 @@ import {
   cloudApiCallLogId,
   cloudEmotionApiCallLogId,
   recordCloudApiCall,
+  flushCloudLogs,
   settleCloudApiCall,
 } from './apiCallLog';
 import { announceEmotionDone } from './chatGenEvents';
@@ -47,6 +48,8 @@ import { isWorkerReachableUrl } from './amsgToolPack';
 import type { AmsgSarModuleSnapshot } from './vrWorld/sarEnvelopeCore';
 
 const HEADER = '[AmsgInstantChat]';
+import { findInstantChatByAnchor, getInstantChatRound, listInstantChatReconciliations, updateInstantChatRound } from './instantChatPending';
+export { findInstantChatByAnchor, getInstantChatRound, listInstantChatReconciliations };
 
 /** 还欠着回复时，前台每隔这么久去云端点名问一次任务状态。不到明确报错不放弃。 */
 export const INSTANT_CHAT_STATUS_CHECK_INTERVAL_MS = 60_000;
@@ -124,7 +127,7 @@ const readStagedNotices = (): StagedNoticesMap => {
       const record = value as Partial<StagedNotices> | null;
       if (record && typeof record.uuid === 'string' && Array.isArray(record.ids)) {
         const ids = record.ids.filter((id): id is string => typeof id === 'string' && !!id);
-        if (ids.length) result[charId] = { charId, uuid: record.uuid, ids };
+        if (ids.length) result[record.uuid] = { charId: record.charId ?? charId, uuid: record.uuid, ids };
       }
     }
     return result;
@@ -141,29 +144,25 @@ const writeStagedNotices = (map: StagedNoticesMap) => {
   } catch { /* 见上 */ }
 };
 
-/**
- * 记一笔「这几条回执跟着 uuid 这一轮上云了，还没销账」。同角色只留最新一轮：
- * 连发时新那一轮会把老回执连同新的一起重新注入（它们还没被标记告知过）。
- */
+/** 同角色连发时，上一轮仍可能送到。 */
 export const stageInstantChatExpiredNotices = (charId: string, uuid: string, ids: string[]): void => {
   const kept = ids.filter(Boolean);
   const map = readStagedNotices();
-  if (kept.length === 0) delete map[charId];
-  else map[charId] = { charId, uuid, ids: kept };
+  if (kept.length === 0) delete map[uuid];
+  else map[uuid] = { charId, uuid, ids: kept };
   writeStagedNotices(map);
 };
 
 /** 这个角色此刻欠着哪一轮的哪几条回执（没有 = null）。排查和测试用。 */
 export const getStagedInstantChatExpiredNotices = (charId: string): StagedNotices | null =>
-  readStagedNotices()[charId] ?? null;
+  Object.values(readStagedNotices()).reverse().find(p => p.charId === charId) ?? null;
 
 /** 从台账里取出并删掉这一轮的记录；uuid 对不上（已经是新一轮了）返回空数组、不动记录。 */
 const popStagedNotices = (charId: string, uuid?: string): string[] => {
   const map = readStagedNotices();
-  const record = map[charId];
-  if (!record) return [];
-  if (uuid && record.uuid !== uuid) return [];
-  delete map[charId];
+  const record = uuid ? map[uuid] : getStagedInstantChatExpiredNotices(charId);
+  if (!record || record.charId !== charId) return [];
+  delete map[record.uuid];
   writeStagedNotices(map);
   return record.ids;
 };
@@ -178,8 +177,9 @@ const popStagedNotices = (charId: string, uuid?: string): string[] => {
  * 返回真正销掉的 id（没有可销的返回空数组）。写库失败只 warn：台账已经取走，
  * 最坏情况是这几条回执下轮再说一遍，比反复销不掉卡住整条路强。
  */
-export const settleInstantChatExpiredNotices = async (charId: string, uuid?: string): Promise<string[]> => {
-  const ids = popStagedNotices(charId, uuid);
+export const settleInstantChatExpiredNotices = async (charId: string, uuid?: string, submittedIds?: string[]): Promise<string[]> => {
+  const staged = popStagedNotices(charId, uuid);
+  const ids = submittedIds ?? staged;
   if (ids.length === 0) return [];
   try {
     await ActiveMsgStore.markExpiredNoticesNotified(charId, ids);
@@ -486,19 +486,22 @@ export const announceInstantChatRoute = (detail: InstantChatRouteDetail): void =
 export interface InstantChatSendResult {
   ok: boolean;
   uuid?: string;
+  unconfirmed?: boolean;
+  needsWorkerUpdate?: boolean;
   /** 失败时给用户看的整句（已经是能照着做的话）。 */
   error?: string;
 }
 
 /**
- * 把这一轮交给云端。**只有 202 才算发出去**，别的一律 ok:false，由调用方明确报错、
- * 允许重发，绝不悄悄退回本地生成。
+ * ok 表示本机已接管这一轮。受理回包丢失时只查原任务，不再提交。
  *
  * 连发两条时带上一条还没销账的 uuid：包装层会尽力取消那条未认领的任务，两句话合成
  * 一次回复。上一条已经在跑了（取消不掉）也不影响这一条，最多两句相近的回复。
  */
 export const sendInstantChatTurn = async (params: {
   jobTask?: AmsgInstantChatPending['jobTask'];
+  anchorId?: AmsgInstantChatPending['anchorId'];
+  receipts?: AmsgInstantChatPending['receipts'];
   signal?: AbortSignal;
   char: CharacterProfile;
   chatMessages: Array<{ role: string; content: unknown }>;
@@ -532,13 +535,26 @@ export const sendInstantChatTurn = async (params: {
    */
   sarModule?: AmsgSarModuleSnapshot;
 }): Promise<InstantChatSendResult> => {
-  const supersedes = getInstantChatPending(params.char.id);
+  const charId = params.char.id;
+  if (params.anchorId !== undefined && findInstantChatByAnchor(charId, params.anchorId)) {
+    return { ok: false, error: '这条消息还在等待云端确认' };
+  }
+  const supersedes = getInstantChatPending(charId);
   const requestedUuid = crypto.randomUUID();
+  let posted = false;
+  let refused = false;
   const stopSending = () => {
     markReplyStopped(requestedUuid);
+    if (!posted) return;
+    const round = updateInstantChatRound(charId, requestedUuid, { stopped: true });
+    if (round) {
+      void releaseInstantReceipts(round);
+      settleCloudApiCall({ id: cloudApiCallLogId(requestedUuid), ok: false });
+      if (consumeEmotionEvalInFlight(requestedUuid)) settleCloudApiCall({ id: cloudEmotionApiCallLogId(requestedUuid), ok: false });
+    }
     const receipt = stageStoppedReplyReceipt(params.char.id, requestedUuid, Promise.resolve(''));
     void Promise.allSettled([
-      ActiveMsgClient.cancelTask(requestedUuid),
+      cancelStoppedInstantChat(charId, requestedUuid),
       receipt.then(text => ActiveMsgClient.writeClientStateValue(amsgStateNamespace(params.char.id),
         stoppedReplyKey(requestedUuid), JSON.stringify({ text }))),
     ]);
@@ -564,10 +580,44 @@ export const sendInstantChatTurn = async (params: {
     charName: params.char.name,
     purpose: '情绪评估',
   };
+  const recordCalls = (sendFailed: boolean) => {
+    recordCloudApiCall({
+      id: cloudApiCallLogId(requestedUuid),
+      route: 'cloud-instant-chat',
+      baseUrl: params.api.baseUrl,
+      model: params.api.model,
+      messages: params.chatMessages,
+      meta: logMeta, sendFailed,
+    });
+    if (params.emotionEval) {
+      if (!sendFailed) markEmotionEvalInFlight(requestedUuid);
+      const evalApi = params.emotionEval.api ?? params.api;
+      recordCloudApiCall({
+        id: cloudEmotionApiCallLogId(requestedUuid),
+        route: 'cloud-emotion-eval',
+        baseUrl: evalApi.baseUrl,
+        model: evalApi.model,
+        messages: [...params.chatMessages, { role: 'user', content: params.emotionEval.prompt }],
+        meta: emotionLogMeta, sendFailed,
+      });
+    }
+  };
   try {
     params.signal?.throwIfAborted();
-    const { uuid } = await ActiveMsgClient.sendInstantChat({
+    const result = await ActiveMsgClient.sendInstantChat({
       uuid: requestedUuid,
+      beforePost(clientTaskId) {
+        if (!posted) {
+          setInstantChatPending(charId, requestedUuid, Date.now(), params.char.name, params.jobTask,
+            { clientTaskId, anchorId: params.anchorId, receipts: params.receipts, unconfirmed: true });
+          posted = true;
+          recordCalls(false);
+        } else if (!getInstantChatRound(charId, requestedUuid) || isReplyStopped(requestedUuid)) {
+          throw replyAbortError();
+        }
+        refused = false;
+      },
+      onRefused() { refused = true; },
       signal: params.signal,
       char: params.char,
       chatMessages: params.chatMessages,
@@ -583,80 +633,40 @@ export const sendInstantChatTurn = async (params: {
       ...(params.emotionEval ? { emotionEval: params.emotionEval } : {}),
       ...(params.sarModule ? { sarModule: params.sarModule } : {}),
       ...(supersedes ? { supersedesUuid: supersedes.uuid } : {}),
+    }).catch(error => {
+      if (!posted || refused) throw error;
+      return { uuid: requestedUuid, unconfirmed: true };
     });
-    // A stop during POST still needs the accepted UUID so the remote task can be cancelled.
-    if (params.signal?.aborted) {
+    const unconfirmed = 'unconfirmed' in result;
+    const uuid = result.uuid;
+    const pending = 'clientTaskId' in result && uuid !== requestedUuid
+      ? await bindInstantChatReceipt(charId, uuid, result.clientTaskId)
+      : unconfirmed ? getInstantChatRound(charId, uuid)
+      : updateInstantChatRound(charId, requestedUuid, { unconfirmed: false });
+    if (params.signal?.aborted || pending?.stopped || isReplyStopped(requestedUuid)) {
       markReplyStopped(uuid);
-      await ActiveMsgClient.cancelTask(uuid);
+      await cancelStoppedInstantChat(charId, uuid);
       throw replyAbortError();
     }
-    // 先记待收再释放占位（finally），挡板的两个信号无缝交接，不留「都不认」的空窗。
-    setInstantChatPending(params.char.id, uuid, Date.now(), params.char.name, params.jobTask);
-    recordCloudApiCall({
-      id: cloudApiCallLogId(uuid),
-      route: 'cloud-instant-chat',
-      baseUrl: params.api.baseUrl,
-      model: params.api.model,
-      messages: params.chatMessages,
-      meta: logMeta,
-    });
-    if (params.emotionEval) {
-      markEmotionEvalInFlight(uuid);
-      const evalApi = params.emotionEval.api ?? params.api;
-      recordCloudApiCall({
-        id: cloudEmotionApiCallLogId(uuid),
-        route: 'cloud-emotion-eval',
-        baseUrl: evalApi.baseUrl,
-        model: evalApi.model,
-        messages: [...params.chatMessages, { role: 'user', content: params.emotionEval.prompt }],
-        meta: emotionLogMeta,
-      });
-    }
-    // 顶掉的那一轮也得收尾：客户端从这一刻起不再等它的回复了（云端把两句合成一次回，
-    // 它已经在跑的情况下顶不掉，但那份回复也认不回这条记录）。不收的话它会一直写着
-    // 「云端生成中」，直到 5 天后被裁掉。
-    if (supersedes) {
-      settleCloudApiCall({ id: cloudApiCallLogId(supersedes.uuid), ok: true, superseded: true });
-      if (consumeEmotionEvalInFlight(supersedes.uuid)) {
-        settleCloudApiCall({ id: cloudEmotionApiCallLogId(supersedes.uuid), ok: true, superseded: true });
-      }
-    }
     noteInstantChatRound();
-    return { ok: true, uuid };
+    return { ok: true, uuid, unconfirmed, ...('needsWorkerUpdate' in result && { needsWorkerUpdate: result.needsWorkerUpdate }) };
   } catch (error: any) {
-    if (params.signal?.aborted) {
-      // A response can be lost after the task was created. We still know which task to cancel.
-      await ActiveMsgClient.cancelTask(requestedUuid).catch(() => {});
-      throw error;
+    if (refused) {
+      clearInstantChatPending(charId, requestedUuid, supersedes?.uuid);
+      settleCloudApiCall({ id: cloudApiCallLogId(requestedUuid), ok: false });
+      if (consumeEmotionEvalInFlight(requestedUuid)) settleCloudApiCall({ id: cloudEmotionApiCallLogId(requestedUuid), ok: false });
+    }
+    if (params.signal?.aborted || isReplyStopped(requestedUuid) || error?.name === 'AbortError' && !posted) throw replyAbortError();
+    if (posted && !refused) {
+      // 已持久化的任务不能因本机后处理失败而变成可重发。
+      return { ok: true, uuid: requestedUuid, unconfirmed: true };
     }
     // 只报失败、只有事件名（跟送达端那几条同一条口径）：失败原因里带着 HTTP 状态和
     // 上游报文，不进上报。用户侧同一时刻已经有明确的报错提示，这里只记「发生过」。
     trackEvent('即时对话发送失败');
     noteInstantChatRound();
     noteInstantChatFailure();
-    // 没交上去的这一轮同样进记录：界面上那句报错关掉就没了，而日志里留得住——
-    // 交不上去往往跟这次要发的东西有多大有关，输入构成就在这条记录里。
-    recordCloudApiCall({
-      id: `cloud-send-failed-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-      route: 'cloud-instant-chat',
-      baseUrl: params.api.baseUrl,
-      model: params.api.model,
-      messages: params.chatMessages,
-      meta: logMeta,
-      sendFailed: true,
-    });
-    if (params.emotionEval) {
-      const evalApi = params.emotionEval.api ?? params.api;
-      recordCloudApiCall({
-        id: `cloud-emotion-send-failed-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-        route: 'cloud-emotion-eval',
-        baseUrl: evalApi.baseUrl,
-        model: evalApi.model,
-        messages: [...params.chatMessages, { role: 'user', content: params.emotionEval.prompt }],
-        meta: emotionLogMeta,
-        sendFailed: true,
-      });
-    }
+    if (!posted) recordCalls(true);
     const formattedErr = formatUnknownError(error, '即时对话发送失败');
     appendInstantTraceEntry({
       ts: new Date().toISOString(),
@@ -702,7 +712,7 @@ export const settleInstantChatApiLog = async (uuid: string, metadata?: Record<st
     cloudUsageAggregated: hasToolTrace,
   });
   if (metadata?.amsgEmotionPending === true) return;
-  if (consumeEmotionEvalInFlight(uuid)) {
+  if (consumeEmotionEvalInFlight(uuid) || (isReplyStopped(uuid) && metadata?.amsgEmotionUsage)) {
     const emotionUsage = metadata?.amsgEmotionUsage;
     settleCloudApiCall({
       id: cloudEmotionApiCallLogId(uuid),
@@ -717,6 +727,53 @@ export const settleInstantChatApiLog = async (uuid: string, metadata?: Record<st
 export const settleLateCloudEmotionEvalLog = (uuid: string | null | undefined, ok: boolean): void => {
   if (!consumeEmotionEvalInFlight(uuid)) return;
   settleCloudApiCall({ id: cloudEmotionApiCallLogId(uuid!), ok: ok && !isReplyStopped(uuid) });
+};
+
+/** 旧 Worker 可能另外分配 UUID。只认同一角色且客户端编号精确匹配的回执。 */
+export const bindInstantChatReceipt = async (charId: string, uuid: string, clientTaskId: unknown) => {
+  const known = getInstantChatRound(charId, uuid);
+  if (known || typeof clientTaskId !== 'string' || !clientTaskId) return known;
+  if (isReplyStopped(clientTaskId)) markReplyStopped(uuid);
+  const prior = listInstantChatReconciliations().find(p =>
+    p.charId === charId && p.unconfirmed && p.clientTaskId === clientTaskId);
+  if (!prior) return;
+  if (prior.stopped) markReplyStopped(uuid);
+  const changed = updateInstantChatRound(charId, prior.uuid, { uuid, unconfirmed: false });
+  if (!changed) return;
+  if (consumeEmotionEvalInFlight(prior.uuid)) markEmotionEvalInFlight(uuid);
+  const notices = discardInstantChatExpiredNotices(charId, prior.uuid);
+  if (notices.length) stageInstantChatExpiredNotices(charId, uuid, notices);
+  await flushCloudLogs(cloudApiCallLogId(prior.uuid), cloudEmotionApiCallLogId(prior.uuid));
+  await DB.updateApiCallLog(entries => {
+    for (const key of [cloudApiCallLogId, cloudEmotionApiCallLogId]) {
+      const old = entries.find(entry => entry.id === key(prior.uuid));
+      if (!old) continue;
+      if (entries.some(entry => entry.id === key(uuid))) entries = entries.filter(entry => entry !== old);
+      else old.id = key(uuid);
+    }
+    return entries;
+  });
+  return changed;
+};
+
+/** 只在末段已经落库时签收。包括重启后发现正文早已落库的补收。 */
+export const finishInstantChatRound = async (round: AmsgInstantChatPending, metadata?: Record<string, any> | null) => {
+  const { charId, uuid, receipts } = round;
+  if (!metadata?.amsgModelCalls) await settleInstantChatApiLog(uuid, metadata);
+  if (round.stopped || isReplyStopped(uuid)) {
+    clearInstantChatPending(charId, uuid);
+    return false;
+  }
+  const feed = await import('./friendFeedEmotion');
+  if (receipts?.friendFeedTaskId) await feed.stageFriendFeedCloudTask(charId, receipts.friendFeedTaskId, uuid);
+  await feed.settleFriendFeedCloudTask(charId, uuid, true);
+  if (!clearInstantChatPending(charId, uuid) || isReplyStopped(uuid)) return false;
+  void settleInstantChatExpiredNotices(charId, uuid, receipts?.expiredNoticeIds);
+  await import('./desktopPet/stickerDelivery').then(stickers => receipts?.stickerPackIds?.length
+    ? stickers.receiveStickerPacks(charId, receipts.stickerPackIds)
+    : stickers.receiveCloudStickerPacks(charId, uuid))
+    .catch(() => console.warn(HEADER, '专属表情仍待收，下次私聊回复时重试'));
+  return true;
 };
 
 // ─── 推送丢了的兜底：拉服务端消息账本 ───
@@ -868,11 +925,22 @@ const backfillOutboxEntries = async (
       ackNow.push(entry.messageId);
       continue;
     }
+    const uuid = push.taskUuid ?? entry.taskUuid;
     if (kind === 'content' && persistedIdsByChar.get(push.metadata?.charId)?.has(entry.messageId)) {
+      // 已经查过完整历史，不能再交给只扫最近 200 条的冲刷路径重放。
+      const index = push.messageIndex ?? entry.messageIndex;
+      const total = push.totalMessages ?? entry.totalMessages;
+      if (uuid && (!total || index >= total)) {
+        const round = await bindInstantChatReceipt(push.metadata.charId, uuid, push.metadata.amsgClientTaskId);
+        if (round) {
+          if (push.metadata.amsgModelCalls) await settleInstantChatApiLog(uuid, push.metadata);
+          await finishInstantChatRound(round, push.metadata);
+        }
+      }
       ackNow.push(entry.messageId);
       continue;
     }
-    const message = outboxPushToInbox(push, now);
+    const message = outboxPushToInbox({ ...push, taskUuid: uuid }, now);
     if (!message) {
       // 连角色都认不出来（信封缺 metadata.charId），留着也没人能处理。
       ackNow.push(entry.messageId);
@@ -945,12 +1013,17 @@ export const failInstantChatPending = async (
   uuid: string,
   reason?: string,
 ): Promise<void> => {
-  if (getInstantChatPending(charId)?.uuid !== uuid) return;
-  if (!clearInstantChatPending(charId)) return;
+  const round = getInstantChatRound(charId, uuid);
+  if (!round || !clearInstantChatPending(charId, uuid)) return;
   // 这一轮随 chat 段上云的作废回执跟着作废：没销账 = 还是「未告知」，下一轮会重新
   // 注入。销掉的话角色永远不知道那条任务被作废过，聊天里许下的承诺就这么没了。
   discardInstantChatExpiredNotices(charId, uuid);
-  void import('./friendFeedEmotion').then(m=>m.settleFriendFeedCloudTask(charId,uuid,false)).catch(()=>{});
+  void releaseInstantReceipts(round);
+  if (round.stopped || round.superseded) {
+    settleCloudApiCall({ id: cloudApiCallLogId(uuid), ok: false, superseded: round.superseded });
+    if (consumeEmotionEvalInFlight(uuid)) settleCloudApiCall({ id: cloudEmotionApiCallLogId(uuid), ok: false, superseded: round.superseded });
+    return;
+  }
   // 「情绪更新中」那盏灯也在这里熄。
   //
   // 平时它的熄灭信号搭在最后一条回复的推送上（metadata.amsgEmotionDone，见
@@ -986,22 +1059,48 @@ export const failInstantChatPending = async (
   }
 };
 
+const releaseInstantReceipts = async (round: AmsgInstantChatPending) => {
+  const feed = await import('./friendFeedEmotion');
+  if (round.receipts?.friendFeedTaskId) await feed.releaseFriendFeedEmotionTask(round.charId, round.receipts.friendFeedTaskId);
+  else await feed.settleFriendFeedCloudTask(round.charId, round.uuid, false);
+};
+
+/** 用户主动放弃跟踪，不能据此声称云端未执行。 */
+export const abandonInstantChatQuery = (charId: string, uuid: string): boolean => {
+  const round = getInstantChatRound(charId, uuid);
+  if (!round) return false;
+  markReplyStopped(uuid);
+  if (round.clientTaskId) markReplyStopped(round.clientTaskId);
+  clearInstantChatPending(charId, uuid);
+  discardInstantChatExpiredNotices(charId, uuid);
+  void releaseInstantReceipts(round);
+  if (!round.superseded && !round.stopped) announceEmotionDone(charId);
+  settleCloudApiCall({ id: cloudApiCallLogId(uuid), ok: false });
+  if (consumeEmotionEvalInFlight(uuid)) settleCloudApiCall({ id: cloudEmotionApiCallLogId(uuid), ok: false });
+  return true;
+};
+
+const cancelStoppedInstantChat = async (charId: string, uuid: string) => {
+  const result = await ActiveMsgClient.cancelTask(uuid);
+  if (!result.alreadyGone && getInstantChatRound(charId, uuid)?.stopped) clearInstantChatPending(charId, uuid);
+};
+
 /** Stop locally first; a failed remote request must never let late content reappear. */
 export const stopInstantChat = async (charId: string): Promise<void> => {
   const pending = getInstantChatPending(charId);
   if (!pending) return;
   const visibleIds = getReplyDisplayIds(charId);
   markReplyStopped(pending.uuid);
-  clearInstantChatPending(charId);
+  updateInstantChatRound(charId, pending.uuid, { stopped: true });
   discardInstantChatExpiredNotices(charId, pending.uuid);
-  void import('./friendFeedEmotion').then(m=>m.settleFriendFeedCloudTask(charId,pending.uuid,false)).catch(()=>{});
+  void releaseInstantReceipts(pending);
   announceEmotionDone(charId);
   settleCloudApiCall({ id: cloudApiCallLogId(pending.uuid), ok: false });
   if (consumeEmotionEvalInFlight(pending.uuid)) {
     settleCloudApiCall({ id: cloudEmotionApiCallLogId(pending.uuid), ok: false });
   }
   // Issue cancellation immediately; history reconciliation must not delay the remote abort.
-  const cancel = ActiveMsgClient.cancelTask(pending.uuid);
+  const cancel = cancelStoppedInstantChat(charId, pending.uuid);
   const keptText = stageStoppedReplyReceipt(charId, pending.uuid, (async () => {
     const messages = (await DB.getMessagesByCharId(charId)).filter(message =>
       (message.metadata as any)?.activeMsg2?.taskUuid === pending.uuid);
@@ -1023,17 +1122,15 @@ export const stopInstantChat = async (charId: string): Promise<void> => {
  * 清理未展示的分段，返回待尽力取消的远端任务 UUID 列表（不在此处等待网络）。
  */
 export const abortAllInstantChatPendingsLocally = async (): Promise<string[]> => {
-  const pendings = listInstantChatPendings();
+  const pendings = listInstantChatReconciliations().filter(p => !p.stopped);
   if (pendings.length === 0) return [];
   const uuids: string[] = [];
   for (const pending of pendings) {
     const visibleIds = getReplyDisplayIds(pending.charId);
     markReplyStopped(pending.uuid);
-    clearInstantChatPending(pending.charId);
+    updateInstantChatRound(pending.charId, pending.uuid, { stopped: true });
     discardInstantChatExpiredNotices(pending.charId, pending.uuid);
-    void import('./friendFeedEmotion')
-      .then((m) => m.settleFriendFeedCloudTask(pending.charId, pending.uuid, false))
-      .catch(() => {});
+    void releaseInstantReceipts(pending);
     announceEmotionDone(pending.charId);
     settleCloudApiCall({ id: cloudApiCallLogId(pending.uuid), ok: false });
     if (consumeEmotionEvalInFlight(pending.uuid)) {

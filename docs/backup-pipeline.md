@@ -290,6 +290,7 @@ Blob 是否真的占内存，取决于浏览器引擎，而且两家的行为都
   - 自定义 App 本机存的审核名单 `sullyos_notice_custom_app_review_list_v1` 和撤销提示上确认过的指纹 `sullyos_notice_custom_app_revoke_ack_v1`（见 `utils/customApps/reviewList.ts` 和 [`custom-apps.md`](./custom-apps.md) 的「审核」）属于设备状态：名单下次拉取就有；确认过的撤销恢复到别的设备后再弹一次可以接受。前缀和排除方式同上，`privateLocalExcluded` 里写的是字面量（不为两个键名把带着 iOS 包判断的模块牵进备份模块），`customApps/reviewList.test.ts` 核对两边一致。
   - 自定义 App「浏览 App」本机存的目录 `sullyos_notice_custom_app_catalog_v1`（见 `utils/customApps/catalog.ts`）属于设备状态：断网时让浏览页有东西可看，下次拉取就有。前缀和排除方式同上（`privateLocalExcluded` 里写字面量），`customApps/catalog.test.ts` 核对。
   - 主库打开登记 `sullyos_notice_db_known_v1` 和待提示的清空记录 `sullyos_notice_db_loss_v1`（见「主库被清空重建时的提示」）属于设备状态：它们描述的是这台设备上的库存在过没有，带到别的设备会把那边的新库误判成被清空。前缀和排除方式同上，`databaseHealth.test.ts` 钉住。
+  - `chat_recovery_` 保存本机各角色可切换的失败稿和引用编号。`privateLocalExcluded` 与 `canMigrateLocalKey` 排除该列表。当前输入框的纯文本沿用 `chat_draft_`，包括取回后继续编辑的正文，按原有多用户备份范围导出。草稿不会自动发送。
   - 测试枚举代码里出现过的 localStorage 键名（常量和前缀），断言每一个都能归到某一类。
 
 ### API 密钥

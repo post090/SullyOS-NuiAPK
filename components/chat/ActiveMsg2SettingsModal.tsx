@@ -36,6 +36,7 @@ import {
 } from '../../utils/amsgLimits';
 import ActiveMsg2PacingModal from './ActiveMsg2PacingModal';
 import { isInstantChatReady } from '../../utils/amsgInstantChat';
+import InstantChatReview from './InstantChatReview';
 import { showInstantChatSendHelp } from '../../utils/instantChatSendHelp';
 import { syncAmsgLlmCredentials } from '../../utils/amsgStateSync';
 import {
@@ -834,6 +835,7 @@ const ActiveMsg2SettingsModal: React.FC<ActiveMsg2SettingsModalProps> = ({
             disabled={!globalInstantChatOn || isSubmitting}
           />
         </div></div>
+        {isOpen && <InstantChatReview key={char.id} charId={char.id} enabled={globalReady} />}
         </section>
         <div className="amsg-overview-footnote">
           <p>仅调整 {char.name}，与系统设置中的角色开关同步。</p>

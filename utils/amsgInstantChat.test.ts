@@ -77,6 +77,9 @@ import {
   AMSG_INSTANT_CHAT_STAGED_NOTICES_LS_KEY,
   AMSG_OUTBOX_ADOPTED_LS_KEY,
   clearInstantChatPending,
+  findInstantChatByAnchor,
+  getInstantChatRound,
+  abandonInstantChatQuery,
   discardInstantChatExpiredNotices,
   drainOutbox,
   failInstantChatPending,
@@ -151,7 +154,8 @@ beforeEach(() => {
     instantChatEnabled: true,
   };
 });
-afterEach(() => {
+afterEach(async () => {
+  await (await import('./apiCallLog')).flushCloudLogs();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
@@ -730,7 +734,7 @@ describe('即时对话的图片按哈希外置', () => {
   });
 });
 
-describe('只有 202 才算发出去', () => {
+describe('即时对话受理与断线对账', () => {
   const send = async (status: number, body: unknown) => {
     stubFirePackDeps();
     mockInstantChatFetch(status, body);
@@ -746,10 +750,71 @@ describe('只有 202 才算发出去', () => {
     expect(getInstantChatPending(CHAR.id)?.uuid).toBe('uuid-ok');
   });
 
-  it('200 但没有 uuid → 算没发出去（别把「可能发了」当成发了）', async () => {
+  it('200 但没有 uuid → 保留原编号等待对账', async () => {
     const result = await send(200, { success: true });
+    expect(result).toMatchObject({ ok: true, unconfirmed: true });
+    expect(getInstantChatPending(CHAR.id)?.uuid).toBe(result.uuid);
+  });
+
+  it('503 已落库，跟随旧 Worker 返回的实际 UUID', async () => {
+    const result = await send(503, { error: { code: 'INSTANT_CHAT_WORKER_OUTDATED', uuid: 'cron-task' } });
+    expect(result).toMatchObject({ ok: true, uuid: 'cron-task', unconfirmed: false, needsWorkerUpdate: true });
+    expect(getInstantChatPending(CHAR.id)).toMatchObject({ uuid: 'cron-task', unconfirmed: false });
+  });
+
+  it('首个 POST 前持久化锚点与任务，丢回包后同一条只发一次，明确放弃后可再发', async () => {
+    stubFirePackDeps();
+    const input = {
+      char: CHAR, chatMessages: [{ role: 'user', content: 'fake-input-123' }], api: API,
+      userProfile: USER, groups: [], realtimeConfig: {} as any,
+      anchorId: 88, receipts: { expiredNoticeIds: ['notice'], stickerPackIds: ['pack'] },
+      jobTask: { dispatch: 'test' } as any,
+    };
+    let stored = '';
+    const post = vi.fn(async () => {
+      stored = localStorage.getItem(AMSG_INSTANT_CHAT_PENDING_LS_KEY)!;
+      throw new TypeError('lost response');
+    });
+    vi.stubGlobal('fetch', post);
+    const first = await sendInstantChatTurn(input);
+    expect(first).toMatchObject({ ok: true, unconfirmed: true });
+    expect(JSON.parse(stored)[first.uuid!]).toMatchObject({
+      charId: CHAR.id, uuid: first.uuid, anchorId: 88, clientTaskId: expect.any(String),
+      unconfirmed: true, receipts: input.receipts, jobTask: input.jobTask,
+    });
+    expect(stored).not.toContain('fake-input-123');
+    expect(stored).not.toContain(API.apiKey);
+    expect((await sendInstantChatTurn(input)).ok).toBe(false);
+    expect(post).toHaveBeenCalledTimes(1);
+    expect(abandonInstantChatQuery(CHAR.id, first.uuid!)).toBe(true);
+    expect(findInstantChatByAnchor(CHAR.id, 88)).toBeUndefined();
+    await sendInstantChatTurn(input);
+    expect(post).toHaveBeenCalledTimes(2);
+  });
+
+  it('待收写盘失败不发 POST，也不覆盖上一轮', async () => {
+    stubFirePackDeps();
+    setInstantChatPending(CHAR.id, 'prior');
+    const store = localStorage;
+    vi.stubGlobal('localStorage', {
+      getItem: store.getItem.bind(store), removeItem: store.removeItem.bind(store),
+      setItem(key: string, value: string) {
+        if (key === AMSG_INSTANT_CHAT_PENDING_LS_KEY) throw new Error('quota');
+        store.setItem(key, value);
+      },
+    });
+    const calls = mockInstantChatFetch(202, { uuid: 'never' });
+    const result = await sendInstantChatTurn({ char: CHAR, chatMessages: [{ role: 'user', content: 'test' }],
+      api: API, userProfile: USER, groups: [], realtimeConfig: {} as any });
     expect(result.ok).toBe(false);
-    expect(getInstantChatPending(CHAR.id)).toBeNull();
+    expect(calls).toEqual([]);
+    expect(getInstantChatPending(CHAR.id)?.uuid).toBe('prior');
+  });
+
+  it('明确拒收恢复之前的轮次', async () => {
+    setInstantChatPending(CHAR.id, 'previous');
+    expect((await send(401, { error: { code: 'INVALID_CLIENT_TOKEN' } })).ok).toBe(false);
+    expect(getInstantChatPending(CHAR.id)?.uuid).toBe('previous');
   });
 
   it('401 → 明确告诉用户密钥对不上，不留待收记录', async () => {
@@ -804,7 +869,15 @@ describe('上云的这一轮也进「API 调用记录」', () => {
   /** 收走写库的那几笔（apiCallLog 走动态 import('./db')，按 DB 单例打桩拦得到）。 */
   const captureLog = () => {
     const logged: any[] = [];
-    vi.spyOn(DB, 'appendApiCallLog').mockImplementation(async (entry: any) => { logged.push(entry); });
+    vi.spyOn(DB, 'appendApiCallLog').mockImplementation(async (entry: any) => {
+      const existing = logged.find(e => e.id === entry.id);
+      if (existing) Object.assign(existing, entry);
+      else logged.push(entry);
+    });
+    vi.spyOn(DB, 'updateApiCallLog').mockImplementation(async update => {
+      const next = update(logged);
+      logged.splice(0, logged.length, ...next);
+    });
     return logged;
   };
 
@@ -816,7 +889,8 @@ describe('上云的这一轮也进「API 调用记录」', () => {
       char: CHAR, chatMessages: [{ role: 'user', content: '在吗' }], api: API,
       userProfile: USER, groups: [], realtimeConfig: {} as any,
     });
-    await vi.waitFor(() => expect(logged).toHaveLength(1));
+    await (await import('./apiCallLog')).flushCloudLogs();
+    expect(logged).toHaveLength(1);
     return logged[0];
   };
 
@@ -839,13 +913,13 @@ describe('上云的这一轮也进「API 调用记录」', () => {
     expect(entry.promptBreakdown?.length).toBeGreaterThan(0);
   });
 
-  it('连 202 都没拿到 → 记一笔当场就是终态的失败，不留「生成中」挂着', async () => {
-    const entry = await sendOnce(500, { success: false, error: { code: 'X', message: '云端挂了' } });
+  it('明确拒收 → 原记录当场记为失败', async () => {
+    const entry = await sendOnce(500, { success: false, error: { code: 'INSTANT_CHAT_STATE_FAILED' } });
     expect(entry).toMatchObject({ route: 'cloud-instant-chat', pending: false, ok: false });
     expect(entry.promptBreakdown?.length).toBeGreaterThan(0);
   });
 
-  it('还没等到回复就又发一条 → 上一笔收成「已顶替」，不会一直转圈到被裁掉', async () => {
+  it('连发不伪造上一笔成功，保留旧轮关联等待回执', async () => {
     stubFirePackDeps();
     mockInstantChatFetch(202, { status: 'accepted', uuid: 'uuid-second' });
     setInstantChatPending(CHAR.id, 'uuid-first', 1_000);
@@ -854,11 +928,8 @@ describe('上云的这一轮也进「API 调用记录」', () => {
       char: CHAR, chatMessages: [{ role: 'user', content: '还在吗' }], api: API,
       userProfile: USER, groups: [], realtimeConfig: {} as any,
     });
-    await vi.waitFor(() => expect(logged).toHaveLength(2));
-    // 顶掉的那一轮不算失败：云端把两句合成一次回，只是它不再单独等回复了。
-    expect(logged.find((e) => e.id === 'cloud-uuid-first')).toMatchObject({
-      pending: false, superseded: true, ok: true,
-    });
+    await vi.waitFor(() => expect(logged).toHaveLength(1));
+    expect(getInstantChatRound(CHAR.id, 'uuid-first')?.superseded).toBe(true);
     expect(logged.find((e) => e.id === 'cloud-uuid-second')?.pending).toBe(true);
   });
 
@@ -995,10 +1066,28 @@ describe('待收记录（「正在输入…」那盏灯的唯一依据）', () =
     expect(localStorage.getItem(AMSG_INSTANT_CHAT_PENDING_LS_KEY)).toContain('uuid-a');
   });
 
-  it('同角色只留最新一条（顶替之后旧 uuid 没人认领了）', () => {
+  it('同角色只展示最新一条，旧轮继续独立对账', () => {
     setInstantChatPending('char-a', 'uuid-1', 1_000);
     setInstantChatPending('char-a', 'uuid-2', 2_000);
     expect(getInstantChatPending('char-a')?.uuid).toBe('uuid-2');
+    expect(getInstantChatRound('char-a', 'uuid-1')?.superseded).toBe(true);
+    clearInstantChatPending('char-a', 'uuid-2');
+    expect(getInstantChatPending('char-a')).toBeNull();
+  });
+
+  it('旧版角色索引可读，删除角色同时移除其新旧轮，其他角色不受影响', async () => {
+    const charId = 'delete-pending-char';
+    await DB.saveCharacter({ id: charId, name: '角色' } as any);
+    localStorage.setItem(AMSG_INSTANT_CHAT_PENDING_LS_KEY, JSON.stringify({
+      [charId]: { uuid: 'legacy-delete', acceptedAt: 1 },
+    }));
+    expect(getInstantChatPending(charId)?.uuid).toBe('legacy-delete');
+    setInstantChatPending(charId, 'new-delete', 2);
+    setInstantChatPending('other-target', 'other-id', 3);
+    await DB.deleteCharacter(charId);
+    expect(getInstantChatRound(charId, 'legacy-delete')).toBeUndefined();
+    expect(getInstantChatRound(charId, 'new-delete')).toBeUndefined();
+    expect(getInstantChatPending('other-target')?.uuid).toBe('other-id');
   });
 
   it('销账是幂等的', () => {
@@ -1369,18 +1458,20 @@ describe('随这一轮上云的作废回执', () => {
     expect(getStagedInstantChatExpiredNotices(NOTICE_CHAR)?.uuid).toBe('uuid-new');
   });
 
-  it('连发时新那一轮顶掉旧记录（旧的还没销账，会跟着新一轮一起重注）', () => {
+  it('连发时展示新一轮，旧记录仍可独立销账', () => {
     stageInstantChatExpiredNotices(NOTICE_CHAR, 'uuid-1', ['n1']);
     stageInstantChatExpiredNotices(NOTICE_CHAR, 'uuid-2', ['n1', 'n2']);
     expect(getStagedInstantChatExpiredNotices(NOTICE_CHAR)).toEqual({
       charId: NOTICE_CHAR, uuid: 'uuid-2', ids: ['n1', 'n2'],
     });
+    expect(discardInstantChatExpiredNotices(NOTICE_CHAR, 'uuid-1')).toEqual(['n1']);
+    expect(getStagedInstantChatExpiredNotices(NOTICE_CHAR)?.uuid).toBe('uuid-2');
   });
 
   it('台账扛得住重启（云端那一轮本来就可能横跨一次刷新）', () => {
     stageInstantChatExpiredNotices(NOTICE_CHAR, 'uuid-1', ['n1']);
     expect(JSON.parse(localStorage.getItem(AMSG_INSTANT_CHAT_STAGED_NOTICES_LS_KEY) || '{}'))
-      .toEqual({ [NOTICE_CHAR]: { charId: NOTICE_CHAR, uuid: 'uuid-1', ids: ['n1'] } });
+      .toEqual({ 'uuid-1': { charId: NOTICE_CHAR, uuid: 'uuid-1', ids: ['n1'] } });
   });
 
   // 这一条是整个改动的由头：云端整轮失败（空输出被判 skip-push / fire 重试打光）时，
@@ -1784,6 +1875,7 @@ it('POST受理前停止也立即屏蔽这一轮，拿到202后不重新点亮待
   let requestedUuid = '';
   const send = vi.spyOn(ActiveMsgClient, 'sendInstantChat').mockImplementation(params => {
     requestedUuid = params.uuid!;
+    params.beforePost!('test-stop-before-response');
     return new Promise(resolve => { accept = resolve; });
   });
   const cancel = vi.spyOn(ActiveMsgClient, 'cancelTask').mockResolvedValue({ uuid: '', alreadyGone: true });
@@ -1797,6 +1889,7 @@ it('POST受理前停止也立即屏蔽这一轮，拿到202后不重新点亮待
   accept({ uuid: requestedUuid });
   await expect(pending).rejects.toMatchObject({ name: 'AbortError' });
   expect(getInstantChatPending(CHAR.id)).toBeNull();
+  expect(getInstantChatRound(CHAR.id, requestedUuid)?.stopped).toBe(true);
   expect(cancel).toHaveBeenCalledWith(requestedUuid);
   send.mockRestore(); cancel.mockRestore(); write.mockRestore();
 });
@@ -1817,6 +1910,7 @@ it('停止待收轮立即解除占位；云端取消失败也只保留已显示�
     expect(getInstantChatPending(charId)).toBeNull();
     expect(isReplyStopped(uuid)).toBe(true);
     await expect(stopping).rejects.toThrow('offline');
+    expect(getInstantChatRound(charId, uuid)?.stopped).toBe(true);
     expect((await DB.getMessagesByCharId(charId)).map(message => message.content)).toEqual(['已经显示']);
     expect(write).toHaveBeenCalledWith(`amsg:char:${charId}`, `chat_stop:${uuid}`, JSON.stringify({ text: '已经显示' }));
   } finally { cancel.mockRestore(); write.mockRestore(); }

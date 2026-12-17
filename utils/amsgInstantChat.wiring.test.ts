@@ -222,14 +222,14 @@ describe('useChatAI 的分流接缝', () => {
     expect(branchSrc()).toMatch(/temperature:\s*baseReqBody\.temperature/);
   });
 
-  it('作废回执在 202 之后只记账不销账（受理 ≠ 角色读到过）', () => {
+  it('即时对话提交只记账，落库后才销作废回执', () => {
     // 202 只说明云端收下了。那一轮照样可能空输出被判 skip-push、或 fire 重试打光标 failed，
     // 回执不会重新注入——用户只收到「[即时对话没能完成…]」并重发，而重发那一轮已经没有
     // 回执可注入，角色永远不知道那条任务被作废过，聊天里许下的承诺就这么消失。
     // 正确时机是回复真的落库之后（跟本地路径同一口径），所以这里只落台账。
     const branch = branchSrc();
     expect(branch).not.toContain('markExpiredNoticesNotified');
-    expect(branch).toMatch(/instantChatResult\.ok[\s\S]{0,800}stageInstantChatExpiredNotices/);
+    expect(branch).toMatch(/expiredNoticeIds:\s*amsg2ExpiredIds|instantChatResult\.ok[\s\S]{0,800}stageInstantChatExpiredNotices/);
   });
 
   // ★ SAR 模块回合上云的回归守卫。
@@ -316,7 +316,8 @@ describe('Chat 界面的「正在输入…」', () => {
     expect(chatSrc).toContain('getInstantChatPending');
     expect(chatSrc).toContain('AMSG_INSTANT_CHAT_PENDING_EVENT');
     // 只订阅事件、不读一次现状的话，重开应用时灯是灭的（记录还在，回复还没到）。
-    expect(chatSrc).toMatch(/const sync = \(\) => setInstantChatPending\(/);
+    expect(chatSrc).toMatch(/const sync = \(\) => setInstantRound\(activeCharacterId \? getInstantChatPending\(activeCharacterId\)/);
+    expect(chatSrc).toMatch(/instantRound\.unconfirmed \|\| instantRound\.queryFailed/);
   });
 
   it('三个点的显示条件带上它（isTyping 在 POST 完就灭了）', () => {

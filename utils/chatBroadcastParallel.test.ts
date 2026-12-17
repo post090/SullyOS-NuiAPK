@@ -4,7 +4,11 @@ import {createRoot} from 'react-dom/client';
 import {it,expect,vi} from 'vitest';
 import ChatBroadcast from '../components/ChatBroadcast';
 import {announceChatGen,CHAT_GEN_EVENTS} from './chatGenEvents';
-vi.mock('./amsgInstantChat',()=>({AMSG_INSTANT_CHAT_PENDING_EVENT:'test-pending',listInstantChatPendings:()=>[]}));
+vi.mock('./amsgInstantChat',async()=>({
+ ...await import('./instantChatPending'),
+ abandonInstantChatQuery:vi.fn(),bindInstantChatReceipt:vi.fn(),finishInstantChatRound:vi.fn(),
+ AMSG_INSTANT_CHAT_PENDING_EVENT:'test-pending',listInstantChatPendings:()=>[],
+}));
 it('shows concurrent emotion work before the reply finishes, and keeps it visible afterwards',()=>{
  const host=document.createElement('div'),root=createRoot(host),detail={charId:'parallel-test',charName:'小栗'};
  try{

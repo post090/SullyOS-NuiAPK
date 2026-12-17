@@ -2569,6 +2569,7 @@ const fetchWithAuthRaw = async (
   config: ActiveMsg2GlobalConfig,
   init: RequestInit,
   phase = '接口',
+  beforeFetch?: () => Promise<void>,
 ): Promise<{ status: number; body: any }> => {
   const headers = new Headers(init.headers);
   if (config.serverToken) headers.set('X-Client-Token', config.serverToken);
@@ -2578,6 +2579,7 @@ const fetchWithAuthRaw = async (
   if (gzipped) headers.set('Content-Encoding', 'gzip');
 
   let status: number | undefined;
+  if (beforeFetch) await beforeFetch();
   try {
     const response = await fetch(`${resolveWorkerFetchBase(config.workerUrl, config.useRelay, config.relayToken)}/${path}`, {
       ...init,
@@ -4094,6 +4096,8 @@ export const ActiveMsgClient = {
    */
   async sendInstantChat(params: {
     uuid?: string;
+    beforePost?: (clientTaskId: string) => void;
+    onRefused?: () => void;
     signal?: AbortSignal;
     char: CharacterProfile;
     /** 本地生成会 POST 给 /chat/completions 的那串 fullMessages，原样带上去。 */
@@ -4134,7 +4138,7 @@ export const ActiveMsgClient = {
     sarModule?: AmsgSarModuleSnapshot;
     /** 上一条还没被认领的即时对话任务，连发两条时用它顶掉（合并成一起回）。 */
     supersedesUuid?: string;
-  }): Promise<{ uuid: string; clientTaskId: string }> {
+  }): Promise<{ uuid: string; clientTaskId: string; needsWorkerUpdate?: boolean }> {
     params.signal?.throwIfAborted();
     const assertWriteCurrent = captureCloudWriteCheck([params.char.id]);
     const { char, chatMessages, api, userProfile, groups, realtimeConfig } = params;
@@ -4308,15 +4312,40 @@ export const ActiveMsgClient = {
     params.signal?.throwIfAborted();
     if (credRows.length > 0) await putLlmCredentialRows(credRows, { config: globalConfig });
 
-    const postInstantChatOnce = () => {
+    let needsWorkerUpdate = false;
+    const postInstantChatOnce = async () => {
       params.signal?.throwIfAborted();
       // 已发出的受理请求读完 UUID 后再取消，避免请求断开却留下不知道身份的任务。
-      return fetchWithAuthRaw('instant-chat', globalConfig, {
+      const response = await fetchWithAuthRaw('instant-chat', globalConfig, {
         method: 'POST',
         // 外壳是明文：里头两个信封已经加密好，别再给外壳挂加密头（包装层会当它是整体密文）。
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ statePayload, taskPayload: encryptedTask, ...(credPayload ? { credPayload } : {}) }),
-      }, '即时对话');
+      }, '即时对话', async () => {
+        const current = await ensureWorkerReady();
+        if (current.instantChatEnabled === false || current.workerUrl !== globalConfig.workerUrl || current.userId !== globalConfig.userId) {
+          throw new Error('即时对话连接已更换，请重新发送');
+        }
+        assertWriteCurrent();
+        params.signal?.throwIfAborted();
+        params.beforePost?.(clientTaskId);
+      });
+      const { status, body } = response;
+      const error = body?.error;
+      // 起跳器未配置时任务已经落库，cron 仍会消费它。
+      const acceptedUuid = error?.uuid ?? body?.uuid;
+      if (status === 503 && typeof acceptedUuid === 'string' && acceptedUuid) {
+        needsWorkerUpdate = error?.code === 'INSTANT_CHAT_WORKER_OUTDATED';
+        return { status: 202, body: { uuid: acceptedUuid } };
+      }
+      if (status !== 202 && (
+        (status >= 400 && status < 500 && status !== 408 && status !== 409 && !!error?.code)
+        || error?.code === 'CHAT_BLOBS_MISSING'
+        || isCredentialNotFound(body)
+        || ['INSTANT_CHAT_BLOBS_CHECK_FAILED', 'INSTANT_CHAT_STATE_FAILED', 'INSTANT_CHAT_STATE_STALE',
+          'INSTANT_CHAT_CREDENTIALS_FAILED'].includes(error?.code)
+      )) params.onRefused?.();
+      return response;
     };
     // 云端说缺哪几张图就补哪几张，补完重发一次。有没有、缺哪张只听云端的：本机不记
     // 「传过什么」，那本账跟云端对不上的时候（清过云端、换过 Worker、过了保留期）只会坏事。
@@ -4360,7 +4389,7 @@ export const ActiveMsgClient = {
     // worker 说凭据行已经照这一轮覆盖过了：底账跟着对齐，后台补传和排程那几条路才不会
     // 拿一份过期的「传过什么」去判断。旧 bundle 不回这个键，不记。
     if (body.credentialsSynced === true) rememberCredRows(credRows);
-    return { uuid: body.uuid, clientTaskId };
+    return { uuid: body.uuid, clientTaskId, needsWorkerUpdate };
   },
 
   // 同角色活跃会话租约：只 PUT 这一条几十字节的 chat_presence，不复用胖 fire_pack。

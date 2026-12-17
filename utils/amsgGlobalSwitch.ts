@@ -1,7 +1,8 @@
 import type { APIConfig, CharacterProfile, GroupProfile, RealtimeConfig, UserProfile } from '../types';
 import { ActiveMsgClient } from './activeMsgClient';
 import { ActiveMsgStore } from './activeMsgStore';
-import { catchUpMissedPushes, pauseActiveMsgRuntime, refreshPushSubscriptionIfMarked } from './activeMsgRuntime';
+import { catchUpMissedPushes, pauseActiveMsgRuntime, refreshPushSubscriptionIfMarked, runInstantChatStatusCheck } from './activeMsgRuntime';
+import { clearInstantChatPending, listInstantChatReconciliations } from './instantChatPending';
 import { flushPendingCloudRetirements } from './amsgCloudRetirement';
 import {
   isAmsg2GloballyEnabled,
@@ -60,6 +61,7 @@ export async function flushAmsg2AfterReenable(scope?: AmsgGlobalSwitchScope): Pr
   await flushPendingCloudRetirements();
   await refreshPushSubscriptionIfMarked();
   await catchUpMissedPushes('startup');
+  if (listInstantChatReconciliations().length) void runInstantChatStatusCheck();
 
   if (scope?.characters && scope.userProfile && scope.groups) {
     resumePendingAmsgStateSync({
@@ -117,9 +119,11 @@ export async function setAmsg2GlobalEnabled(
 
     if (pendingUuids.length > 0 && myEpoch === switchEpoch) {
       void Promise.allSettled(
-        pendingUuids.map((uuid) =>
-          ActiveMsgClient.cancelTask(uuid, { allowWhenDisabled: true, timeoutMs: 4_000 }),
-        ),
+        pendingUuids.map(async uuid => {
+          const result = await ActiveMsgClient.cancelTask(uuid, { allowWhenDisabled: true, timeoutMs: 4_000 });
+          const round = listInstantChatReconciliations().find(p => p.uuid === uuid && p.stopped);
+          if (round && !result.alreadyGone) clearInstantChatPending(round.charId, uuid);
+        }),
       );
     }
 

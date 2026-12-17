@@ -57,6 +57,9 @@ import {
   AMSG_OUTBOX_ADOPTED_LS_KEY,
   INSTANT_CHAT_STATUS_CHECK_INTERVAL_MS,
   getInstantChatPending,
+  getInstantChatRound,
+  findInstantChatByAnchor,
+  stopInstantChat,
   getStagedInstantChatExpiredNotices,
   listInstantChatPendings,
   setInstantChatPending,
@@ -2299,67 +2302,90 @@ describe('即时对话的待收记录（走真库）', () => {
     expect(systemMsgs[0].content, '不许把「没生成」说成「取不回」').not.toContain('回复没能取回');
   }, 20000);
 
-  // 「不按时长宣判」只对云端还答得上话的等待成立。worker 被删（未知路由回 HTML 页）、
-  // 共享密钥被换（401）这类用户自己动过环境的场景，状态查询永远抛错——不设线的话
-  // 「正在输入…」跨重启常亮、每 60s 空转、该角色 fire_pack 同步被无限期挂起。
-  it('联网状态下状态查询连续失败到第 5 次 → 先取消远端那行，再判失联收场', async () => {
-    const charId = 'char-instant-unreachable';
+  it('连续查询失败不取消、不宣判，仍然可以补收', async () => {
+    const charId = 'char-unreachable', uuid = 'uuid-unreachable';
     await DB.saveCharacter({ id: charId, name: '即时角色' } as any);
-    setInstantChatPending(charId, 'uuid-unreachable', Date.now());
-    vi.spyOn(ActiveMsgClient, 'readClientStateValue').mockResolvedValue(null);
-    vi.spyOn(ActiveMsgClient, 'getRemoteTaskStatus').mockRejectedValue(new Error('Unexpected token < in JSON'));
-    const cancel = vi.spyOn(ActiveMsgClient, 'cancelTask')
-      .mockResolvedValue({ uuid: 'uuid-unreachable', alreadyGone: false });
-
+    setInstantChatPending(charId, uuid);
+    vi.spyOn(ActiveMsgClient, 'getRemoteTaskStatus').mockRejectedValue(new Error('offline'));
+    const cancel = vi.spyOn(ActiveMsgClient, 'cancelTask').mockResolvedValue({ uuid, alreadyGone: true });
     const timers = captureStatusPollTimers();
     try {
-      for (let i = 0; i < 4; i += 1) {
-        await runInstantChatStatusCheck();
-        expect(getInstantChatPending(charId)?.uuid, `第 ${i + 1} 次失败还不够判死`).toBe('uuid-unreachable');
-        expect(cancel, '还没判死就不许动远端那行').not.toHaveBeenCalled();
-      }
+      for (let i = 0; i < 7; i++) await runInstantChatStatusCheck();
+      expect(cancel).not.toHaveBeenCalled();
+      expect(getInstantChatPending(charId)).toMatchObject({ uuid, queryFailed: true });
+      vi.mocked(ActiveMsgClient.listOutboxEntries).mockResolvedValue(outboxEntries(charId, 'late-reply', uuid));
       await runInstantChatStatusCheck();
-    } finally {
-      timers.restore();
-    }
-
-    expect(getInstantChatPending(charId), '连续 5 次问不出话就该收场').toBeNull();
-    // 这条路跟 completed / gone 不一样：云端从头到尾没给过结论，那行完全可能还挂在
-    // 重试梯子上。不取消就宣判 = 用户照说明重发一遍，原来那行随后又跑成功，一轮对话
-    // 烧两次 LLM、聊天流里冒出两份几乎一样的回复。
-    expect(cancel, '判死这一轮就得把远端那行也了结掉').toHaveBeenCalledWith('uuid-unreachable');
-    const systemMsgs = (await DB.getRecentMessagesByCharId(charId, 50)).filter((m) => m.role === 'system');
-    expect(systemMsgs).toHaveLength(1);
-    expect(systemMsgs[0].content).toContain('联系不上云端 worker');
-    expect(systemMsgs[0].content, '要给用户指条能走的路').toContain('重新连接并验证');
-    // 取消成功 = 那行真没了，不用再吓唬用户「回复可能还会来」
-    expect(systemMsgs[0].content).not.toContain('稍后可能还会送到');
+      expect(getInstantChatPending(charId)).toBeNull();
+      expect((await DB.getRecentMessagesByCharId(charId, 50)).map(m => m.role)).toEqual(['assistant']);
+    } finally { timers.restore(); }
   }, 20000);
 
-  // 会走到失联判定的典型场景（worker 被删、共享密钥被换），取消同样打不通。要求取消
-  // 成功才准判死的话，「正在输入…」永亮这个原病就又被请回来了——所以照判，只是把话说
-  // 清楚：那行可能自己跑完，回复还会来。
-  it('判死时连取消也失败 → 照样收场，但说明里挑明回复可能稍后还会到', async () => {
-    const charId = 'char-instant-unreachable-nocancel';
-    await DB.saveCharacter({ id: charId, name: '即时角色' } as any);
-    setInstantChatPending(charId, 'uuid-nocancel', Date.now());
+  it('重启后未确认任务反复 gone 不丢失，按角色及客户端编号改绑，绝不重投', async () => {
+    const charId = 'char-rebind', uuid = 'uuid-rebind';
+    const post = vi.spyOn(ActiveMsgClient, 'sendInstantChat').mockRejectedValue(new Error('不允许提交'));
+    const status = vi.spyOn(ActiveMsgClient, 'getRemoteTaskStatus').mockResolvedValue({ state: 'gone' });
+    const tasks = vi.spyOn(ActiveMsgClient, 'listAllTasks').mockResolvedValue([{ charId: 'other', clientTaskId: 'client', uuid: 'wrong' }]);
     vi.spyOn(ActiveMsgClient, 'readClientStateValue').mockResolvedValue(null);
-    vi.spyOn(ActiveMsgClient, 'getRemoteTaskStatus').mockRejectedValue(new Error('Unexpected token < in JSON'));
-    const cancel = vi.spyOn(ActiveMsgClient, 'cancelTask').mockRejectedValue(new Error('worker 也连不上'));
-
+    setInstantChatPending(charId, uuid, 1, '角色', undefined, { unconfirmed: true, clientTaskId: 'client', anchorId: 23 });
     const timers = captureStatusPollTimers();
     try {
-      for (let i = 0; i < 5; i += 1) await runInstantChatStatusCheck();
-    } finally {
-      timers.restore();
-    }
+      await runInstantChatStatusCheck();
+      await runInstantChatStatusCheck();
+      expect(findInstantChatByAnchor(charId, 23)?.uuid).toBe(uuid);
+      tasks.mockResolvedValue([{ charId, clientTaskId: 'client', uuid: 'actual' }]);
+      await runInstantChatStatusCheck();
+      expect(getInstantChatRound(charId, uuid)).toBeUndefined();
+      expect(findInstantChatByAnchor(charId, 23)).toMatchObject({ uuid: 'actual', unconfirmed: false });
+      status.mockResolvedValue({ state: 'pending' });
+      await runInstantChatStatusCheck();
+      expect(status).toHaveBeenLastCalledWith('actual');
+      expect(post).not.toHaveBeenCalled();
+    } finally { timers.restore(); }
+  }, 20000);
 
-    expect(cancel).toHaveBeenCalledWith('uuid-nocancel');
-    expect(getInstantChatPending(charId), '取消不掉也不能永远等下去').toBeNull();
-    const systemMsgs = (await DB.getRecentMessagesByCharId(charId, 50)).filter((m) => m.role === 'system');
-    expect(systemMsgs).toHaveLength(1);
-    expect(systemMsgs[0].content).toContain('联系不上云端 worker');
-    expect(systemMsgs[0].content, '取消没落地就得如实说').toContain('稍后可能还会送到');
+  it('旧轮晚到按原编号签收，不灭新轮的灯或吞掉新回执', async () => {
+    const charId = 'char-late-old';
+    await DB.saveCharacter({ id: charId, name: '角色' } as any);
+    setInstantChatPending(charId, 'old', 1, '', undefined, { clientTaskId: 'client1', unconfirmed: true, anchorId: 1 });
+    stageInstantChatExpiredNotices(charId, 'old', ['old-id']);
+    setInstantChatPending(charId, 'new', 2, '', undefined, { anchorId: 2 });
+    stageInstantChatExpiredNotices(charId, 'new', ['new-id']);
+    const entries = outboxEntries(charId, 'late-old-msg', 'old-real');
+    Object.assign(entries[0].push.metadata, { amsgClientTaskId: 'client1' });
+    vi.mocked(ActiveMsgClient.listOutboxEntries).mockResolvedValue(entries);
+    vi.spyOn(ActiveMsgClient, 'getRemoteTaskStatus').mockResolvedValue({ state: 'pending' });
+    vi.spyOn(ActiveMsgClient, 'cancelTask').mockResolvedValue({ uuid: 'old-real', alreadyGone: true });
+    const marked = vi.spyOn(ActiveMsgStore, 'markExpiredNoticesNotified').mockResolvedValue(undefined);
+    const timers = captureStatusPollTimers();
+    try {
+      await runInstantChatStatusCheck();
+      expect(findInstantChatByAnchor(charId, 1)).toBeUndefined();
+      expect(getInstantChatPending(charId)?.uuid).toBe('new');
+      expect(marked).toHaveBeenCalledWith(charId, ['old-id']);
+      expect(getStagedInstantChatExpiredNotices(charId)?.ids).toEqual(['new-id']);
+      expect((await DB.getMessagesByCharId(charId)).filter(m => m.role === 'assistant')).toHaveLength(1);
+    } finally { timers.restore(); }
+  }, 20000);
+
+  it('停止时 alreadyGone 不证明未执行，晚到只结算原轮且不显示正文', async () => {
+    const charId = 'char-stopped-late', uuid = 'uuid-stopped-late';
+    await DB.saveCharacter({ id: charId, name: '角色' } as any);
+    setInstantChatPending(charId, uuid, 1, '', undefined, { anchorId: 7 });
+    vi.spyOn(ActiveMsgClient, 'cancelTask').mockResolvedValue({ uuid, alreadyGone: true });
+    vi.spyOn(ActiveMsgClient, 'writeClientStateValue').mockResolvedValue(undefined);
+    await stopInstantChat(charId);
+    expect(getInstantChatPending(charId)).toBeNull();
+    expect(findInstantChatByAnchor(charId, 7)?.stopped).toBe(true);
+    const entries = outboxEntries(charId, 'stopped-late-msg', uuid);
+    Object.assign(entries[0].push.metadata, { amsgUsage: { promptTokens: 42 } });
+    vi.mocked(ActiveMsgClient.listOutboxEntries).mockResolvedValue(entries);
+    const log = vi.spyOn(DB, 'appendApiCallLog').mockResolvedValue(undefined);
+    const status = vi.spyOn(ActiveMsgClient, 'getRemoteTaskStatus').mockResolvedValue({ state: 'gone' });
+    await runInstantChatStatusCheck();
+    expect(status).not.toHaveBeenCalled();
+    expect(findInstantChatByAnchor(charId, 7)).toBeUndefined();
+    expect(await DB.getMessagesByCharId(charId)).toHaveLength(0);
+    await vi.waitFor(() => expect(log).toHaveBeenCalledWith(expect.objectContaining({ id: 'cloud-' + uuid, promptTokens: 42, ok: false })));
   }, 20000);
 
   // 断网的失败是这台设备的问题，攒不出「worker 失联」的结论——恢复网络后从头计。

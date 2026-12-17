@@ -62,7 +62,7 @@ import { disarmDateLeaveReminder } from '../utils/dateLeaveReminder';
 import { getPendingTasks, hasActiveAiTask, isAmsg2EnabledForChar } from '../utils/amsg2Tasks';
 import { buildAmsg2NoticesText, buildAmsg2TaskContextText, collectAmsg2TaskContext, insertAmsg2TaskContextBlock } from '../utils/amsg2TaskContext';
 import { resolveCharTimeZone } from '../utils/timezone';
-import { announceInstantChatRoute, getInstantChatPending, hasWorkerUnreachableXhs, resolveInstantChatReadiness, sendInstantChatTurn, stageInstantChatExpiredNotices } from '../utils/amsgInstantChat';
+import { announceInstantChatRoute, findInstantChatByAnchor, getInstantChatRound, getInstantChatPending, hasWorkerUnreachableXhs, resolveInstantChatReadiness, sendInstantChatTurn, stageInstantChatExpiredNotices } from '../utils/amsgInstantChat';
 // worker 模块的常量叶子（零运行时依赖，前端引它不带进 worker 环境）：
 // 云端 fire 的总时长上限，安全网超时从它推导，worker 调预算时前端自动跟上。
 import { INSTANT_TOTAL_TIMEOUT_MS } from '../worker/amsg/src/instantChat';
@@ -629,6 +629,13 @@ export const useChatAI = ({
         opts?: { skipEmotionInjection?: boolean; rerollPrompt?: string; jobTask?: import('../utils/jobInbox').JobChatTask },
     ) => {
         if (isTyping || !char) return;
+        const sendAnchor = currentMsgs.at(-1);
+        const job = opts?.jobTask;
+        const anchorId = job?.kind === 'retry' && job.attempt ? 'job/' + job.attempt : job?.commandId ?? sendAnchor?.id;
+        if (anchorId !== undefined && findInstantChatByAnchor(char.id, anchorId)) {
+            addToast('这条消息仍在核对，可在「主动消息」查看', 'info');
+            return;
+        }
         // 角色级主 API 覆盖（加号菜单「API 配置」）：显式 override > 角色独立主 API > 全局 apiConfig。
         // 统一走 resolveDialogueApi：凭据整套选择，流式/温度/maxTokens 未设置时继承全局。
         const effectiveApi = resolveDialogueApi(apiConfig, char, overrideApiConfig);
@@ -674,7 +681,6 @@ export const useChatAI = ({
         const releaseReply = acquireChatReply(char.id);
         if (!releaseReply) return;
         const replyRun = createReplyRun(char.id);
-        const sendAnchor = currentMsgs.at(-1);
         const sendProgress = beginChatSendProgress(char.id,
             sendAnchor?.role === 'user' && typeof sendAnchor.id === 'number' ? sendAnchor.id : null);
         const cancelSendProgress = () => sendProgress.cancelled();
@@ -1389,6 +1395,12 @@ export const useChatAI = ({
                 sendProgress.sending();
                 const instantChatResult = await replyStep(async () => sendInstantChatTurn({
                     jobTask:replyTask,
+                    anchorId,
+                    receipts: {
+                        expiredNoticeIds: amsg2ExpiredIds,
+                        friendFeedTaskId: friendFeedMainTask?.id,
+                        stickerPackIds: stickerDelivery?.packIds,
+                    },
                     signal: replyRun.signal,
                     char,
                     // 云端要发给模型的就是本地这一份，一个字不改（见 fire_pack 的 chat 段）。
@@ -1432,21 +1444,22 @@ export const useChatAI = ({
                     ...(amsgSarSnapshot ? { sarModule: amsgSarSnapshot } : {}),
                 }));
                 if (instantChatResult.ok) {
-                    // sendInstantChatTurn only succeeds after a valid 202 + task UUID.
-                    sendProgress.accepted();
+                    if (instantChatResult.unconfirmed) {
+                        sendProgress.tracking();
+                        addToast('后台是否收到还在核对，没有重发', 'info');
+                    } else {
+                        sendProgress.accepted();
+                        if (instantChatResult.needsWorkerUpdate) addToast('已排队，回复可能延迟。请在主动消息里更新 Worker', 'info');
+                    }
                     // 这次 POST 已经把权威的那份 fire_pack 传上去了，收尾不必再打脏重传一遍。
                     instantChatAccepted = true;
-                    // 202 只说明云端收下了，不说明角色真的读到过这些回执：那一轮可能空输出被
-                    // 判 skip-push，也可能 fire 重试打光标 failed。所以这里只记账不销账，等回复
-                    // 真的落库那一刻（activeMsgRuntime 认末段到齐）再调
-                    // settleInstantChatExpiredNotices 写 notifiedAt；这一轮没成的话
-                    // failInstantChatPending 会把它们退回未告知，下一轮重新注入。
-                    // 本地路径同一口径：回复 applyAssistantPostProcessing 落库之后才标记。
-                    if (amsg2ExpiredIds.length && instantChatResult.uuid) {
+                    // 极快的推送可能先于 HTTP 回执入库。已经签收的轮次不能再挂回待收。
+                    const tracked = instantChatResult.uuid && getInstantChatRound(char.id, instantChatResult.uuid);
+                    if (tracked && amsg2ExpiredIds.length && instantChatResult.uuid) {
                         stageInstantChatExpiredNotices(char.id, instantChatResult.uuid, amsg2ExpiredIds);
                     }
-                    if(friendFeedMainTask && instantChatResult.uuid)await stageFriendFeedCloudTask(char.id,friendFeedMainTask.id,instantChatResult.uuid).catch(()=>{});
-                    if (stickerDelivery && instantChatResult.uuid) {
+                    if(tracked && friendFeedMainTask && instantChatResult.uuid)await stageFriendFeedCloudTask(char.id,friendFeedMainTask.id,instantChatResult.uuid).catch(()=>{});
+                    if (tracked && stickerDelivery && instantChatResult.uuid) {
                         const { stageStickerDelivery } = await import('../utils/desktopPet/stickerDelivery');
                         await stageStickerDelivery(char.id, stickerDelivery.packIds, instantChatResult.uuid)
                             .catch(() => addToast('表情卡仍在待收，下次回复时重试', 'info'));

@@ -16,6 +16,7 @@ export const newImportedBlobId = () => `b_${Date.now().toString(36)}_${createLoc
 
 /** Connections and pending deliveries belong to the original installation, not the copied history. */
 export const canMigrateLocalKey = (key: string) => key !== VOYAGE_PAIRING_KEY && key !== VOYAGE_PHOTO_RETRY_KEY && !isSharedSpaceKey(key) && !isCanaryDeviceStorageKey(key)
+    && !key.startsWith('chat_recovery_')
     && key !== NAV_APPEARANCE_KEY
     && !/location|geolocation|latitude|longitude|privacy|user_spaces_catalog|import.*progress|^sully_(?:user_spaces|active_user_space|space_)|amsg|active.?msg|push_|notification_target|pending.*(?:job|result)/i.test(key);
 

@@ -88,6 +88,8 @@ import { exportMcdLocal, importMcdLocal } from './mcdMcpClient';
 import { exportMcpLocal, importMcpLocal } from './mcpClient';
 import { exportHome3DLocal, importHome3DLocal, HOME3D_LOCAL_KEYS } from './home3DBackup';
 import { exportAmsg2GlobalConfig, importAmsg2GlobalConfig } from './activeMsgStore';
+import { listInstantChatReconciliations } from './instantChatPending';
+import { ChatTextDraft } from './chatTextDraft';
 import { exportSubtitleSettings, importSubtitleSettings } from './chatTranslationStyle';
 import { exportWorldHomeLocal, importWorldHomeLocal } from './worldHome/localBackup';
 import { exportDesktopSkinLocal, importDesktopSkinLocal } from './desktopSkinBackup';
@@ -1040,6 +1042,12 @@ export const DB = {
       transaction.oncomplete = () => resolve();
       transaction.onabort = transaction.onerror = () => reject(transaction.error || new Error('角色删除失败'));
     });
+    ChatTextDraft.forget(id);
+    const pending = listInstantChatReconciliations().filter(p => p.charId === id);
+    if (pending.length) {
+      const { abandonInstantChatQuery } = await import('./amsgInstantChat');
+      for (const round of pending) abandonInstantChatQuery(id, round.uuid);
+    }
     await deleteCharacterSafetySnapshots(SESSION_SPACE_ID, id);
   },
 
@@ -4906,7 +4914,8 @@ export const DB = {
           // A delayed pending/legacy aggregate must not overwrite an already split model call.
           const metadataKeys = ['appId', 'appName', 'charId', 'charName', 'model', 'baseUrl', 'presetName', 'promptBreakdown'];
           const defined = Object.fromEntries(Object.entries(entry || {}).filter(([key, value]) =>
-              value !== undefined && (existing.cloudCallIndex == null || entry.cloudCallIndex != null || metadataKeys.includes(key))));
+              value !== undefined && ((existing.cloudCallIndex == null && !(existing.pending === false && entry.pending === true)) ||
+                  entry.cloudCallIndex != null || metadataKeys.includes(key))));
           cur[duplicateIndex] = { ...existing, ...defined, id: existing.id };
           if (existing.cloudCallIndex === 1 && entry.cloudCallIndex == null) {
               // Pending registration can finish after a very fast cloud response. Its local API

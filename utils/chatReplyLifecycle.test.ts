@@ -248,13 +248,26 @@ it.each(['instant', 'local', 'failure'])('专属表情只在私聊请求提示�
         systemPrompt: '私聊', cleanedApiMessages: [], flags: { promptBuildSkipped: false }, volatileTailIndex: 1,
         fullMessages: [{ role: 'system', content: '私聊' }, { role: 'user', content: user.content }],
     } as any);
-    const send = vi.spyOn(instant, 'sendInstantChatTurn').mockResolvedValue({ ok: true, uuid: 'pending-turn' } as any);
+    const pending = await import('./instantChatPending');
+    const send = vi.spyOn(instant, 'sendInstantChatTurn').mockImplementation(async (params) => {
+        pending.setInstantChatPending(charId, 'pending-turn', Date.now(), '甲', undefined, params);
+        return { ok: true, uuid: 'pending-turn', unconfirmed: true };
+    });
     await act(async () => { root.render(createElement(Probe, { charId })); });
     expect(send).not.toHaveBeenCalled();
     await act(async () => { await current.triggerAI([{ ...user, id }]); });
     expect(send).toHaveBeenCalledTimes(mode === 'instant' ? 1 : 0);
     const wire = mode === 'instant' ? JSON.stringify(send.mock.calls[0][0].chatMessages)
         : String(post.mock.calls[0][1]?.body);
+    if (mode === 'instant') {
+        expect(pending.getInstantChatPending(charId)).toMatchObject({anchorId:id,receipts:{stickerPackIds:['one']}});
+        expect(getChatSendProgress(charId)).toBeNull();
+        vi.mocked(instant.resolveInstantChatReadiness).mockResolvedValue({ready:false});
+        await act(async () => { await current.triggerAI([{ ...user, id }]); });
+        expect(send).toHaveBeenCalledTimes(1);
+        expect(post).not.toHaveBeenCalled();
+        pending.clearInstantChatPending(charId);
+    }
     expect(wire).toContain('画爱心');
     expect(wire).not.toMatch(/blobref:|私有文件名/);
     if (mode === 'local') {

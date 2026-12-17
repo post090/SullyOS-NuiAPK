@@ -1,4 +1,5 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { recordCloudApiCall, settleCloudApiCall } from './apiCallLog';
 import { DB } from './db';
 import { settleInstantChatApiLog } from './amsgInstantChat';
 import { settleInstantModelCalls } from './amsgApiCallLog';
@@ -23,6 +24,35 @@ const calls = () => [
 beforeEach(async () => { await DB.clearApiCallLog(); });
 
 describe('instant model requests are logged separately', () => {
+    it('does not restore an expired or cleared row with a bare settlement', async () => {
+        await DB.appendApiCallLog({id:'cloud-old',pending:false,ok:false});
+        expect(await DB.getApiCallLog()).toEqual([]);
+    });
+
+    it('a refusal waits for a slow original insert even when no other activity is in progress', async () => {
+        const append=DB.appendApiCallLog.bind(DB);
+        let finish!: () => void;
+        const start=new Promise<void>(resolve=>{finish=resolve;});
+        const spy=vi.spyOn(DB,'appendApiCallLog').mockImplementationOnce(async entry=>{await start; await append(entry);});
+        try{
+            recordCloudApiCall({id:'cloud-slow',route:'cloud-instant-chat',model:'test',baseUrl:'https://api.example/v1',messages:[]});
+            settleCloudApiCall({id:'cloud-slow',ok:false});
+            await vi.waitFor(()=>expect(spy).toHaveBeenCalledTimes(1));
+            expect(await DB.getApiCallLog()).toHaveLength(0);
+            finish();
+            await vi.waitFor(async()=>expect(await DB.getApiCallLog()).toMatchObject([{id:'cloud-slow',pending:false,ok:false}]));
+        }finally{finish();spy.mockRestore();}
+    });
+
+    it('a late start never reopens an already settled call', async () => {
+        await DB.appendApiCallLog(pending());
+        await DB.appendApiCallLog({ id:'cloud-turn', pending:false, ok:false });
+        await DB.appendApiCallLog(pending());
+        const rows = await DB.getApiCallLog();
+        expect(rows).toHaveLength(1);
+        expect(rows[0]).toMatchObject({pending:false,ok:false,model:'requested-model',promptBreakdown:pending().promptBreakdown});
+    });
+
     it('replaces the pending aggregate with actual requests; only the first retains its local input breakdown', async () => {
         await DB.appendApiCallLog(pending());
         await settleInstantChatApiLog('turn', {

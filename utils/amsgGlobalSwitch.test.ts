@@ -22,6 +22,7 @@ import { isAmsg2GloballyEnabled, isAmsg2WorkerActive, isAmsgGlobalDisabledError 
 import { setAmsg2GlobalEnabled } from './amsgGlobalSwitch';
 import {
   listInstantChatPendings,
+  getInstantChatRound,
   resolveInstantChatReadiness,
   setInstantChatPending,
 } from './amsgInstantChat';
@@ -136,8 +137,9 @@ describe('主动消息 2.0 全局总开关（amsgGlobalSwitch）', () => {
     expect(res.cronPaused).toBe(false);
     expect(res.cronNotice).toContain('本机已暂停所有云端连接');
 
-    // 在途即时对话等待已在本地销账
+    // 本地已停止展示，取消失败不丢失对账记录。
     expect(listInstantChatPendings()).toEqual([]);
+    expect(getInstantChatRound('char-master-1', 'pending-uuid-1')?.stopped).toBe(true);
 
     // 已存连接配置、密钥、中转、第三方推送全部原样保留，仅 enabled 变为 false
     const saved = await ActiveMsgStore.getGlobalConfig();

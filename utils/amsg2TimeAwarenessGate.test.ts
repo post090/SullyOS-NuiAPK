@@ -35,7 +35,11 @@ vi.mock('./amsg2CharCleanup', () => ({
   purgeCharCloudState: mocks.purgeCharCloudState,
 }));
 
-vi.mock('./amsgInstantChat', () => ({
+vi.mock('./amsgInstantChat', async () => ({
+  ...await import('./instantChatPending'),
+  abandonInstantChatQuery: vi.fn(),
+  bindInstantChatReceipt: vi.fn(),
+  finishInstantChatRound: vi.fn(),
   isInstantChatReady: mocks.isInstantChatReady,
 }));
 
