@@ -1,8 +1,10 @@
 import { hasCustomPlacement } from './callRolePlacement';
+import { hiddenFeatures } from './desktopPet/faceVisibility';
 import { resolveTimeContractTheme } from './timeContract';
 import { getThinkingChainSettings } from './thinkingChainPrompt';
 import { loadChatInputPreferences } from './chatInputPreferences';
 import { readFloatingSettingsUsage } from './floatingSettings';
+import { readBallAppearanceUsage } from './navigationSettingsAnalytics';
 import { readSARClubState, sarRoomView } from './vrWorld/sarClub';
 import { ANNIVERSARY_SEEN_KEY } from './anniversaryGifts';
 import { readFishingMarketState } from './vrWorld/fishingMarket';
@@ -34,7 +36,7 @@ import { readFishingMarketState } from './vrWorld/fishingMarket';
  * 这条硬约束。想知道大家在用什么模型是真的，但收不了。
  */
 
-import type { ActiveMsg2GlobalConfig, APIConfig, CloudBackupConfig, CharacterProfile, DecisionApiConfig, UserProfile, OSTheme, RealtimeConfig } from '../types';
+import type { ActiveMsg2GlobalConfig, APIConfig, CloudBackupConfig, CharacterProfile, DecisionApiConfig, GroupProfile, UserProfile, OSTheme, RealtimeConfig } from '../types';
 import { isDecisionUseEnabled } from './decisionApi';
 import { PRESET_THEMES } from '../components/chat/ChatConstants';
 import { anyCharToggle, bucketFewCount, presetOrCustom, tweakedOrDefault } from './analytics';
@@ -58,7 +60,7 @@ import { countAuthoredLive2DMotions } from './live2dMotionMetadata';
 import { loadUserLocationConfig } from './userLocationPrivacy';
 import { reducedBlurSetting } from './blurPolicy';
 import { isUsageReminderEnabled } from './usageReminder';
-import { IS_IOS_PACKAGE, packageHas } from './iosPackage';
+import { IS_IOS_PACKAGE } from './iosPackage';
 import { autoBackupSnapshotValue, readAutoBackupState } from './autoBackupState';
 import { readAppLockSettings } from './appLock';
 import { fishS3DirectionsActive, isFishS3Model, resolveFishModel } from './fishAudioTts';
@@ -245,6 +247,12 @@ function builtinSullyQuality(characters: CharacterProfile[]): string {
     return builtin.some(cfg => cfg.builtinQuality === 'hd') ? '4K' : '2K';
 }
 
+function groupOutputModes(groups: ReadonlyArray<Pick<GroupProfile, 'translationEnabled' | 'voiceEnabled'>>): '都没开' | '译文' | '语音' | '都有' {
+    const translation = groups.some(g => g.translationEnabled === true);
+    const voice = groups.some(g => g.voiceEnabled === true);
+    return translation && voice ? '都有' : translation ? '译文' : voice ? '语音' : '都没开';
+}
+
 /**
  * 收集角色级设置。两种问法，别混：
  *   · 开关类 → 问「有没有人开过 / 有没有人特意关掉」，看的是这个功能有没有人要
@@ -261,6 +269,7 @@ export function collectCharSettings(
     characters: CharacterProfile[],
     activeCharacterId: string | null | undefined,
     user?: Pick<UserProfile, 'thinkingChainPrompt'>,
+    groups: ReadonlyArray<Pick<GroupProfile, 'psycheEnabled' | 'translationEnabled' | 'voiceEnabled'>> = [],
 ): Record<string, string> {
     const c = characters.find(x => x.id === activeCharacterId) ?? characters[0];
     const anyOn = (pick: (ch: CharacterProfile) => boolean | undefined, defaultOn = false) =>
@@ -272,11 +281,16 @@ export function collectCharSettings(
     const fields: Record<string, string> = {
         // ── 开关：默认关的，问有没有人开过 ──
         '3D家园角色数': bucketFewCount(characters.filter(x => x.home3D?.rooms?.length).length),
+        桌宠隐藏五官: anyOn(x => hiddenFeatures(x.chibiStudio?.vectorPet?.project).length > 0),
         记忆宫殿: anyOn(x => x.memoryPalaceEnabled),
         表情看图: anyOn(x => x.stickerVision),
         聊天显示备注: anyOn(x => x.chatShowRemark === true),
         自动归档: anyOn(x => x.autoArchiveEnabled),
         思考过程: anyOn(x => x.showThinkingChain),
+        // 群设置里的「心象」，按群存、默认关；问有没有哪个群开着。
+        群聊心象: anyCharToggle(groups.map(g => g.psycheEnabled), false),
+        // 群设置里的「译文」「语音」，都按群存、默认关；两项压成一格：有没有哪个群开着哪一项。
+        群聊译文语音: groupOutputModes(groups),
         日程与情绪: anyOn(x => x.scheduleFeatureEnabled),
         HTML卡片: anyOn(x => x.htmlModeEnabled),
         角色级聊天装扮: anyOn(x => x.chatFineTune?.enabled),
@@ -605,6 +619,14 @@ export function decisionModelUses(config: DecisionApiConfig | undefined): string
 }
 
 
+/** 槽位和样式共用一格。默认沿用旧值，悬浮球关闭时不读取本机图片。 */
+function navigationBallUsage() {
+    const slots = readFloatingSettingsUsage();
+    if (slots === '悬浮球关闭' || slots === '读取失败') return slots;
+    const appearance = readBallAppearanceUsage();
+    return appearance === '默认' ? slots : `${slots}·${appearance}`;
+}
+
 export function collectFeatureFlags(src: FeatureSources): Record<string, string> {
     const rt = src.realtimeConfig;
     const mcpServers = loadMcpServers();
@@ -621,7 +643,7 @@ export function collectFeatureFlags(src: FeatureSources): Record<string, string>
     ].filter(value => value === true).length;
 
     return {
-        悬浮球设置入口: readFloatingSettingsUsage(),
+        悬浮球设置入口: navigationBallUsage(),
         原图提醒关闭: isLocalFlagOn('chat_original_photo_notice_dismissed', '1') ? '是' : '否',
         // 只有 iOS 安装包有这个开关，其他平台不报。默认开，只有明确关掉才记关；提醒弹出本身不埋点。
         ...(IS_IOS_PACKAGE ? { 连续使用提醒: onOff(isUsageReminderEnabled()) } : {}),
@@ -739,8 +761,8 @@ export function collectFeatureFlags(src: FeatureSources): Record<string, string>
         Spark帖子保留: sparkRetentionSnapshotValue(),
 
         // ── 自定义 App ──
-        // 只报个数的档位，装了哪些 App 是隐私。iOS 包不带这个功能，不报这一格。
-        ...(packageHas('customApps') ? { 自定义App数: bucketFewCount(src.customAppCount) } : {}),
+        // 只报个数的档位，装了哪些 App 是隐私。
+        自定义App数: bucketFewCount(src.customAppCount),
         ...customAppNoAskFlag(),
     };
 }
@@ -750,7 +772,6 @@ export function collectFeatureFlags(src: FeatureSources): Record<string, string>
  * 还没读出来就不报这一格：为一条统计去整表读包不值得，包里的代码一个就能有 20 MB。
  */
 function customAppNoAskFlag(): Record<string, string> {
-    if (!packageHas('customApps')) return {};
     const installed = getInstalledCustomAppsSnapshot();
     if (!installed.loaded) return {};
     return { 调模型不询问的App数: bucketFewCount(installed.apps.filter((app) => app.grants.modelNoAsk === true).length) };
@@ -772,8 +793,9 @@ export async function collectFeatureFlagsAsync(
             .then(module => module.CollaborationStore.getUsageCounts())
             .catch(() => ({ sessions: 0, messages: 0, assets: 0 })),
         // count() 只回行数：包里的代码一个包就能有 20 MB，不为一个数整表读出来
-        packageHas('customApps') ? DB.countStoreRows('custom_apps').catch(() => 0) : 0,
+        DB.countStoreRows('custom_apps').catch(() => 0),
         src.characters.some(c=>c.jobHuntEnabled) ? DB.getJobPlans().then(activePlan,()=>null) : undefined,
     ]);
-    return collectFeatureFlags({ ...src, jobPlan, vrIndependentApi, amsg2Global, collaborationUsage, customAppCount });
+    const pet = await import('./desktopPet/snapshot').then(m=>m.petSnapshot()).catch(()=>null);
+    return { ...collectFeatureFlags({ ...src, jobPlan, vrIndependentApi, amsg2Global, collaborationUsage, customAppCount }), ...pet };
 }

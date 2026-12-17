@@ -1,0 +1,612 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { DatabaseSync as SQLiteDatabase } from 'node:sqlite';
+import { createRequire } from 'node:module';
+import { readFileSync } from 'node:fs';
+import JSZip from 'jszip';
+import { handleRequest, type Database, type Env, type PackageBucket, type Statement } from './index';
+import { readCustomAppPackage } from '../../../utils/customApps/package';
+import { PACKAGE_MAX_BYTES } from '../../../utils/customApps/limits';
+import { customAppFingerprint, parseCustomAppReviewList } from '../../../utils/customApps/review';
+
+const { DatabaseSync } = createRequire(import.meta.url)('node:sqlite') as typeof import('node:sqlite');
+
+const TOKEN = 'test-only-admin-token';
+const ATTACHMENT = 'https://cdn.discordapp.com/attachments/1/2/demo.zip?ex=1&is=2&hm=3';
+const REVIEWER = '123456789012345678';
+const POST = 'https://discord.com/channels/111111111111111111/222222222222222222';
+const AUTHOR = '876543210987654321';
+const manifest = { id: 'demo.app', name: '小工具', version: '1.0.0', author: '小明', description: '一个小工具', api: 1, permissions: [] };
+
+// 最小的 PNG 文件头加几个字节：包的读取只核对文件头
+const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3, 4]);
+
+async function zipOf(code = 'document.body.textContent = "你好";\n', extra: Record<string, unknown> = {}, icon?: Uint8Array): Promise<Uint8Array<ArrayBuffer>> {
+    const zip = new JSZip();
+    zip.file('manifest.json', JSON.stringify({ ...manifest, ...extra }));
+    zip.file('app.js', code);
+    if (icon) zip.file('icon.png', icon);
+    return zip.generateAsync({ type: 'uint8array' }) as Promise<Uint8Array<ArrayBuffer>>;
+}
+
+const databases: SQLiteDatabase[] = [];
+afterEach(() => { databases.splice(0).forEach(db => db.close()); vi.restoreAllMocks(); });
+
+/** 真实建表 SQL 跑在 node:sqlite 上，按 D1 的接口包一层；记下每条 prepare 的 SQL。 */
+function fixture(options: { token?: string } = {}) {
+    const db = new DatabaseSync(':memory:');
+    databases.push(db);
+    for (const name of ['0001_init.sql', '0002_catalog.sql']) db.exec(readFileSync(new URL(`../migrations/${name}`, import.meta.url), 'utf8'));
+    const prepared: string[] = [];
+    const statement = (query: string): Statement => {
+        let args: unknown[] = [];
+        return {
+            bind(...values) { args = values; return this; },
+            async first<T>() { return (db.prepare(query).get(...(args as never[])) as T) ?? null; },
+            async all<T>() { return { results: db.prepare(query).all(...(args as never[])) as T[] }; },
+            async run() { return db.prepare(query).run(...(args as never[])); },
+        };
+    };
+    const DB: Database = {
+        prepare(query) { prepared.push(query); return statement(query); },
+        async batch(items) {
+            db.exec('BEGIN');
+            try {
+                const results = [];
+                // 和 D1 一样每条回 { results }，RETURNING 的行在里面
+                for (const item of items) results.push(await item.all());
+                db.exec('COMMIT');
+                return results;
+            } catch (error) {
+                db.exec('ROLLBACK');
+                throw error;
+            }
+        },
+    };
+    const objects = new Map<string, Uint8Array<ArrayBuffer>>();
+    const contentTypes = new Map<string, string | undefined>();
+    const PACKAGES: PackageBucket = {
+        async put(key, value, options) { objects.set(key, new Uint8Array(value)); contentTypes.set(key, options?.httpMetadata?.contentType); },
+        async get(key) {
+            const bytes = objects.get(key);
+            return bytes ? { body: new Response(bytes).body!, size: bytes.byteLength, httpMetadata: { contentType: contentTypes.get(key) } } : null;
+        },
+        async head(key) { return objects.has(key) ? {} : null; },
+        async delete(keys) { for (const key of [keys].flat()) objects.delete(key); },
+    };
+    const env: Env = { DB, PACKAGES, ADMIN_TOKEN: 'token' in options ? options.token : TOKEN, SITE_URL: 'https://friedsully.com/' };
+    let attachment: () => Response = () => new Response('missing', { status: 404 });
+    const fetch = vi.fn(async (_url: string, _init: RequestInit) => attachment());
+    const serve = (bytes: Uint8Array<ArrayBuffer>) => { attachment = () => new Response(bytes, { status: 200 }); };
+    const serveResponse = (make: () => Response) => { attachment = make; };
+
+    const call = (path: string, init: RequestInit = {}) => handleRequest(new Request(`https://app-review.yukine.cc${path}`, init), env, { fetch });
+    const admin = async (path: string, body?: unknown, token: string | null = TOKEN) => {
+        const headers: Record<string, string> = { 'content-type': 'application/json' };
+        if (token !== null) headers.authorization = `Bearer ${token}`;
+        const res = await call(path, body === undefined ? { headers } : { method: 'POST', headers, body: JSON.stringify(body) });
+        return { res, value: await res.json() as Record<string, unknown> & { error?: string } };
+    };
+    const approve = (body: Record<string, unknown> = {}) => admin('/admin/approve', { attachmentUrl: ATTACHMENT, reviewerId: REVIEWER, authorId: AUTHOR, ...body });
+    const revoke = (fingerprint: string, reason = '藏了按日期切换的逻辑') => admin('/admin/revoke', { fingerprint, reason, reviewerId: REVIEWER });
+    const list = async () => {
+        const res = await call('/list');
+        return { res, value: parseCustomAppReviewList(await res.json()) };
+    };
+    const catalog = async () => {
+        const res = await call('/catalog');
+        return { res, value: await res.json() as { v: number; apps: Array<Record<string, unknown>> } };
+    };
+    const consent = (appId: string, isPublic: boolean, authorId = AUTHOR) => admin('/admin/set-consent', { appId, authorId, public: isPublic });
+    /** 送一个包过审，返回指纹。approved_at 是毫秒时间戳，先等一下，保证后通过的排在后面。 */
+    const approveZip = async (zip: Uint8Array<ArrayBuffer>, body: Record<string, unknown> = {}) => {
+        await new Promise(resolve => setTimeout(resolve, 2));
+        serve(zip);
+        const { res, value } = await approve(body);
+        expect(res.status).toBe(200);
+        return value.fingerprint as string;
+    };
+    return { db, env, objects, prepared, fetch, serve, serveResponse, call, admin, approve, revoke, list, catalog, consent, approveZip };
+}
+
+describe('app-review 管理接口的鉴权', () => {
+    it('没设密钥一律 503，密钥不对或没带 401，都不回 CORS 头', async () => {
+        const unset = fixture({ token: undefined });
+        const { res } = await unset.approve();
+        expect(res.status).toBe(503);
+        const f = fixture();
+        for (const token of ['wrong', null, `${TOKEN}x`]) {
+            const { res: denied } = await f.admin('/admin/lookup?q=demo.app', undefined, token);
+            expect(denied.status).toBe(401);
+            expect(denied.headers.get('access-control-allow-origin')).toBeNull();
+        }
+        expect(f.fetch).not.toHaveBeenCalled();
+    });
+
+    it('方法不对 405，没有的路径 404', async () => {
+        const f = fixture();
+        expect((await f.admin('/admin/approve')).res.status).toBe(405);
+        expect((await f.admin('/admin/nope')).res.status).toBe(404);
+    });
+});
+
+describe('通过审核', () => {
+    it.each([
+        'http://cdn.discordapp.com/attachments/1/2/a.zip',
+        'https://evil.example/a.zip',
+        'https://cdn.discordapp.com.evil.example/a.zip',
+        'https://user:pass@cdn.discordapp.com/a.zip',
+        'https://cdn.discordapp.com:8443/a.zip',
+        'not a url',
+    ])('附件地址 %s 被拒，不发请求', async attachmentUrl => {
+        const f = fixture();
+        const { res, value } = await f.approve({ attachmentUrl });
+        expect(res.status).toBe(400);
+        expect(value.error).toBeTruthy();
+        expect(f.fetch).not.toHaveBeenCalled();
+    });
+
+    it.each([['审核人不是数字', { reviewerId: 'abc' }], ['作者 ID 带别的字符', { authorId: '123 OR 1=1' }], ['审核人是数字类型', { reviewerId: 123 }]])('%s → 400', async (_name, body) => {
+        const f = fixture();
+        f.serve(await zipOf());
+        expect((await f.approve(body)).res.status).toBe(400);
+    });
+
+    it('超大包：声明的长度超限直接拒；不声明长度时边读边数，超限就断开', async () => {
+        const f = fixture();
+        f.serveResponse(() => new Response('x', { status: 200, headers: { 'content-length': String(PACKAGE_MAX_BYTES + 1) } }));
+        expect((await f.approve()).res.status).toBe(413);
+
+        let cancelled = false;
+        let sent = 0;
+        const chunk = new Uint8Array(1024 * 1024);
+        f.serveResponse(() => new Response(new ReadableStream<Uint8Array>({
+            pull(controller) { sent += chunk.length; controller.enqueue(chunk); },
+            cancel() { cancelled = true; },
+        }), { status: 200 }));
+        const { res, value } = await f.approve();
+        expect(res.status).toBe(413);
+        expect(value.error).toBe('App 包最多 20 MB');
+        expect(cancelled).toBe(true);
+        expect(sent).toBeLessThanOrEqual(PACKAGE_MAX_BYTES + 2 * chunk.length);
+        expect(f.objects.size).toBe(0);
+    });
+
+    it('附件下载不跟随跳转', async () => {
+        const f = fixture();
+        f.serveResponse(() => new Response(null, { status: 302, headers: { location: 'https://evil.example/' } }));
+        expect((await f.approve()).res.status).toBe(502);
+        expect(f.fetch.mock.calls[0][1].redirect).toBe('manual');
+    });
+
+    it('包不合规时把中文原因原样回给机器人', async () => {
+        const f = fixture();
+        f.serve(new TextEncoder().encode('not a zip'));
+        const { res, value } = await f.approve();
+        expect(res.status).toBe(422);
+        expect(value.error).toBe('这不是 App 包，App 包应该是一个 zip 文件');
+        const zip = new JSZip();
+        zip.file('manifest.json', JSON.stringify(manifest));
+        f.serve(await zip.generateAsync({ type: 'uint8array' }) as Uint8Array<ArrayBuffer>);
+        expect((await f.approve()).value.error).toBe('App 包里缺少 app.js');
+        expect(f.objects.size).toBe(0);
+    });
+
+    it('通过后名单里有它，/packages 取回同一份字节，指纹和客户端算的一致', async () => {
+        const f = fixture();
+        const zip = await zipOf();
+        f.serve(zip);
+        const { res, value } = await f.approve();
+        expect(res.status).toBe(200);
+        const expected = await customAppFingerprint(await readCustomAppPackage(new Blob([zip])));
+        expect(value).toEqual({
+            fingerprint: expected, appId: 'demo.app', name: '小工具', version: '1.0.0', author: '小明', description: '一个小工具',
+            authorId: AUTHOR, postUrl: null, public: false, installUrl: `https://friedsully.com/?install-app=${expected}`, already: false,
+        });
+        expect(f.fetch.mock.calls[0][0]).toBe(ATTACHMENT);
+
+        const listed = await f.list();
+        expect(listed.res.headers.get('cache-control')).toBe('public, max-age=60');
+        expect(listed.res.headers.get('access-control-allow-origin')).toBe('*');
+        expect(listed.value).toEqual({ v: 1, reviewed: [expected], revoked: {} });
+
+        const pkg = await f.call(`/packages/${expected}.zip`);
+        expect(pkg.status).toBe(200);
+        expect(pkg.headers.get('cache-control')).toBe('public, max-age=300');
+        expect(pkg.headers.get('content-type')).toBe('application/zip');
+        expect(pkg.headers.get('content-disposition')).toBe('attachment; filename="demo.app.zip"');
+        expect(pkg.headers.get('access-control-allow-origin')).toBe('*');
+        expect(new Uint8Array(await pkg.arrayBuffer())).toEqual(zip);
+
+        // 登记了代码指纹（app.js 的 SHA-256），举报能按它查回来
+        const codeSha = [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode('document.body.textContent = "你好";\n')))]
+            .map(byte => byte.toString(16).padStart(2, '0')).join('');
+        for (const q of [expected, codeSha, 'DEMO.APP']) {
+            const { value: found } = await f.admin(`/admin/lookup?q=${q}`);
+            expect((found.results as Array<Record<string, unknown>>).map(row => [row.fingerprint, row.codeSha256, row.reviewerDiscordId, row.authorDiscordId, row.publicListing]))
+                .toEqual([[expected, codeSha, REVIEWER, AUTHOR, 0]]);
+        }
+        expect((await f.admin('/admin/lookup?q=x y')).res.status).toBe(400);
+
+        // 再通过一次同一个指纹：already 为真
+        expect((await f.approve()).value.already).toBe(true);
+    });
+
+    it('D1 写失败时删掉刚存进 R2 的包，名单不变', async () => {
+        const f = fixture();
+        f.serve(await zipOf());
+        vi.spyOn(f.env.DB, 'batch').mockRejectedValueOnce(new Error('D1_ERROR'));
+        const { res } = await f.approve();
+        expect(res.status).toBe(500);
+        expect(f.objects.size).toBe(0);
+        expect((await f.list()).value).toEqual({ v: 1, reviewed: [], revoked: {} });
+    });
+
+    it('已经过审的包重新通过时 D1 写失败，不删已经在用的包', async () => {
+        const f = fixture();
+        f.serve(await zipOf());
+        const { value } = await f.approve();
+        vi.spyOn(f.env.DB, 'batch').mockRejectedValueOnce(new Error('D1_ERROR'));
+        expect((await f.approve()).res.status).toBe(500);
+        expect((await f.call(`/packages/${value.fingerprint}.zip`)).status).toBe(200);
+    });
+});
+
+describe('撤销审核', () => {
+    it('撤销后名单把它挪到 revoked 并带原因，/packages 回 410，R2 对象没了；重新通过恢复', async () => {
+        const f = fixture();
+        const zip = await zipOf();
+        f.serve(zip);
+        const fingerprint = (await f.approve()).value.fingerprint as string;
+        f.serve(await zipOf('console.log(2)'));
+        const other = (await f.approve()).value.fingerprint as string;
+        expect((await f.admin('/admin/set-post', { fingerprint, postUrl: POST })).res.status).toBe(200);
+
+        const { res, value } = await f.revoke(fingerprint, '  藏了按日期切换的逻辑\n请停用  ');
+        expect(res.status).toBe(200);
+        expect(value).toEqual({ fingerprint, appId: 'demo.app', name: '小工具', version: '1.0.0', description: '一个小工具', authorId: AUTHOR, postUrl: POST });
+        expect((await f.list()).value).toEqual({ v: 1, reviewed: [other], revoked: { [fingerprint]: '藏了按日期切换的逻辑\n请停用' } });
+        expect((await f.call(`/packages/${fingerprint}.zip`)).status).toBe(410);
+        expect(f.objects.has(`packages/${fingerprint}.zip`)).toBe(false);
+        expect((await f.call(`/packages/${other}.zip`)).status).toBe(200);
+
+        // 重新通过一个已撤销的指纹：回到 reviewed，撤销信息清掉，包重新托管
+        f.serve(zip);
+        const again = await f.approve();
+        expect(again.value.already).toBe(false);
+        expect((await f.list()).value).toEqual({ v: 1, reviewed: [other, fingerprint].sort(), revoked: {} });
+        expect(new Uint8Array(await (await f.call(`/packages/${fingerprint}.zip`)).arrayBuffer())).toEqual(zip);
+        const row = f.db.prepare('SELECT status, revoke_reason, revoker_discord_id, revoked_at FROM apps WHERE fingerprint = ?').get(fingerprint);
+        expect({ ...row }).toEqual({ status: 'reviewed', revoke_reason: null, revoker_discord_id: null, revoked_at: null });
+    });
+
+    it('没登记过的指纹 404；原因为空、太长或带控制字符 400', async () => {
+        const f = fixture();
+        expect((await f.revoke('a'.repeat(64))).res.status).toBe(404);
+        f.serve(await zipOf());
+        const fingerprint = (await f.approve()).value.fingerprint as string;
+        for (const reason of ['   ', '字'.repeat(501), '有\u0000控制字符']) {
+            expect((await f.revoke(fingerprint, reason)).res.status).toBe(400);
+        }
+        expect((await f.revoke('A'.repeat(64))).res.status).toBe(400);
+        expect((await f.revoke(fingerprint, '字'.repeat(500))).res.status).toBe(200);
+    });
+});
+
+describe('验包与帖子地址', () => {
+    it('inspect 只验包算指纹，不存包、不写登记、名单不变', async () => {
+        const f = fixture();
+        const zip = await zipOf();
+        f.serve(zip);
+        const { res, value } = await f.admin('/admin/inspect', { attachmentUrl: ATTACHMENT });
+        expect(res.status).toBe(200);
+        const expected = await customAppFingerprint(await readCustomAppPackage(new Blob([zip])));
+        expect(value).toEqual({
+            fingerprint: expected, appId: 'demo.app', name: '小工具', version: '1.0.0', author: '小明', description: '一个小工具',
+            status: 'none', sameApp: [],
+        });
+        expect(f.objects.size).toBe(0);
+        expect(f.db.prepare('SELECT COUNT(*) AS n FROM apps').get()).toEqual(expect.objectContaining({ n: 0 }));
+        expect(f.db.prepare('SELECT COUNT(*) AS n FROM review_list').get()).toEqual(expect.objectContaining({ n: 0 }));
+        expect((await f.list()).value).toEqual({ v: 1, reviewed: [], revoked: {} });
+        // 主机名单和包的校验同 approve
+        expect((await f.admin('/admin/inspect', { attachmentUrl: 'https://evil.example/a.zip' })).res.status).toBe(400);
+        f.serve(new TextEncoder().encode('not a zip'));
+        expect((await f.admin('/admin/inspect', { attachmentUrl: ATTACHMENT })).value.error).toBe('这不是 App 包，App 包应该是一个 zip 文件');
+    });
+
+    it('inspect 列出同一个 app id 以前登记过的包，带作者和帖子，新的在前', async () => {
+        const f = fixture();
+        f.serve(await zipOf('console.log(1)', { version: '1.0.0' }));
+        const first = (await f.approve({ authorId: '111111' })).value.fingerprint as string;
+        await f.admin('/admin/set-post', { fingerprint: first, postUrl: POST });
+        await f.revoke(first, '有暗门');
+        await new Promise(resolve => setTimeout(resolve, 2));
+        f.serve(await zipOf('console.log(2)', { version: '1.1.0' }));
+        const second = (await f.approve({ authorId: '222222' })).value.fingerprint as string;
+        f.serve(await zipOf('console.log(1)', { id: 'other.app' }));
+        await f.approve();
+
+        f.serve(await zipOf('console.log(3)', { version: '2.0.0' }));
+        const { value } = await f.admin('/admin/inspect', { attachmentUrl: ATTACHMENT });
+        expect(value.status).toBe('none');
+        expect(value.sameApp).toEqual([
+            { fingerprint: second, version: '1.1.0', status: 'reviewed', authorId: '222222', postUrl: null },
+            { fingerprint: first, version: '1.0.0', status: 'revoked', authorId: '111111', postUrl: POST },
+        ]);
+        f.serve(await zipOf('console.log(2)', { version: '1.1.0' }));
+        expect((await f.admin('/admin/inspect', { attachmentUrl: ATTACHMENT })).value.status).toBe('reviewed');
+    });
+
+    it('set-post 只收 Discord 频道链接；没登记 404；撤销过的也能写；不动公开展示', async () => {
+        const f = fixture();
+        expect((await f.admin('/admin/set-post', { fingerprint: 'a'.repeat(64), postUrl: POST })).res.status).toBe(404);
+        f.serve(await zipOf());
+        const fingerprint = (await f.approve()).value.fingerprint as string;
+        for (const postUrl of [
+            'http://discord.com/channels/1/2',
+            'https://discord.com/channels/1',
+            'https://discord.com/channels/1/2/3/4',
+            'https://discord.com/channels/@me/2',
+            'https://discord.com.evil.example/channels/1/2',
+            'https://evil.example/https://discord.com/channels/1/2',
+            'https://discord.com/channels/1/2?x=1',
+            `${POST}\n`,
+            42,
+        ]) {
+            expect((await f.admin('/admin/set-post', { fingerprint, postUrl })).res.status, String(postUrl)).toBe(400);
+        }
+        const withMessage = `${POST}/333333333333333333`;
+        const { res, value } = await f.admin('/admin/set-post', { fingerprint, postUrl: withMessage });
+        expect(res.status).toBe(200);
+        expect(value).toEqual({ fingerprint, postUrl: withMessage, status: 'reviewed' });
+        await f.revoke(fingerprint);
+        expect((await f.admin('/admin/set-post', { fingerprint, postUrl: POST })).value).toEqual({ fingerprint, postUrl: POST, status: 'revoked' });
+        expect({ ...f.db.prepare('SELECT post_url, public_listing FROM apps').get() }).toEqual({ post_url: POST, public_listing: 0 });
+        // 重新通过时带回已记下的帖子
+        expect((await f.approve()).value.postUrl).toBe(POST);
+    });
+});
+
+describe('图标', () => {
+    it('通过时存包里的图标，/icons 按原格式发出；撤销后 404，R2 里也删掉', async () => {
+        const f = fixture();
+        const fingerprint = await f.approveZip(await zipOf(undefined, {}, PNG));
+        expect(f.objects.has(`icons/${fingerprint}`)).toBe(true);
+        const res = await f.call(`/icons/${fingerprint}`);
+        expect(res.status).toBe(200);
+        expect(res.headers.get('content-type')).toBe('image/png');
+        expect(res.headers.get('cache-control')).toBe('public, max-age=86400');
+        expect(res.headers.get('access-control-allow-origin')).toBe('*');
+        expect(res.headers.get('x-content-type-options')).toBe('nosniff');
+        expect(new Uint8Array(await res.arrayBuffer())).toEqual(PNG);
+
+        await f.revoke(fingerprint);
+        expect((await f.call(`/icons/${fingerprint}`)).status).toBe(404);
+        expect(f.objects.has(`icons/${fingerprint}`)).toBe(false);
+    });
+
+    it('没有图标的包、没登记的指纹、地址不对都 404；登记失败时图标和包一起删掉', async () => {
+        const f = fixture();
+        const bare = await f.approveZip(await zipOf());
+        expect((await f.call(`/icons/${bare}`)).status).toBe(404);
+        expect((await f.call(`/icons/${'c'.repeat(64)}`)).status).toBe(404);
+        expect((await f.call('/icons/ABC')).status).toBe(404);
+        f.serve(await zipOf('console.log(9)', {}, PNG));
+        vi.spyOn(f.env.DB, 'batch').mockRejectedValueOnce(new Error('D1_ERROR'));
+        expect((await f.approve()).res.status).toBe(500);
+        expect([...f.objects.keys()]).toEqual([`packages/${bare}.zip`]);
+    });
+
+    it('backfill-icons 给上线前过审的版本补存图标，分页、跳过已有的、重复跑没有副作用', async () => {
+        const f = fixture();
+        const fingerprints: string[] = [];
+        for (let i = 0; i < 11; i++) fingerprints.push(await f.approveZip(await zipOf(`console.log(${i})`, {}, i === 10 ? undefined : PNG)));
+        await f.revoke(fingerprints[0]);
+        // 模拟图标功能上线前的登记：R2 里只有包
+        for (const fingerprint of fingerprints) f.objects.delete(`icons/${fingerprint}`);
+
+        const pages: Array<Record<string, unknown>> = [];
+        let after: string | null = null;
+        do {
+            const { res, value } = await f.admin('/admin/backfill-icons', after ? { after } : {});
+            expect(res.status).toBe(200);
+            pages.push(value);
+            after = value.next as string | null;
+        } while (after);
+        expect(pages.map(page => page.checked)).toEqual([10, 0]);  // 10 个过审的一页正好满，再翻一页才知道完了
+        expect(pages.reduce((sum, page) => sum + (page.stored as number), 0)).toBe(9);  // 撤销的和没图标的不算
+        expect(pages.flatMap(page => page.failed as string[])).toEqual([]);
+        for (const fingerprint of fingerprints.slice(1, 10)) expect((await f.call(`/icons/${fingerprint}`)).status).toBe(200);
+        expect(f.objects.has(`icons/${fingerprints[0]}`)).toBe(false);
+
+        const again = await f.admin('/admin/backfill-icons', {});
+        expect(again.value.stored).toBe(0);
+        expect((await f.admin('/admin/backfill-icons', { after: 'x' })).res.status).toBe(400);
+    });
+});
+
+describe('浏览页目录与展示同意', () => {
+    it('没有同意时目录是空的；同意后列最新的过审版本，新版本继承同意，格式按约定', async () => {
+        const f = fixture();
+        expect((await f.catalog()).value).toEqual({ v: 1, apps: [] });
+        const first = await f.approveZip(await zipOf('console.log(1)', { version: '1.0.0' }));
+        expect((await f.catalog()).value.apps).toEqual([]);  // 过审不等于同意展示
+
+        const { res, value } = await f.consent('demo.app', true);
+        expect(res.status).toBe(200);
+        expect(value).toEqual({ appId: 'demo.app', name: '小工具', public: true, listed: true });
+        const row = f.db.prepare('SELECT zip_bytes, approved_at FROM apps WHERE fingerprint = ?').get(first) as { zip_bytes: number; approved_at: number };
+        expect((await f.catalog()).value).toEqual({ v: 1, apps: [{
+            fingerprint: first, appId: 'demo.app', name: '小工具', version: '1.0.0', author: '小明', description: '一个小工具',
+            zipBytes: row.zip_bytes, approvedAt: row.approved_at,
+        }] });
+
+        f.serve(await zipOf('console.log(2)', { version: '1.1.0' }));
+        await new Promise(resolve => setTimeout(resolve, 2));
+        const second = await f.approve();
+        expect(second.value.public).toBe(true);
+        expect((await f.catalog()).value.apps.map(app => [app.fingerprint, app.version])).toEqual([[second.value.fingerprint, '1.1.0']]);
+        const { value: found } = await f.admin(`/admin/lookup?q=${second.value.fingerprint}`);
+        expect((found.results as Array<Record<string, unknown>>)[0].publicListing).toBe(1);
+
+        // 最新版本被撤销：不退回去展示旧版本
+        await f.revoke(second.value.fingerprint as string);
+        expect((await f.catalog()).value.apps).toEqual([]);
+        expect((await f.consent('demo.app', true)).value.listed).toBe(false);
+    });
+
+    it('同意按作者记：别人用同一个标识的版本不沾这份同意，也改不了别人的；撤回后从目录消失', async () => {
+        const f = fixture();
+        const mine = await f.approveZip(await zipOf('console.log(1)'));
+        const other = await f.approveZip(await zipOf('console.log(2)', { version: '9.0.0' }), { authorId: '111111' });
+        const another = await f.approveZip(await zipOf('console.log(3)', { id: 'other.app' }));
+        await f.consent('demo.app', true);
+        await f.consent('other.app', true);
+        // 新通过的在前；111111 的版本比我的新，但他没同意
+        expect((await f.catalog()).value.apps.map(app => app.fingerprint)).toEqual([another, mine]);
+        expect(other).toBeTruthy();
+
+        expect((await f.consent('demo.app', true, '999999')).res.status).toBe(404);
+        expect((await f.consent('none.app', true)).res.status).toBe(404);
+        for (const body of [{ appId: 'Demo App', authorId: AUTHOR, public: true }, { appId: 'demo.app', authorId: 'x', public: true },
+            { appId: 'demo.app', authorId: AUTHOR, public: 'yes' }]) {
+            expect((await f.admin('/admin/set-consent', body)).res.status).toBe(400);
+        }
+
+        expect((await f.consent('demo.app', false)).value).toEqual({ appId: 'demo.app', name: '小工具', public: false, listed: false });
+        expect((await f.catalog()).value.apps.map(app => app.fingerprint)).toEqual([another]);
+        expect(f.db.prepare('SELECT app_id FROM app_consents').all().map(row => (row as { app_id: string }).app_id)).toEqual(['other.app']);
+    });
+
+    it('同一个标识只列最早登记的作者：后来的作者同意了也不进目录', async () => {
+        const f = fixture();
+        const mine = await f.approveZip(await zipOf('console.log(1)'));
+        await new Promise(resolve => setTimeout(resolve, 2));
+        await f.approveZip(await zipOf('console.log(2)', { version: '9.0.0' }), { authorId: '111111' });
+        await f.consent('demo.app', true, '111111');
+        expect((await f.catalog()).value.apps).toEqual([]);
+        await f.consent('demo.app', true);
+        expect((await f.catalog()).value.apps.map(app => app.fingerprint)).toEqual([mine]);
+    });
+
+    it('同一个包换个作者重新送审被拒，登记的作者和同意都不变', async () => {
+        const f = fixture();
+        const zip = await zipOf('console.log(1)');
+        const fingerprint = await f.approveZip(zip);
+        f.serve(zip);
+        const { res } = await f.approve({ authorId: '111111' });
+        expect(res.status).toBe(409);
+        const row = f.db.prepare('SELECT author_discord_id FROM apps WHERE fingerprint = ?').get(fingerprint) as { author_discord_id: string };
+        expect(row.author_discord_id).toBe(AUTHOR);
+        expect((await f.consent('demo.app', true, '111111')).res.status).toBe(404);
+    });
+
+    it('/catalog 只做一次固定的读；内容变了 ETag 跟着变，对上回 304；带 CORS', async () => {
+        const f = fixture();
+        await f.approveZip(await zipOf());
+        await f.consent('demo.app', true);
+        f.prepared.length = 0;
+        const res = await f.call('/catalog');
+        expect(f.prepared).toEqual(['SELECT body, version FROM catalog WHERE id = 1']);
+        expect(res.headers.get('access-control-allow-origin')).toBe('*');
+        expect(res.headers.get('cache-control')).toBe('public, max-age=60');
+        const etag = res.headers.get('etag')!;
+        expect(etag).toMatch(/^"\d+"$/);
+        expect((await f.call('/catalog', { headers: { 'if-none-match': etag } })).status).toBe(304);
+        await f.consent('demo.app', false);
+        const changed = await f.call('/catalog', { headers: { 'if-none-match': etag } });
+        expect(changed.status).toBe(200);
+        expect(changed.headers.get('etag')).not.toBe(etag);
+        expect((await f.call('/catalog', { method: 'OPTIONS' })).status).toBe(204);
+        expect((await f.call('/catalog', { method: 'POST', body: '{}' })).status).toBe(405);
+    });
+});
+
+describe('按作者撤销', () => {
+    it('撤销此人名下所有过审版本，别人的不动；名单、目录、R2 一起更新；再执行一次没有可撤的', async () => {
+        const f = fixture();
+        const v1 = await f.approveZip(await zipOf('console.log(1)', { version: '1.0.0' }, PNG));
+        const v2 = await f.approveZip(await zipOf('console.log(2)', { version: '1.1.0' }, PNG));
+        const app2 = await f.approveZip(await zipOf('console.log(3)', { id: 'other.app' }));
+        const earlier = await f.approveZip(await zipOf('console.log(4)', { id: 'old.app' }));
+        await f.revoke(earlier, '早就撤了');
+        const someoneElse = await f.approveZip(await zipOf('console.log(5)', { id: 'else.app' }), { authorId: '111111' });
+        await f.admin('/admin/set-post', { fingerprint: v1, postUrl: POST });
+        await f.admin('/admin/set-post', { fingerprint: v2, postUrl: POST });
+        await f.consent('demo.app', true);
+        await f.consent('else.app', true, '111111');
+
+        const { res, value } = await f.admin('/admin/revoke-author', { authorId: AUTHOR, reason: '滥用', reviewerId: REVIEWER });
+        expect(res.status).toBe(200);
+        expect(value).toEqual({ count: 3, cleanupFailed: false, revoked: [
+            { fingerprint: v1, appId: 'demo.app', name: '小工具', version: '1.0.0', postUrl: POST },
+            { fingerprint: v2, appId: 'demo.app', name: '小工具', version: '1.1.0', postUrl: POST },
+            { fingerprint: app2, appId: 'other.app', name: '小工具', version: '1.0.0', postUrl: null },
+        ] });
+        expect((await f.list()).value).toEqual({ v: 1, reviewed: [someoneElse], revoked: {
+            [v1]: '滥用', [v2]: '滥用', [app2]: '滥用', [earlier]: '早就撤了',
+        } });
+        expect((await f.catalog()).value.apps.map(app => app.fingerprint)).toEqual([someoneElse]);
+        expect([...f.objects.keys()]).toEqual([`packages/${someoneElse}.zip`]);
+        expect((await f.call(`/packages/${v1}.zip`)).status).toBe(410);
+
+        const again = await f.admin('/admin/revoke-author', { authorId: AUTHOR, reason: '滥用', reviewerId: REVIEWER });
+        expect(again.value).toEqual({ count: 0, cleanupFailed: false, revoked: [] });
+        // 原因没被第二次覆盖
+        expect({ ...f.db.prepare('SELECT revoke_reason FROM apps WHERE fingerprint = ?').get(earlier) }).toEqual({ revoke_reason: '早就撤了' });
+    });
+
+    it('删 R2 失败时照样回撤销清单并标出来，再执行一次能把留下的对象删掉', async () => {
+        const f = fixture();
+        const fingerprint = await f.approveZip(await zipOf(undefined, {}, PNG));
+        vi.spyOn(f.env.PACKAGES, 'delete').mockRejectedValueOnce(new Error('R2'));
+        const { value } = await f.admin('/admin/revoke-author', { authorId: AUTHOR, reason: '滥用', reviewerId: REVIEWER });
+        expect(value).toEqual(expect.objectContaining({ count: 1, cleanupFailed: true }));
+        expect(f.objects.size).toBe(2);
+        expect((await f.call(`/packages/${fingerprint}.zip`)).status).toBe(410);  // 先改了登记，留下的包也发不出去
+        const again = await f.admin('/admin/revoke-author', { authorId: AUTHOR, reason: '滥用', reviewerId: REVIEWER });
+        expect(again.value).toEqual({ count: 0, cleanupFailed: false, revoked: [] });
+        expect(f.objects.size).toBe(0);
+    });
+
+    it('参数不合规 400', async () => {
+        const f = fixture();
+        for (const body of [{ authorId: 'abc', reason: '滥用', reviewerId: REVIEWER }, { authorId: AUTHOR, reason: '  ', reviewerId: REVIEWER },
+            { authorId: AUTHOR, reason: '滥用' }]) {
+            expect((await f.admin('/admin/revoke-author', body)).res.status).toBe(400);
+        }
+    });
+});
+
+describe('公开接口', () => {
+    it('库是空的时 /list 回空名单', async () => {
+        const f = fixture();
+        const { res, value } = await f.list();
+        expect(res.status).toBe(200);
+        expect(value).toEqual({ v: 1, reviewed: [], revoked: {} });
+    });
+
+    it('/list 只做一次固定的读，不碰登记表；ETag 对上回 304', async () => {
+        const f = fixture();
+        f.serve(await zipOf());
+        await f.approve();
+        f.prepared.length = 0;
+        const res = await f.call('/list');
+        expect(f.prepared).toEqual(['SELECT body, version FROM review_list WHERE id = 1']);
+        const etag = res.headers.get('etag')!;
+        expect(etag).toMatch(/^"\d+"$/);
+        const cached = await f.call('/list', { headers: { 'if-none-match': etag } });
+        expect(cached.status).toBe(304);
+    });
+
+    it('/packages：没有的 404，地址不对 404，只认 GET 和 OPTIONS', async () => {
+        const f = fixture();
+        expect((await f.call(`/packages/${'b'.repeat(64)}.zip`)).status).toBe(404);
+        expect((await f.call('/packages/ABC.zip')).status).toBe(404);
+        const preflight = await f.call('/list', { method: 'OPTIONS' });
+        expect(preflight.status).toBe(204);
+        expect(preflight.headers.get('access-control-allow-origin')).toBe('*');
+        expect(preflight.headers.get('access-control-allow-methods')).toBe('GET, OPTIONS');
+        expect((await f.call('/list', { method: 'POST', body: '{}' })).status).toBe(405);
+    });
+});

@@ -226,7 +226,7 @@ export const generateWriterPersonaDeep = async (
             },
         } as RequestInit, { timeoutMs: 120_000, retries: 1 });
         if (response.ok) {
-            const data = await safeResponseJson(response);
+            const data = await safeResponseJson(response, undefined, { fixedOutputLimit: true });
             let rawPersona: string;
             try {
                 rawPersona = extractLlmContent(data).trim();

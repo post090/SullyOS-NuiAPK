@@ -100,7 +100,8 @@ const callLlm = async (
         },
     } as RequestInit, { timeoutMs: 120_000, retries: 1 });
 
-    const data = await safeResponseJson(resp);
+    // 空回复只是这一步不互动，整轮自由活动照常；报错会让整轮失败
+    const data = await safeResponseJson(resp, undefined, { allowEmptyAtOutputLimit: true });
     if (!resp.ok) {
         throw new Error(`LLM API ${resp.status}: ${formatApiErrorPayload(data, resp.status)}`);
     }

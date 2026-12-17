@@ -6,6 +6,7 @@ export enum AppID {
   Chat = 'chat',
   GroupChat = 'group_chat', 
   Gallery = 'gallery',
+  SpaceManager = 'space_manager',
   Music = 'music',
   Browser = 'browser',
   ThemeMaker = 'thememaker', // Legacy shortcut ID; opens the embedded bubble maker, not an installed App.
@@ -17,6 +18,7 @@ export enum AppID {
   Voyage = 'voyage',
   Room = 'room',
   CheckPhone = 'check_phone',
+  DesktopPet = 'desktop_pet',
   FriendFeed = 'friend_feed',
   Social = 'social',
   Study = 'study',
@@ -1004,6 +1006,8 @@ export interface MemoryFragment {
   mood?: string;
   /** Only new automatic archives carry a palace link; summary remains an offline/legacy fallback. */
   palaceMemoryId?: string;
+  /** 自定义 App 写进来的才有：哪个 App、哪个入口、哪一笔（utils/customApps/writes.ts）。 */
+  initiatedBy?: import('./utils/customApps/types').CustomAppWriteOrigin;
 }
 
 export interface SpriteConfig {
@@ -1165,7 +1169,7 @@ export interface DailySchedule {
     date: string;         // YYYY-MM-DD
     slots: ScheduleSlot[];
     generatedAt: number;
-    coverImage?: string;  // 用户自定义角色看板图 (持久化)
+    coverImage?: string;  // 用户自定义角色看板图。生成时未指定则沿用，空串表示移除并停止沿用。
     /** 事件驱动的修订历史（新的在后；不设上限），slots 已是修订后的最新状态 */
     revisions?: ScheduleRevision[];
     /**
@@ -1550,6 +1554,8 @@ export interface Worldbook extends WorldbookEntryConfig {
     category: string; 
     createdAt: number;
     updatedAt: number;
+    /** 自定义 App 写进来的才有：哪个 App、哪个入口、哪一笔（utils/customApps/writes.ts）。 */
+    initiatedBy?: import('./utils/customApps/types').CustomAppWriteOrigin;
 }
 
 // --- NOVEL / CO-WRITING TYPES ---
@@ -2631,6 +2637,8 @@ export interface SuspendedDate {
     suspendedAt: number;
     /** 切走时还没回来的那次回复；恢复后据此显示「正在输入」，落定后刷新记录。 */
     pendingTurn?: Promise<unknown>;
+    /** 与 pendingTurn 同寿命，接回后仍能停止原来的请求。 */
+    stopPendingTurn?: (reason: '停止' | '退出') => boolean;
     experience?: DateExperienceConfig;
     openingMode?: 'approach' | 'invite';
 }
@@ -2788,7 +2796,14 @@ export interface ChibiStudioSlot {
  * QQ捏人工坊：统一管理一只角色在三处的 Q 版形象，可各捏各的、也可一键同步。
  * 图片本体写进各 App 自己的消费字段，这里主要存「再编辑用的完整 state」。
  */
+export interface VectorPetStudioSlot {
+    project: Record<string, unknown>;
+    img?: string;
+    updatedAt: number;
+}
+
 export interface ChibiStudioData {
+    vectorPet?: VectorPetStudioSlot;
     room?: ChibiStudioSlot;
     vr?: ChibiStudioSlot;
     like520?: ChibiStudioSlot;
@@ -2809,6 +2824,8 @@ export interface BankTransaction {
     note: string;
     timestamp: number;
     dateStr: string; // YYYY-MM-DD
+    /** 自定义 App 写进来的才有：哪个 App、哪个入口、哪一笔（utils/customApps/writes.ts）。 */
+    initiatedBy?: import('./utils/customApps/types').CustomAppWriteOrigin;
 }
 
 export interface SavingsGoal {
@@ -4355,6 +4372,12 @@ export interface GroupProfile {
     htmlModeEnabled?: boolean;
     /** HTML 模式自定义提示词（追加在内置提示词之后） */
     htmlModeCustomPrompt?: string;
+    /** 群聊心象：开启后，私聊里开着心象的成员在群里也生成心象。缺省 = 关。见 docs/group-chat.md「心象」。 */
+    psycheEnabled?: boolean;
+    /** 群聊译文：开启后，私聊里开着双语的成员在群里也双语输出（语种按成员自己的）。缺省 = 关。见 docs/group-chat.md「译文」。 */
+    translationEnabled?: boolean;
+    /** 群聊语音条：开启后，私聊里开着语音消息的成员在群里也可以发语音。缺省 = 关。见 docs/group-chat.md「语音条」。 */
+    voiceEnabled?: boolean;
 }
 
 export interface GroupTopicBox {
@@ -4812,7 +4835,7 @@ export interface LifeRecord {
     /**
      * med:      { name, planId?, time? }
      * expense:  { amount, note }（真实流水在 bank_transactions，此处仅镜像展示用）
-     * exercise: { activity, duration?, note?, routineId?, steps?, activeKcal? }
+     * exercise: { activity, duration?, note?, routineId?, steps?, activeKcal?, countsAsWorkout? }
      * diet:     { text, mealSlot?, metrics?, source? }
      * water:    { amountMl, drinkType? }
      * sleep:    { sleepAt?, wakeAt?, durationMin?, quality?, targetBedtime?, note?, source? }
@@ -4835,6 +4858,8 @@ export interface LifeRecord {
     /** expense 专用：对应 bank_transactions 里的流水 id（否决时回滚删除） */
     bankTxId?: string;
     note?: string;
+    /** 自定义 App 写进来的才有：哪个 App、哪个入口、哪一笔（utils/customApps/writes.ts）。 */
+    initiatedBy?: import('./utils/customApps/types').CustomAppWriteOrigin;
 }
 
 /**
@@ -4856,6 +4881,7 @@ export interface MedPlan {
     createdAt: number;
     planKind?: 'longterm' | 'course';
     intervalDays?: number;     // 默认 1（每天）
+    carryForward?: boolean;    // 默认关。未打卡顺延，下一次间隔按实际记录日计算
     startDate?: string;        // YYYY-MM-DD（course 必填；也作为 interval 锚点）
     endDate?: string;          // YYYY-MM-DD（course 专用，含当天）
 }
@@ -4872,6 +4898,8 @@ export interface LifeRecordSettings {
     hiddenModules?: LifeRecordModule[];
     /** 锻炼周计划：每周目标次数（角色会据此监督执行） */
     exerciseWeeklyGoal?: number;
+    /** 固定项目仅用于快捷录入，历史打卡保留当时的项目和时长。 */
+    exercisePlans?: Array<{ id: string; activity: string; duration?: string }>;
     /** 锻炼周计划：文字规划（如"周一跑步 / 周四力量"），会注入给角色 */
     exercisePlanNote?: string;
     /** 饮食关注的营养指标白名单（未勾选指标前端隐藏、不塞入提示词；空数组 = 纯文字/图片零数字手账模式） */
@@ -5031,6 +5059,8 @@ export interface Anniversary {
     charId: string;
     aiThought?: string;
     lastThoughtGeneratedAt?: number;
+    /** 自定义 App 写进来的才有：哪个 App、哪个入口、哪一笔（utils/customApps/writes.ts）。 */
+    initiatedBy?: import('./utils/customApps/types').CustomAppWriteOrigin;
 }
 
 export interface SocialComment {
@@ -5224,6 +5254,8 @@ export interface EmojiCategory {
 }
 
 export interface Emoji {
+    /** Local-only editing source shared by the stickers made from this look. */
+    chibiSource?: { version: 1; projectRef: string; pose: string; sully: boolean };
     /** Original link retained when a personal backup replaces a cached URL with a local blob. */
     backupSourceUrl?: string;
     contentHash?: string;
@@ -5362,6 +5394,7 @@ export interface FullBackupData {
     
     mediaAssets?: {
         charId: string;
+        vectorPet?: VectorPetStudioSlot;
         decoration?: import('./utils/decorationMediaBackup').DecorationMediaBackup;
         avatar?: string;
         companionAvatar?: CompanionAvatarConfig;
@@ -5442,6 +5475,8 @@ export interface FullBackupData {
     // 自定义 App：已安装的包和各 App 自己的数据（docs/custom-apps.md「数据」）
     customApps?: import('./utils/customApps/types').InstalledCustomApp[];
     customAppData?: import('./utils/customApps/types').CustomAppDataRecord[];
+    /** 各 App 写回主应用的记录（docs/custom-apps.md「写入记录与撤销」）。 */
+    customAppWrites?: import('./utils/customApps/types').CustomAppWriteRecord[];
     /** 媒体包：只带各 App 的图标（用户换过的再带上包里原图标的留底），恢复时补到本机已装、id 相同的 App 上。 */
     customAppIcons?: Array<{ id: string; icon: string; packageIcon?: string }>;
 

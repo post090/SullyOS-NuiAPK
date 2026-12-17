@@ -267,7 +267,7 @@ const NovelWriter: React.FC<NovelWriterProps> = ({
             } as RequestInit);
 
             if (response.ok) {
-                const data = await safeResponseJson(response);
+                const data = await safeResponseJson(response, undefined, { fixedOutputLimit: true });
                 if (data.usage?.total_tokens) setLastTokenUsage(data.usage.total_tokens);
 
                 let content = extractLlmContent(data).trim();

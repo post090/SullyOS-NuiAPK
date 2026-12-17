@@ -91,6 +91,9 @@ describe('常驻桌面的角色日程', () => {
         await act(async () => DB.saveDailySchedule(plan(first, '回家插花')));
         await shown('回家插花');
         expect(overlay.textContent).not.toContain('去花店');
+    await act(async () => DB.deleteDailySchedule(first.id, getScheduleDateKey(first)));
+    await shown('尚未生成日程');
+    expect(overlay.textContent).toContain('暂无日程');
     });
 
     it('动森桌面返回时显示私聊里刚保存的日程，固定角色不受其他角色影响', async () => {

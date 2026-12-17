@@ -4,6 +4,7 @@ import { VOYAGE_PHOTO_RETRY_KEY } from './voyage/journalPhotos';
 import { isSharedSpaceKey } from './userSpaces';
 import { VOYAGE_EDITION_PREFIX, VOYAGE_INVITE_PREFIX, VOYAGE_PAIRING_KEY, type TravelInvitation } from './voyage/letter';
 import { isCanaryDeviceStorageKey } from './releaseChannel';
+import { NAV_APPEARANCE_KEY } from './floatingSettings';
 import { RECALL_RECEIPT_PREFIX } from './memoryPalace/recallReceipts';
 
 // 「迁入为新用户」改编号规则的唯一一份。整份数据一次改完的 remapIndependentUser（independentUserImport.ts）也调用这里。
@@ -11,6 +12,7 @@ export const newImportedBlobId = () => `b_${Date.now().toString(36)}_${createLoc
 
 /** Connections and pending deliveries belong to the original installation, not the copied history. */
 export const canMigrateLocalKey = (key: string) => key !== VOYAGE_PAIRING_KEY && key !== VOYAGE_PHOTO_RETRY_KEY && !isSharedSpaceKey(key) && !isCanaryDeviceStorageKey(key)
+    && key !== NAV_APPEARANCE_KEY
     && !/location|geolocation|latitude|longitude|privacy|user_spaces_catalog|import.*progress|^sully_(?:user_spaces|active_user_space|space_)|amsg|active.?msg|push_|notification_target|pending.*(?:job|result)/i.test(key);
 
 const referenceField = (key: string) => /(?:Ids?|_ids?)$/.test(key)
@@ -45,6 +47,8 @@ export function createIndependentUserRemap(blobIds: Map<string, string>) {
         if (!blobIds.has(id)) blobIds.set(id, newImportedBlobId());
         return blobIds.get(id)!;
     };
+    /** 引用字段里的一个编号迁入后变成什么。 */
+    const reference = (value: string) => blobIds.get(value) || remapKey(value);
     const walk = (value: any, key = ''): any => {
         if (typeof value === 'string') {
             if (proseFields.has(key)) return value;
@@ -58,7 +62,7 @@ export function createIndependentUserRemap(blobIds: Map<string, string>) {
             }
             const refs = new Set<string>(); collectBlobRefs(value, refs);
             if (refs.size) return value.replace(/blobref:([A-Za-z0-9_]+)/g, (_all, id) => `blobref:${assetId(id)}`);
-            if (referenceField(key)) return blobIds.get(value) || remapKey(value);
+            if (referenceField(key)) return reference(value);
             return value;
         }
         if (!value || typeof value !== 'object' || opaque(value)) return value;
@@ -104,6 +108,8 @@ export function createIndependentUserRemap(blobIds: Map<string, string>) {
             pattern = charIds.size ? new RegExp(`(^|[_:/#-])(${[...charIds.keys()].sort((a, b) => b.length - a.length).map(escape).join('|')})(?=$|[_:/#-])`, 'g') : null;
         },
         newId: (id: string) => ids.get(id),
+        /** 和行里的引用字段同一套改法。给不经通用改写、原样进出的表（自定义 App 的写入记录）单独改它们记着的编号。 */
+        reference,
         /** 主库一行；返回 null 表示这行属于原来那台设备，不迁入。 */
         row(store: string, row: any): any {
             if (store === 'assets' && typeof row.id === 'string' && row.id.startsWith(VOYAGE_EDITION_PREFIX)) {

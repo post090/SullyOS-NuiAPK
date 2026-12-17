@@ -5,6 +5,7 @@ import { notifyRoleEvent } from '../utils/runtime/roleEventNotification';
 import { bankMediaRow } from '../utils/bank/cafeBackupMedia';
 import { isPlainBackupMessage } from '../utils/backupMessageRows';
 import { formatUnknownError, requestErrorAdvice, textErrorAdvice, type ErrorAdvice } from '../utils/errorSelfCheck';
+import { shortenOutputLimitText } from '../utils/outputLimit';
 import { migrateFreeWeatherPreference } from '../utils/weatherSources';
 import { mergePhoneGeneration, PHONE_GENERATION_COMMITTED, type PhoneGeneration } from '../utils/phoneGeneration';
 import { mergePersonaSimLogs, PERSONA_SIM_LOG_LANDED, type PersonaSimLogLandedDetail } from '../utils/personaSimLog';
@@ -17,11 +18,12 @@ import { processHomeMemoryAfterSave } from '../utils/homeMemoryPostHook';
 import { homeSharedRecipients } from '../utils/homeSharedEvents';
 import { homeRecords } from '../utils/homeRecords';
 import { readFriendFeed } from '../utils/friendFeed';
-import { collectFriendFeedMedia, exportActivityTextAsset, isActivityTextAsset } from '../utils/activityBackup';
+import { collectFriendFeedMedia, exportActivityTextAsset, isActivityTextAsset, withoutPetObservation } from '../utils/activityBackup';
 import { INVITATIONS_CHANGED } from '../utils/voyage/letter';
 import { isSavedFontId, savedFontDataUrl, savedFontObjectUrl, toSavedFontRef } from '../utils/fontLibrary';
 import { HELP_HISTORY_KEY, helpMediaHistory, helpTextHistory } from '../utils/sullyHelpBackup';
 import { legacyStickerLinks, portableEmojiRow } from '../utils/emojiBackup';
+import { stickerCard, stickerCardMedia } from '../utils/desktopPet/stickerCard';
 import { retireCloudCharacter } from '../utils/amsgCloudRetirement';
 import { AMSG_OWNER_CHECK_AFTER_IMPORT_LS_KEY } from '../utils/amsgOwnerReconcile';
 import { AMSG_GLOBAL_CONFIG_EVENT, isAmsg2GloballyEnabled, isAmsg2WorkerActive } from '../utils/amsgGlobalGate';
@@ -39,6 +41,7 @@ import { FEEDBACK_INVITATION_KEY, hasPriorFeedbackInstallEvidence, initializeFee
 import { decorationSelection } from '../utils/decorationPriority';
 import { resetLayoutsForLegacyOrder, withoutCustomAppEntries } from '../utils/launcherLayout';
 import type { CustomAppPackage } from '../utils/customApps/types';
+import { CUSTOM_APP_DATA_CHANGED_EVENT, type CustomAppDataChange } from '../utils/customApps/writes';
 import { needsSquareImageMigration, squareImageMigrationPatch } from '../utils/launcherSquareImageMigration';
 import { isDevDebugAvailable } from '../utils/devDebug';
 import { saveCompanionCustomAction, type CompanionCustomAction } from '../utils/companionWardrobe';
@@ -631,6 +634,9 @@ interface OSContextType {
   // 带着待安装的包打开应用管理（协同工作做的 App），应用管理挂载时取走、直接进安装页
   appManagerInstallPackage: CustomAppPackage | null;
   openAppManagerToInstall: (pkg: CustomAppPackage) => void;
+  // 带着安装链接里的指纹打开应用管理（网页带着 ?install-app= 打开），应用管理挂载时取走、直接走链接安装
+  appManagerInstallLink: string | null;
+  openAppManagerToInstallLink: (fingerprint: string) => void;
   consumeAppManagerFocus: () => void;
 }
 
@@ -1117,6 +1123,16 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
   const [worldbooks, setWorldbooks] = useState<Worldbook[]>([]); 
   const [novels, setNovels] = useState<NovelBook[]>([]); // New
   const [songs, setSongs] = useState<SongSheet[]>([]);
+  useEffect(() => {
+      const releaseCovers = (event: Event) => {
+          const removed = (event as CustomEvent<Map<string,string>>).detail;
+          if (!(removed instanceof Map)) return;
+          setSongs(prev => prev.map(song => song.coverImage && removed.get(song.id) === song.coverImage
+              ? { ...song, coverImage: undefined } : song));
+      };
+      window.addEventListener('space-manager-song-covers', releaseCovers);
+      return () => window.removeEventListener('space-manager-song-covers', releaseCovers);
+  }, []);
 
   const [userProfile, setUserProfile] = useState<UserProfile>(defaultUserProfile);
   
@@ -1364,6 +1380,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
   const [activeCustomAppId, setActiveCustomAppId] = useState<string | null>(null);
   const [appManagerFocusId, setAppManagerFocusId] = useState<string | null>(null);
   const [appManagerInstallPackage, setAppManagerInstallPackage] = useState<CustomAppPackage | null>(null);
+  const [appManagerInstallLink, setAppManagerInstallLink] = useState<string | null>(null);
 
   // 同一条主动消息可能同时经 'proactive-message-sent' 与 'active-msg-received'
   // 两条事件链路到达这里，各发一次就是用户看到的「重复两条通知」。
@@ -1526,8 +1543,8 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
   useEffect(() => {
       if (!isDataLoaded || characters.length === 0) return;
       if (!shouldReportSnapshot('char-settings')) return;
-      trackCurrentCharSettingsOnce(collectCharSettings(characters, activeCharacterId, userProfile));
-  }, [isDataLoaded, characters, activeCharacterId, userProfile]);
+      trackCurrentCharSettingsOnce(collectCharSettings(characters, activeCharacterId, userProfile, groups));
+  }, [isDataLoaded, characters, activeCharacterId, userProfile, groups]);
 
   // --- 使用统计：现在开着哪些功能 ---
   // 跟「当前外观」一个道理：外部服务这类配置配一次就长期生效，只看「打开过配置页」
@@ -4115,6 +4132,15 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isDataLoaded]);
 
+  useEffect(() => {
+      const syncCostume = (event: Event) => {
+          const {id,slot} = (event as CustomEvent<{id:string;slot:import('../types').VectorPetStudioSlot}>).detail;
+          setCharacters(current => current.map(c => c.id === id ? {...c,chibiStudio:{...c.chibiStudio,vectorPet:slot}} : c));
+      };
+      window.addEventListener('desktop-pet-costume',syncCostume);
+      return () => window.removeEventListener('desktop-pet-costume',syncCostume);
+  }, []);
+
   // ─── utils 层直写 DB 后的内存回灌 ───
   // 这两条路都在 React 之外把角色写进了 IndexedDB。不回灌的话内存里那份角色停在旧值，
   // 之后随便哪个 updateCharacter 都会拿旧内存合并写回，把刚写进去的东西反向抹掉
@@ -4835,6 +4861,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
     }
 
     bumpApiConfigVersion();
+    void import('../utils/desktopPet/preset').then(m=>m.refreshPetPreset(id, targetPreset.config)).catch(()=>addToast('随行桌宠的预设快照更新失败，请重试','error'));
     void refreshPresetSnapshotsEverywhere(targetPreset).then(({ updatedCurrentCharacters }) => {
       if (updatedCurrentCharacters) setCharacters(updatedCurrentCharacters);
       scheduleAmsgLlmCredentialSync();
@@ -5139,7 +5166,11 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
   };
 
   const mutateWorldbooks = async (ids: string[], updates: Partial<Worldbook> | null) => {
-      const result = await DB.mutateWorldbooks(ids, updates);
+      applyWorldbookMutation(ids, updates, await DB.mutateWorldbooks(ids, updates));
+  };
+
+  /** DB.mutateWorldbooks 提交之后：世界书和角色挂载的内存跟上，改到挂载的角色给云端快照打脏。自定义 App 撤销词条时也走这里。 */
+  const applyWorldbookMutation = (ids: string[], updates: Partial<Worldbook> | null, result: { books: Worldbook[]; characters: CharacterProfile[] }) => {
       const removed = new Set(ids);
       const replacements = new Map(result.books.map(book => [book.id, book]));
       setWorldbooks(prev => updates === null
@@ -5149,7 +5180,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
       setCharacters(prev => prev.map(char => mounted.has(char.id)
           ? { ...char, mountedWorldbooks: mounted.get(char.id) }
           : char));
-      result.characters.forEach(char => markAmsgStateDirty({ char, userProfile, groups, realtimeConfig }));
+      result.characters.forEach(char => markAmsgStateDirty({ char, userProfile: userProfileRef.current, groups: groupsRef.current, realtimeConfig: realtimeConfigRef.current }));
   };
 
   const updateWorldbooks = (ids: string[], updates: Partial<Worldbook>) => mutateWorldbooks(ids, updates);
@@ -5159,6 +5190,42 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
       await deleteWorldbooks([id]);
       addToast('世界书已删除 (同步移除角色挂载)', 'success');
   };
+
+  // 自定义 App 写进或撤掉了数据（utils/customApps/writes.ts）。库已经写好，这里只让内存跟上并补上连带，
+  // 和用户自己在各功能里做同一件事时走同一段逻辑。撤销发生在应用管理里，那时没有 App 在跑，所以不能靠某个页面。
+  const onCustomAppDataChanged = (change: CustomAppDataChange) => {
+      switch (change.kind) {
+          case 'worldbook.added':
+              setWorldbooks(prev => prev.some(book => book.id === change.book.id) ? prev : [...prev, change.book]);
+              return;
+          case 'worldbook.removed':
+              applyWorldbookMutation([change.id], null, { books: [], characters: change.characters });
+              return;
+          // 经 updateCharacter 并进内存再存一次：存库、云端快照打脏、家园记忆这些连带和神经链接里改记忆是同一条路。
+          // 只按 id 增删这一条，内存里那份比库里新的其它改动不受影响。
+          case 'memory.added':
+              void updateCharacter(change.charId, prev => ({ memories: (prev.memories || []).some(memory => memory.id === change.memory.id) ? prev.memories : [...(prev.memories || []), change.memory] }));
+              return;
+          case 'memory.removed':
+              void updateCharacter(change.charId, prev => ({ memories: (prev.memories || []).filter(memory => memory.id !== change.memoryId) }));
+              return;
+          // 银行流水和生活记录会进各角色的生活记录摘要，同生活记录页记一笔后的处理
+          case 'bank':
+          case 'life':
+              markAmsgStateDirtyForAll({ characters: charactersRef.current, userProfile: userProfileRef.current, groups: groupsRef.current, realtimeConfig: realtimeConfigRef.current });
+              return;
+          // 纪念日没有常驻内存的状态，时光契约和桌面组件听 time-contract-changed（writes.ts 已经发过）
+          case 'anniversary':
+              return;
+      }
+  };
+  const onCustomAppDataChangedRef = useRef(onCustomAppDataChanged);
+  onCustomAppDataChangedRef.current = onCustomAppDataChanged;
+  useEffect(() => {
+      const handler = (event: Event) => onCustomAppDataChangedRef.current((event as CustomEvent<CustomAppDataChange>).detail);
+      window.addEventListener(CUSTOM_APP_DATA_CHANGED_EVENT, handler);
+      return () => window.removeEventListener(CUSTOM_APP_DATA_CHANGED_EVENT, handler);
+  }, []);
 
   // Novel Methods (New)
   const addNovel = async (novel: NovelBook) => {
@@ -5233,7 +5300,8 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
       if (stored) await DB.saveAsset(`icon_${appId}`, stored);
       else await DB.deleteAsset(`icon_${appId}`);
   };
-  const addToast = (message: string, type: Toast['type'] = 'info') => { const id = Date.now().toString(); setToasts(prev => [...prev, { id, message, type }]); setTimeout(() => { setToasts(prev => prev.filter(t => t.id !== id)); }, 3000); };
+  // 整段的输出上限说明换成一句短的：提示条停三秒读不完，完整说明在「查看报错」
+  const addToast = (rawMessage: string, type: Toast['type'] = 'info') => { const message = shortenOutputLimitText(rawMessage); const id = Date.now().toString(); setToasts(prev => [...prev, { id, message, type }]); setTimeout(() => { setToasts(prev => prev.filter(t => t.id !== id)); }, 3000); };
   const showError = (title: string, details: string, endpoint?: {baseUrl:string; model:string}) => {
       const explicitStatus = Number(details.match(/(?:API Error|HTTP)\s+(\d{3})/i)?.[1]);
       const inferredStatus = explicitStatus
@@ -5790,8 +5858,8 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
               // 角色小红书主页存档（xhs_owned_posts）——角色发过的帖子原文，
               // 导入端有「角色小红书主页」恢复段，不在清单则备份不含
               'xhs_owned_posts',
-              // 自定义 App 的包和数据随整合 / 文字包走；媒体包只带图标（docs/custom-apps.md「数据」）
-              'custom_apps', 'custom_app_data'
+              // 自定义 App 的包、数据和写入记录随整合 / 文字包走；媒体包只带图标（docs/custom-apps.md「数据」）
+              'custom_apps', 'custom_app_data', 'custom_app_writes'
           ];
 
           if (mode === 'full') {
@@ -6151,8 +6219,8 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
               'character_groups',
               'story_theaters', 'story_theater_presets',
               'med_plans', 'life_record_settings',
-              // App 数据的 value 是 App 写的 JSON 文本，原样带走，不剥图也不抽图
-              'custom_app_data'
+              // App 数据的 value 是 App 写的 JSON 文本，写入记录里是 App 给的内容原文，都原样带走，不剥图也不抽图
+              'custom_app_data', 'custom_app_writes'
           ]);
 
           // Array stores share a cursor path in all export modes. Only singleton
@@ -6232,6 +6300,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
               workout_routines: 'workoutRoutines',
               custom_apps: 'customApps',
               custom_app_data: 'customAppData',
+              custom_app_writes: 'customAppWrites',
           };
           const prewrittenStores: BackupManifest['stores'] = {};
           const stickerLinks = legacyStickerLinks(await DB.getEmojis());
@@ -6293,6 +6362,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                           if (storeName === 'assets') {
                               const id = item?.id;
                               if (mode === 'text_only') return exportActivityTextAsset(item);
+                              if (mode !== 'media_only' && id === 'desktop_pet_v1') return withoutPetObservation(item);
                               if (mode === 'media_only' && id === HELP_HISTORY_KEY) return { id, data: helpMediaHistory(item.data) };
                               if (mode === 'media_only' && typeof id === 'string' && isActivityTextAsset(id)) return undefined;
                               if (typeof id === 'string' && (
@@ -6304,6 +6374,10 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                                   zip.fileBlob(path, blob, { compression: 'STORE' });
                               });
                           }
+                          if (mode === 'media_only' && storeName === 'messages' && stickerCard(item)) {
+                              const { id, charId, role, type, timestamp } = item;
+                              return { id, charId, role, type, timestamp, content: '', metadata: stickerCardMedia(item.metadata.scoreCard) };
+                          }
                           if (mode === 'media_only' && storeName === 'messages'
                               && !(item.type === 'image' || item.type === 'emoji'
                                   || item.metadata?.cameraSnapshotRef || item.metadata?.cameraSnapshotExpired === true)) {
@@ -6313,6 +6387,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                               const c = item as CharacterProfile;
                               const extracted = {
                                   charId: c.id,
+                                  vectorPet: c.chibiStudio?.vectorPet,
                                   decoration: exportDecorationMedia(c),
                                   avatar: c.avatar,
                                   companionAvatar: c.companionAvatar,
@@ -7261,23 +7336,27 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
     setActiveApp(AppID.Call);
   };
   const consumeCallAutoStart = () => setCallAutoStart(null);
+  // iOS 包只运行过审的 App：闸在运行页启动之前（checkCustomAppBeforeLaunch），这里不拦
   const openCustomApp = (id: string) => {
-    if (!packageHas('customApps')) return;
     setActiveCustomAppId(id);
     openApp(AppID.CustomApp);
   };
   // 从运行页菜单跳进应用管理：带上这个自定义 App，应用管理挂载时直接停在它的详情页
   const openAppManager = (customAppId?: string) => {
-    if (!packageHas('customApps')) return;
     setAppManagerFocusId(customAppId ?? null);
     openApp(AppID.AppManager);
   };
+  // 只有协同工作的「App 制作」走这里，做出来的是没过审的包；iOS 包不带这个制作器（docs/ios-package.md）
   const openAppManagerToInstall = (pkg: CustomAppPackage) => {
-    if (!packageHas('customApps')) return;
+    if (!packageHas('customAppMaker')) return;
     setAppManagerInstallPackage(pkg);
     openApp(AppID.AppManager);
   };
-  const consumeAppManagerFocus = () => { setAppManagerFocusId(null); setAppManagerInstallPackage(null); };
+  const openAppManagerToInstallLink = (fingerprint: string) => {
+    setAppManagerInstallLink(fingerprint);
+    openApp(AppID.AppManager);
+  };
+  const consumeAppManagerFocus = () => { setAppManagerFocusId(null); setAppManagerInstallPackage(null); setAppManagerInstallLink(null); };
   const unlock = () => setIsLocked(false);
 
   const suspendCall = (info: SuspendedCall) => {
@@ -7442,6 +7521,8 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
     appManagerFocusId,
     openAppManager,
     appManagerInstallPackage,
+    appManagerInstallLink,
+    openAppManagerToInstallLink,
     openAppManagerToInstall,
     consumeAppManagerFocus,
   };

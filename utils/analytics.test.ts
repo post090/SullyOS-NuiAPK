@@ -186,12 +186,34 @@ async function loadModule(configured: boolean, slot: Slot = 'data-scale') {
     }
 }
 
+it('更改悬浮球样式只统计固定动作、结果和失败原因', async () => {
+    installFakeDom({ withUmami: true });
+    await loadModule(true);
+    const { trackBallAppearance } = await import('./navigationSettingsAnalytics');
+    trackBallAppearance('#c0ffee' as never, '成功');
+    trackBallAppearance('传图', 'private-file.png' as never);
+    trackBallAppearance('改色', '成功');
+    trackBallAppearance('传图', '开始');
+    trackBallAppearance('传图', '处理失败');
+    trackBallAppearance('恢复默认', '保存失败');
+    expect(tracked).toEqual([
+        ['更改悬浮球样式', { 动作: '改色', 结果: '成功' }],
+        ['更改悬浮球样式', { 动作: '传图', 结果: '开始' }],
+        ['更改悬浮球样式', { 动作: '传图', 结果: '失败', 原因: '图片处理' }],
+        ['更改悬浮球样式', { 动作: '恢复默认', 结果: '失败', 原因: '本机保存' }],
+    ]);
+});
+
 it('keeps diary and contract activity off the shared canary Umami site', async () => {
     vi.doMock('./releaseChannel', async importOriginal => ({ ...await importOriginal<typeof import('./releaseChannel')>(), RELEASE_CHANNEL:'canary' }));
     try {
         installFakeDom({withUmami:true});
         const analytics = await loadModule(true, 'contracts');
         analytics.trackDiaryEvent('记录生活条目', {module:'period'});
+        analytics.trackDiaryEvent('编辑生活条目', {action:'split',outcome:'success'});
+        analytics.trackDiaryEvent('保存药盒计划', {action:'update',outcome:'success'});
+        analytics.trackDiaryEvent('维护固定运动项目', {action:'delete',outcome:'success'});
+        analytics.trackDiaryEvent('运动打卡结果', {mode:'plan',outcome:'write_failed'});
         analytics.trackDiaryEvent('打开时光契约');
         expect(analytics.shouldReportSnapshot('contracts')).toBe(false);
         expect(tracked).toEqual([]);

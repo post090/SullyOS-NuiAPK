@@ -1,15 +1,14 @@
 {
   "schemaVersion": 1,
-  "versionCode": 30536,
-  "versionName": "3.5.36",
-  "apkUrl": "https://github.com/qegj567-cloud/SullyOS/releases/download/android-v3.5.36/SullyOS-Android-v3.5.36.apk",
-  "sha256": "9da315ff5d9eebcc002b8c7638eefe0098cc54cffd0588f2d05993fd3fc73064",
-  "sizeBytes": 115810964,
-  "publishedAt": "2026-12-10T13:34:26Z",
+  "versionCode": 30541,
+  "versionName": "3.5.41",
+  "apkUrl": "https://github.com/qegj567-cloud/SullyOS/releases/download/android-v3.5.41/SullyOS-Android-v3.5.41.apk",
+  "sha256": "869072af6832576310951e1104c80ccf9225e9d260df4c51243e9ae0c45e6987",
+  "sizeBytes": 118438704,
+  "publishedAt": "2026-12-16T05:47:07Z",
   "releaseNotes": [
-    "聊天相册一次最多可选 10 张图，可以逐张选择原图。语音输入会先确认麦克风已经收到声音。",
-    "导出备份时可选择是否包含 API 密钥。修复备份恢复时旧角色情绪 API 配置覆盖新数据的问题。",
-    "鱼声支持 S3 Pro 和表演指引。见面陪伴可只显示头像，修复咖啡馆部分旧团子头像。",
-    "团子咖啡厅、自定义 App 和决策模型现已进入正式版。"
+    "安卓优化桌面翻页、应用切换和键盘收起后的滚动。聊天输入和流式回复时减少历史气泡重复渲染，表情面板复用缩略图。",
+    "收藏支持一起搜索聊天和语音，也能按角色筛选。降低更新公告和桌面启动开销。",
+    "优化桌宠拖动跟手性，修复造型室发片渐变、部件拖动、连续叠穿和软键盘弹出后自选色输入失焦。"
   ]
 }

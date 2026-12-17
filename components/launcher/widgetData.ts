@@ -6,8 +6,9 @@ import { useWidgetRead } from './widgetData/useWidgetRead';
  */
 import { useCallback, useMemo } from 'react';
 import { useOS } from '../../context/OSContext';
-import { AppID, type CharacterProfile } from '../../types';
-import { DB } from '../../utils/db';
+import { AppID, type CharacterProfile, type Message } from '../../types';
+import { DB, openDB } from '../../utils/db';
+import { readLocalCursor } from '../../utils/localRead';
 import { chatPreviewText, isChatPreviewMessage } from '../../utils/chatMessageVisibility';
 import { useDesktopSchedule } from '../../hooks/useDesktopSchedule';
 import { getCurrentScheduleSlotIndex } from '../../utils/scheduleTime';
@@ -68,8 +69,9 @@ export type WidgetLastMessage = { text: string; timestamp: number };
 export function useLastChatMessage(charId: string | undefined, staticPreview: boolean): WidgetLastMessage | null | undefined {
     const { lastMsgTimestamp } = useOS();
     const value = useWidgetRead(staticPreview || !charId ? null : charId, async () => {
-        const { messages } = await DB.getRecentMessagesWithCount(charId!, 1, isChatPreviewMessage);
-        const last = messages[0];
+        const [last] = await readLocalCursor<Message>(await openDB(), 'messages', {
+            index:'charId', query:charId!, direction:'prev', limit:1, accept:isChatPreviewMessage,
+        });
         return last ? { text: chatPreviewText(last), timestamp: last.timestamp } : null;
     }, { trigger: lastMsgTimestamp });
     const preview = useMemo(() => staticPreview ? previewMessage() : null, [staticPreview]);

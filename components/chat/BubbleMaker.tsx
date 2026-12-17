@@ -11,7 +11,8 @@ import { useOS } from '../../context/OSContext';
 import { useBackGuard } from '../../hooks/useBackGuard';
 import { ChatTheme, BubbleStyle } from '../../types';
 import { processImage } from '../../utils/file';
-import { validateScopedCss, runCssRenderabilityCheck, CssValidationResult } from '../../utils/scopedCss';
+import { validateScopedCss, runCssRenderabilityCheck } from '../../utils/scopedCss';
+import { BUBBLE_CSS_SCOPE, BUBBLE_CSS_HINT, BUBBLE_CSS_GUIDE, scopeBubbleThemeCss } from '../../utils/bubbleCss';
 import { trackEvent } from '../../utils/analytics';
 import { resolveBubbleCornerRadii, shouldHideBubbleTail } from '../../utils/bubbleAppearance';
 import { shareOrDownloadFile } from '../../utils/shareExport';
@@ -313,8 +314,6 @@ type CssSnippet = {
     code: string;
 };
 
-const TARGET_SELECTOR_REGEX = /^(?:\.sully-bubble-(?:user|ai)\b|\.sully-voice-bar\b)/;
-
 const isValidHttpImageUrl = (value: string) => {
     try {
         const parsed = new URL(value);
@@ -324,9 +323,23 @@ const isValidHttpImageUrl = (value: string) => {
     }
 };
 
-// 校验实现挪去 utils/scopedCss.ts（心象卡片的自定义 CSS 复用同一套），这里只绑定气泡作用域
-const validateCustomCss = (css: string): CssValidationResult =>
-    validateScopedCss(css, TARGET_SELECTOR_REGEX, '.sully-bubble-user / .sully-bubble-ai / .sully-voice-bar');
+// Old themes may include whitebox rules. Only the unchanged, loaded stylesheet
+// may keep them. A textarea normalizes line endings, so save the original bytes.
+const validateCustomCss = (css: string, savedCss?: string) => {
+    const unchanged = typeof savedCss === 'string' && (css === savedCss ||
+        css.replace(/\r\n?/g, '\n') === savedCss.replace(/\r\n?/g, '\n'));
+    const source = unchanged ? savedCss : css;
+    let legacyScope = false;
+    const validation = validateScopedCss(source, {
+        test(selector) {
+            if (BUBBLE_CSS_SCOPE.test(selector)) return true;
+            if (!unchanged) return false;
+            legacyScope = true;
+            return true;
+        },
+    }, BUBBLE_CSS_HINT);
+    return { ...validation, source, legacyScope: validation.isValid && legacyScope };
+};
 
 const CSS_SCOPE_SNIPPETS: CssSnippet[] = [
     {
@@ -571,7 +584,21 @@ const ThemeMaker: React.FC<ThemeMakerProps> = ({embedded=false,initialTheme,onCl
     const CONTRAST_LOW_THRESHOLD = 4.5;
     const CONTRAST_CRITICAL_THRESHOLD = 3;
     const HIGH_BG_IMAGE_OPACITY = 0.75;
-    const cssValidation = useMemo(() => validateCustomCss(editingTheme.customCss || ''), [editingTheme.customCss]);
+    const cssValidation = useMemo(() => validateCustomCss(editingTheme.customCss || '', lastSavedTheme.customCss),
+        [editingTheme.customCss, lastSavedTheme.customCss]);
+    const cssErrorSummary = `CSS 校验发现 ${cssValidation.errors.length} 处问题${cssValidation.errors.length > 3 ? '，仅显示前 3 处' : ''}`;
+    const cssErrors = cssValidation.errors.slice(0, 3).map((error, index) => {
+        const line = cssValidation.errorLines[index];
+        return line ? `第 ${line} 行：${error}` : error;
+    });
+    const previewCss = useMemo(() => cssValidation.isValid
+        ? scopeBubbleThemeCss(cssValidation.source, '[data-bubble-preview="A"]', 'preview') : '',
+        [cssValidation]);
+    const savedPreviewCss = useMemo(() => {
+        const css = lastSavedTheme.customCss;
+        if (previewCompareMode === 'single' || !css || !validateCustomCss(css, css).isValid) return '';
+        return scopeBubbleThemeCss(css, '[data-bubble-preview="B"]', 'preview');
+    }, [previewCompareMode, lastSavedTheme.customCss]);
 
     // 与「外观 → 聊天界面」保持同一套交互：圆形设置钮可拖动，轻点收起/展开悬浮编辑面板。
     const EDITOR_BUBBLE_SIZE = 48;
@@ -634,7 +661,7 @@ const ThemeMaker: React.FC<ThemeMakerProps> = ({embedded=false,initialTheme,onCl
         if (cssValidation.isValid) {
             setLastUsableCss(editingTheme.customCss || '');
         }
-    }, [cssValidation.isValid, editingTheme.customCss]);
+    }, [cssValidation.isValid, editingTheme.customCss, lastSavedTheme]);
 
     const updateTheme = (
         updater: (prev: ChatTheme) => ChatTheme,
@@ -680,6 +707,7 @@ const ThemeMaker: React.FC<ThemeMakerProps> = ({embedded=false,initialTheme,onCl
         const copy = cloneTheme(theme);
         setEditingTheme(copy);
         setLastSavedTheme(cloneTheme(copy));
+        setLastUsableCss('');
         setIsDirty(false);
         setIsAppliedToPreview(true);
         setUndoStack([]);
@@ -856,14 +884,41 @@ const ThemeMaker: React.FC<ThemeMakerProps> = ({embedded=false,initialTheme,onCl
     };
 
     const [savingEmbedded,setSavingEmbedded]=useState(false);
-    const doSaveTheme = async (exitAfterSave: boolean) => {
-        if(onSaveTheme){if(savingEmbedded)return;setSavingEmbedded(true);try{const {checkWorkshopCss}=await import('../../utils/decorationWorkshop');checkWorkshopCss('bubbles',editingTheme.customCss||'');await onSaveTheme(editingTheme);setLastSavedTheme(cloneTheme(editingTheme));setIsDirty(false);}catch(e){addToast(e instanceof Error?e.message:'保存失败','error');}finally{setSavingEmbedded(false);}return;}
+    const saveTheme = async ({ exitAfterSave, contrastConfirmed = false }: { exitAfterSave: boolean; contrastConfirmed?: boolean }) => {
+        if (!editingTheme.name.trim() || savingEmbedded) return;
+        const renderability = runCssRenderabilityCheck(cssValidation.source, cssValidation);
+        if (!renderability.ok) {
+            addToast(renderability.message, 'error');
+            return;
+        }
+        if (!contrastConfirmed && overallContrastScore.ratio < CONTRAST_CRITICAL_THRESHOLD) {
+            setPendingSaveExit(exitAfterSave);
+            setShowLowContrastConfirm(true);
+            return;
+        }
+
+        // Both entry points save exactly the stylesheet validated for this draft.
+        const draft = (editingTheme.customCss || '') === cssValidation.source
+            ? editingTheme : { ...editingTheme, customCss: cssValidation.source };
+        if (onSaveTheme) {
+            setSavingEmbedded(true);
+            try {
+                await onSaveTheme(draft);
+                setLastSavedTheme(cloneTheme(draft));
+                setIsDirty(false);
+            } catch (error) {
+                addToast(error instanceof Error ? error.message : '保存失败', 'error');
+            } finally {
+                setSavingEmbedded(false);
+            }
+            return;
+        }
         const existing=customThemes.some(item=>item.id===editingTheme.id);
-        let savedTheme=editingTheme;
+        let savedTheme=draft;
         try{
             const origin=existing?await readDecorationOrigin('bubble-'+editingTheme.id):{kind:'self' as const};
             if(!canEditDecoration(origin)){addToast('作者禁止二改，这份作品已锁定编辑','error');return;}
-            if(origin.kind==='imported')savedTheme={...editingTheme,id:'custom-'+crypto.randomUUID()};
+            if(origin.kind==='imported')savedTheme={...draft,id:'custom-'+crypto.randomUUID()};
             await addCustomTheme(savedTheme);await writeDecorationOrigin('bubble-'+savedTheme.id,remixOrigin(origin));
             setEditingTheme(savedTheme);
         }catch(e){addToast(e instanceof Error?e.message:'保存失败','error');return;}
@@ -899,21 +954,6 @@ const ThemeMaker: React.FC<ThemeMakerProps> = ({embedded=false,initialTheme,onCl
         } else {
             addToast('角色气泡没有变化', 'info');
         }
-    };
-
-    const saveTheme = ({ exitAfterSave }: { exitAfterSave: boolean }) => {
-        if (!editingTheme.name.trim()) return;
-        const renderability = runCssRenderabilityCheck(editingTheme.customCss || '', cssValidation);
-        if (!renderability.ok) {
-            addToast(renderability.message, 'error');
-            return;
-        }
-        if (overallContrastScore.ratio < CONTRAST_CRITICAL_THRESHOLD) {
-            setPendingSaveExit(exitAfterSave);
-            setShowLowContrastConfirm(true);
-            return;
-        }
-        doSaveTheme(exitAfterSave);
     };
 
     const insertCssSnippet = (snippet: CssSnippet) => {
@@ -1072,8 +1112,10 @@ const ThemeMaker: React.FC<ThemeMakerProps> = ({embedded=false,initialTheme,onCl
         setIsAppliedToPreview(false);
     };
 
-    const renderPreviewBubble = (mock: PreviewMockMessage, theme: ChatTheme, panel: 'A' | 'B', isLastInGroup: boolean) => {
+    const renderPreviewBubble = (mock: PreviewMockMessage, theme: ChatTheme, panel: 'A' | 'B', index: number) => {
         const role = mock.role;
+        const isFirstInGroup = currentScene.messages[index - 1]?.role !== role;
+        const isLastInGroup = currentScene.messages[index + 1]?.role !== role;
         const style = role === 'user' ? theme.user : theme.ai;
         const isUser = role === 'user';
         const isVoice = mock.kind === 'voice';
@@ -1095,7 +1137,8 @@ const ThemeMaker: React.FC<ThemeMakerProps> = ({embedded=false,initialTheme,onCl
 
         return (
             <div 
-                className={`relative w-full flex items-end transition-all duration-300 cursor-pointer opacity-100 scale-100 ${isUser ? 'justify-end' : 'justify-start'}`}
+                data-bubble-preview={panel}
+                className={`relative w-full flex items-end transition-all duration-300 cursor-pointer opacity-100 scale-100 ${isUser ? 'sully-chat-message-user justify-end' : 'sully-chat-message-ai justify-start'}`}
                 onClick={() => panel === 'A' && requestTabSwitch(role)}
                 title={panel === 'A' ? `点击编辑${isUser ? '用户' : '角色'}气泡` : '上次保存版本'}
             >
@@ -1113,7 +1156,10 @@ const ThemeMaker: React.FC<ThemeMakerProps> = ({embedded=false,initialTheme,onCl
                     )}
                 </div>
 
-                <div className={`relative group max-w-[78%] ${isUser ? 'mr-12' : 'ml-12'}`}>
+                {/* Match MessageItem's swipe and selection wrappers for :has() rules. */}
+                <div className={`sully-chat-message-content relative max-w-[78%] ${isUser ? 'mr-12' : 'ml-12'}`}>
+                <div className={`relative flex flex-col min-w-0 ${isUser ? 'items-end' : 'items-start'}`}>
+                <div className="relative group">
                     {style.decoration && (
                         <TokenImg
                             value={style.decoration}
@@ -1129,7 +1175,7 @@ const ThemeMaker: React.FC<ThemeMakerProps> = ({embedded=false,initialTheme,onCl
                     <div
                         className={isVoice
                             ? `sully-voice-bar-shell relative py-1 text-sm overflow-visible ${isActive ? 'ring-2 ring-primary/70 rounded-2xl' : ''}`
-                            : `relative px-5 py-3 shadow-sm border border-black/5 text-sm overflow-visible ${isUser ? 'sully-bubble-user' : 'sully-bubble-ai'} ${isLastInGroup ? 'sully-bubble-group-last' : ''} ${hideTail ? 'sully-bubble-tail-hidden' : 'sully-bubble-tail-visible'} ${isActive ? 'ring-2 ring-primary/70' : ''}`}
+                            : `relative px-5 py-3 shadow-sm border border-black/5 text-sm overflow-visible ${isUser ? 'sully-bubble-user' : 'sully-bubble-ai'} ${isFirstInGroup ? 'sully-bubble-group-first' : ''} ${isLastInGroup ? 'sully-bubble-group-last' : ''} ${hideTail ? 'sully-bubble-tail-hidden' : 'sully-bubble-tail-visible'} ${isActive ? 'ring-2 ring-primary/70' : ''}`}
                         style={isVoice ? undefined : containerStyle}
                     >
                         {!isVoice && showPreviewBgImage && (
@@ -1209,6 +1255,8 @@ const ThemeMaker: React.FC<ThemeMakerProps> = ({embedded=false,initialTheme,onCl
                             </div>
                         )}
                     </div>
+                </div>
+                </div>
                 </div>
             </div>
         );
@@ -1316,10 +1364,11 @@ const ThemeMaker: React.FC<ThemeMakerProps> = ({embedded=false,initialTheme,onCl
                 )}
                 
                 {/* Live CSS Injection for Preview */}
-                {editingTheme.customCss && <style>{editingTheme.customCss}</style>}
+                {previewCss && <style>{previewCss}</style>}
+                {savedPreviewCss && <style>{savedPreviewCss}</style>}
                 <style>{`
-                    .sully-bubble-tail-hidden::before,
-                    .sully-bubble-tail-hidden::after { content: none !important; display: none !important; }
+                    :where([data-bubble-preview]) .sully-bubble-tail-hidden::before,
+                    :where([data-bubble-preview]) .sully-bubble-tail-hidden::after { content: none !important; display: none !important; }
                 `}</style>
 
                 <div className="w-full max-w-sm relative z-10 bg-white/70 dark:bg-black/20 backdrop-blur-sm rounded-2xl p-3 border border-white/30 shadow-sm">
@@ -1379,9 +1428,7 @@ const ThemeMaker: React.FC<ThemeMakerProps> = ({embedded=false,initialTheme,onCl
                             <div key={item.label} className={`space-y-4 p-4 rounded-2xl ${isPreviewDark ? 'bg-slate-950/60 border border-white/10' : 'bg-white/70 border border-white/60'}`}>
                                 <div className="text-[10px] text-slate-500">{item.label}</div>
                                 {currentScene.messages.map((msg, index) => {
-                                    const next = currentScene.messages[index + 1];
-                                    const isLastInGroup = !next || next.role !== msg.role;
-                                    return <div key={`${item.panel}-${msg.id}`}>{renderPreviewBubble(msg, item.theme, item.panel, isLastInGroup)}</div>;
+                                    return <div key={`${item.panel}-${msg.id}`}>{renderPreviewBubble(msg, item.theme, item.panel, index)}</div>;
                                 })}
                             </div>
                         ))}
@@ -1389,9 +1436,7 @@ const ThemeMaker: React.FC<ThemeMakerProps> = ({embedded=false,initialTheme,onCl
                 ) : (
                     <div className={`w-full max-w-sm space-y-4 p-4 rounded-2xl relative z-10 ${isPreviewDark ? 'bg-slate-950/60 border border-white/10' : 'bg-white/70 border border-white/60'}`}>
                         {currentScene.messages.map((msg, index) => {
-                            const next = currentScene.messages[index + 1];
-                            const isLastInGroup = !next || next.role !== msg.role;
-                            return <div key={msg.id}>{renderPreviewBubble(msg, previewCompareMode === 'toggle' && previewToggleTarget === 'B' ? lastSavedTheme : editingTheme, previewCompareMode === 'toggle' && previewToggleTarget === 'B' ? 'B' : 'A', isLastInGroup)}</div>;
+                            return <div key={msg.id}>{renderPreviewBubble(msg, previewCompareMode === 'toggle' && previewToggleTarget === 'B' ? lastSavedTheme : editingTheme, previewCompareMode === 'toggle' && previewToggleTarget === 'B' ? 'B' : 'A', index)}</div>;
                         })}
                     </div>
                 )}
@@ -1470,6 +1515,7 @@ const ThemeMaker: React.FC<ThemeMakerProps> = ({embedded=false,initialTheme,onCl
                                 <span className="font-bold block mb-1 text-slate-500">CSS 增强模式</span>
                                 可使用 <code className="bg-slate-200 px-1 rounded">.sully-bubble-user</code>、<code className="bg-slate-200 px-1 rounded">.sully-bubble-ai</code> 定制气泡，使用 <code className="bg-slate-200 px-1 rounded">.sully-voice-bar</code>、<code className="bg-slate-200 px-1 rounded">.sully-voice-bar-button</code>、<code className="bg-slate-200 px-1 rounded">.sully-voice-bar-wave-segment</code> 单独定制语音条。
                                 <br/>连续消息可用 <code className="bg-slate-200 px-1 rounded">.sully-bubble-group-last</code> 命中组末气泡；基础样式里的“尾巴出现位置”也会自动隐藏中间气泡的伪元素尾巴。
+                                <br/>{BUBBLE_CSS_GUIDE}
                                 <br/>支持使用 <code className="text-red-400">!important</code> 覆盖可视化编辑器的设置。
                                 <div className="rounded-lg border border-indigo-100 bg-indigo-50 px-2.5 py-2 text-[10px] text-indigo-700">
                                     <div className="font-semibold">优先级说明：可视化参数 vs CSS 覆盖</div>
@@ -1477,8 +1523,10 @@ const ThemeMaker: React.FC<ThemeMakerProps> = ({embedded=false,initialTheme,onCl
                                 </div>
                                 <div className="flex items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white px-2.5 py-2">
                                     <div>
-                                        <div className={`text-[10px] font-semibold ${cssValidation.isValid ? 'text-emerald-600' : 'text-rose-600'}`}>
-                                            {cssValidation.isValid ? '语法检查通过' : '语法检查未通过'}
+                                        <div className={`text-[10px] font-semibold ${cssValidation.legacyScope ? 'text-amber-700' : cssValidation.isValid ? 'text-emerald-600' : 'text-rose-600'}`}>
+                                            {cssValidation.legacyScope
+                                                ? '已兼容原有 CSS，可直接调整小尾巴等设置。修改代码后需符合气泡范围。'
+                                                : cssValidation.isValid ? '语法检查通过' : 'CSS 校验未通过'}
                                         </div>
                                         <div className="text-[10px] text-slate-500">检测到 <code className="text-red-500">!important</code> {cssValidation.importantCount} 处</div>
                                     </div>
@@ -1541,18 +1589,14 @@ const ThemeMaker: React.FC<ThemeMakerProps> = ({embedded=false,initialTheme,onCl
                                 tone="dark"
                                 focusSearchOnOpen={cssExpandState.focusSearch}
                                 initialSelection={cssHasEmbeddedImages ? null : cssExpandSelectionRef.current}
-                                validationErrors={cssValidation.isValid ? undefined : cssValidation.errors.map((error, idx) => (cssValidation.errorLines[idx] ? `第 ${cssValidation.errorLines[idx]} 行：${error}` : error))}
+                                validationErrors={cssValidation.isValid ? undefined : [cssErrorSummary, ...cssErrors]}
                             />
 
                             {!cssValidation.isValid && (
                                 <div className="text-[11px] rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-rose-700">
-                                    <div className="font-semibold mb-1">CSS 错误提示（实时）</div>
+                                    <div className="font-semibold mb-1">{cssErrorSummary}</div>
                                     <ul className="space-y-1 list-disc pl-4">
-                                        {cssValidation.errors.map((error, idx) => (
-                                            <li key={`${error}-${idx}`}>
-                                                {cssValidation.errorLines[idx] ? `第 ${cssValidation.errorLines[idx]} 行：` : ''}{error}
-                                            </li>
-                                        ))}
+                                        {cssErrors.map((error, index) => <li key={index}>{error}</li>)}
                                     </ul>
                                 </div>
                             )}
@@ -1780,7 +1824,7 @@ const ThemeMaker: React.FC<ThemeMakerProps> = ({embedded=false,initialTheme,onCl
                                 </div>
                             )}
                             {/* Voice Bar Style */}
-                            <div className="bg-white rounded-2xl p-4 shadow-sm border border-slate-100">
+                            <div data-bubble-preview="A" className="bg-white rounded-2xl p-4 shadow-sm border border-slate-100">
                                 <h3 className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-3 flex items-center gap-2">
                                     <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" className="w-4 h-4"><path d="M7 4a3 3 0 0 1 6 0v6a3 3 0 1 1-6 0V4Z" /><path d="M5.5 9.643a.75.75 0 0 0-1.5 0V10c0 3.06 2.29 5.585 5.25 5.954V17.5h-1.5a.75.75 0 0 0 0 1.5h4.5a.75.75 0 0 0 0-1.5h-1.5v-1.546A6.001 6.001 0 0 0 16 10v-.357a.75.75 0 0 0-1.5 0V10a4.5 4.5 0 0 1-9 0v-.357Z" /></svg>
                                     语音条样式
@@ -2004,7 +2048,7 @@ const ThemeMaker: React.FC<ThemeMakerProps> = ({embedded=false,initialTheme,onCl
                         <p className="mt-2 text-sm text-slate-500">当前文字与背景的对比度过低，可能导致聊天内容难以辨认。仍要保存此样式吗？</p>
                         <div className="mt-5 flex gap-3">
                             <button onClick={() => setShowLowContrastConfirm(false)} className="flex-1 py-2.5 rounded-2xl bg-slate-100 text-slate-600 font-bold">再调整一下</button>
-                            <button onClick={() => { setShowLowContrastConfirm(false); doSaveTheme(pendingSaveExit); }} className="flex-1 py-2.5 rounded-2xl bg-amber-500 text-white font-bold">仍然保存</button>
+                            <button onClick={() => { setShowLowContrastConfirm(false); saveTheme({ exitAfterSave: pendingSaveExit, contrastConfirmed: true }); }} className="flex-1 py-2.5 rounded-2xl bg-amber-500 text-white font-bold">仍然保存</button>
                         </div>
                     </div>
                 </div>

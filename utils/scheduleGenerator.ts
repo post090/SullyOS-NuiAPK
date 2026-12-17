@@ -2,6 +2,7 @@
 import { CharacterProfile, UserProfile, DailySchedule, ScheduleSlot, Message, Emoji } from '../types';
 import { contractSlotsForDay, overlayContractSlots } from './contractAppointments';
 import { resolveCharTimeZone } from './timezone';
+import { MIN_FIXED_OUTPUT_TOKENS } from './outputLimit';
 import { startContractActivity } from './contractActivity';
 import { ContextBuilder } from './context';
 import { DB } from './db';
@@ -431,20 +432,12 @@ export async function landDailyScheduleResponse(
         if (Object.keys(flowNarrative).length === 0) flowNarrative = undefined;
     }
 
-    // Preserve cover image from previous schedules
-    let coverImage: string | undefined;
-    try {
-        const prev = await DB.getScheduleCoverImage(char.id);
-        if (prev) coverImage = prev;
-    } catch {}
-
     const schedule: DailySchedule = {
         id: `${char.id}_${opts.date}`,
         charId: char.id,
         date: opts.date,
         slots,
         generatedAt: opts.generatedAt,
-        coverImage,
         flowNarrative,
     };
 
@@ -453,6 +446,8 @@ export async function landDailyScheduleResponse(
     if (await getVoyageDailySchedule(char.id)) return null;
     const {submitScheduleHomeVisits}=await import('./homeVisits');
     await submitScheduleHomeVisits(char,schedule.date,parsed.homeVisits,schedule);
+    // 以落库时继承的头图为准，避免生成期间的换图或清理被旧值覆盖。
+    schedule.coverImage = (await DB.getDailySchedule(char.id, schedule.date))?.coverImage;
     const currentFixed = contractSlotsForDay(await DB.getContractRecords(char.id), char.id, schedule.date, resolveCharTimeZone(char));
     return overlayContractSlots(schedule, currentFixed);
 }
@@ -474,7 +469,7 @@ async function runDailyScheduleRequestLocally(
             console.error('[Schedule] API error:', response.status);
             return null;
         }
-        const data = await safeResponseJson(response);
+        const data = await safeResponseJson(response, undefined, { fixedOutputLimit: true });
         return await landDailyScheduleResponse(data, char, { date: request.date, homePrompt: request.homePrompt, generatedAt: request.snapshotAt, fixed: request.fixed });
     } catch (e) {
         console.error('[Schedule] Generation failed:', e);
@@ -690,7 +685,7 @@ ${chatSummary}
                 model: apiConfig.model,
                 messages: [{ role: 'user', content: prompt }],
                 temperature: 0.85,
-                max_tokens: 500
+                max_tokens: MIN_FIXED_OUTPUT_TOKENS
             }),
             __sullyMeta: { appName: '日程系统', charId: char.id, charName: char.name, purpose: '进化意识流' },
         } as RequestInit);
@@ -700,8 +695,8 @@ ${chatSummary}
             return null;
         }
 
-        const data = await safeResponseJson(response);
-        // extractContent 已剥思维链 + 回落 reasoning_content + trim；这里只再去掉外层引号包裹
+        const data = await safeResponseJson(response, undefined, { fixedOutputLimit: true });
+        // extractContent 已剥思维链 + trim（正文为空时返回空串，不拿思考补）；这里只再去掉外层引号包裹
         let content = extractContent(data).replace(/^["']|["']$/g, '').trim();
 
         if (content.length < 10) return null;

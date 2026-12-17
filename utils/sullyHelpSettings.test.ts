@@ -2,6 +2,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { DB } from './db';
 import {DEFAULT_JH_SETTINGS} from './jobHuntSettings';
 import { readHelpDeskSettings } from './sullyHelpSettings';
+import { NAV_APPEARANCE_KEY } from './floatingSettings';
 
 vi.mock('./activeMsgStore', async importOriginal => {
     const actual = await importOriginal<typeof import('./activeMsgStore')>();
@@ -43,6 +44,15 @@ afterEach(() => {
     installed.snapshot = { apps: [], loaded: false };
 });
 
+it('Sully-11 能看出悬浮球改过颜色和图片，不读取具体色号或图片内容到回答里', async () => {
+    localStorage.setItem(NAV_APPEARANCE_KEY, JSON.stringify({ color: '#c0ffee', image: 'data:image/png;base64,AAAA' }));
+    try {
+        const summary = await readHelpDeskSettings(base);
+        expect(summary).toMatchObject({ 悬浮球样式: '改色加图' });
+        expect(JSON.stringify(summary)).not.toMatch(/#c0ffee|data:image/);
+    } finally { localStorage.removeItem(NAV_APPEARANCE_KEY); }
+});
+
 it('Sully-11 读到自定义 App 的个数，App 的名字、标识和授权给了哪些角色都不带', async () => {
     installed.snapshot = {
         loaded: true,
@@ -57,11 +67,11 @@ it('Sully-11 读到自定义 App 的个数，App 的名字、标识和授权给�
     expect(JSON.stringify(result)).not.toContain('PRIVATE');
 });
 
-it('安装列表还没载入时说明不可判断，iOS 安装包不给这一项', async () => {
+it('安装列表还没载入时说明不可判断，iOS 安装包也给这一项', async () => {
     expect((await readHelpDeskSettings(base) as Record<string, unknown>).自定义App).toBe('列表还没载入，本轮不可判断');
     ios.on = true;
     installed.snapshot = { apps: [], loaded: true };
-    expect('自定义App' in await readHelpDeskSettings(base)).toBe(false);
+    expect((await readHelpDeskSettings(base) as Record<string, unknown>).自定义App).toMatchObject({ 已安装数: 0 });
 });
 
 it('Live2D 校准答疑只读取数量，模型作者的分组和部件名称留在本机', async () => {

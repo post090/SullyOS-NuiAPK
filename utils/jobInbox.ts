@@ -69,7 +69,7 @@ function unreadable(msg:Message) {
         for(const row of forward.messages) {
             if(row.type==='image') return '转发里有图片，请单独补发原图和正文';
             if (row.type==='collaboration_file') return '转发里有附件，请补发正文';
-            const name=row.role==='user' ? forward.fromUserName || '用户' : forward.fromCharName || '角色';
+            const name=row.senderName || (row.role==='user' ? forward.fromUserName || '用户' : forward.fromCharName || '角色');
             length+=name.length+row.content.length+5;
         }
         if(length>16001) return '转发内容过长，请拆开发送';

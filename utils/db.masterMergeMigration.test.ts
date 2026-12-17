@@ -7,11 +7,22 @@ async function seedLegacy(factory:IDBFactory,version:number,upstream=false){
  await new Promise<void>((resolve,reject)=>{
   const req=factory.open('AetherOS_Data',version);
   req.onupgradeneeded=()=>{
-   if(version===79){
+   if(version>=79){
                 if(upstream) req.result.createObjectStore('custom_app_data',{keyPath:['appId','key']}).put({appId:'app',key:'k',value:'保留扩展数据'});
                 else req.result.createObjectStore('char_wallets',{keyPath:'charId'}).put({charId:'c',balance:75});
             }
-            const messages=req.result.createObjectStore('messages',{keyPath:'id',autoIncrement:true});
+            if (version===80) {
+    if (upstream) {
+     const writes=req.result.createObjectStore('custom_app_writes',{keyPath:'id'});
+     writes.createIndex('appId','appId');
+     writes.put({id:'receipt',appId:'app',createdAt:1});
+    } else {
+     req.result.createObjectStore('job_positions',{keyPath:'id'}).put({id:'j',title:'原投递',createdAt:1,updatedAt:2});
+     req.result.createObjectStore('char_homes',{keyPath:'charId'}).put({charId:'c',items:[{id:'tea'}]});
+     req.result.createObjectStore('custom_app_data',{keyPath:['appId','key']}).put({appId:'app',key:'k',value:'原扩展数据'});
+    }
+   }
+   const messages=req.result.createObjectStore('messages',{keyPath:'id',autoIncrement:true});
    messages.createIndex('charId','charId');
    messages.createIndex('timestamp','timestamp');
    if(version===72)messages.createIndex('charId_deliveryId',['charId','metadata.deliveryId']);
@@ -22,29 +33,38 @@ async function seedLegacy(factory:IDBFactory,version:number,upstream=false){
    messages.put({id:1,charId:'c',role:'user',type:'text',content:'保留原来的聊天',timestamp:10});
    messages.put({id:2,charId:'c',role:'user',type:'text',content:'保留原来的家园',timestamp:5,metadata:{source:'home',homeTurnId:'turn'}});
    req.result.createObjectStore('characters',{keyPath:'id'}).put({id:'c',name:'旧角色'});
-   req.result.createObjectStore('assets',{keyPath:'id'}).put({id:'old-wallpaper',data:'原图片'});
+   const assets=req.result.createObjectStore('assets',{keyPath:'id'});
+   assets.put({id:'old-wallpaper',data:'原图片'});
+   if(version===80 && !upstream) assets.put({id:'voyage_invitation_v1/c',data:'原行程'});
   };
   req.onsuccess=()=>{req.result.close();resolve();};req.onerror=()=>reject(req.error);
  });
 }
 
-it.each([...([72,73,74,75,77,78,79].map(version=>({version,upstream:false}))),{version:79,upstream:true}])('upgrades v$version upstream=$upstream without losing records and installs both branches of message indexes',async ({version,upstream})=>{
+it.each([...([72,73,74,75,77,78,79,80].map(version=>({version,upstream:false}))),{version:79,upstream:true},{version:80,upstream:true}])('upgrades v$version upstream=$upstream without losing records and installs both branches of message indexes',async ({version,upstream})=>{
  vi.resetModules();
  const factory=new IDBFactory();vi.stubGlobal('indexedDB',factory);
  await seedLegacy(factory,version,upstream);
  const {openDB,DB}=await import('./db');const db=await openDB();
  try {
-  expect(db.version).toBe(80);
-        if(version===79){
-            const name=upstream?'custom_app_data':'char_wallets';
-            const record=await new Promise((resolve,reject)=>{
-                const request=db.transaction(name).objectStore(name).get(upstream?['app','k']:'c');
-                request.onsuccess=()=>resolve(request.result);
-                request.onerror=()=>reject(request.error);
-            });
-            expect(record).toMatchObject(upstream?{value:'保留扩展数据'}:{balance:75});
-        }
-  expect(Array.from(db.objectStoreNames)).toEqual(expect.arrayContaining(['workout_routines','tasks_v2','char_wallets','wallet_transactions','custom_apps','custom_app_data']));
+  expect(db.version).toBe(81);
+  const read=(store:string,key:IDBValidKey)=>new Promise((resolve,reject)=>{
+   const request=db.transaction(store).objectStore(store).get(key);
+   request.onsuccess=()=>resolve(request.result);
+   request.onerror=()=>reject(request.error);
+  });
+  if(version>=79) {
+   if(upstream) expect(await read('custom_app_data',['app','k'])).toMatchObject({value:'保留扩展数据'});
+   else expect(await read('char_wallets','c')).toMatchObject({balance:75});
+  }
+  if(version===80 && !upstream) {
+   expect(await DB.getJobPositions()).toMatchObject([{id:'j',title:'原投递'}]);
+   expect(await read('custom_app_data',['app','k'])).toMatchObject({value:'原扩展数据'});
+   expect(await read('char_homes','c')).toMatchObject({items:[{id:'tea'}]});
+   expect(await DB.getAsset('voyage_invitation_v1/c')).toBe('原行程');
+  }
+  expect(await DB.getCustomAppWrites('app')).toEqual(upstream && version===80 ? [{id:'receipt',appId:'app',createdAt:1}] : []);
+  expect(Array.from(db.objectStoreNames)).toEqual(expect.arrayContaining(['workout_routines','tasks_v2','char_wallets','wallet_transactions','custom_apps','custom_app_data','custom_app_writes','job_positions','char_homes']));
   const names=Array.from(db.transaction('messages').objectStore('messages').indexNames);
   expect(names).toEqual(expect.arrayContaining(['charId_source','charId_homeTurn','charId_deliveryId']));
   expect((await DB.getMessagesByCharId('c',true)).map(m=>m.content)).toEqual(['保留原来的聊天','保留原来的家园']);
@@ -110,7 +130,7 @@ it('rolls back an interrupted v72 home-index upgrade, preserves the archive and 
  expect(databaseOpenDiagnostic()).not.toContain('upgrade-committed');
  const retried=await openDB();
  try {
-  expect(retried.version).toBe(80);
+  expect(retried.version).toBe(81);
   expect((await DB.getAllCharacters())[0].name).toBe('旧角色');
   expect(await DB.getAsset('old-wallpaper')).toBe('原图片');
   expect((await DB.getMessagesByCharId('c',true)).map(row=>row.id)).toEqual([1,2]);

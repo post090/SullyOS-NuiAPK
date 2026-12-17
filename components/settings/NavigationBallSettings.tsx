@@ -7,6 +7,7 @@ import { AppID } from '../../types';
 import { trackEvent } from '../../utils/analytics';
 import SettingsTabs from './SettingsTabs';
 import { ApiBallSettings, BallSwitch, MusicBallSettings } from './FloatingBallControls';
+import NavigationBallAppearanceSettings from './NavigationBallAppearanceSettings';
 const NavigationSlotPicker = React.lazy(() => import('./NavigationSlotPicker'));
 // Only mounted when a slot is being edited. Project titles, never message/book bodies.
 function SlotPickerWithResources(props: React.ComponentProps<typeof NavigationSlotPicker>) {
@@ -53,6 +54,7 @@ export default function NavigationBallSettings({ characters = [], loadWorlds, re
       tabs={[{ id: 'navigation', label: '快捷导航' }, { id: 'music', label: '音乐' }, { id: 'api', label: 'API 切换' }]}>
     {tab === 'music' ? <MusicBallSettings/> : tab === 'api' ? <ApiBallSettings/> : <>
     <BallSwitch label="开启快捷导航悬浮球" hint="拖动调整位置，点开可返回、回桌面或打开快捷入口。" enabled={enabled} onChange={setNavigationBallEnabled}/>
+    <NavigationBallAppearanceSettings />
     <div className="mt-4 border-t border-slate-100 pt-4">
       <button type="button" onClick={() => { resetNavigationBallPosition(); setPositionReset(true); trackEvent('点悬浮球复位抢救'); }}
         className="rounded-xl bg-slate-100 px-4 py-2.5 text-xs font-medium text-slate-600 hover:bg-slate-200">悬浮球复位抢救</button>
