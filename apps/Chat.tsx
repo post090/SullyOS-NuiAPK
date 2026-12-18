@@ -63,7 +63,8 @@ import { isDevDebugAvailable } from '../utils/devDebug';
 import { isImageValue, migrateDataUrlToRef, putImageBlob, useBlobRefUrl } from '../utils/blobRef';
 import { audioMimeFromName, isAudioApiReady, MAX_AUDIO_BYTES } from '../utils/audioApi';
 import { buildReplySnapshotContent } from '../utils/applyAssistantPostProcessing';
-import { mergeLifeRecordReview, resolveLifeRecordCard } from '../utils/lifeRecords';
+import { mergeLifeRecordReview, summarizeLifeRecord } from '../utils/lifeRecords';
+import { LifeReviewError, resolveLifeRecordCard } from '../utils/lifeCard';
 import { createTask } from '../utils/taskSettlement';
 import { dismissTaskProposal, taskForProposal } from '../utils/taskSettlementStore';
 import { settleTransfer } from '../utils/walletOps';
@@ -2007,31 +2008,36 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
         if ((msg.metadata?.reviewStatus || 'active') !== 'active' || resolvingLifeCards.current.has(msg.id)) return;
         resolvingLifeCards.current.add(msg.id);
         try {
-            if (action === 'rejected' && !(await requestConfirm({
-                title: '否决这条代记记录？',
-                message: '否决后对应的账本流水也会一并删除，无法恢复。',
-                confirmText: '确认否决',
-            }))) return;
-            if (activeCharIdRef.current !== msg.charId) return;
-
             try {
-                await resolveLifeRecordCard(msg, action);
+                if (action === 'rejected') {
+                    const rec = msg.metadata?.recordId ? await DB.getLifeRecordById(msg.metadata.recordId) : null;
+                    if (activeCharIdRef.current !== msg.charId) return;
+                    if (!rec || rec.recordedBy !== msg.charId || rec.module !== msg.metadata?.module)
+                        throw new LifeReviewError('本机没有原记录，请在代记的设备上核对');
+                    const summary = summarizeLifeRecord(rec.module, rec.kind, rec.payload).replace(/ +\u00b7 +/g, ' ');
+                    if (!(await requestConfirm({
+                        title: '否决这条代记记录？',
+                        message: rec.bankTxId ? `「${summary}」对应流水会一并删除，无法恢复。` : `「${summary}」将不再计入生活记录。`,
+                        confirmText: '确认否决',
+                        variant: 'danger',
+                    })) || activeCharIdRef.current !== msg.charId) return;
+                    await resolveLifeRecordCard(msg, action, rec);
+                } else await resolveLifeRecordCard(msg, action);
                 // 生活记录是所有开了开关的角色共用的，否决还会回滚银行流水。
                 markAmsgStateDirtyForAll({ characters, userProfile, groups, realtimeConfig });
                 trackDiaryEvent('处理角色代记的生活记录', { result: action });
                 addToast(action === 'confirmed' ? '已确认记录' : '已否决，记录撤销', action === 'confirmed' ? 'success' : 'info');
             } catch (e) {
-                console.error('[LifeRecord] resolve failed:', e);
+                addToast(e instanceof LifeReviewError ? e.message : '记录未更改，请重试', 'error');
             }
 
-            // 元数据写入和生活记录分属不同事务，即使出错也只回查这张卡，保留历史窗口。
             if (activeCharIdRef.current !== msg.charId) return;
             const saved = await DB.getMessageById(msg.id);
             if (activeCharIdRef.current === msg.charId) {
                 setMessages(previous => mergeLifeRecordReview(previous, msg, saved));
             }
         } catch (e) {
-            console.error('[LifeRecord] refresh failed:', e);
+            addToast('未能刷新代记卡片，请重新打开对话', 'error');
         } finally {
             resolvingLifeCards.current.delete(msg.id);
         }

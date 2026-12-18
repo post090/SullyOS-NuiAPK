@@ -14,12 +14,12 @@ import { DIET_METRIC_DEFS, normalizeVisibleDietMetrics } from './lifeAiParser';
 /**
  * 生活记录（档案 App：生理期 / 药盒 / 记账 / 锻炼）
  *
- * 三条链路都收在这个文件里：
+ * 生活记录的三条链路：
  *  1. 注入（读路径）：buildLifeRecordInjection —— 按角色开关把今日摘要 + 潜意识约束 +
  *     [[LIFE:...]] 指令说明 + 否决反馈拼成 system prompt section（chatPrompts 调用）。
  *  2. 代记（写路径）：executeLifeDirectives —— 解析角色输出里的 [[LIFE:...]] 指令，
  *     去重后落库并插入可交互的 life_card 消息（chatParser 调用，本地 / 云端回复共用）。
- *  3. 裁决：resolveLifeRecordCard —— 用户点卡片「确认 / 否决」，否决时回滚（含银行流水）
+ *  3. 裁决见 lifeCard.ts，用户否决时回滚（含银行流水）
  *     并给代记角色挂一条一次性反馈（Chat.tsx 调用）。
  *
  * 记账不独立存储：角色代记的支出直接写 BankApp 的 bank_transactions（BankApp 每次打开
@@ -912,10 +912,9 @@ export const executeLifeDirectives = async (
                 continue;
             }
 
-            // expense：先落真实银行流水（BankApp 打开时会从流水重算 todaySpent）
-            let bankTxId: string | undefined;
+            let entry: BankTransaction | undefined;
             if (d.module === 'expense') {
-                const tx: BankTransaction = {
+                entry = {
                     id: `tx-life-${Date.now()}-${Math.floor(Math.random() * 1e4)}`,
                     amount: d.payload.amount,
                     type: d.kind === 'income' ? 'income' : 'expense',
@@ -924,8 +923,6 @@ export const executeLifeDirectives = async (
                     timestamp: Date.now(),
                     dateStr: today,
                 };
-                await replyStep(async () => DB.saveTransaction(tx));
-                bankTxId = tx.id;
             }
 
             const record: LifeRecord = {
@@ -934,9 +931,8 @@ export const executeLifeDirectives = async (
                 payload: d.payload,
                 recordedBy: char.id, recordedByName: char.name,
                 reviewStatus: 'active',
-                ...(bankTxId ? { bankTxId } : {}),
+                ...(entry ? { bankTxId: entry.id } : {}),
             };
-            await replyStep(async () => DB.saveLifeRecord(record));
 
             await replyStep(async () => (replyRun?.saveMessage ?? DB.saveMessage)({
                 ...stamp,
@@ -946,11 +942,11 @@ export const executeLifeDirectives = async (
                     recordId: record.id, module: d.module, kind: d.kind, summary,
                     dateStr: today, recordedByName: char.name, reviewStatus: 'active',
                 }),
-            }));
+            }, undefined, { life: record, entry }));
             addToast(`${char.name} 帮你记录了「${summary}」`, 'success');
         } catch (e) {
             replyRun?.check();
-            console.error('[LifeRecord] directive failed:', verb, e);
+            addToast('这条代记未能保存，请重试', 'error');
         }
     }
 
@@ -958,37 +954,7 @@ export const executeLifeDirectives = async (
     return content.replace(LIFE_TAG_GLOBAL_RE, '').trim();
 };
 
-// ═══════════════════════════════════════════════════════════
-// 3. 卡片裁决（Chat.tsx 调用）
-// ═══════════════════════════════════════════════════════════
-
-/**
- * 用户点卡片「确认 / 否决」。
- * 否决：记录标记 rejected（不再计入注入摘要）+ 欠角色一条一次性反馈；
- *       expense 同时回滚删除对应银行流水。
- */
-export const resolveLifeRecordCard = async (
-    msg: Message,
-    action: 'confirmed' | 'rejected',
-): Promise<void> => {
-    const recordId: string | undefined = msg.metadata?.recordId;
-    if (recordId) {
-        const record = await DB.getLifeRecordById(recordId);
-        if (record && record.reviewStatus !== action) {
-            if (action === 'rejected' && record.bankTxId) {
-                await DB.deleteTransaction(record.bankTxId).catch(() => {});
-            }
-            await DB.saveLifeRecord({
-                ...record,
-                reviewStatus: action,
-                pendingFeedback: action === 'rejected' ? true : record.pendingFeedback,
-            });
-        }
-    }
-    await DB.updateMessageMetadata(msg.id, (prev: any) => ({
-        ...(prev || {}), reviewStatus: action, resolvedAt: Date.now(),
-    }));
-};
+export { resolveLifeRecordCard } from './lifeCard';
 
 /** 只合并刚复核的字段，保留读盘期间追加的消息、译文及其他元数据。 */
 export function mergeLifeRecordReview(messages: Message[], card: Message, saved: Message | null): Message[] {

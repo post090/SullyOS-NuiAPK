@@ -406,19 +406,23 @@ const LifeRecordPanel: React.FC<LifeRecordPanelProps> = ({
             : rec.module === 'diet'
                 ? (rec.payload?.text || '这餐饮食记录')
                 : rec.module === 'exercise'
-                    ? `${fmtCN(rec.date)} · ${rec.payload?.activity || '这条锻炼记录'}`
+                    ? `${fmtCN(rec.date)} ${rec.payload?.activity || '这条锻炼记录'}`
                     : rec.module === 'custom'
                         ? `${rec.payload?.name || '自定义记录'}（${rec.payload?.value ?? '已打卡'}）`
                         : '这条记录';
         const confirmed = await requestConfirm({
             title: '删除这条记录？',
-            message: `确定删除「${label}」吗？`,
+            message: rec.bankTxId ? '对应的账本流水会一并删除。' : `确定删除「${label}」吗？`,
             confirmText: '删除',
             variant: 'danger',
         });
         if (!confirmed) return;
-        if (rec.bankTxId) await DB.deleteTransaction(rec.bankTxId).catch(() => {});
-        await DB.deleteLifeRecord(rec.id);
+        try {
+            await DB.deleteLifeRecord(rec.id, rec);
+        } catch {
+            addToast('记录未删除，请刷新后核对', 'error');
+            return;
+        }
         if (rec.photoRef) await deleteBlobRefIfUnreferenced(rec.photoRef).catch(() => {});
         setRecords(current => current.filter(r => r.id !== rec.id));
         if (rec.bankTxId) await readTransactions();

@@ -1,4 +1,5 @@
 import { DB } from './db';
+import { discardUnseenLifeCard, type LifePosting } from './lifeCard';
 
 const STOPPED_KEY = 'chat_stopped_reply_uuids_v1';
 export const MAX_STOPPED_REPLY_UUIDS = 200;
@@ -48,6 +49,7 @@ export class ReplyRun {
     private controller = new AbortController();
     readonly signal = this.controller.signal;
     private savedIds = new Set<number>();
+    private lifeCards = new Map<number, LifePosting>();
     private savedAssistant = false;
     get hasAssistantMessage(): boolean { return this.savedAssistant && !this.signal.aborted; }
     private stoppedDisplay?: Display;
@@ -91,15 +93,27 @@ export class ReplyRun {
         } finally { this.signal.removeEventListener('abort', abort); }
     }
 
-    saveMessage: typeof DB.saveMessage = async (message) => {
+    private async discardUnseen(ids: number[]) {
+        const other: number[] = [];
+        for (const id of ids) {
+            const posting = this.lifeCards.get(id);
+            if (posting) await discardUnseenLifeCard(id, posting);
+            else other.push(id);
+        }
+        if (other.length) await DB.deleteMessages(other);
+    }
+
+    saveMessage: typeof DB.saveMessage = async (message, ...args) => {
         this.check();
         const id = await DB.saveMessage(this.uuid || message.metadata?.activeMsg2 ? message : {
             ...message, metadata: { ...message.metadata, chatTurnId: this.localTurnId },
-        });
+        }, ...args);
+        const delivery = args[1];
+        if (typeof delivery === 'object' && 'life' in delivery) this.lifeCards.set(id, delivery);
         this.savedIds.add(id);
         if (message.role === 'assistant' && message.charId === this.charId && !message.groupId) this.savedAssistant = true;
         // A transaction can complete after stop was clicked. Never leave its unseen row behind.
-        if (this.signal.aborted && !this.stoppedDisplay?.ids.has(id)) await DB.deleteMessages([id]);
+        if (this.signal.aborted && !this.stoppedDisplay?.ids.has(id)) await this.discardUnseen([id]);
         this.check();
         return id;
     };
@@ -109,7 +123,7 @@ export class ReplyRun {
         this.settling = (async () => {
             if (this.signal.aborted && this.stoppedDisplay) {
                 const unseen = [...this.savedIds].filter(id => !this.stoppedDisplay!.ids.has(id));
-                if (unseen.length) await DB.deleteMessages(unseen);
+                await this.discardUnseen(unseen);
                 for (const content of this.stoppedDisplay.previews) {
                     await DB.saveMessage({ charId: this.charId, role: 'assistant', type: 'text', content });
                 }

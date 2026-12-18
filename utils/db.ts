@@ -1,3 +1,4 @@
+import type { LifePosting } from './lifeCard';
 import { includeSources, receiveSource, readInbox, flagSources, assignSource, fileBatch, undoBatch, type JobDelivery, type JobSource, type JobWrite } from './jobInbox';
 import { readPlans, changePlan, deleteResume, changePositions, listPlanItems, writePlanItem, saveCallPractice, commitJobReview, updatePractice, type PracticeUpdate } from './jobPlanStore';
 type JobWriteCheck = Parameters<typeof writePlanItem>[4];
@@ -1558,18 +1559,27 @@ export const DB = {
     });
   },
 
-  saveMessage: async (msg: Omit<Message, 'id' | 'timestamp'> & { timestamp?: number }, voice?: StoredMessageVoice, jobMaterial: boolean | JobDelivery = false): Promise<number> => {
+  saveMessage: async (msg: Omit<Message, 'id' | 'timestamp'> & { timestamp?: number }, voice?: StoredMessageVoice, delivery: boolean | JobDelivery | LifePosting = false): Promise<number> => {
     const db = await openDB();
     return new Promise((resolve, reject) => {
-        const transaction = db.transaction(jobMaterial ? [STORE_MESSAGES, STORE_ASSETS, STORE_JOB_PROFILE] : [STORE_MESSAGES, STORE_ASSETS], 'readwrite');
+        const posting = typeof delivery === 'object' && 'life' in delivery;
+        const tables = [STORE_MESSAGES, STORE_ASSETS];
+        if (posting) {
+            tables.push(STORE_LIFE_RECORDS);
+            if (delivery.entry) tables.push(STORE_BANK_TX);
+        } else if (delivery) tables.push(STORE_JOB_PROFILE);
+        const transaction = db.transaction(tables, 'readwrite');
         const store = transaction.objectStore(STORE_MESSAGES);
         const timestamp = typeof msg.timestamp === 'number' ? msg.timestamp : Date.now();
         const { timestamp: _ignored, ...payload } = msg;
         const request = store.add({ ...payload, timestamp });
         request.onsuccess = () => {
             const id = request.result as number;
-            if (jobMaterial) receiveSource(transaction, msg, id, timestamp, jobMaterial);
-          clearStaleMemoryMirror(transaction, msg.charId, id);
+            if (posting) {
+                transaction.objectStore(STORE_LIFE_RECORDS).add(delivery.life);
+                if (delivery.entry) transaction.objectStore(STORE_BANK_TX).add(delivery.entry);
+            } else if (delivery) receiveSource(transaction, msg, id, timestamp, delivery);
+            clearStaleMemoryMirror(transaction, msg.charId, id);
             if (voice) putMessageVoice(transaction.objectStore(STORE_ASSETS), id, voice);
         };
         // request 成功后事务仍可能回滚。主动消息通知和定时任务销账都必须等提交。
@@ -1583,7 +1593,7 @@ export const DB = {
             clearStaleMessageCursor(msg,newId);
             resolve(newId);
         };
-        transaction.onabort = () => reject(transaction.error || new Error(typeof jobMaterial === 'object' ? '委托已变化，请重新打开上岸计划' : '消息未能保存'));
+        transaction.onabort = () => reject(transaction.error || new Error(posting ? '代记未能保存' : typeof delivery === 'object' ? '委托已变化，请重新打开上岸计划' : '消息未能保存'));
     });
   },
 
@@ -3789,13 +3799,21 @@ export const DB = {
       });
   },
 
-  deleteLifeRecord: async (id: string): Promise<void> => {
+  deleteLifeRecord: async (id: string, original?: LifeRecord): Promise<void> => {
       const db = await openDB();
       return new Promise((resolve, reject) => {
-          const tx = db.transaction(STORE_LIFE_RECORDS, 'readwrite');
-          tx.objectStore(STORE_LIFE_RECORDS).delete(id);
+          const tx = db.transaction(original?.bankTxId ? [STORE_LIFE_RECORDS, STORE_BANK_TX] : STORE_LIFE_RECORDS, 'readwrite');
+          const records = tx.objectStore(STORE_LIFE_RECORDS);
+          if (original) {
+              const read = records.get(id);
+              read.onsuccess = () => {
+                  if (JSON.stringify(read.result) !== JSON.stringify(original)) return tx.abort();
+                  if (original.bankTxId) tx.objectStore(STORE_BANK_TX).delete(original.bankTxId);
+                  records.delete(id);
+              };
+          } else records.delete(id);
           tx.oncomplete = () => resolve();
-          tx.onabort = () => reject(tx.error || new Error('生活记录删除失败'));
+          tx.onabort = () => reject(tx.error || new Error('记录已变化，请重新核对'));
       });
   },
 

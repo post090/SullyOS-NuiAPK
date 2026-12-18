@@ -3,10 +3,11 @@ import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, expect, it, vi } from 'vitest';
 import Chat from '../apps/Chat';
-import { AppID, type Message } from '../types';
+import { AppID, type LifeRecord, type Message } from '../types';
 import { DB } from './db';
+import * as life from './lifeCard';
 
-const state = vi.hoisted(() => ({ characters: [] as any[], close: vi.fn(), open: vi.fn() }));
+const state = vi.hoisted(() => ({ characters: [] as any[], toast: vi.fn(), close: vi.fn(), open: vi.fn() }));
 // Layout is outside this empty-space regression; jsdom has no ResizeObserver.
 vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} });
 vi.mock('../context/OSContext', () => { const context = {
@@ -16,7 +17,7 @@ vi.mock('../context/OSContext', () => { const context = {
     unreadMessages: {}, realtimeConfig: {}, memoryPalaceConfig: {}, remoteVectorConfig: {},
     closeApp: state.close, openApp: state.open, clearUnread: vi.fn(), setActiveCharacterId: vi.fn(),
     registerBackHandler: vi.fn< (handler: () => boolean) => () => void >(() => vi.fn()),
-    addToast: vi.fn(), updateCharacter: vi.fn(), updateUserProfile: vi.fn(),
+    addToast: state.toast, updateCharacter: vi.fn(), updateUserProfile: vi.fn(),
 }; return { useOS: () => ({ ...context, characters: state.characters }) }; });
 vi.mock('../hooks/useChatAI', () => ({ useChatAI: () => ({
     isTyping: false, streamingBubbles: [], streamingThinking: '', streamingHandoverIds: [], triggerAI: vi.fn(),
@@ -69,10 +70,12 @@ it.each(['confirmed', 'rejected'])('reviews just the life card without reloading
         metadata: { module: 'expense', summary: '车票', recordId: 'ticket', reviewStatus: 'active' },
     };
     const recent = vi.spyOn(DB, 'getRecentMessagesWithCount').mockResolvedValue({ messages: [card], totalCount: 1 });
-    vi.spyOn(DB, 'getLifeRecordById').mockResolvedValue(null);
+    const record: LifeRecord = { id: 'ticket', recordedBy: card.charId, module: 'expense', kind: 'expense', date: '2026-12-15',
+        payload: { amount: 23, note: '车票' }, bankTxId: 'tx-ticket', reviewStatus: 'active', timestamp: 1 };
+    const getRecord = vi.spyOn(DB, 'getLifeRecordById').mockResolvedValue(record);
     let saved = card;
-    const update = vi.spyOn(DB, 'updateMessageMetadata').mockImplementation(async (_, edit) => {
-        saved = { ...saved, metadata: edit(saved.metadata) };
+    const update = vi.spyOn(life, 'resolveLifeRecordCard').mockImplementation(async (source, reviewStatus) => {
+        saved = { ...source, metadata: { ...source.metadata, reviewStatus, resolvedAt: Date.now() } };
     });
     const read = vi.spyOn(DB, 'getMessageById').mockImplementation(async () => saved);
     const host = document.createElement('div'), root = createRoot(host);
@@ -86,7 +89,14 @@ it.each(['confirmed', 'rejected'])('reviews just the life card without reloading
         recent.mockClear();
         read.mockClear();
         if (action === 'rejected') {
+            getRecord.mockResolvedValueOnce(null);
             await act(async () => button('✗ 否决').click());
+            expect(state.toast).toHaveBeenCalledWith('本机没有原记录，请在代记的设备上核对', 'error');
+            expect(button('确认否决')).toBeUndefined();
+            expect(update).not.toHaveBeenCalled();
+            read.mockClear();
+            await act(async () => button('✗ 否决').click());
+            expect(host.textContent).toContain('车票');
             await act(async () => button('取消').click());
             expect(update).not.toHaveBeenCalled();
             expect(read).not.toHaveBeenCalled();
@@ -95,11 +105,9 @@ it.each(['confirmed', 'rejected'])('reviews just the life card without reloading
         } else {
             // 写入失败后回查旧状态，仍可重试。连点确认也只写一次。
             const failure = new Error('save failed');
-            const error = vi.spyOn(console, 'error').mockImplementationOnce(() => {});
             update.mockRejectedValueOnce(failure);
             await act(async () => button('✓ 确认').click());
-            expect(error).toHaveBeenCalledWith('[LifeRecord] resolve failed:', failure);
-            error.mockRestore();
+            expect(state.toast).toHaveBeenCalledWith('记录未更改，请重试', 'error');
             expect(read).toHaveBeenCalledWith(card.id);
             expect(scroller.textContent).not.toContain('已确认');
             read.mockClear();
@@ -107,6 +115,8 @@ it.each(['confirmed', 'rejected'])('reviews just the life card without reloading
             await act(async () => { button('✓ 确认').click(); button('✓ 确认').click(); });
         }
         expect(update).toHaveBeenCalledOnce();
+        if (action === 'rejected') expect(update).toHaveBeenCalledWith(card, action, record);
+        else expect(update).toHaveBeenCalledWith(card, action);
         expect(read).toHaveBeenCalledOnce();
         expect(read).toHaveBeenCalledWith(card.id);
         expect(recent).not.toHaveBeenCalled();
