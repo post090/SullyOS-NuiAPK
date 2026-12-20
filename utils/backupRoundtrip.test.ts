@@ -403,6 +403,8 @@ describe('v2 真实链路：分片 → 组装 → importFullData', () => {
             workerUrl: 'https://amsg.example.workers.dev',
             serverToken: 'token-abc',
             masterKey: 'master-key-xyz',
+            initializedAt: 1700000000000,
+            anthropicMessagesWorkerUrl: 'https://amsg.example.workers.dev',
             instantChatEnabled: true,
         });
 
@@ -413,6 +415,8 @@ describe('v2 真实链路：分片 → 组装 → importFullData', () => {
         expect(config?.serverToken).toBeUndefined();
         expect(config?.masterKey).toBeUndefined();
         expect(config?.userId).toBeUndefined();
+        expect(config).not.toHaveProperty('initializedAt');
+        expect(config).not.toHaveProperty('anthropicMessagesWorkerUrl');
         // 开关这类无害的偏好照旧跟着走
         expect(config?.instantChatEnabled).toBe(true);
     });
@@ -423,6 +427,8 @@ describe('v2 真实链路：分片 → 组装 → importFullData', () => {
             userId: 'u-mine',
             workerUrl: 'https://mine.example.workers.dev',
             masterKey: 'my-key',
+            initializedAt: 123,
+            instantChatSupported: true,
         });
 
         await DB.importFullData({
@@ -431,6 +437,8 @@ describe('v2 真实链路：分片 → 组装 → importFullData', () => {
                 workerUrl: 'https://theirs.example.workers.dev',
                 serverToken: 'their-token',
                 masterKey: 'their-key',
+                initializedAt: 456,
+                instantChatSupported: false,
                 instantChatEnabled: false,
             },
         } as any);
@@ -439,8 +447,47 @@ describe('v2 真实链路：分片 → 组装 → importFullData', () => {
         expect(after.workerUrl).toBe('https://mine.example.workers.dev');
         expect(after.masterKey).toBe('my-key');
         expect(after.userId).toBe('u-mine');
+        expect(after.initializedAt).toBe(123);
+        expect(after.instantChatSupported).toBe(true);
         // 非连接类的偏好照常还原
         expect(after.instantChatEnabled).toBe(false);
+    });
+
+    it('无地址的旧包不能用残留的连接时间把本机标为已连接', async () => {
+        await ActiveMsgStore.saveGlobalConfig({ workerUrl: 'https://local.test', userId: 'local', initializedAt: undefined });
+        await DB.importFullData({ amsg2GlobalConfig: { initializedAt: 456, instantChatEnabled: false } } as any,
+            { allowBackendConnection: true });
+        const after = await ActiveMsgStore.getGlobalConfig();
+        expect(after.initializedAt).toBeUndefined();
+        expect(after.workerUrl).toBe('https://local.test');
+        expect(after.instantChatEnabled).toBe(false);
+    });
+
+    it('接回旧后台时不混用本机密钥、中转、推送和验证记录', async () => {
+        await ActiveMsgStore.saveGlobalConfig({
+            workerUrl: 'https://local.test', userId: 'local', initializedAt: 123, enabled: false,
+            serverToken: 'local-token', masterKey: 'local-key', useRelay: true, relayToken: 'local-relay',
+            pushMode: 'third-party', thirdPartyPush: { provider: 'bark', token: 'local-push' },
+            llmCredentialsSupported: true, clientStateDeleteSupported: true,
+        });
+        await DB.importFullData({ amsg2GlobalConfig: { workerUrl: 'https://original.test', userId: 'original' } } as any,
+            { allowBackendConnection: true });
+        const after = await ActiveMsgStore.getGlobalConfig();
+        expect(after).toMatchObject({ workerUrl: 'https://original.test', userId: 'original', enabled: true });
+        for (const key of ['serverToken', 'masterKey', 'useRelay', 'relayToken', 'pushMode', 'thirdPartyPush',
+            'initializedAt', 'llmCredentialsSupported', 'clientStateDeleteSupported'] as const) {
+            expect(after[key], key).toBeUndefined();
+        }
+    });
+
+    it('缺少原用户身份的旧包不能继承本机身份或连接成功时间', async () => {
+        await ActiveMsgStore.saveGlobalConfig({ userId: 'local', initializedAt: 123 });
+        await DB.importFullData({ amsg2GlobalConfig: {
+            workerUrl: 'https://original.test', serverToken: 'original-token', initializedAt: 456, enabled: false,
+        } } as any, { allowBackendConnection: true });
+        const after = await ActiveMsgStore.getGlobalConfig();
+        expect(after).toMatchObject({ userId: '', serverToken: 'original-token', enabled: false });
+        expect(after.initializedAt).toBeUndefined();
     });
 
     it('没配过 Worker 的用户：备份里干脆不出现这一项', async () => {

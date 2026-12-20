@@ -362,6 +362,19 @@ describe('local export', () => {
     const readError = () => new Error('导出失败', { cause: new DOMException('Failed to read large IndexedDB value', 'UnknownError') });
     const button = (name: string) => [...host.querySelectorAll('button')].find(node => node.textContent === name)!;
 
+    it('备份页区分两个开关和换机方式，媒体包确认提醒隐私', async () => {
+        await openBackup();
+        expect(host.querySelector('[aria-label="导出文件包含 API 密钥"]')?.getAttribute('aria-checked')).toBe('true');
+        expect(host.querySelector('[aria-label="导出文件包含主动消息 2.0 的后端连接"]')?.getAttribute('aria-checked')).toBe('false');
+        expect(host.textContent).toContain('换机与迁移');
+        expect(host.textContent).toContain('换设备／接回已有后台');
+        expect(host.textContent).toContain('角色定位授权不导出');
+        expect(host.textContent).toContain('字体文件仅随整合备份和媒体包导出');
+        await act(async () => button('媒体与美化素材').click());
+        expect(host.textContent).toContain('私人照片');
+        expect(host.textContent).not.toContain('安全，可以用于分享');
+    });
+
     it.each([
         ['整合导出 (文字+媒体)', 'full', 'current', true, true],
         ['纯文字备份', 'text_only', 'all', false, false],

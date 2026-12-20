@@ -6001,7 +6001,9 @@ export const DB = {
                       }
                   });
               }
-              await mergeStore(STORE_ASSETS, (data.assets || []).filter(a => a.id !== HELP_HISTORY_KEY && !isActivityTextAsset(a.id) && !closetPictureOwner(a.id)), '系统资源', true);
+              const media = (data.assets || []).filter(a => a.id !== 'ls_mirror_v1' && a.id !== HELP_HISTORY_KEY
+                  && !isActivityTextAsset(a.id) && !closetPictureOwner(a.id));
+              await mergeStore(STORE_ASSETS, media, '系统资源', true);
           } else await clearAndAdd(STORE_ASSETS, (data.assets || []).map(withoutPetObservation), '系统资源', true);
           data.assets = undefined as any;
       }, data.assets?.length || 0);

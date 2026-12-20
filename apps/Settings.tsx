@@ -2158,11 +2158,8 @@ const Settings: React.FC = () => {
 
   const handleExport = async (mode: 'text_only' | 'media_only' | 'full') => {
       const includesSettings = mode !== 'media_only';
-      // 媒体包不含设置，带不带密钥无从谈起，不报这一项。
       trackEvent('导出本地备份', { scope: mode, ...(includesSettings ? { API密钥: exportApiKeys ? '带' : '不带' } : {}) });
       try {
-          // 二次确认：整包备份（full / text_only）默认包含 API 密钥等设置——这是预期行为，
-          // 但绝不能发给别人。media_only 只有媒体、不含密钥，视为可分享。
           const includesKeys = includesSettings && exportApiKeys;
           const includesBackend = includesSettings && exportBackendConnection;
           const msg = includesKeys && includesBackend
@@ -2172,8 +2169,8 @@ const Settings: React.FC = () => {
               : includesBackend
               ? '该导出数据包含主动消息 2.0 的后端连接（Worker 地址与主密钥）。拿到这个文件的人可以连上你那台 Worker，请不要发送给任何人'
               : includesSettings
-              ? '该导出数据不含 API 密钥，但包含聊天记录等个人数据'
-              : '该导出内容安全，可以用于分享';
+              ? '备份包含聊天记录等个人数据，请仅自己保管。'
+              : '媒体包可能包含私人照片、聊天图片和语音，请仅自己保管。';
           const warn = includesKeys || includesBackend;
           const ok = await requestConfirm({
               title: warn ? '导出前安全提醒' : includesSettings ? '确认导出' : '确认导出媒体包',
@@ -2252,11 +2249,10 @@ const Settings: React.FC = () => {
       title: '连上备份里的主动消息后端？',
       message: (
           <div className="space-y-2">
-              <p>这份备份里带着一个主动消息 2.0 的后端连接：</p>
+              <p>请核对备份里的主动消息 2.0 后台地址。</p>
               <p className="font-mono text-xs bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 break-all text-slate-700">{workerUrl}</p>
-              <p>如果这是你自己导出的备份，点「连上后端」。</p>
-              <p>如果是别人给你的，点「不连，仅导数据」——连上去的话，你的 API 密钥和聊天记录会被写进对方那台服务器。</p>
-              <p className="text-xs text-slate-400">（不连也不影响其它数据导入，之后可以在设置里手动填。）</p>
+              <p>仅在确认是自己的后台时连接。连接他人的后台可能把你的 API 密钥和聊天记录发送给对方。</p>
+              <p className="text-xs text-slate-400">不连会保留本机后台，其他数据仍会导入。之后可用原设备的连接码接回。</p>
           </div>
       ),
       confirmText: '连上后端',
@@ -3037,7 +3033,10 @@ const Settings: React.FC = () => {
             <BackupMissingAssetsNotice items={exportMissingAssets} />
 
             <div className="mb-3 flex items-center gap-3 rounded-xl border border-slate-200 bg-white p-3">
-                <span className="min-w-0 flex-1 text-[11px] font-bold leading-relaxed text-slate-600">导出文件包含 API 密钥</span>
+                <span className="min-w-0 flex-1 text-[11px] leading-relaxed text-slate-600">
+                    <span className="font-bold">导出文件包含 API 密钥</span>
+                    <span className="block text-slate-400">默认开启，包含模型密钥、工具令牌和云备份密码。主动消息后端单独选择。</span>
+                </span>
                 <Switch size="sm" aria-label="导出文件包含 API 密钥" checked={exportApiKeys}
                     onChange={next => setExportApiKeys(updateBackupPreferences({ includeApiKeys: next }).includeApiKeys)} />
             </div>
@@ -3045,16 +3044,23 @@ const Settings: React.FC = () => {
                 <span className="min-w-0 flex-1 text-[11px] leading-relaxed text-slate-600">
                     <span className="font-bold">导出文件包含主动消息 2.0 的后端连接</span>
                     <span className="block text-slate-400">
-                        导出文件用于自己换机时打开，会带上后台地址、密钥和原用户身份。云端备份会自动包含这些信息。
-                        <span className="font-bold text-rose-500">开着导出的备份不要分享给别人</span>
-                        ——拿到文件的人能连上你那台 Worker，也能解开里面的聊天记录。
+                        默认关闭。开启后带上后台地址、密钥和原用户身份。
+                        <span className="font-bold text-rose-500">拿到文件的人可以访问你的后台。</span>
                     </span>
                 </span>
                 <Switch size="sm" className="mt-0.5" aria-label="导出文件包含主动消息 2.0 的后端连接" checked={exportBackendConnection}
                     onChange={next => setExportBackendConnection(updateBackupPreferences({ includeBackendConnection: next }).includeBackendConnection)} />
             </div>
 
-            <p className="mb-3 text-[11px] leading-relaxed text-slate-400">文字与完整备份也包含真实定位设置（地图 Key、隐藏地点、可见角色），以及字幕设置和已导入字体，请仅自己保管。设备实时位置不会导出。</p>
+            <details className="mb-3 rounded-xl border border-slate-200 bg-white text-[11px] leading-relaxed text-slate-600">
+                <summary className="cursor-pointer rounded-xl p-3 font-bold hover:bg-slate-50 focus-visible:outline-primary">换机与备份范围</summary>
+                <div className="space-y-2 px-3 pb-3">
+                    <p>两个开关都适用于整合和纯文字备份。个人云备份两项都带。</p>
+                    <p>恢复自己的备份时选「连上后端」。迁入独立用户会保留本机后台。</p>
+                    <p>想保留新聊天，只需在原设备「主动消息 2.0 → 后台管理 → 换机与迁移」生成连接码。新设备在「后台连接 → 换设备／接回已有后台」验证并连接，再检查「通知与设备」。</p>
+                    <p>定位设置、地图密钥、隐藏地点和角色定位授权不导出。字体文件仅随整合备份和媒体包导出。</p>
+                </div>
+            </details>
             <div className="mb-3">
                 <button onClick={() => handleExport('full')} className="w-full py-4 bg-primary rounded-xl text-xs font-bold text-white shadow-sm active:scale-95 transition-all flex flex-col items-center gap-2 relative overflow-hidden mb-3">
                     <div className="absolute top-0 right-0 px-1.5 py-0.5 bg-white/20 text-[9px] text-white rounded-bl-lg font-bold">完整</div>

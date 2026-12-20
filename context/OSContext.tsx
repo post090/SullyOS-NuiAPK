@@ -6005,6 +6005,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           const companionVoiceAssetIdsForBackup = new Set<string>();
           // On a failed cursor read, do not fetch values this mode would discard anyway.
           const acceptAssetKey = (id: IDBValidKey) => {
+              if (mode === 'media_only' && id === 'ls_mirror_v1') return false;
               if (mode === 'media_only' && typeof id === 'string' && isActivityTextAsset(id)) return false;
               if (typeof id !== 'string') return true;
               if (mode === 'text_only') return isActivityTextAsset(id) && id !== 'friend_feed_v1';

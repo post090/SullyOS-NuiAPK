@@ -118,6 +118,16 @@ afterEach(async () => {
 });
 
 describe('主动消息 2.0 配置入口', () => {
+  it('先提供换机连接码入口，打开不触发部署或改写配置', async () => {
+    await render(true, 'features');
+    const first = host.querySelector<HTMLButtonElement>('.amsg-start-options > button')!;
+    expect(first.textContent).toContain('换设备／接回已有后台');
+    await act(async () => first.click());
+    expect(host.querySelector('textarea[aria-label="粘贴连接码"]')).not.toBeNull();
+    expect(provision.deploy).not.toHaveBeenCalled();
+    expect(provision.discover).not.toHaveBeenCalled();
+    expect(ActiveMsgStore.saveGlobalConfig).not.toHaveBeenCalled();
+  });
   it('已连接时清空地址准备换域名，「后台连接」里仍是地址编辑框，不跳回首次连接入口', async () => {
     client.getGlobalConfig.mockResolvedValue({ ...initialConfig, workerUrl: 'https://worker.invalid', initializedAt: 1 });
     await render(true, 'features');

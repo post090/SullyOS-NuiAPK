@@ -544,16 +544,22 @@ export const ActiveMsgStore = {
   },
 };
 
-/**
- * 后端连接那几样：连上用户自己那台 Worker 需要的全部东西。
- *
- * 它们合起来就是那台 Worker 的钥匙——地址加主密钥能解开 D1 里所有密文，用户 id 决定
- * 读得到哪一份数据（数据按它分区），共享密钥是端点的门禁。少一样都连不成，所以要摘
- * 就得一起摘。
- */
-// 中转令牌绑着领取人的 Discord 账号和流量记录，分享出去的备份不能带；中转开关与本机总开关
-// 跟着一起摘，免得导入别人的角色备份时跳过数据边界提醒或悄悄关掉接收方自己的 2.0 连接。
-const BACKEND_CONNECTION_KEYS = ['enabled', 'workerUrl', 'serverToken', 'masterKey', 'userId', 'pushMode', 'thirdPartyPush', 'useRelay', 'relayToken'] as const;
+// 连接成功记录只属于当时的后台和用户。旧包即使没带地址，也可能单独留下 initializedAt。
+const BACKEND_CONNECTION_KEYS = [
+  'enabled', 'workerUrl', 'serverToken', 'masterKey', 'userId', 'initializedAt',
+  'pushMode', 'thirdPartyPush', 'useRelay', 'relayToken',
+] as const;
+const WORKER_STATE_KEYS = [
+  'instantChatSupported', 'workerBundleVersion', 'anthropicMessagesSupported', 'anthropicMessagesWorkerUrl',
+  'llmCredentialsSupported', 'clientStateDeleteSupported', 'sidechannelShellsSweptCharIds',
+] as const;
+
+function withoutBackendConnection(config: ActiveMsg2GlobalConfig) {
+  const preferences = { ...config };
+  for (const key of BACKEND_CONNECTION_KEYS) delete preferences[key];
+  for (const key of WORKER_STATE_KEYS) delete preferences[key];
+  return preferences;
+}
 
 /** 这份备份里带着后端连接吗（带了的话，谁拿到这个文件谁就能连上那台 Worker）。 */
 export const backupHasBackendConnection = (
@@ -582,8 +588,7 @@ export async function exportAmsg2GlobalConfig(
     const config = await ActiveMsgStore.getGlobalConfig();
     if (!config.workerUrl?.trim()) return undefined;
     if (options.includeBackendConnection) return config;
-    const stripped = { ...config };
-    for (const key of BACKEND_CONNECTION_KEYS) delete stripped[key];
+    const stripped = withoutBackendConnection(config);
     // 摘完只剩几个开关。全是默认值的话备份里干脆别出现这个键，免得导入侧为一份空配置
     // 白跑一段、还在日志里留一条「主动消息配置」的假账。
     return Object.keys(stripped).length > 0 ? stripped : undefined;
@@ -610,17 +615,23 @@ export async function importAmsg2GlobalConfig(
   options: { allowBackendConnection?: boolean } = {},
 ): Promise<void> {
   if (!config || typeof config !== 'object') return;
-  const { instantChatSupported: _dropped, workerBundleVersion: _droppedVersion,
-    anthropicMessagesSupported: _droppedAnthropic, anthropicMessagesWorkerUrl: _droppedAnthropicUrl, ...restorable } = config;
-  if (!options.allowBackendConnection) {
-    for (const key of BACKEND_CONNECTION_KEYS) delete restorable[key];
-  } else if (backupHasBackendConnection(config)) {
-    // 历史开启态备份里 enabled 常为缺省（JSON 不含该键）；本机若正处在暂停态，还原连接时需一并按备份恢复为开启。
-    restorable.enabled = restorable.enabled !== false;
+  if (!options.allowBackendConnection || !backupHasBackendConnection(config)) {
+    const preferences = withoutBackendConnection(config);
+    if (Object.keys(preferences).length) await ActiveMsgStore.saveGlobalConfig(preferences);
+    return;
   }
-  if (Object.keys(restorable).length === 0) return;
-  await ActiveMsgStore.saveGlobalConfig({ ...restorable, instantChatSupported: undefined, workerBundleVersion: undefined,
-    anthropicMessagesSupported: undefined, anthropicMessagesWorkerUrl: undefined });
+
+  // saveGlobalConfig 按字段合并。旧包缺少的连接字段也要显式覆盖，不能借用另一台后台的凭据。
+  const restored: Partial<ActiveMsg2GlobalConfig> = { ...config };
+  for (const key of BACKEND_CONNECTION_KEYS) if (!(key in config)) restored[key] = undefined;
+  for (const key of WORKER_STATE_KEYS) restored[key] = undefined;
+  restored.enabled = config.enabled !== false;
+  restored.userId = typeof config.userId === 'string' ? config.userId.trim() : '';
+  const { initializedAt } = config;
+  if (!restored.userId || typeof initializedAt !== 'number' || !Number.isFinite(initializedAt) || initializedAt <= 0) {
+    restored.initializedAt = undefined;
+  }
+  await ActiveMsgStore.saveGlobalConfig(restored);
 }
 
 export const maskActiveMsgUserId = (userId: string) => {
