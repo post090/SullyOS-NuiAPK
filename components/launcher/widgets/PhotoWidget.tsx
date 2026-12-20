@@ -8,6 +8,7 @@ import React, { useRef, useState } from 'react';
 import { ImageSquare } from '@phosphor-icons/react';
 import { useOS } from '../../../context/OSContext';
 import { useLauncherImage } from '../../os/launcherImages';
+import TokenImg from '../../os/TokenImg';
 import { processImageToBlob } from '../../../utils/file';
 import { putImageBlob } from '../../../utils/blobRef';
 import type { LauncherWidgetProps } from '../widgetTypes';
@@ -54,13 +55,19 @@ export function usePhotoPicker(onPicked: (token: string) => void) {
 const PhotoWidget: React.FC<LauncherWidgetProps> = ({ size, config, editing, staticPreview, onSettings, onConfigChange }) => {
     const picker = usePhotoPicker(image => onConfigChange?.({ ...config, image }));
     const image = config.image;
-    const { src } = useLauncherImage(image);
+    const { src, pending } = useLauncherImage(image);
+    const [failed, setFailed] = useState<string>();
 
     return (
         <>
             {image ? (
                 <WidgetCard kind={KIND} size={size} label="照片，点一下换图或调整" editing={editing} onClick={staticPreview ? undefined : onSettings}>
-                    <img src={src} alt="" className="absolute inset-0 w-full h-full object-cover" loading="lazy" draggable={false} />
+                    {src && src !== failed
+                        ? <TokenImg value={src} alt="" className="absolute inset-0 w-full h-full object-cover" loading="lazy" draggable={false} onError={() => setFailed(src)} />
+                        : <span className="absolute inset-0 flex flex-col items-center justify-center gap-1" aria-busy={pending}>
+                            <ImageSquare aria-hidden="true" size={size.h > 1 ? 26 : 19} className={pending ? 'animate-pulse' : ''} />
+                            {!pending && <WidgetPlaceholder>{staticPreview ? '照片不可用' : '换照片'}</WidgetPlaceholder>}
+                        </span>}
                 </WidgetCard>
             ) : (
                 <WidgetCard kind={KIND} size={size} label="选一张照片" editing={editing}

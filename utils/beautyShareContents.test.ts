@@ -228,7 +228,10 @@ it('every way a preset comes in from outside goes through incomingAppearanceThem
  // 文件导入、用码领取、装扮库、PNG 卡片都走 importAppearancePreset；投稿更新走 replaceAppearancePreset
  expect(body('const importAppearancePreset = ','addToast(`已导入预设')).toContain('incomingAppearanceTheme(raw.theme)');
  expect(body('const replaceAppearancePreset = ','setAppearancePresets(')).toContain('incomingAppearanceTheme(');
- expect(body('const applyAppearancePreset = ','const sanitizedPresetTheme')).toContain('mergeAppliedTheme(source.theme, theme, selection, keepAppWidget)');
+ const apply=body('const applyAppearancePreset = ','const sanitizedPresetTheme');
+ expect(apply).toContain('enqueueTheme(async () => {');
+ expect(apply).toContain('const base = currentTheme.current;');
+ expect(apply).toContain('mergeAppliedTheme(source.theme, base, selection, keepAppWidget)');
  // 外观页和美化频道的导入入口都直接交给 importAppearancePreset，只有「用当前桌面另存」标成本机自己的
  const channel=read('components/appearance/BeautyShareChannel.tsx');
  expect(channel.match(/,own\)/g)!.length).toBe(2);

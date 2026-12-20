@@ -251,8 +251,13 @@ it('reports check, pictures and writing in that order, with page counts and a ra
     expect(texts).toContain('正在检查 甲 · messages（第 2 / 3 页）');
     expect(texts).toContain('正在核对图片（1 / 1）');
     expect(texts).toContain('正在写入图片（1 / 1）');
-    const messageWrites = texts.filter(text => text.startsWith('正在写入 甲 · messages'));
+    const writes = seen.filter(p => p.stage === '正在写入' && p.current === '甲 · messages');
+    const messageWrites = writes.filter((p, i) => p.done !== writes[i - 1]?.done).map(p => p.text);
     expect(messageWrites).toEqual([1, 2, 3].map(n => `正在写入 甲 · messages（第 ${n} / 3 页）`));
+    expect(writes[0].rowsDone).toBe(0);
+    expect(writes.every((p, i) => p.rowsTotal === 4500 && p.rowsDone! >= (writes[i - 1]?.rowsDone ?? 0))).toBe(true);
+    expect(writes.at(-1)?.rowsDone).toBe(4500);
+    expect(await readSpaceStore(db, 'messages')).toHaveLength(4500);
     expect(texts.indexOf('正在写入图片（1 / 1）')).toBeLessThan(texts.indexOf(messageWrites[0]));
     const ratios = seen.map(p => p.ratio);
     expect(ratios.every((ratio, i) => ratio >= (ratios[i - 1] ?? 0) && ratio <= 1)).toBe(true);

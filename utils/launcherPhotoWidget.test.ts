@@ -402,6 +402,17 @@ describe('照片组件点一下', () => {
         return { card: host.querySelector<HTMLButtonElement>('.sully-widget-card')!, unmount: () => act(() => root.unmount()) };
     };
 
+    it('加载失败时不留破图，仍能打开原有照片设置', async () => {
+        const onSettings = vi.fn();
+        const { card, unmount } = await mount({ config: { image: TINY_PNG }, editing: false, onSettings });
+        act(() => { card.querySelector('img')!.dispatchEvent(new Event('error')); });
+        expect(card.querySelector('img')).toBeNull();
+        expect(card.textContent).toContain('换照片');
+        act(() => card.click());
+        expect(onSettings).toHaveBeenCalledTimes(1);
+        unmount();
+    });
+
     it('有图时在桌面上点一下打开设置面板；整理模式里不响应（那时由桌面统一处理）；没图时是选图', async () => {
         const onSettings = vi.fn();
         const withImage = await mount({ config: { image: TINY_PNG }, editing: false, onSettings });
