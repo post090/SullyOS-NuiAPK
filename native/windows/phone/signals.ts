@@ -97,7 +97,7 @@ export class Signals {
         if(this.lost)parts.push('有事件丢失，待确认');
         if(this.outcome)parts.push(this.outcome);
         if(this.last&&now-this.last.at>=hintDuration[this.last.event])this.last=undefined;
-        return {active:this.open.size,label:this.last?describe(this.last.event):'',summary:parts.join('  ')||'等待事件'};
+        return {active:this.open.size,label:this.last?describe(this.last.event):'',summary:parts.join('  ')||'监听中，尚未收到事件'};
     }
 }
 export function windowRatio(width:number,height:number){

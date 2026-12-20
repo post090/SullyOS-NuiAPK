@@ -14,6 +14,7 @@ use uuid::Uuid;
 struct Shell {
     proof:String,
     status:Mutex<Option<status::Listener>>,
+    drag:Mutex<Option<layout::Drag>>,
 }
 
 fn guard(win:&WebviewWindow, shell:&Shell, proof:&str)->Result<(),&'static str>{
@@ -34,19 +35,49 @@ fn focus(win:&WebviewWindow)->tauri::Result<()>{
 
 #[tauri::command]
 fn window_action(window:WebviewWindow,state:State<'_,Shell>,proof:String,action:String,
-    value:Option<bool>,scale:Option<i32>,pet:Option<bool>)->Result<(),&'static str>{
+    value:Option<bool>,pet:Option<bool>)->Result<(),&'static str>{
     guard(&window,&state,&proof)?;
     match action.as_str() {
         "drag"=>window.start_dragging(),
-        "top"=>window.set_always_on_top(value.ok_or("value")?),
         "through" if pet==Some(true)=>window.set_ignore_cursor_events(value.ok_or("value")?),
-        "layout"=>layout::arrange(&window,scale.ok_or("scale")?,pet.ok_or("pet")?,value.unwrap_or(false)),
         "minimize"=>window.minimize(),
         "tray"=>window.hide(),
         "show"=>focus(&window),
         "quit"=>{window.app_handle().exit(0);Ok(())},
         _=>return Err("unknown"),
     }.map_err(|_|"window")
+}
+
+#[tauri::command]
+fn window_top(window:WebviewWindow,state:State<'_,Shell>,proof:String,value:Option<bool>)->Result<bool,&'static str>{
+    guard(&window,&state,&proof)?;
+    if let Some(top)=value {
+        window.set_always_on_top(top).map_err(|_|"top")?;
+    }
+    window.is_always_on_top().map_err(|_|"top")
+}
+
+#[derive(serde::Deserialize)]
+#[serde(tag="kind",rename_all="lowercase")]
+enum Layout {
+    Fit { percent:f64, pet:bool, center:bool, saved:Option<(i32,i32)> },
+    Start { edge:layout::Edge },
+    Resize,
+}
+
+#[tauri::command]
+fn window_layout(window:WebviewWindow,state:State<'_,Shell>,proof:String,request:Layout)->Result<Option<layout::Size>,&'static str>{
+    guard(&window,&state,&proof)?;
+    if window.is_minimized().map_err(|_|"window")? {return Err("minimized");}
+    let mut drag=state.drag.lock().unwrap();
+    match request {
+        Layout::Fit{percent,pet,center,saved}=>{
+            *drag=None;
+            layout::arrange(&window,percent,pet,center,saved).map(Some)
+        }
+        Layout::Start{edge}=>layout::Drag::begin(&window,edge).map(|origin|{*drag=Some(origin);None}),
+        Layout::Resize=>drag.as_ref().ok_or("drag")?.resize(&window).map(Some),
+    }.map_err(|_|"layout")
 }
 
 #[tauri::command]
@@ -78,7 +109,7 @@ fn main(){
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app,_,_|restore(app,"home")))
         .plugin(tauri_plugin_notification::init())
-        .invoke_handler(tauri::generate_handler![window_action,native_notice,status::status_events,status::hook_preview])
+        .invoke_handler(tauri::generate_handler![window_action,window_layout,window_top,native_notice,status::status_events,status::hook_preview])
         .setup(|app|{
             let proof=Uuid::new_v4().simple().to_string();
             let bootstrap=r#"
@@ -87,7 +118,7 @@ fn main(){
                     Object.defineProperty(window,"sullyControl",{value:(name,args={})=>window.__TAURI__.core.invoke(name,{...args,proof})});
                 }
             "#.replace("__SESSION__",&proof);
-            app.manage(Shell{proof,status:Mutex::new(None)});
+            app.manage(Shell{proof,status:Mutex::new(None),drag:Mutex::new(None)});
             let win=WebviewWindowBuilder::new(app,"main",WebviewUrl::App("shell.html".into()))
                 .title("SullyOS").inner_size(418.,846.).visible(false)
                 .decorations(false).transparent(true).shadow(false).resizable(false).maximizable(false)
@@ -96,7 +127,7 @@ fn main(){
                 .on_navigation(|url|url.scheme()=="https"&&url.host_str()==Some("tauri.localhost"))
                 .on_new_window(|_,_|tauri::webview::NewWindowResponse::Deny)
                 .build()?;
-            layout::arrange(&win,100,false,true)?;
+            layout::arrange(&win,100.,false,true,None)?;
             let show=MenuItem::with_id(app,"show","显示并恢复鼠标",true,None::<&str>)?;
             let home=MenuItem::with_id(app,"home","回到手机",true,None::<&str>)?;
             let center=MenuItem::with_id(app,"center","移回主屏幕",true,None::<&str>)?;
@@ -119,6 +150,8 @@ fn main(){
             win.on_window_event(move |event|{
                 if let WindowEvent::CloseRequested{api,..}=event {
                     if handle.hide().is_ok(){api.prevent_close();}
+                } else if matches!(event, WindowEvent::Moved(_) | WindowEvent::ScaleFactorChanged{..} | WindowEvent::Focused(true)) {
+                    let _=handle.eval("window.dispatchEvent(new Event('sully:geometry'))");
                 }
             });
             win.show()?;

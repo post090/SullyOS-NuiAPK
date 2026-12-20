@@ -1,5 +1,7 @@
 import {afterEach,beforeEach,expect,it,vi} from 'vitest';
 import {windowsDelivery,windowsSubscription} from './windowsDelivery';
+import {initialPrefs,settingsKey} from '../native/windows/phone/windowFrame';
+import {privateLocalExcluded} from './userSpaceBackup';
 
 const device=new Map<string,string>();
 beforeEach(()=>{
@@ -28,8 +30,14 @@ it('uses an existing Worker pull channel without asking WebView2 for Web Push',(
     expect(()=>windowsSubscription(existing,undefined,true)).toThrow('其他接收设备');
     expect(()=>windowsSubscription(existing,'other',true)).toThrow('其他接收设备');
 });
-it('leaves window and receiver preferences on the original computer',async()=>{
-    const {privateLocalExcluded}=await import('./userSpaceBackup');
+it('leaves window and receiver preferences on the original computer',()=>{
     expect(privateLocalExcluded('nui:win:receiver:v1')).toBe(true);
-    expect(privateLocalExcluded('nui:win:shell:v1')).toBe(true);
+    expect(privateLocalExcluded(settingsKey)).toBe(true);
+});
+it('keeps the actual scale below the old floor and drops the obsolete border flag without losing switches',()=>{
+    const settings={percent:53.8125,position:[-836,92],quiet:true,listen:true,pinned:true};
+    device.set(settingsKey,JSON.stringify({...settings,clear:true}));
+    expect(initialPrefs()).toEqual(settings);
+    device.set(settingsKey,JSON.stringify({...settings,percent:-15,position:[2**34,50]}));
+    expect(initialPrefs()).toEqual({...settings,percent:100,position:undefined});
 });

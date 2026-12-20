@@ -1,25 +1,40 @@
 import React,{useEffect,useRef,useState} from 'react';
 import {createRoot} from 'react-dom/client';
-import {CaretLeft,Minus,PushPinSimple,SlidersHorizontal,ArrowsOutCardinal,PawPrint,ArrowDown,Plus,X,DeviceMobile} from '@phosphor-icons/react';
+import {CaretLeft,Minus,PushPinSimple,SlidersHorizontal,ArrowsOutCardinal,PawPrint,ArrowDown,Plus,X,DeviceMobile,CursorClick,PlugsConnected} from '@phosphor-icons/react';
 import {Signals,windowRatio,type Pulse} from './signals';
+import {control,edges,initialPrefs,settingsKey,useWindowFrame,type Preferences} from './windowFrame';
 import './shell.css';
 
-type Command=<T=void>(name:string,args?:Record<string,unknown>)=>Promise<T>;
-const invoke=(window as Window & {sullyControl?:Command}).sullyControl;
-const control:Command=(name,args)=>invoke?invoke(name,args):Promise.reject(new Error('Shell unavailable'));
 const native=(action:string,data:Record<string,unknown>={})=>control('window_action',{action,...data});
-const defaults={percent:100,pinned:false,clear:false,quiet:false,listen:false};
-type Preferences=typeof defaults;
-const settingsKey='nui:win:shell:v1';
-function initialPrefs():Preferences{
-    const stored=localStorage.getItem(settingsKey);
-    if(!stored)return defaults;
-    let source:unknown;
-    try{source=JSON.parse(stored);}catch{return defaults;}
-    if(!source||typeof source!=='object')return defaults;
-    const value=source as Record<string,unknown>;
-    const percent=Number.isInteger(value.percent)&&Number(value.percent)>=65&&Number(value.percent)<=160?Number(value.percent):100;
-    return {percent,pinned:value.pinned===true,clear:value.clear===true,quiet:value.quiet===true,listen:value.listen===true};
+
+function CodexConnection({flash}:{flash:(message:string)=>void}){
+    const [preview,setPreview]=useState('');
+    const [loading,setLoading]=useState(false);
+    const [failed,setFailed]=useState(false);
+    const read=async()=>{
+        setLoading(true);
+        setFailed(false);
+        try{setPreview(await control<string>('hook_preview'));}
+        catch{setFailed(true);}
+        finally{setLoading(false);}
+    };
+    return <details onToggle={event=>{
+        if(event.currentTarget.open&&!preview&&!loading)void read();
+    }}>
+        <summary><PlugsConnected/>如何连接 Codex</summary>
+        <ol>
+            <li>开启「Codex 状态」，接收本机任务和授权提醒。</li>
+            <li>核对下方程序路径，将所需事件合并到可信项目的 <code>.codex/hooks.json</code>，保留原有条目。</li>
+            <li>在项目里新开 Codex 命令行会话，输入 <code>/hooks</code>，逐项审阅后再信任。</li>
+            <li>发一条测试请求，查看上方状态。授权仍由你在 Codex 确认。</li>
+        </ol>
+        {loading?<span role="status">读取连接设置中…</span>:failed?
+            <button type="button" className="quit" onClick={read}>读取失败，重试</button>:<>
+            <textarea aria-label="Codex 连接设置" value={preview} onFocus={e=>e.currentTarget.select()} readOnly/>
+            <button type="button" className="copy" disabled={!preview} onClick={()=>void navigator.clipboard.writeText(preview)
+                .then(()=>flash('已复制连接设置')).catch(()=>flash('请选中文本后复制'))}>复制连接设置</button>
+        </>}
+    </details>;
 }
 
 function Phone(){
@@ -28,9 +43,8 @@ function Phone(){
     const [panel,setPanel]=useState(false);
     const [feedback,display]=useState('');
     const [locked,setLocked]=useState(true);
-    const [state,setState]=useState({label:'',summary:'等待事件'});
+    const [state,setState]=useState({label:'',summary:'正在连接…'});
     const mutedUntil=useRef(0);
-    const [preview,showPreview]=useState('');
     const frame=useRef<HTMLIFrameElement>(null);
     const stage=useRef<HTMLDivElement>(null);
     const current=useRef({prefs,pet,locked});
@@ -42,6 +56,7 @@ function Phone(){
     };
     const update=(patch:Partial<Preferences>)=>{
         const next={...current.current.prefs,...patch};
+        current.current.prefs=next;
         setPrefs(next);
         try{localStorage.setItem(settingsKey,JSON.stringify(next));}
         catch{flash('窗口设置保存失败');}
@@ -53,7 +68,7 @@ function Phone(){
         if(!next)action('through',{value:false,pet:true});
         setPet(next);
     };
-    const center=()=>action('layout',{pet:current.current.pet,scale:current.current.prefs.percent,value:true});
+    const sizing=useWindowFrame(pet,prefs,update,flash);
     const startDrag=(e:React.PointerEvent)=>{
         if(e.button===0)action('drag');
     };
@@ -61,7 +76,7 @@ function Phone(){
         const receive=(e:MessageEvent)=>{
             if(e.source!==frame.current?.contentWindow||e.origin!==location.origin)return;
             switch(e.data?.kind){
-                case 'locked': setLocked(true);setPanel(false);showPreview('');break;
+                case 'locked': setLocked(true);setPanel(false);break;
                 case 'unlocked':setLocked(false);break;
                 case 'busy':flash('请先结束当前操作并回到桌面');break;
                 case 'no-pet':flash('请先在随行桌宠里安排自己或角色出勤');break;
@@ -78,7 +93,7 @@ function Phone(){
         window.addEventListener('message',receive);
         const tray:Record<string,()=>void>={
             'sully:restore':()=>switchTo(false),
-            'sully:center':center,
+            'sully:center':sizing.center,
             'sully:quiet':()=>update({quiet:!current.current.prefs.quiet}),
             'sully:wake':()=>flash('已恢复鼠标操作'),
         };
@@ -88,10 +103,7 @@ function Phone(){
             for(const [name,fn] of Object.entries(tray))window.removeEventListener(name,fn);
         };
     },[]);
-    const previous=useRef(pet);
     useEffect(()=>{
-        action('layout',{pet,scale:prefs.percent,value:previous.current!==pet});
-        previous.current=pet;
         const resize=()=>{
             const node=stage.current;if(!node)return;
             const ratio=pet?1:windowRatio(node.clientWidth,node.clientHeight);
@@ -100,8 +112,7 @@ function Phone(){
         const observer=new ResizeObserver(resize);
         observer.observe(stage.current!);resize();
         return ()=>observer.disconnect();
-    },[pet,prefs.percent]);
-    useEffect(()=>{action('top',{value:prefs.pinned||pet});},[prefs.pinned,pet]);
+    },[pet]);
     useEffect(()=>{if(pet)post('quiet',prefs.quiet);},[pet,prefs.quiet]);
     useEffect(()=>{
         mutedUntil.current=Date.now();
@@ -110,7 +121,7 @@ function Phone(){
     useEffect(()=>{
         let alive=true,running=false;
         const signals=new Signals();
-        setState({label:'',summary:'等待事件'});
+        setState({label:'',summary:'正在连接…'});
         const listen=async(enable?:boolean)=>{
             if(running)return;
             running=true;
@@ -127,7 +138,7 @@ function Phone(){
             }catch{
                 if(!alive)return;
                 window.clearInterval(id);
-                setState({label:'',summary:'连接出错，状态待确认'});
+                setState({label:'',summary:'监听失败，请重新开启'});
                 if(!prefs.listen)flash('本机状态关闭失败');
             }finally{running=false;}
         };
@@ -135,17 +146,20 @@ function Phone(){
         void listen(prefs.listen);
         return ()=>{alive=false;window.clearInterval(id);};
     },[prefs.listen]);
-    const summary=!prefs.listen?'已关闭':locked?'已锁定':state.summary;
+    const summary=locked?'解锁后可用':!prefs.listen?'已关闭':state.summary;
     const hint=feedback||(!prefs.quiet&&prefs.listen&&!locked&&state.label);
     const toggle=()=>setPanel(v=>!v);
-    const icon=(title:string,child:React.ReactNode,click:()=>void,pressed?:boolean)=><button type="button" title={title} aria-label={title} aria-pressed={pressed} onClick={click}>{child}</button>;
-    const reset=()=>{update({percent:100});action('layout',{pet,scale:100,value:true});};
-    return <div className={['case',pet?'pet-only':prefs.clear?'clear':''].join(' ')} onKeyDown={e=>{
+    const icon=(title:string,child:React.ReactNode,click:()=>void,pressed?:boolean,disabled=false)=><button type="button"
+        title={title} aria-label={title} aria-pressed={pressed} disabled={disabled} onClick={click}>{child}</button>;
+    const {edge,startResize,moveResize,endResize,top,pinning,togglePin,center,reset,smaller,larger,percent,atMin,atMax,busy}=sizing;
+    const pinTitle=pinning?'正在设置置顶':top===undefined?'置顶状态未知，重新置顶':top?'取消置顶':'置顶';
+    const limit=atMax?'已达上限':atMin?'已达下限':'';
+    return <div className={pet?'case pet-only':'case'} data-resizing={edge} onKeyDown={e=>{
         if(e.key==='Escape'){if(panel)toggle();else if(pet)switchTo(false);else post('back');}
     }}>
         {pet?<div className="pet-tools">
             <button title="移动" type="button" aria-label="移动" onPointerDown={startDrag}><ArrowsOutCardinal/></button>
-            {icon('鼠标穿透，托盘可恢复',<PushPinSimple/>,()=>action('through',{pet:true,value:true}))}
+            {icon('鼠标穿透，托盘可恢复',<CursorClick/>,()=>action('through',{pet:true,value:true}))}
             {icon('回到手机',<DeviceMobile/>,()=>switchTo(false))}
         </div>:<>
             <div className="cap">
@@ -154,16 +168,23 @@ function Phone(){
                 <div className="handle" onPointerDown={startDrag} onDoubleClick={reset} title="移动窗口，双击还原大小">
                     <span className="star" aria-hidden="true"/><span>SullyOS</span>
                 </div>
+                <button type="button" className="hold" title={pinTitle} aria-label={pinTitle} aria-pressed={top}
+                    disabled={pinning} onClick={togglePin}>
+                    <PushPinSimple weight={top?'fill':'bold'}/>
+                    <span>{pinning?'设置中':top===undefined?'待确认':top?'已置顶':'置顶'}</span>
+                </button>
                 {icon('只留桌宠',<PawPrint/>,()=>post('dock'))}
                 {icon('最小化',<Minus/>,()=>action('minimize'))}
                 {icon('收进托盘',<ArrowDown/>,()=>action('tray'))}
             </div>
             <div className="keys">
-                {icon('放大',<Plus/>,()=>update({percent:Math.min(160,prefs.percent+5)}))}
-                {icon('缩小',<Minus/>,()=>update({percent:Math.max(65,prefs.percent-5)}))}
+                {icon(atMax?'已达上限':'放大',<Plus/>,larger,undefined,busy||atMax)}
+                {icon(atMin?'已达下限':'缩小',<Minus/>,smaller,undefined,busy||atMin)}
             </div>
-            <button type="button" title="置顶" aria-label="置顶" aria-pressed={prefs.pinned} className="hold" onClick={()=>update({pinned:!prefs.pinned})}><PushPinSimple/></button>
             <div className="chin" onPointerDown={startDrag} onDoubleClick={reset} aria-hidden="true"><i/></div>
+            {edges.map(side=><div key={side} className="grip" data-edge={side} aria-hidden="true"
+                onPointerDown={event=>startResize(event,side)} onPointerMove={moveResize}
+                onPointerUp={endResize} onPointerCancel={endResize} onLostPointerCapture={endResize}/>)}
         </>}
         <div className="screen" ref={stage}>
             <iframe ref={frame} key={pet?'pet':'os'} src={pet?'/desktop-pet.html':'/index.html'} title={pet?'随行桌宠':'SullyOS'}
@@ -173,24 +194,23 @@ function Phone(){
         {panel&&!pet&&<div className="shade" onPointerDown={e=>{if(e.target===e.currentTarget)toggle();}}>
             <section className="panel" role="dialog" aria-label="窗口设置">
                 <div className="row"><strong>窗口设置</strong>{icon('收起',<X/>,toggle)}</div>
-                <div className="row"><span>窗口比例</span><div className="adjust">
-                    {icon('缩小窗口',<Minus/>,()=>update({percent:Math.max(65,prefs.percent-5)}))}
-                    <button type="button" title="还原大小" onClick={reset}>{prefs.percent}%</button>
-                    {icon('放大窗口',<Plus/>,()=>update({percent:Math.min(160,prefs.percent+5)}))}
+                <div className="row"><span>窗口比例{limit&&<small>{limit}</small>}</span><div className="adjust">
+                    {icon('缩小窗口',<Minus/>,smaller,undefined,busy||atMin)}
+                    <button type="button" title="还原大小" disabled={busy} onClick={reset}>
+                        {percent===undefined?'…':Number(percent.toFixed(1))+'%'}
+                    </button>
+                    {icon('放大窗口',<Plus/>,larger,undefined,busy||atMax)}
                 </div></div>
-                {([['pinned','始终置顶'],['clear','隐藏边框'],['quiet','安静模式'],['listen','Codex 状态']] as const).map(([key,label])=>
+                <button type="button" className="row" role="switch" aria-checked={top??'mixed'}
+                    disabled={pinning} onClick={togglePin}>
+                    <span>始终置顶{(pinning||top===undefined)&&<small>{pinning?'设置中…':'状态待确认'}</small>}</span><i/>
+                </button>
+                {([['quiet','安静模式'],['listen','Codex 状态']] as const).map(([key,label])=>
                     <button key={key} type="button" className="row" role="switch" aria-checked={prefs[key]}
                         disabled={key==='listen'&&locked} onClick={()=>update({[key]:!prefs[key]})}>
-                        <span>{label}{key==='listen'&&<small>{summary}</small>}</span><i/>
+                        <span>{label}{key==='listen'&&<small role="status">{summary}</small>}</span><i/>
                     </button>)}
-                {!locked&&prefs.listen&&<details onToggle={event=>{
-                    if(event.currentTarget.open&&!preview)void control<string>('hook_preview').then(showPreview).catch(()=>flash('读取连接设置失败'));
-                }}>
-                    <summary>查看 Codex 连接设置</summary>
-                    <textarea aria-label="连接设置" value={preview} onFocus={e=>e.currentTarget.select()} readOnly/>
-                    <button type="button" disabled={!preview} onClick={()=>void navigator.clipboard.writeText(preview)
-                        .then(()=>flash('已复制')).catch(()=>flash('请选中文本后复制'))}>复制设置</button>
-                </details>}
+                {!locked&&<CodexConnection flash={flash}/>}
                 <div className="row"><button type="button" onClick={center}>移回主屏幕</button>
                     <button type="button" className="quit" onClick={()=>action('quit')}>退出 SullyOS</button></div>
             </section>
