@@ -229,7 +229,12 @@ mod tests {
                 ));
                 assert_eq!(offset(0.), frame);
                 assert_eq!(offset(-9000.).h, min);
-                assert_eq!(offset(9000.).h, max);
+                let available = match sy {
+                    -1 => frame.y + frame.h - area.bounds.y,
+                    1 => area.bounds.y + area.bounds.h - frame.y,
+                    _ => area.bounds.h,
+                };
+                assert_eq!(offset(9000.).h, max.min(available));
                 assert_eq!(offset(21.).h, frame.h + 21);
                 assert_eq!(offset(-12.).h, frame.h - 12);
                 for delta in [-9000., -31., 1., 47., 9000.] {
