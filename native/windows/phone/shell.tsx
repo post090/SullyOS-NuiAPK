@@ -165,14 +165,13 @@ function Phone(){
             <div className="cap">
                 {icon('返回',<CaretLeft/>,()=>post('back'))}
                 {icon('窗口设置',<SlidersHorizontal/>,toggle,panel)}
-                <div className="handle" onPointerDown={startDrag} onDoubleClick={reset} title="移动窗口，双击还原大小">
-                    <span className="star" aria-hidden="true"/><span>SullyOS</span>
-                </div>
                 <button type="button" className="hold" title={pinTitle} aria-label={pinTitle} aria-pressed={top}
                     disabled={pinning} onClick={togglePin}>
-                    <PushPinSimple weight={top?'fill':'bold'}/>
-                    <span>{pinning?'设置中':top===undefined?'待确认':top?'已置顶':'置顶'}</span>
+                    <PushPinSimple weight={top?'fill':'regular'}/>
                 </button>
+                <div className="handle" onPointerDown={startDrag} onDoubleClick={reset} title="移动窗口，双击还原大小">
+                    SullyOS
+                </div>
                 {icon('只留桌宠',<PawPrint/>,()=>post('dock'))}
                 {icon('最小化',<Minus/>,()=>action('minimize'))}
                 {icon('收进托盘',<ArrowDown/>,()=>action('tray'))}

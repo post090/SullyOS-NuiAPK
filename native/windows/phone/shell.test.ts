@@ -88,6 +88,16 @@ it('replaces stale hidden borders and inflated percentages, steps from actual si
     expect(saved().percent).toBeCloseTo(73.1);
 });
 
+it('keeps the SullyOS drag handle between two equal sets of icon controls',()=>{
+    const cap=document.querySelector('.cap')!;
+    const handle=cap.querySelector('.handle')!;
+    expect(handle.textContent?.trim()).toBe('SullyOS');
+    expect(handle.childElementCount).toBe(0);
+    expect(cap.children[3]).toBe(handle);
+    expect(cap.querySelectorAll('button')).toHaveLength(6);
+    expect(handle.previousElementSibling).toBe(pin());
+});
+
 it('does not claim success on a native pin failure or save a rejected size',async()=>{
     expect(pin().getAttribute('aria-pressed')).toBe('false');
     invoke.mockRejectedValueOnce('top').mockResolvedValueOnce(false);
@@ -96,7 +106,8 @@ it('does not claim success on a native pin failure or save a rejected size',asyn
     expect(saved().pinned).toBe(false);
     invoke.mockResolvedValueOnce(false);
     await click('置顶');
-    expect(pin().textContent).toBe('置顶');
+    expect(pin().textContent).toBe('');
+    expect(pin().getAttribute('aria-label')).toBe('置顶');
     expect(saved().pinned).toBe(false);
     let confirm!:(result:boolean)=>void;
     invoke.mockReturnValueOnce(new Promise(resolve=>{confirm=resolve;}));
@@ -106,7 +117,8 @@ it('does not claim success on a native pin failure or save a rejected size',asyn
     await act(async()=>confirm(true));
     expect(saved().pinned).toBe(true);
     expect(pin().getAttribute('aria-pressed')).toBe('true');
-    expect(pin().textContent).toBe('已置顶');
+    expect(pin().textContent).toBe('');
+    expect(pin().getAttribute('aria-label')).toBe('取消置顶');
     await click('取消置顶');
     expect(saved().pinned).toBe(false);
     invoke.mockRejectedValueOnce('layout');
