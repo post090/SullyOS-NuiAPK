@@ -43,6 +43,8 @@ it('scopes SiliconFlow guidance to palace operations and recognizes known balanc
     const cfg=c('main','https://api.siliconflow.cn/v1').config;
     const routes={apiConfig:cfg,characters:[],apiPresets:[],memoryPalaceConfig:{embedding:cfg,rerank:cfg,lightLLM:{...cfg,baseUrl:''}}} as ErrorRoutes;
     expect(requestErrorAdvice(routes,cfg.baseUrl+'/embeddings','',402)?.action).toContain('硅基流动账号的余额');
+    expect(requestErrorAdvice(routes,cfg.baseUrl+'/embeddings','',401)?.action).toContain('Embedding');
+    expect(requestErrorAdvice(routes,cfg.baseUrl+'/rerank','',401,'Token is invalid. [30014]')?.action).toContain('Rerank');
     expect(requestErrorAdvice(routes,cfg.baseUrl+'/chat/completions','',401)?.title).toContain('主 API');
     expect(textErrorAdvice('[记忆宫殿·硅基流动]', 'Embedding API error 401')?.action).toContain('Key');
 });

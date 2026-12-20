@@ -239,6 +239,18 @@ describe('identifyNetworkRequestSource（多来源精确识别）', () => {
         expect(lightLlm.source).toContain('记忆宫殿副模型');
     });
 
+    it.each(['rerank', 'rerank/', 'embeddings'])('共用地址时按实际路径识别 %s', path => {
+        const info = identifyNetworkRequestSource({
+            url: baseEndpoints.embeddingBaseUrl + '/' + path,
+            method: 'POST',
+            endpoints: { ...baseEndpoints, rerankBaseUrl: baseEndpoints.embeddingBaseUrl },
+        });
+        const rerank = path.startsWith('rerank');
+        expect(info.category).toBe(rerank ? 'rerank' : 'embedding');
+        expect(info.operation).toContain(rerank ? '/rerank' : '/embeddings');
+        expect(info.configSource).toContain(rerank ? 'Rerank' : 'Embedding');
+    });
+
     it('把记忆宫殿 Embedding / Rerank / Supabase 与主动消息和主对话明确分开', () => {
         const emb = identifyNetworkRequestSource({
             url: 'https://api.siliconflow.cn/v1/embeddings',

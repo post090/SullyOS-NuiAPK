@@ -336,7 +336,7 @@ export function requestErrorAdvice(routes: ErrorRoutes, request: string, returne
     const palace = routes.memoryPalaceConfig;
     if (/^(?:api|ai)\.siliconflow\.(cn|com)$/.test(target.hostname) && /\/(embeddings|rerank)\/?$/.test(target.pathname)
         && [palace.embedding, palace.rerank].some(c => url(c.baseUrl)?.hostname.replace(/^ai\./,'api.') === target.hostname.replace(/^ai\./,'api.'))) {
-        return siliconAdvice(status, body);
+        return siliconAdvice(status, body, /\/rerank\/?$/.test(target.pathname) ? 'Rerank' : 'Embedding');
     }
     const {visionApi, emotionApi, thinkingTranslationApi} = routes.apiConfig;
     // 副 API 常与主对话共用服务商和 Key，不列进来会被同主机的主对话预设顶替，报错就算错了对象。
@@ -364,9 +364,9 @@ export function requestErrorAdvice(routes: ErrorRoutes, request: string, returne
     const action = status===401 ? '请检查这套 API 的 Key。' : status===402 || /insufficient_quota|insufficient.balance|余额不足/i.test(body) ? '请检查这套 API 的余额或额度。' : status===429 ? '请求太频繁或额度受限，请稍后重试。' : status===0 ? '请检查网络后重试，仍连不上请联系这套 API 的服务商。' : '请重试一次，持续出现请联系这套 API 的服务商。';
     return advice((meta?.purpose ? meta.purpose+'：' : '')+label+' 请求失败',action);
 }
-export function siliconAdvice(status: number, body: string) {
+export function siliconAdvice(status: number, body: string, channel?: 'Rerank' | 'Embedding') {
     const action = status===402 || /余额不足|insufficient.balance/i.test(body) ? '请检查硅基流动账号的余额。'
-        : status===401 ? '请检查记忆宫殿里填写的硅基流动 Key。'
+        : status===401 ? channel ? `请在记忆宫殿设置中检查 ${channel} 的硅基流动 Key 是否有效。` : '请检查记忆宫殿里填写的硅基流动 Key。'
         : '请确认硅基流动账号已实名认证且余额充足，再试一次。超过 12 小时仍有问题，请反馈给糯米机作者。';
     return advice('记忆宫殿没能调用硅基流动', action);
 }

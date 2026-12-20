@@ -710,7 +710,8 @@ export const identifyNetworkRequestSource = (input: IdentifyNetworkRequestInput)
     }
 
     // 4. 记忆宫殿 Embedding / Rerank / Supabase 远程向量库
-    if (/\/embeddings\/?$/i.test(pathname) || matchesEndpointPrefix(hrefLower, originLower, endpoints.embeddingBaseUrl)) {
+    const isRerank = /\/rerank\/?$/i.test(pathname);
+    if (/\/embeddings\/?$/i.test(pathname) || (!isRerank && matchesEndpointPrefix(hrefLower, originLower, endpoints.embeddingBaseUrl))) {
         const batchNote = typeof bodyHints.embeddingBatchSize === 'number' ? `（batch=${bodyHints.embeddingBatchSize}）` : '';
         return {
             source: '记忆宫殿 · Embedding 向量化',
@@ -723,7 +724,7 @@ export const identifyNetworkRequestSource = (input: IdentifyNetworkRequestInput)
         };
     }
 
-    if (/\/rerank\/?$/i.test(pathname) || matchesEndpointPrefix(hrefLower, originLower, endpoints.rerankBaseUrl)) {
+    if (isRerank || matchesEndpointPrefix(hrefLower, originLower, endpoints.rerankBaseUrl)) {
         return {
             source: '记忆宫殿 · Rerank 重排',
             category: 'rerank',
