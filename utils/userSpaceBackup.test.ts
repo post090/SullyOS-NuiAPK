@@ -1120,6 +1120,7 @@ describe('自定义 App 在多用户备份里原样进出', () => {
         const effects = [
             { kind: 'message', id: '123' },
             { kind: 'memory', id: JSON.stringify(['c1', memory.id]) },
+            { kind: 'memory_node', id: 'mn_app_0001' },
             { kind: 'worldbook', id: 'wb-app-0001' },
             { kind: 'bank_transaction', id: 'tx-app-0001' },
             { kind: 'life_record', id: 'life-app-0001' },
@@ -1132,6 +1133,7 @@ describe('自定义 App 在多用户备份里原样进出', () => {
         await commitSpaceRows(await openSpaceDB('default'), {
             characters: [{ id: 'c1', name: '甲', memories: [memory] }],
             messages: [{ id: 123, charId: 'c1', role: 'user', type: 'text', content: '你好', timestamp: 1, metadata: { source: 'custom_app', initiatedBy: origin } }],
+            memory_nodes: [{ id: 'mn_app_0001', charId: 'c1', content: '记忆', room: 'living_room', tags: [], importance: 5, mood: 'neutral', embedded: false, createdAt: 1, lastAccessedAt: 1, accessCount: 0, origin: 'system' }],
             worldbooks: [{ id: 'wb-app-0001', title: '条目', content: '正文', category: '书', initiatedBy: origin }],
             bank_transactions: [{ id: 'tx-app-0001', type: 'expense', amount: 1, category: 'general', note: '咖啡', timestamp: 1, dateStr: '2026-01-01', initiatedBy: origin }],
             life_records: [{ id: 'life-app-0001', module: 'diet', kind: 'meal', date: '2026-01-01', timestamp: 1, payload: { text: '面' }, initiatedBy: origin }],
@@ -1155,6 +1157,9 @@ describe('自定义 App 在多用户备份里原样进出', () => {
             const [memoryChar, memoryId] = JSON.parse(id('memory'));
             expect(memoryChar).toBe(char.id);
             expect(char.memories.map((item: { id: string }) => item.id)).toContain(memoryId);
+            // 记忆宫殿节点迁入时换了新编号，记录跟着换
+            expect(id('memory_node')).not.toBe('mn_app_0001');
+            expect((await readSpaceStore(db, 'memory_nodes')).find(row => row.id === id('memory_node'))?.charId).toBe(char.id);
             expect((await readSpaceStore(db, 'worldbooks')).map(row => row.id)).toContain(id('worldbook'));
             expect((await readSpaceStore(db, 'bank_transactions')).map(row => row.id)).toContain(id('bank_transaction'));
             expect((await readSpaceStore(db, 'life_records')).map(row => row.id)).toContain(id('life_record'));
@@ -1302,6 +1307,8 @@ describe('随行桌宠按用户空间导出和恢复',()=>{
         const mine = {...slot,project:{...slot.project,artwork:{hair:{items:[{name:'本地名称'},{name:'原图文件.png',png}]}}}};
         await DB.saveUserProfile({name:'私人昵称',avatar:'',bio:'私人简介',chibiStudio:{vectorPet:mine}});
         await DB.saveAsset(item, '{"name":"花领"}');
+        const groups = JSON.stringify({version:1,categories:['节日','未使用'],assignments:{[uuid]:'节日'}});
+        await DB.saveAsset('vector_closet_groups_v1',groups);
         await DB.saveAsset(image, png);
         await DB.saveAsset(orphan, png);
         await DB.saveAsset('desktop_pet_api', JSON.stringify({ config: { apiKey: 'pet-local-secret' } }));
@@ -1317,13 +1324,16 @@ describe('随行桌宠按用户空间导出和恢复',()=>{
             expect(content).not.toContain('pet-local-secret');
             expect(content).not.toContain('vector_closet_image_v1_');
         }
+        await DB.saveAsset('vector_closet_groups_v1','');
         await importUserSpaces(text);
+        expect(await DB.getAsset('vector_closet_groups_v1')).toBe(groups);
         expect((await DB.getCharacter(char.id))?.chibiStudio?.vectorPet?.img).toBe('');
         expect((await DB.getUserProfile())?.chibiStudio?.vectorPet?.img).toBe('');
         await importUserSpaces(media);
         expect((await DB.getCharacter(char.id))?.chibiStudio?.vectorPet).toEqual(slot);
         expect((await DB.getUserProfile())?.chibiStudio?.vectorPet).toEqual(mine);
         expect(await DB.getAsset(image)).toBe(png);
+        expect(await DB.getAsset('vector_closet_groups_v1')).toBe(groups);
         expect(await DB.getAsset(orphan)).toBeFalsy();
         const changed = { updatedAt: 19, img: '', project: { edits: { top: { texture: '', color: '#987654' } } } };
         await DB.saveCharacter({ ...char, chibiStudio: { vectorPet: changed } } as any);

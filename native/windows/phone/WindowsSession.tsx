@@ -2,6 +2,7 @@ import {useEffect,useRef} from 'react';
 import {useOS} from '../../../context/OSContext';
 import {AppID} from '../../../types';
 import {readActivePets} from '../../../utils/desktopPet/petSubscription';
+import {isSelfPet} from '../../../utils/desktopPet/self';
 import {MODAL_OPEN_ATTR} from '../../../utils/modalOpenMarker';
 
 const send=(kind:string)=>window.parent.postMessage({kind},location.origin);
@@ -29,7 +30,7 @@ export default function WindowsSession(){
                 if(!ready())return send('busy');
                 void readActivePets().then(record=>{
                     if(!ready())send('busy');
-                    else if(!record?.enabled||!record.active.some(id=>state.current.characters.some(c=>c.id===id)))send('no-pet');
+                    else if(!record?.enabled||!record.active.some(id=>isSelfPet(id)||state.current.characters.some(c=>c.id===id)))send('no-pet');
                     else send('dock');
                 },()=>send('read-error'));
             }

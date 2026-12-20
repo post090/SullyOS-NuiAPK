@@ -2,7 +2,6 @@
 import React, { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
-import { ChatLocationPin } from '../components/chat/ChatLocationPin';
 import { renderChatDecorationSample } from '../components/chat/ChatDecorationSample';
 import pinCss from '../components/chat/chatLocationPin.css?raw';
 import { PRESET_THEMES } from '../components/chat/ChatConstants';
@@ -53,7 +52,7 @@ function renderMessage(selectionMode = false) {
         charAvatar: '', charName: '角色', userAvatar: '', selectionMode, isSelected: false,
         onLongPress: vi.fn(), onReply: vi.fn(), onToggleSelect: vi.fn(),
         showTimestamp: 'always', timestampPosition: 'below', sendPhase: 'sending',
-        locationPin: React.createElement(ChatLocationPin, {charId}),
+        locationPinCharId: charId,
     })));
 }
 const badge = () => host.querySelector<HTMLButtonElement>('.sully-chat-location-pin');

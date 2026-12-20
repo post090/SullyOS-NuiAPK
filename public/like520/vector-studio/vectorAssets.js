@@ -16,7 +16,7 @@ const allIds=['bodies',...headIds,...garmentIds,'studio'];
 const pending=new Map();
 // Multiple actors can share immutable templates without pinning the wardrobe.
 const live=new Map();
-let database,opening;
+let database,opening,pruned=false;
 
 function openCache(){
   if(database)return database;
@@ -44,6 +44,14 @@ async function cache(ids,write){
       tx.onabort=()=>reject(tx.error);
       tx.oncomplete=resolve;
       const store=tx.objectStore('parts');
+      // Only prune retired built-ins when refreshing this disposable cache.
+      // User-created clothing, projects and backups live in other stores.
+      if(write && !pruned){
+        for(const id of ['fronthair_18','back1_cap9','cloth-296','cloth-297','cloth-298','cloth-299']){
+          if(!headIds.has(id) && !garmentIds.has(id))store.delete(id);
+        }
+        tx.addEventListener('complete',()=>{pruned=true;});
+      }
       const read=(id,entry)=>{
         if(entry?.revision!==index.revision)return;
         try{
@@ -128,6 +136,8 @@ async function fillMissing(ids,rows){
   await cache(missing,rows);
 }
 
+// Shipped with the editable curve models, not the JSON garment slices.
+const animalIds=new Set([188,189,266,267,270,271,272,273,274,300,301,302,303,304,305,306,307].map(n=>'cloth-'+n));
 export async function loadPetAssets(project){
   const selected={skin:'skin_01',...project?.selected};
   const clothes=new Set(),animals=new Set();
@@ -149,7 +159,7 @@ export async function loadPetAssets(project){
     if(typeof worn!=='string')continue;
     const id=worn.split('-copy-')[0];
     if(garmentIds.has(id))clothes.add(id);
-    if(['cloth-188','cloth-189','cloth-266','cloth-267'].includes(id))animals.add(id);
+    if(animalIds.has(id))animals.add(id);
   }
   const ids=['bodies',...heads,...clothes];
   const rows=new Map();

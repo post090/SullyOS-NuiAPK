@@ -128,7 +128,7 @@ describe('编辑等待向量时的并发写入', () => {
         const summary = { ...memory('new-summary'), isBoxSummary: true, embedded: false };
         const { request, publish } = duringEmbedding(async () => {});
         expect(await vectorizeAndStore([node, summary], config, undefined, { skipDedup: true }))
-            .toEqual({ stored: 2, skipped: 0 });
+            .toEqual({ stored: 2, skipped: 0, storedIds: [node.id, summary.id], skippedIds: [] });
         expect(await MemoryNodeDB.getById(node.id)).toEqual(node);
         expect(await MemoryNodeDB.getById(summary.id)).toEqual(summary);
         request.mockImplementationOnce(async () => {
@@ -137,7 +137,7 @@ describe('编辑等待向量时的并发写入', () => {
             return [new Float32Array([1, 0])];
         });
         expect(await vectorizeAndStore([{ ...summary, content: '压缩后' }], config, remoteConfig, { skipDedup: true }))
-            .toEqual({ stored: 0, skipped: 1 });
+            .toEqual({ stored: 0, skipped: 1, storedIds: [], skippedIds: [summary.id] });
         expect(await MemoryNodeDB.getById(summary.id)).toBeUndefined();
         expect(await MemoryVectorDB.getByMemoryId(summary.id)).toBeUndefined();
         expect(publish).not.toHaveBeenCalled();

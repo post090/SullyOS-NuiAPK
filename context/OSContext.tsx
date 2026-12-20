@@ -42,9 +42,13 @@ import { initializeFirstUseGuide } from '../utils/firstUseGuide';
 import { startBeautyUsage, stopBeautyUsage, stopBeautyForThemeChange } from '../utils/beautyUsage';
 import { FEEDBACK_INVITATION_KEY, hasPriorFeedbackInstallEvidence, initializeFeedbackInvitation, suppressFeedbackInvitation } from '../utils/feedbackInvitation';
 import { decorationSelection } from '../utils/decorationPriority';
-import { resetLayoutsForLegacyOrder, withoutCustomAppEntries } from '../utils/launcherLayout';
-import type { CustomAppPackage } from '../utils/customApps/types';
+import { resetLayoutsForLegacyOrder, withoutCustomAppEntries, withoutCustomAppWidgets } from '../utils/launcherLayout';
+import type { CustomAppLaunch, CustomAppPackage } from '../utils/customApps/types';
 import { CUSTOM_APP_DATA_CHANGED_EVENT, type CustomAppDataChange } from '../utils/customApps/writes';
+import { mergeMountedWorldbooks } from '../utils/worldbook';
+import { customAppPlaysSound, primeCustomAppAudio } from '../utils/customApps/hostAudio';
+import { getInstalledCustomAppsSnapshot, loadInstalledCustomApps } from '../utils/customApps/installed';
+import { customAppWidgetKeeper } from '../utils/customApps/widgets';
 import { needsSquareImageMigration, squareImageMigrationPatch } from '../utils/launcherSquareImageMigration';
 import { isDevDebugAvailable } from '../utils/devDebug';
 import { saveCompanionCustomAction, type CompanionCustomAction } from '../utils/companionWardrobe';
@@ -64,7 +68,7 @@ type SuspendedCall = import('../utils/runtime/runtimeState').SuspendedCallSnapsh
   analysis?: import('../utils/interviewAudioAnalysis').AnswerAudioAnalysis[];
 };
 
-import { APIConfig, AppID, OSTheme, VirtualTime, CharacterProfile, CharacterGroup, ChatTheme, Toast, FullBackupData, UserProfile, ApiPreset, GroupProfile, SystemLog, Worldbook, NovelBook, SongSheet, Message, RealtimeConfig, AppearancePreset, CloudBackupConfig, CloudBackupFile, CallAutoStartConfig, MemoryPalaceFeatureFlags, SuspendedDate } from '../types';
+import { APIConfig, AppID, OSTheme, VirtualTime, CharacterProfile, CharacterGroup, ChatTheme, Toast, FullBackupData, UserProfile, ApiPreset, GroupProfile, GroupNpc, SystemLog, Worldbook, NovelBook, SongSheet, Message, RealtimeConfig, AppearancePreset, CloudBackupConfig, CloudBackupFile, CallAutoStartConfig, MemoryPalaceFeatureFlags, SuspendedDate } from '../types';
 import { VR_BOOKMARKS_UPDATED, type VRBookmarkSyncItem } from '../utils/vrWorld/libraryAnnotations';
 import { DB, openDB } from '../utils/db';
 import { loadWallpaper, saveThemeChange } from '../utils/themeStorage';
@@ -92,7 +96,7 @@ import { createRestoreImageCache, collectBlobRefs, writeBlobsToZip, readBlobsInd
 import { missingBackupAssetsSummary, writeMissingBackupAssets, type BackupExportOptions, type BackupMissingAsset } from '../utils/backupMissingAssets';
 import { resolveBackupInclude } from '../utils/backupPreferences';
 import { captureLocalSecrets, restoreLocalSecrets, stripSingleBackupSettings, stripStoreRow, type SecretSnapshot, type SecretTarget } from '../utils/backupSecrets';
-import { mergeAppliedTheme, selectBeautyShareContents, type BeautyShareSelection } from '../utils/beautyShareContents';
+import { incomingAppearanceTheme, mergeAppliedTheme, selectBeautyShareContents, type BeautyShareSelection } from '../utils/beautyShareContents';
 import { withCleanHomeShortcuts } from '../utils/homeShortcuts';
 import { homeWidgetMediaOnly, mergeHomeWidgetMedia } from '../utils/homeWidgetMedia';
 import { initPwaIcon, clearPwaIcon } from '../utils/appIcon';
@@ -104,6 +108,7 @@ import { BUILTIN_SULLY_ID, SULLY_PERSONALITY } from '../utils/sullyIdentity';
 import { exportStoryTheaterAppearanceSetting, restoreStoryTheaterAppearanceSetting } from '../utils/storyTheaterBackup';
 import { writeV2Backup, openLegacyBackup, pendingBackupField, readBackupField, loadAllBackupFields, createDamagedPictureGuard, detectBackupFileKind, isMediaOnlyBackup, isZipFile, type BackupManifest, type ZipFileWriter, type ZipFileReader } from '../utils/backupFormat';
 import type { BackupZipReader } from '../utils/backupZipReader';
+import {createImportProgress, type ImportProgress} from '../utils/backupImportProgress';
 import { externalizeVoiceMessageBlob, restoreVoiceMessageBlobs, mayIncludeVoiceAsset, shouldIncludeVoiceRelatedAssetInBackup } from '../utils/voiceMessageBackup';
 import { ensureCompanionVoiceAssetIdsForBackup, isCompanionVoiceAssetId } from '../utils/companionVoiceAssets';
 import { collectCharacterCompanionVoiceAssetIds } from '../utils/companionPresets';
@@ -517,7 +522,7 @@ interface OSContextType {
 
   // Groups
   groups: GroupProfile[];
-  createGroup: (name: string, members: string[]) => void;
+  createGroup: (name: string, members: string[], npcs?: GroupNpc[]) => void;
   updateGroup: (id: string, updates: Partial<GroupProfile>) => Promise<void>;
   deleteGroup: (id: string) => void;
 
@@ -559,11 +564,11 @@ interface OSContextType {
   /** selection 里设成 false 的部分保留本机现有的，见 mergeAppliedTheme。 */
   applyAppearancePreset: (id: string, selection?: BeautyShareSelection) => Promise<void>;
   deleteAppearancePreset: (id: string) => void;
-  replaceAppearancePreset: (id:string, data:unknown, origin:import('../utils/decorationLibrary').DecorationOrigin)=>Promise<void>;
+  replaceAppearancePreset: (id:string, data:unknown, origin:import('../utils/decorationLibrary').DecorationOrigin, options?:{keepAppWidgets?:boolean})=>Promise<void>;
   renameAppearancePreset: (id: string, name: string) => void;
   /** 带 selection 时按勾选去掉不导出的部分（照片组件里的图要明确勾选才带）；不带时原样导出整份预设。 */
   exportAppearancePreset: (id: string, selection?: BeautyShareSelection) => Promise<Blob>;
-  importAppearancePreset: (file: File) => Promise<string>;
+  importAppearancePreset: (file: File, options?: { keepAppWidgets?: boolean }) => Promise<string>;
 
   toasts: Toast[];
   addToast: (message: string, type?: Toast['type']) => void;
@@ -601,7 +606,7 @@ interface OSContextType {
   };
   importSystem: (fileOrJson: File | string, options?: ImportSystemOptions) => Promise<void>; // Accept File or String
   resetSystem: (options?: { force?: boolean }) => Promise<ResetSystemResult>;
-  sysOperation: { status: 'idle' | 'processing', message: string, progress: number }; // Progress state
+  sysOperation: { status: 'idle' | 'processing', message: string, progress: number, importProgress?: ImportProgress };
 
   // Logs
   systemLogs: SystemLog[];
@@ -637,7 +642,11 @@ interface OSContextType {
   consumeCallAutoStart: () => void;
   // 自定义 App（docs/custom-apps.md）：运行页按这个标识取包；不是自定义 App 时为 null 或上一次打开的那个
   activeCustomAppId: string | null;
-  openCustomApp: (id: string) => void;
+  /** launch：这次是怎么打开的，sully.launch() 原样给 App；不传就是从桌面或应用管理打开。 */
+  openCustomApp: (id: string, launch?: CustomAppLaunch) => void;
+  // 打开时暂存的启动参数，运行页挂载时取走（同下面安装链接的暂存再取走）；每次打开都重新填
+  customAppLaunch: CustomAppLaunch;
+  consumeCustomAppLaunch: () => void;
   // 带参数打开应用管理：传自定义 App 的标识就直接停在它的详情页，应用管理挂载时取走
   appManagerFocusId: string | null;
   openAppManager: (customAppId?: string) => void;
@@ -649,6 +658,9 @@ interface OSContextType {
   openAppManagerToInstallLink: (fingerprint: string) => void;
   consumeAppManagerFocus: () => void;
 }
+
+/** 从桌面图标或应用管理打开自定义 App 时的启动参数。 */
+const LAUNCHER_LAUNCH: CustomAppLaunch = { source: 'launcher' };
 
 const PREVIOUS_DEFAULT_WALLPAPER = [
   'radial-gradient(120% 85% at 12% 0%, rgba(255,255,255,0.72) 0%, rgba(255,255,255,0) 58%)',
@@ -1087,7 +1099,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
 
   
   // Sys Operation Status
-  const [sysOperation, setSysOperation] = useState<{ status: 'idle' | 'processing', message: string, progress: number }>({ status: 'idle', message: '', progress: 0 });
+  const [sysOperation, setSysOperation] = useState<OSContextType['sysOperation']>({ status: 'idle', message: '', progress: 0 });
 
   // Cloud Backup Config
   const defaultCloudBackupConfig: CloudBackupConfig = {
@@ -1281,6 +1293,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
   // 语音面试/场景通话 → CallApp：记录场景配置，CallApp 挂载后消费一次并自动进 in-call
   const [callAutoStart, setCallAutoStart] = useState<CallAutoStartConfig | null>(null);
   const [activeCustomAppId, setActiveCustomAppId] = useState<string | null>(null);
+  const [customAppLaunch, setCustomAppLaunch] = useState<CustomAppLaunch>(LAUNCHER_LAUNCH);
   const [appManagerFocusId, setAppManagerFocusId] = useState<string | null>(null);
   const [appManagerInstallPackage, setAppManagerInstallPackage] = useState<CustomAppPackage | null>(null);
   const [appManagerInstallLink, setAppManagerInstallLink] = useState<string | null>(null);
@@ -1425,8 +1438,8 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
   useEffect(() => {
       if (!isDataLoaded) return;
       if (shouldReportSnapshot('contracts')) trackContractSettingsOnce(collectContractAppearance(theme, characters));
-      if (shouldReportSnapshot('appearance')) trackCurrentAppearanceOnce(collectAppearance(theme, characters.find(c => c.id === activeCharacterId)), collectSpecialHome(theme));
-  }, [isDataLoaded, characters, activeCharacterId, theme]);
+      if (shouldReportSnapshot('appearance')) trackCurrentAppearanceOnce(collectAppearance(theme, characters.find(c => c.id === activeCharacterId), groups), collectSpecialHome(theme));
+  }, [isDataLoaded, characters, activeCharacterId, theme, groups]);
 
   useEffect(() => {
       if (!isDataLoaded || characters.length === 0) return;
@@ -4921,13 +4934,14 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
       }
   };
 
-  const createGroup = async (name: string, members: string[]) => {
+  const createGroup = async (name: string, members: string[], npcs?: GroupNpc[]) => {
       const newGroup: GroupProfile = {
           id: `group-${Date.now()}`,
           name,
           members,
           avatar: generateAvatar(name),
-          createdAt: Date.now()
+          createdAt: Date.now(),
+          ...(npcs?.length ? { npcs } : {}),
       };
       await DB.saveGroup(newGroup);
       setGroups(prev => [...prev, newGroup]);
@@ -4976,11 +4990,14 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
       setWorldbooks(prev => updates === null
           ? prev.filter(book => !removed.has(book.id))
           : prev.map(book => replacements.get(book.id) || book));
-      const mounted = new Map(result.characters.map(char => [char.id, char.mountedWorldbooks]));
-      setCharacters(prev => prev.map(char => mounted.has(char.id)
-          ? { ...char, mountedWorldbooks: mounted.get(char.id) }
-          : char));
-      result.characters.forEach(char => markAmsgStateDirty({ char, userProfile: userProfileRef.current, groups: groupsRef.current, realtimeConfig: realtimeConfigRef.current }));
+      applyMountedWorldbooks(result.characters);
+  };
+
+  /** 事务里改过挂载的角色：内存里只换 mountedWorldbooks（之后整份存回去也带着新挂载），云端快照打脏。 */
+  const applyMountedWorldbooks = (changed: CharacterProfile[]) => {
+      if (!changed.length) return;
+      setCharacters(prev => mergeMountedWorldbooks(prev, changed));
+      changed.forEach(char => markAmsgStateDirty({ char, userProfile: userProfileRef.current, groups: groupsRef.current, realtimeConfig: realtimeConfigRef.current }));
   };
 
   const updateWorldbooks = (ids: string[], updates: Partial<Worldbook>) => mutateWorldbooks(ids, updates);
@@ -4995,8 +5012,10 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
   // 和用户自己在各功能里做同一件事时走同一段逻辑。撤销发生在应用管理里，那时没有 App 在跑，所以不能靠某个页面。
   const onCustomAppDataChanged = (change: CustomAppDataChange) => {
       switch (change.kind) {
+          // worldbook.character 在同一个事务里挂给了角色，内存里的挂载跟上
           case 'worldbook.added':
               setWorldbooks(prev => prev.some(book => book.id === change.book.id) ? prev : [...prev, change.book]);
+              applyMountedWorldbooks(change.characters ?? []);
               return;
           case 'worldbook.removed':
               applyWorldbookMutation([change.id], null, { books: [], characters: change.characters });
@@ -5175,13 +5194,34 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
       const base = currentTheme.current;
       const source = builtin ? await readBuiltinAppearance(id, base) : appearancePresets.find(p => p.id === id);
       if (!source) throw new Error('外观预设不存在，请重新导入');
-      const preset = mergeAppliedTheme(source.theme, base, selection);
-      const icons = selection.icons === false ? undefined : source.customIcons;
+      // 取消勾选的部分保留本机现有的，本机的自制组件模板不会被删（mergeAppliedTheme）。
+      // 图标和气泡不在主题里，没勾就整项跳过。
+      // 预设里的 App 自带组件照预设原样恢复，只清掉没主人的（App 卸载了、不再登记这个组件）。外来预设进本机时已经去掉了这类组件。
+      // 已装列表读不出来时不知道谁没主人，都留着：认不出的条目不画，保存布局时原样带回
+      const installedApps = await loadInstalledCustomApps().catch(() => null);
+      const keepAppWidget = installedApps ? customAppWidgetKeeper(installedApps) : () => true;
+      const preset: AppearancePreset = {
+          ...source,
+          theme: mergeAppliedTheme(source.theme, base, selection, keepAppWidget),
+          customIcons: selection.icons === false ? undefined : source.customIcons,
+          chatThemes: selection.bubbles === false ? undefined : source.chatThemes,
+      };
+      // Strip banned legacy widget data from preset before applying — old beautification packs
+      // may still carry launcherWidgetImage / bl / br, and they must never reach the UI.
+      const sanitizedPresetTheme: OSTheme = await migrateThemeWidgetImages({ ...preset.theme, launcherWidgetImage: undefined });
+      if (sanitizedPresetTheme.launcherWidgets) {
+          const w = { ...sanitizedPresetTheme.launcherWidgets } as Record<string, string>;
+          delete w['bl'];
+          delete w['br'];
+          sanitizedPresetTheme.launcherWidgets = Object.keys(w).length > 0 ? w : undefined;
+      }
+      // saveThemeChange 同一事务写入组件槽位、两张壁纸、字体、图标和气泡，失败时回滚本地主题。
+      const icons = preset.customIcons;
       const clearIcons = builtin && !!icons;
-      const saved = await saveThemeChange(base, normalizeWallpaper(preset, preset), {
-          name: source.name, clearIcons,
+      const saved = await saveThemeChange(base, normalizeWallpaper(sanitizedPresetTheme, sanitizedPresetTheme), {
+          name: preset.name, clearIcons,
           icons: clearIcons && customIcons._pwa_ ? { ...icons, _pwa_: customIcons._pwa_ } : icons,
-          bubbles: selection.bubbles === false ? undefined : source.chatThemes,
+          bubbles: preset.chatThemes,
       });
       setTheme(saved.next);
       applyCustomFont(saved.next.customFont);
@@ -5227,13 +5267,14 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
       }
   };
 
-  const replaceAppearancePreset = async (id:string, data:unknown, origin:import('../utils/decorationLibrary').DecorationOrigin) => {
+  const replaceAppearancePreset = async (id:string, data:unknown, origin:import('../utils/decorationLibrary').DecorationOrigin, options:{keepAppWidgets?:boolean}={}) => {
       const existing=await DB.getAsset(`appearance_preset_${id}`);
       if(!existing)throw Error('原主题已删除，请重新领取');
       const old=JSON.parse(existing) as AppearancePreset;
       const raw=data as any;
       if(raw?.type!=='sully_appearance_preset'||!raw.theme)throw Error('主题格式无效');
-      const presetTheme=withCleanHomeShortcuts({...raw.theme});
+      // 外来的预设（投稿更新）进本机时去掉 App 自带组件；在本机用当前桌面改存的（keepAppWidgets）是自己的，留着
+      const presetTheme=options.keepAppWidgets?withCleanHomeShortcuts({...raw.theme}):incomingAppearanceTheme({...raw.theme});
       if(presetTheme.wallpaper?.startsWith('blob:'))presetTheme.wallpaper=(await DB.getAsset('wallpaper'))||'';
       if(presetTheme.lockWallpaper?.startsWith('blob:'))presetTheme.lockWallpaper=(await DB.getAsset('lock_wallpaper'))||undefined;
       const preset=await migrateAppearancePresetBlobRefs({id,name:raw.name||old.name,createdAt:old.createdAt,theme:presetTheme,customIcons:raw.customIcons,chatThemes:raw.chatThemes,chatLayout:raw.chatLayout} as AppearancePreset);
@@ -5279,7 +5320,8 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
       );
   };
 
-  const importAppearancePreset = async (file: File): Promise<string> => {
+  /** 导入外观预设文件。外来的预设进本机时去掉 App 自带组件；keepAppWidgets 只给「用当前桌面另存一份」这种本机自己的数据用。 */
+  const importAppearancePreset = async (file: File, options: { keepAppWidgets?: boolean } = {}): Promise<string> => {
       // 兼容两种格式：新版 .zip（内含 preset.json）/ 旧版 .json 明文
       let raw: any;
       if (await isZipFile(file)) {
@@ -5298,7 +5340,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           id: `ap_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
           name: raw.name || '导入的预设',
           createdAt: Date.now(),
-          theme: withCleanHomeShortcuts(raw.theme),
+          theme: options.keepAppWidgets ? withCleanHomeShortcuts(raw.theme) : incomingAppearanceTheme(raw.theme),
           customIcons: raw.customIcons,
           chatThemes: raw.chatThemes,
           chatLayout: raw.chatLayout,
@@ -6258,6 +6300,8 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
       let lastCurrentFile: string | undefined;
       let lastCurrentFileSize: number | undefined;
       const importMarker = createImportProgressMarker(sourceName);
+      const importProgress = createImportProgress();
+      let spaceStart = 2;
       let lastUiTurn = performance.now();
       let lastDisplayAt = -Infinity, lastDisplayStage = '';
       const yieldImportUI = async () => {
@@ -6277,7 +6321,8 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           }
           if (currentFile) {
               const sizeText = formatBytes(currentFileSize);
-              lines.push(`当前文件：${currentFile}${sizeText ? ` · ${sizeText}` : ''}`);
+              const files = update.assetDone === undefined ? '' : `已读素材 ${update.assetDone.toLocaleString()} 项 · `;
+              lines.push(`当前文件：${files}${currentFile}${sizeText ? ` · ${sizeText}` : ''}`);
           }
           if (sourceName !== 'json' && update.current === '解析备份文件') {
               const sizeText = formatBytes(sourceSize);
@@ -6296,9 +6341,10 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           if (update.currentFile !== undefined) lastCurrentFile = update.currentFile;
           if (update.currentFileSize !== undefined) lastCurrentFileSize = update.currentFileSize;
           lastProgress = Math.max(lastProgress, Math.min(99, Math.max(0, progress)));
-          const displayStage = phase + '/' + headline + '/' + lastCurrent;
-          if (displayStage === lastDisplayStage && performance.now() - lastDisplayAt < 160
-              && (update.itemTotal === undefined || update.itemDone !== update.itemTotal)) return;
+          // Image reads and database batches alternate within the same section.
+          const displayStage = (phase === 'assets' ? 'database' : phase) + '/' + lastCurrent;
+          const first = lastDisplayAt === -Infinity;
+          if (displayStage === lastDisplayStage && performance.now() - lastDisplayAt < 160) return;
           lastDisplayStage = displayStage;
           lastDisplayAt = performance.now();
           importMarker.update(phase, {
@@ -6307,11 +6353,9 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
               assetTotal: totalAssetFiles || undefined,
               ...update,
           });
-          setSysOperation({
-              status: 'processing',
-              message: buildImportMessage(headline, update),
-              progress: lastProgress,
-          });
+          const message = buildImportMessage(headline, update);
+          importProgress.publish({message, progress: lastProgress, itemDone: update.itemDone, itemTotal: update.itemTotal});
+          if (first) setSysOperation({status: 'processing', message, progress: lastProgress, importProgress});
       };
 
       // 包里个别图片坏了（CRC 不符、解压失败）按缺图跳过，恢复照常完成。清单在刷新前存到本机，重启后弹一次提示：
@@ -6332,13 +6376,15 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
               importMarker.beginWrite();
               // 备份可能带进旧格式的记忆向量，重启后要重新扫一遍。
               invalidateVectorCompactScan();
-              showImportProgress('database', '正在写入用户空间...', 50, { current: '写入用户空间' });
+              showImportProgress('database', '正在写入用户空间...', lastProgress, { current: '写入用户空间' });
           },
           onRolledBack: () => importMarker.clear(),
           onDamagedAsset: (id: string) => noteDamagedAsset(id),
           // 检查阶段也会回调；importMarker.update 在 beginWrite 之前什么都不写，所以不会提前留下「导入中」标记。
           onProgress: (p: import('../utils/userSpaceBackup').UserSpaceRestoreProgress) => {
-              showImportProgress('database', `${p.stage}...`, Math.round(2 + p.ratio * 96), { stage: p.stage, current: p.current ?? '', itemDone: p.done, itemTotal: p.total });
+              showImportProgress('database', `${p.stage}...`, spaceStart + p.ratio * (98 - spaceStart), {
+                  stage: p.stage, current: p.current ?? '', itemDone: p.rowsDone ?? p.done, itemTotal: p.rowsTotal ?? p.total,
+              });
           },
       };
 
@@ -6388,19 +6434,20 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                   // 校验不过直接抛错——此时 importFullData 还没调，DB 一字未动。
                   data = await openLegacyBackup(loadedZip, {
                       onVerifyRows: (field, done, total, fraction) => {
-                          const label = field === 'memoryLinks' ? '记忆关系' : field === 'memoryNodes' ? '记忆节点' : '聊天记录';
-                          showImportProgress('parsing', '正在校验备份分片…', 5 + Math.floor(25 * fraction),
+                          const label = field === 'memoryLinks' ? '记忆关系' : field === 'memoryNodes' ? '记忆节点'
+                              : field === 'galleryImages' ? '相册图片' : '聊天记录';
+                          showImportProgress('parsing', '正在校验备份分片…', 5 + 23 * fraction,
                               { current: label, itemDone: done, itemTotal: total, currentFile: '' });
                       },
                       onVectorVerifyProgress: (done, total) => {
-                          showImportProgress('parsing', '正在校验记忆向量…', 29, {
+                          showImportProgress('parsing', '正在校验记忆向量…', 28 + 2 * done / Math.max(1, total), {
                               current: '记忆向量（MiB）', itemDone: Math.ceil(done / 1048576), itemTotal: Math.ceil(total / 1048576),
                           });
                       },
                       onYield: yieldImportUI,
-                      onShardProgress: (field, idx, total) => {
+                      onShardProgress: (field, idx, total, fraction) => {
                           showImportProgress('parsing', '正在解析备份分片...',
-                              5 + Math.floor((idx / Math.max(1, total)) * 25),
+                              5 + 23 * (fraction ?? idx / Math.max(1, total)),
                               { current: `分片 ${field}` });
                       },
                       // 收藏语音的字节在 JSON 之外：assets 每次读出都把标记换回 Blob。
@@ -6431,7 +6478,8 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           if (importOptions.confirmLegacyEmotionApi && await backupHasLegacyEmotionApi(data)
               && !await importOptions.confirmLegacyEmotionApi()) throw new BackupImportCancelledError();
           if (importOptions.asNewUsers) {
-              showImportProgress('database', '正在迁入独立用户...', 30, { current: '整理聊天、记忆与素材关联' });
+              spaceStart = Math.max(2, lastProgress);
+              showImportProgress('database', '正在迁入独立用户...', spaceStart, { current: '整理聊天、记忆与素材关联' });
               const { importLegacyAsIndependentUser } = await import('../utils/legacyIndependentUserImport');
               const imported = await importLegacyAsIndependentUser(data, zip, userSpaceWriteHooks);
               selectUserSpace(imported[0].id);
@@ -6518,10 +6566,11 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                   blobEntries,
                   restoreBlobRef,
                   {
+                      restoreBatch: async rows => (await import('../utils/sharedBlobPool')).restoreSharedPictures(rows),
                       onYield: yieldImportUI,
                       onProgress: (done, total, id) => {
                           showImportProgress('assets', '正在恢复图片二进制...',
-                              30 + Math.floor((done / Math.max(1, total)) * 5),
+                              30 + (done / Math.max(1, total)) * 12,
                               { current: '图片与附件', itemDone: done, itemTotal: total, currentFile: id });
                       },
                       onDamaged: entry => noteDamagedAsset(entry.id),
@@ -6535,11 +6584,14 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
 
           const skipDamagedAsset = zip ? createDamagedPictureGuard(zip) : null;
           const restoreImageCache = createRestoreImageCache();
+          let writingSection: {label: string; itemDone?: number; itemTotal?: number} | undefined;
           const restoreAssetsInPlace = async (root: any, label = '数据'): Promise<void> => {
               if (!zip || !skipDamagedAsset) return;
               const progress = (filename: string, size: number | undefined, fileCount: number) => {
                   showImportProgress('assets', '正在恢复素材...', Math.max(35, lastProgress), {
                       current: label,
+                      itemDone: writingSection?.label === label ? writingSection.itemDone : undefined,
+                      itemTotal: writingSection?.label === label ? writingSection.itemTotal : undefined,
                       currentFile: filename,
                       currentFileSize: size,
                       assetDone: restoredAssetFiles.size,
@@ -6560,20 +6612,24 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           };
 
           const weights = new Map([
+              ['相册图片', data.galleryImages?.length ?? 0],
               ['聊天记录', data.messages?.length ?? 0], ['记忆节点', data.memoryNodes?.length ?? 0],
               ['记忆关系', data.memoryLinks?.length ?? 0], ['记忆向量', data.memoryVectors?.length ?? 0],
           ]);
           const extraWeight = [...weights.values()].reduce((sum, n) => sum + Math.max(0, n - 1), 0);
           let completedWeight = 0;
           const verifiedShare = new Map<string, number>();
-          showImportProgress('database', '正在写入数据库...', 50, { current: '准备写入数据库', currentFile: '' });
+          const dbStart = Math.max(35, lastProgress);
+          showImportProgress('database', '正在写入数据库...', dbStart, { current: '准备写入数据库', currentFile: '' });
           suppressFeedbackInvitation();
           await DB.importFullData(data, {
               allowBackendConnection,
               beforeWrite: restoreAssetsInPlace,
+              backupAssetSize: path => zip?.file(path)?.uncompressedSize,
               beforeWriteOnlyForLegacyPictures: true,
               onProgress: progress => {
                   const section = progress.label.replace(/^核对/, '');
+                  writingSection = progress;
                   const weight = Math.max(1, weights.get(section) ?? 1);
                   const ratio = progress.itemTotal ? Math.min(1, (progress.itemDone ?? 0) / progress.itemTotal) : 0;
                   // A comparison can fall back to writing: account for the section once.
@@ -6583,7 +6639,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                   const contribution = weight * (comparing ? verified : verified + (1 - verified) * ratio);
                   if (progress.stage === 'done') completedWeight += weight;
                   const done = completedWeight + (progress.stage === 'done' ? 0 : contribution);
-                  const dbProgress = 50 + Math.floor(40 * Math.min(1, done / Math.max(1, progress.sectionTotal + extraWeight)));
+                  const dbProgress = dbStart + (90 - dbStart) * Math.min(1, done / Math.max(1, progress.sectionTotal + extraWeight));
                   showImportProgress('database', '正在写入数据库...', dbProgress, {
                       current: progress.stage === 'done' ? `${progress.label}完成` : progress.label,
                       currentFile: '',
@@ -6625,7 +6681,14 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           if (data.appLockSettings && typeof data.appLockSettings === 'object') writeAppLockSettings(data.appLockSettings);
           if (data.theme) {
               await restoreAssetsInPlace(data.theme, '系统主题');
-              await commitTheme(mediaOnly ? mergeHomeWidgetMedia(data.theme, theme) : data.theme);
+              const restoredTheme = mediaOnly ? mergeHomeWidgetMedia(data.theme, theme) : data.theme;
+              // 上面 importFullData 已经把自定义 App 写完（或没动本机的），库里这一份就是恢复后装着的 App。
+              // 桌面上指向本机没装的 App、或那个 App 已不再登记的组件清掉（比如只恢复了媒体，App 没跟着回来）。
+              // 只在这里按库里读出来的列表清，不在桌面渲染时按内存里的已装列表清：那份是异步读的，刚启动时还是空的
+              const installedRows = await DB.getCustomApps().catch(() => null);
+              await commitTheme(installedRows
+                  ? withoutCustomAppWidgets(restoredTheme, customAppWidgetKeeper(installedRows.map(row => ({ id: row.id, widgets: row.manifest?.widgets }))))
+                  : restoredTheme);
           }
           if (data.apiConfig) updateApiConfig(data.apiConfig);
           if (data.checkPhoneApi !== undefined) setCheckPhoneApi(data.checkPhoneApi ?? null);
@@ -7001,10 +7064,16 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
   };
   const consumeCallAutoStart = () => setCallAutoStart(null);
   // iOS 包只运行过审的 App：闸在运行页启动之前（checkCustomAppBeforeLaunch），这里不拦
-  const openCustomApp = (id: string) => {
+  const openCustomApp = (id: string, launch: CustomAppLaunch = LAUNCHER_LAUNCH) => {
+    // 打开 App 的这一下点按里先解锁宿主替 App 播声音的元素：App 里的点按主页面接不到，iOS 要求第一次出声在点按里。
+    // 只给申请了 speech 或 audio 的 App 解锁：解锁要放一下静音，iOS 网页版上会打断别的 App 正在放的音乐，不出声的 App 不该有这个副作用
+    const permissions = getInstalledCustomAppsSnapshot().apps.find((app) => app.id === id)?.permissions ?? [];
+    if (customAppPlaysSound(permissions)) primeCustomAppAudio();
     setActiveCustomAppId(id);
+    setCustomAppLaunch(launch);
     openApp(AppID.CustomApp);
   };
+  const consumeCustomAppLaunch = () => setCustomAppLaunch(LAUNCHER_LAUNCH);
   // 从运行页菜单跳进应用管理：带上这个自定义 App，应用管理挂载时直接停在它的详情页
   const openAppManager = (customAppId?: string) => {
     setAppManagerFocusId(customAppId ?? null);
@@ -7183,6 +7252,8 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
     consumeCallAutoStart,
     activeCustomAppId,
     openCustomApp,
+    customAppLaunch,
+    consumeCustomAppLaunch,
     appManagerFocusId,
     openAppManager,
     appManagerInstallPackage,

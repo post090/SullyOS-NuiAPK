@@ -19,7 +19,16 @@ interface VectorStoreOptions {
     refresh?: 'missing' | 'rebuild';
     originals?: ReadonlyMap<string, MemoryNode>;
     /** Commit related state in the same local transaction; remote publish still follows success only. */
-    commit?: (entries: VectorizedEntry[]) => Promise<void>;
+    commit?: (entries: VectorizedEntry[]) => Promise<void | VectorizedEntry[]>;
+}
+
+export interface VectorizeAndStoreResult {
+    stored: number;
+    skipped: number;
+    /** 实际写进库的节点 id，顺序同入参 */
+    storedIds: string[];
+    /** 去重或并发变更导致未写入的节点 id */
+    skippedIds: string[];
 }
 
 /**
@@ -40,9 +49,12 @@ export async function vectorizeAndStore(
     embeddingConfig: EmbeddingConfig,
     remoteVectorConfig?: RemoteVectorConfig,
     options: VectorStoreOptions = {},
-): Promise<{ stored: number; skipped: number }> {
+): Promise<VectorizeAndStoreResult> {
     const entries = await storeVectorEntries(nodes, embeddingConfig, remoteVectorConfig, options);
-    return { stored: entries.length, skipped: nodes.length - entries.length };
+    const committed = new Set(entries.map(entry => entry.node.id));
+    const storedIds: string[] = [], skippedIds: string[] = [];
+    for (const { id } of nodes) (committed.delete(id) ? storedIds : skippedIds).push(id);
+    return { stored: storedIds.length, skipped: skippedIds.length, storedIds, skippedIds };
 }
 
 async function storeVectorEntries(
@@ -103,8 +115,10 @@ async function storeVectorEntries(
         existingVectors.push(memoryVector);
     }
 
-    if (options.commit) await options.commit(entries);
-    else entries = await MemoryNodeDB.saveVectorizedMany(entries, options.refresh);
+    if (options.commit) {
+        const saved = await options.commit(entries);
+        if (saved) entries = saved;
+    } else entries = await MemoryNodeDB.saveVectorizedMany(entries, options.refresh);
     const committedIds = new Set(entries.map(entry => entry.node.id));
     for (const node of nodes) if (committedIds.has(node.id)) node.embedded = true;
     // Only publish remote state after the local batch committed successfully.

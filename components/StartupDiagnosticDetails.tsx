@@ -15,7 +15,6 @@ export default function StartupDiagnosticDetails() {
   return <DiagnosticRow title="网页启动诊断" icon={<Browser size={18}/>} onToggle={event => {
     if (!event.currentTarget.open) return;
     setDiagnostic(report());
-    trackEvent('展开网页启动诊断');
   }}>
     <p className="mt-2 leading-relaxed">启动异常自动保留在本机，恢复后也能复制。不保存聊天或密钥，不自动上传。</p>
     <textarea aria-label="网页启动诊断" readOnly value={diagnostic}

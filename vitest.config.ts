@@ -12,7 +12,7 @@ export default defineConfig({
   },
   test: {
     // These inline styles are part of the chat appearance compatibility contract.
-    css: { include: [/ChatNoticeCompat\.css/, /ChatCharacterProfile\.css/, /chatLocationPin\.css/, /chat(?:Runtime|Preview)\.generated\.css/, /silver-halo\.css/, /lavender-card-palette\.css/] },
+    css: { include: [/ChatNoticeCompat\.css/, /chatInputIcon\.css/, /chatLocationPin\.css/, /ChatCharacterProfile\.css/, /chat(?:Runtime|Preview)\.generated\.css/, /silver-halo(?:-spacing)?\.css/, /lavender-card-palette\.css/] },
     // Transform UI CSS modules and resolve the Worker runtime alias inside the OAuth library.
     server: { deps: { inline: ['animal-island-ui', '@cloudflare/workers-oauth-provider'] } },
     environment: 'node',

@@ -21,6 +21,7 @@ import FriendFeedNotification from './os/FriendFeedNotification';
 import OptionalOverlayBoundary from './os/OptionalOverlayBoundary';
 import { SARModuleMonitor } from './sar/SARModuleMonitor';
 import Launcher from '../apps/Launcher';
+import { LauncherImages, useLauncherImages } from './os/launcherImages';
 import { CompanionSessionSlot } from './companion/CompanionSessionSlot';
 import CompanionLockChrome from './os/CompanionLockChrome';
 import { loadCompanionFrameStyle } from './os/companionFrameStyles';
@@ -149,7 +150,8 @@ import { StatusBar as CapStatusBar, Style as StatusBarStyle } from '@capacitor/s
 import { LocalNotifications } from '@capacitor/local-notifications';
 import { Capacitor } from '@capacitor/core';
 import { IS_IOS_PACKAGE } from '../utils/iosPackage';
-import { isIOSStandaloneWebApp, resolveStatusBarMode } from '../utils/iosStandalone';
+import { watchChatWallpaper } from '../utils/chatWallpaper';
+import { isAndroidDevice, isIOSStandaloneWebApp, resolveStatusBarMode } from '../utils/iosStandalone';
 import { canHideShellBackdropWhenSettled, useReducedBlur } from '../utils/blurPolicy';
 import AppErrorBoundary from './os/AppErrorBoundary';
 import AppLockScreen from './os/AppLockScreen';
@@ -485,7 +487,13 @@ const AppEnterStage: React.FC<{
   onSettled: (appId: AppID) => void;
   children: React.ReactNode;
 }> = ({ appId, onSettled, children }) => {
-  const [entered, setEntered] = useState(false);
+  // The launcher already has a complete frame. The pet stage paints its own
+  // opaque background. Neither needs another full-screen opacity pass.
+  const instant = appId === AppID.Launcher || appId === AppID.DesktopPet;
+  const [entered, setEntered] = useState(instant);
+  useLayoutEffect(() => {
+    if (instant) onSettled(appId);
+  }, [instant, appId, onSettled]);
   const settle = React.useCallback(() => {
     setEntered(true);
     onSettled(appId);
@@ -500,7 +508,7 @@ const AppEnterStage: React.FC<{
     <div
       data-app-entered={entered ? appId : undefined}
       className="w-full h-full"
-      style={{ animation: 'appEnterFade 200ms ease-out both' }}
+      style={instant ? undefined : { animation: 'appEnterFade 200ms ease-out both' }}
       onAnimationEnd={(e) => {
         if (e.target === e.currentTarget && e.animationName === 'appEnterFade') settle();
       }}
@@ -515,7 +523,7 @@ const AppEnterStage: React.FC<{
 const TOP_BANNER_REM = 1.75;
 
 const PhoneShell: React.FC = () => {
-  const { theme, isLocked, unlock, activeApp, closeApp, openApp, virtualTime, isDataLoaded, toasts, unreadMessages, characters, groups, handleBack, suspendedCall, resumeCall, suspendedDate, resumeDate, activeCharacterId, errorDialog, dismissError, sysOperation, activeCustomAppId, openAppManagerToInstallLink } = useOS();
+  const { theme, customIcons, isLocked, unlock, activeApp, closeApp, openApp, virtualTime, isDataLoaded, toasts, unreadMessages, characters, groups, handleBack, suspendedCall, resumeCall, suspendedDate, resumeDate, activeCharacterId, errorDialog, dismissError, sysOperation, activeCustomAppId, openAppManagerToInstallLink } = useOS();
   const useIOSStandaloneLayout = isIOSStandaloneWebApp();
   const reducedBlur = useReducedBlur();
   const deploymentNotice = useDeploymentNotice();
@@ -524,10 +532,9 @@ const PhoneShell: React.FC = () => {
   // 通话 App 卸载时不会挂起正在打的电话。进来时没锁的那一次就不再中途换成遮罩页，否则通话直接丢；下次进来再拦。
   const callOpenedUnlockedRef = useRef(false);
 
+  const launcherImages = useLauncherImages(customIcons, theme.launcherWidgetInstances, isLocked);
   useEffect(() => {
-    if (activeApp === AppID.Launcher) {
-      setSettledApp(AppID.Launcher);
-    }
+    if (activeApp === AppID.Launcher) setSettledApp(AppID.Launcher);
   }, [activeApp]);
 
   // 三档顶部状态栏：安全显示 / 紧凑显示 / 隐藏。旧存档仍由 hideStatusBar 兼容解析。
@@ -966,6 +973,12 @@ const PhoneShell: React.FC = () => {
 
   // 冷启动：先放「世界入场」cinematic（数据没就绪时它持续呼吸等待，绝不出现 spinner）。
   // BootSequence 在「数据就绪 + 停留够时长」后推进退场，再交还控制权给下方的锁屏/桌面。
+  const releaseWallpaper = useRef<(() => void) | undefined>(undefined);
+  const wallpaperRef = React.useCallback((layer: HTMLDivElement | null) => {
+    releaseWallpaper.current?.();
+    releaseWallpaper.current = layer && isAndroidDevice() ? watchChatWallpaper(layer) : undefined;
+  }, []);
+
   if (!bootDone && bootAnimationEnabled) {
     return <BootSequence dataReady={isDataLoaded} wallpaper={theme.wallpaper} style={theme.bootAnimationStyle} onDone={finishBoot} />;
   }
@@ -991,7 +1004,7 @@ const PhoneShell: React.FC = () => {
   };
 
   // Keep the same host, Suspense boundary and live player when the shell unlocks.
-  const petLayer = !startupNoticesBlocked && !errorDialog && sysOperation.status === 'idle' && (
+  const petLayer = !startupNoticesBlocked && (
     <OptionalOverlayBoundary key="desktop-pets"><DesktopPetOverlay /></OptionalOverlayBoundary>
   );
   if (isLocked) {
@@ -1176,6 +1189,7 @@ const PhoneShell: React.FC = () => {
       (activeApp === AppID.Chat && activeCharacter?.chromeCustomCss) ||
       (activeApp === AppID.GroupChat && groups.some(g => Boolean(g.chromeCustomCss))),
   );
+  const skipBackdropTransition = activeApp === AppID.Launcher || activeApp === AppID.DesktopPet;
   const shellBackdropHidden =
     activeApp !== AppID.Launcher &&
     settledApp === activeApp &&
@@ -1191,9 +1205,12 @@ const PhoneShell: React.FC = () => {
           进 App 的过渡感统一交给 App 容器的淡入（见下方 animate-fade-in 包裹层）。
           虚化直接落在静态壁纸层上，上层叠纯色柔光遮罩；不透明全屏 App 淡入稳定后隐藏底层纹理。 */}
        <div
+         ref={hasCustomChatChromeCss && (activeApp === AppID.Chat || activeApp === AppID.GroupChat)
+           ? wallpaperRef : undefined}
          className="sully-shell-wallpaper absolute inset-0 bg-cover bg-center transition-opacity duration-500 ease-[cubic-bezier(0.25,0.1,0.25,1)]"
          style={{
              backgroundImage: bgImageValue,
+             transition: skipBackdropTransition ? 'none' : undefined,
              filter: activeApp === AppID.Launcher || reducedBlur || shellBackdropHidden ? 'none' : 'blur(24px)',
              opacity: activeApp === AppID.Launcher ? 1 : reducedBlur ? 0.25 : 0.6,
              visibility: shellBackdropHidden ? 'hidden' : undefined,
@@ -1210,7 +1227,10 @@ const PhoneShell: React.FC = () => {
                ? 'bg-slate-50/95'
                : 'bg-white/55'
          }`}
-         style={shellBackdropHidden ? { visibility: 'hidden' } : undefined}
+         style={{
+           visibility: shellBackdropHidden ? 'hidden' : undefined,
+           transition: skipBackdropTransition ? 'none' : undefined,
+         }}
        />
        
        {/* 外壳安全区两种策略：
@@ -1233,10 +1253,15 @@ const PhoneShell: React.FC = () => {
           <div data-sully-foreground-app={activeApp} className="flex-1 relative overflow-hidden" style={{ contain: useIOSStandaloneLayout ? undefined : 'layout style paint' }}>
             {/* Launcher 常驻但只用 visibility 隐藏，避免重建壁纸和桌面小组件。 */}
             <div
+              data-app-entered={activeApp === AppID.Launcher && !deferLauncher ? AppID.Launcher : undefined}
               className="absolute inset-0"
               style={activeApp !== AppID.Launcher ? { visibility: 'hidden' as const } : undefined}
             >
-              {!deferLauncher && <Launcher />}
+              {!deferLauncher && (
+                <LauncherImages.Provider value={launcherImages}>
+                  <Launcher />
+                </LauncherImages.Provider>
+              )}
             </div>
             {activeApp !== AppID.Launcher && (
               <AppErrorBoundary onCloseApp={closeApp} resetKey={`${appStageKey}:${activeCharacterId || 'none'}`}>

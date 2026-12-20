@@ -3,6 +3,8 @@ import React,{useEffect,useState} from 'react';
 import {createRoot} from 'react-dom/client';
 import {DB} from '../../../utils/db';
 import {readActivePets} from '../../../utils/desktopPet/petSubscription';
+import {isSelfPet,selfPetCharacter} from '../../../utils/desktopPet/self';
+import {defaultUserProfile} from '../../../utils/defaultProfiles';
 import {stagePet,type Motion,type PetState} from '../../../utils/desktopPet/state';
 import {usePetLooks} from '../../../utils/desktopPet/usePetLooks';
 import type {CharacterProfile} from '../../../types';
@@ -17,14 +19,14 @@ async function selection():Promise<Selected|undefined>{
     if(!state?.enabled)return;
     const people:CharacterProfile[]=[];
     for(const id of state.active){
-        const char=await DB.getCharacter(id);
+        const char=isSelfPet(id)?selfPetCharacter(await DB.getUserProfile()??defaultUserProfile):await DB.getCharacter(id);
         if(char)people.push(char);
     }
     if(!people.length)return;
     return {state,people};
 }
 function Cast({state,people}:Selected){
-    const {characters}=usePetLooks(people);
+    const {characters}=usePetLooks(people,{stillIds:state.stillIds});
     const [pose,setPose]=useState<{motion:Motion,seq:number}>({motion:'idle',seq:0});
     const [quiet,setQuiet]=useState(true);
     const play=(motion:Motion)=>setPose(old=>({motion,seq:old.seq+1}));

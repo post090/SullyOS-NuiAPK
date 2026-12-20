@@ -64,7 +64,7 @@ function Phone(){
                 case 'locked': setLocked(true);setPanel(false);showPreview('');break;
                 case 'unlocked':setLocked(false);break;
                 case 'busy':flash('请先结束当前操作并回到桌面');break;
-                case 'no-pet':flash('请先在随行桌宠里选一位伙伴');break;
+                case 'no-pet':flash('请先在随行桌宠里安排自己或角色出勤');break;
                 case 'read-error':flash('伙伴读取失败');break;
                 case 'inbox':
                     if(!document.hasFocus()&&!current.current.prefs.quiet)

@@ -6,6 +6,8 @@ import { RealtimeContextManager } from './realtimeContext';
 import { installSARModuleOnCharacter, installSARModuleOnUser } from './vrWorld/sarModuleRuntime';
 import { SAR_MODULE_CATALOG } from './vrWorld/sarModuleShop';
 import { ChatPrompts } from './chatPrompts';
+import * as vision from './visionApi';
+import * as locationContext from './userLocation';
 import { readFileSync } from 'node:fs';
 import { buildMcpOpenAITools, buildMcpRejectedToolsFallbackBody, MCP_TAIL_REMINDER } from './mcpToolBridge';
 
@@ -39,6 +41,26 @@ const baseInput = (): BuildChatPayloadInput => ({
 
 const joinMessages = (messages: Array<{ content: any }>): string =>
     messages.map(m => (typeof m.content === 'string' ? m.content : JSON.stringify(m.content))).join('\n');
+
+it.each([false, true])('借眼不获取位置、不补识或发送历史图片，缓存描述开关为 %s', async cachedVision => {
+    const input = baseInput();
+    const identify = vi.spyOn(vision, 'materializeVisionDescriptions').mockImplementation(async rows => rows);
+    const locate = vi.spyOn(locationContext, 'getUserLocationContext').mockResolvedValue('真实位置');
+    const payload = await buildChatRequestPayload({
+        ...input, scene: 'offline.desktopPet', recallEntryPoint: 'chat_app',
+        historyMsgs: [1, 2].map(id => ({
+            ...input.historyMsgs[0], id, type: 'image' as const, content: 'https://private.invalid/' + id,
+            metadata: id === 1 ? { visionDescription: '旧图里的雪山' } : undefined,
+        })),
+        visionApiConfig: { enabled: true, baseUrl: 'https://vision.invalid', apiKey: 'test', model: 'test' },
+        appPrompt: { rules: '短评', scene: '观察', observation: { automatic: true, cachedVision } },
+    });
+    expect(identify).not.toHaveBeenCalled();
+    expect(locate).not.toHaveBeenCalled();
+    const text = joinMessages(payload.fullMessages);
+    expect(text).not.toContain('private.invalid');
+    expect(text.includes('旧图里的雪山')).toBe(cachedVision);
+});
 
 it.each([false, true])('excludes original thinking, its translation and bilingual pairs from actual chat context (worker=%s)', async timelyByWorker => {
     const input = baseInput();

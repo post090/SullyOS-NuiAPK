@@ -64,6 +64,8 @@ export interface BuildChatPayloadInput {
     appPrompt?: {
         rules: string;
         scene: string;
+        /** A live observation follows the last real exchange, without adding a fictitious chat turn. */
+        observation?: { automatic: boolean; cachedVision: boolean };
         messages?: Array<{role: 'user' | 'assistant'; content: string}>;
         /** A live companion can recall while its first reply is being generated.
          * Resolve the planned utterance AFTER recall, BEFORE worldbook scanning/depth placement. */
@@ -281,7 +283,11 @@ export async function buildChatRequestPayload(input: BuildChatPayloadInput): Pro
         ? input.recentMsgsHint.filter(message => visibleIds.has(message.id))
         : selectedHistory;
     const stickerVision = input.recallEntryPoint === 'chat_app' && char.stickerVision === true;
-    const useVisionDescriptions = input.visionApiConfig?.enabled === true;
+    const observation = input.appPrompt?.observation;
+    const stripHistoryImages = !!observation || input.stripImages;
+    const materializeVision = !observation && input.visionApiConfig?.enabled === true;
+    // 借眼只允许识别本次授权的图片。历史沿用私聊已经保存的描述，不补识、不写回。
+    const useVisionDescriptions = materializeVision || !!observation?.cachedVision;
     const jobs = char.jobHuntEnabled && input.recallEntryPoint === 'chat_app' && !input.homePhoneContext && !input.appPrompt && !isPromptBuildSkipped()
         ? await (await import('./jobDirectives')).buildJobHuntPromptBlock(char.id, input.jobTask)
         : undefined;
@@ -291,7 +297,7 @@ export async function buildChatRequestPayload(input: BuildChatPayloadInput): Pro
     let historyMsgsForPrompt = selectedHistory;
     let recentMsgsHint = rawRecentMsgsHint;
 
-    if (useVisionDescriptions) {
+    if (materializeVision) {
         // historyMsgs 通常来自 DB、recentMsgsHint 通常来自 React state；按 id 合并后只识别一次，
         // 再把写回 metadata 的新快照映射回两套窗口，避免同一轮的 system/history 各跑一次识图。
         const uniqueMessages = new Map<number, Message>();
@@ -347,7 +353,7 @@ export async function buildChatRequestPayload(input: BuildChatPayloadInput): Pro
             undefined,
             { useVisionDescriptions, stickerVision, contextHighWaterMark, protectPendingChatTurn: true },
         );
-        const cleanedApiMessages = cleanApiMessages(input.stripImages ? flattenImageContentParts(apiMessages) : await fitChatImagesToBudget(apiMessages));
+        const cleanedApiMessages = cleanApiMessages(stripHistoryImages ? flattenImageContentParts(apiMessages) : await fitChatImagesToBudget(apiMessages));
         console.warn('[DevDebug] Prompt Build skipped: sending chat history without system prompt injection.');
         return {
             systemPrompt: '',
@@ -404,19 +410,19 @@ export async function buildChatRequestPayload(input: BuildChatPayloadInput): Pro
     // 真正要发送的历史为准，否则模型会收到特殊模式正文，却收不到「切回聊天格式」的提示。
     const returningFromMode = detectChatModeTransition(chronologicalHistory);
     // 在公共上下文管线之前准备实际历史，世界书触发和摆放共用这一份消息。
-    const { apiMessages } = ChatPrompts.buildMessageHistory(
+    const { apiMessages, lastInteractionTs } = ChatPrompts.buildMessageHistory(
         historyMsgsForPrompt,
         contextLimit,
         char,
         userProfile,
         emojis,
         undefined,
-        { useVisionDescriptions, stickerVision, contextHighWaterMark, protectPendingChatTurn: true, jobSourceIds: jobs?.sourceIds, jobMaterials },
+        { useVisionDescriptions, stickerVision, contextHighWaterMark, protectPendingChatTurn: true, jobSourceIds: jobs?.sourceIds, jobMaterials, observation: !!observation },
     );
 
     // ── 8. 剥离历史里旧的双语标签（stripImages 时先压平 image_url → 纯文本占位；
     //       否则图片超预算时从最早的开始换成文字占位，最后一轮不动，见 chatImageBudget.ts） ──
-    const cleanedApiMessages = cleanApiMessages(input.stripImages ? flattenImageContentParts(apiMessages) : await fitChatImagesToBudget(apiMessages));
+    const cleanedApiMessages = cleanApiMessages(stripHistoryImages ? flattenImageContentParts(apiMessages) : await fitChatImagesToBudget(apiMessages));
     // Scene materials participate in keyword/depth handling, without fake private-message IDs.
     if (input.appPrompt?.messages) cleanedApiMessages.push(...input.appPrompt.messages);
     if (input.appPrompt?.prepareMessages) {
@@ -437,9 +443,10 @@ export async function buildChatRequestPayload(input: BuildChatPayloadInput): Pro
             history: cleanedApiMessages,
             scene: input.scene,
             timelyByWorker: input.timelyByWorker === true,
-            includeUserLocation: isChatConversationEntry(input.recallEntryPoint),
-            // 「对方那边几点」只给隔着手机的私聊；家园手机是同一个家里拿手机聊，跟家园、彼方一样不带。
-            includeUserClock: input.recallEntryPoint === 'chat_app' && !input.homePhoneContext,
+            includeUserLocation: !observation && isChatConversationEntry(input.recallEntryPoint),
+            // 借眼和线上私聊一样隔着手机。只复用时区提示，不借此启用位置、协同文件或私聊工具。
+            includeUserClock: (input.recallEntryPoint === 'chat_app' || !!observation) && !input.homePhoneContext,
+            observation: observation ? { automatic: observation.automatic, lastInteractionTs } : undefined,
             returningFromMode: returningFromMode || undefined,
             appRules: input.appPrompt?.rules,
         },

@@ -4,6 +4,8 @@
 
 ## 工作流一览
 
+Android 双通道复用同一个原生壳。构建时在写入 MainActivity 后依次同步系统闹钟、手机桌宠和麦克风权限，保留双通道路由和通话音频。Windows 的独立桌宠直接使用本机出勤名单，无需 Android 权限。
+
 [Windows 构建和双端交付](windows-build-deploy.md)由手动工作流控制。`build-windows.yml` 也可被同一提交的 `build-apk.yml` 调用，仅有读取权限。合并两端产物时，用 Android 步骤返回的草稿编号校验草稿标志、提交、APK 附件、安装包来源和 SHA-256 后才附加 Windows 安装包。不会寻找最近一份草稿，也不会发布。
 
 | 文件 | 触发时机 | 作用 |

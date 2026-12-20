@@ -2121,7 +2121,6 @@ const Settings: React.FC = () => {
   const [isCleaningResidue, setIsCleaningResidue] = useState(false);
   const handleCleanupResidue = async () => {
       if (isCleaningResidue) return;
-      trackEvent('一键清理表情包残留');
       setIsCleaningResidue(true);
       try {
           const validIds = (await DB.getAllCharacters()).map(c => c.id);
@@ -2941,8 +2940,9 @@ const Settings: React.FC = () => {
       {/* GLOBAL PROGRESS OVERLAY */}
       {sysOperation.status === 'processing' && (
           <div className="absolute inset-0 z-50 bg-black/60 flex items-center justify-center animate-fade-in" data-statusbar-tone="light">
-              {backupClockStart.current > 0 ? <BackupProgressDialog
-                  startedAt={backupClockStart.current} message={sysOperation.message} progress={sysOperation.progress}
+              {backupClockStart.current > 0 || sysOperation.importProgress ? <BackupProgressDialog
+                  startedAt={backupClockStart.current || sysOperation.importProgress?.startedAt || 0}
+                  importProgress={sysOperation.importProgress} message={sysOperation.message} progress={sysOperation.progress}
                   onCancel={exportController ? () => {
                       trackEvent('取消正在打包的本地备份');
                       exportController.abort();

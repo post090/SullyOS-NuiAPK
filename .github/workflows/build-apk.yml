@@ -157,6 +157,7 @@ jobs:
           install -m 0644 native/android/channel-assets/channel-assets.gradle android/app/
           echo "apply from: 'channel-assets.gradle'" >> android/app/build.gradle
           node scripts/sync-native-system-alarm.mjs "$GITHUB_WORKSPACE"
+          node scripts/sync-native-desktop-pet.mjs "$GITHUB_WORKSPACE"
           pwsh -NoProfile -File "$GITHUB_WORKSPACE/scripts/sync-android-microphone.ps1" -WrapperRoot "$GITHUB_WORKSPACE"
       - name: Install fixed Android debug signing key
         shell: bash

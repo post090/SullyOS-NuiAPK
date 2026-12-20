@@ -14,8 +14,6 @@ export default function DatabaseDiagnosticDetails({ failure, initiallyOpen = fal
   return <DiagnosticRow title="本地数据库诊断" icon={<Database size={18}/>} open={initiallyOpen || undefined} onToggle={event => {
     if (!event.currentTarget.open) return;
     setDiagnostic(databaseDiagnosticReport(failure));
-    // 观察期埋点：只数设置页里手动展开的，故障页默认展开不算
-    if (!initiallyOpen) trackEvent('展开本地数据库诊断');
   }}>
     <p className="mt-2 leading-relaxed">记录仅保存在本机，不含聊天、角色或密钥。恢复后仍可复制。</p>
     <textarea aria-label="数据库诊断" readOnly value={diagnostic}

@@ -18,10 +18,21 @@ describe('群聊不因为密钥留空拦下请求', () => {
     expect(resolved).toBeGreaterThan(0);
     expect(checked).toBeGreaterThan(resolved);
     expect(checked).toBeLessThan(member.indexOf('await buildMemberBlock'));
+    expect(member).toContain("throw new GroupConfigError('缺少接口地址或模型')");
   });
 
-  it('密钥留空时请求头里放占位值，导演、轮流、话题盒三处一致', () => {
-    expect(source).not.toMatch(/Bearer \$\{\w+\.apiKey\}/);
-    expect(source.match(/Bearer \$\{(?:mainApi|dialogueApi|summaryApi)\.apiKey \|\| 'sk-none'\}/g)?.length).toBe(3);
+  it('轮询编排使用全局主 API，草稿和点名复用成员 API', () => {
+    const round = source.slice(source.indexOf('const triggerRoundRobin'), source.indexOf('const triggerGroupAI'));
+    expect(round).toContain('const mainApi = resolveGlobalMainApi(apiConfig)');
+    expect(round).toContain('!isRunnableLlmApi(mainApi)');
+    expect(round).toContain('safeFetchJson(`${mainApi.baseUrl');
+    expect(round).toContain('url: `${ctx.dialogueApi.baseUrl');
+    expect(round.match(/await requestMember\(ctx,/g)).toHaveLength(2);
+    expect(round).toContain('callbacks.filter(cb => contexts.has(cb.charId))');
+  });
+
+  it('密钥留空时请求头里放占位值，导演、轮询成员、轮询编排、话题盒四处一致', () => {
+    expect(source).not.toMatch(/Bearer \$\{[\w.]+\.apiKey\}/);
+    expect(source.match(/Bearer \$\{(?:mainApi|ctx\.dialogueApi|summaryApi)\.apiKey \|\| 'sk-none'\}/g)?.length).toBe(4);
   });
 });
