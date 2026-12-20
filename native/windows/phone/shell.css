@@ -25,14 +25,13 @@ button {display:inline-flex;align-items:center;justify-content:center;cursor:poi
     font:inherit;padding:6px;border-radius:10px;transition:background .16s,transform .16s}
 button:disabled {opacity:.48;cursor:not-allowed}
 button:not(:disabled):hover,summary:hover {color:var(--case-accent);background:var(--case-hover)}
-button[aria-pressed=true]:not(.hold) {background:var(--case-accent);color:var(--case-paper)}
-.hold[aria-pressed=true] {color:var(--case-accent)}
+.cap button[aria-pressed=true]:not(.hold) {background:var(--case-hover)}
 button:not(:disabled):active {transform:scale(.94)}
 :focus-visible {outline:2px solid var(--case-focus);outline-offset:1px;box-shadow:0 0 0 3px var(--case-paper)}
 button svg {display:block;width:16px;height:16px;flex:none}
-.cap {display:flex;align-items:center;gap:2px;height:35px;padding-inline:12px;color:var(--case-ink)}
+.cap {display:flex;align-items:center;gap:2px;height:35px;padding-inline:12px;color:var(--case-accent)}
 .handle {display:flex;align-items:center;justify-content:center;min-width:0;height:100%;
-    flex:1;cursor:grab;touch-action:none;font:italic bold 15px/1 Georgia,serif;letter-spacing:.025em;color:var(--case-accent)}
+    flex:1;cursor:grab;touch-action:none;font:italic bold 15px/1 Georgia,serif;letter-spacing:.025em}
 .handle:active,.chin:active {cursor:grabbing}
 .chin {position:absolute;left:15%;right:15%;bottom:0;height:16px;display:grid;place-items:center;cursor:grab}
 .chin i {border-radius:5px;height:4px;background:var(--case-paper);box-shadow:inset 0 0 0 1px var(--case-edge);width:34%}
