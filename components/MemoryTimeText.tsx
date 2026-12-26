@@ -11,7 +11,7 @@ export function MemoryTimeText({ node, enabled, maxLength }: { node: MemoryNode;
     let offset = 0;
     for (const annotation of annotations) {
         parts.push(content.slice(offset, annotation.end));
-        parts.push(<span key={annotation.end} title={`系统补注 · 参照日 ${node.relativeTimeAnchor!.dateKey} · 修改相对措辞可调整日期`}
+        parts.push(<span key={annotation.end} title={`系统补注\u2002参照日 ${node.relativeTimeAnchor!.dateKey}\u2002修改相对措辞可调整日期`}
             style={{ color: '#7c3aed', backgroundColor: '#7c3aed0d', borderRadius: 3 }}>
             〔{annotation.label}〕
         </span>);

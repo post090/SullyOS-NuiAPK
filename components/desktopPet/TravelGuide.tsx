@@ -42,7 +42,7 @@ function Picture({station,v}:{station:number;v:number}){
         if(!art)return '';
         return 'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(buildPostcardArtworkSVG(art,'guide',{dual:false,special:!!v,paperGrain:false,sceneryOnly:true}));
     },[station,v]);
-    return <img loading="lazy" decoding="async" src={uri} alt={stops[station].name+' · '+editions[v]}/>;
+    return <img loading="lazy" decoding="async" src={uri} alt={stops[station].name+'\u2002'+editions[v]}/>;
 }
 
 function Cover({total,places,name}:{total:number;places:number;name:string}){
@@ -112,7 +112,7 @@ export default function TravelGuide({state,id,name,letters,read,page}:GuideProps
             </header>
             <div className="tg-pair">{editions.map((edition,v)=>{
                 const key=printId(l.s,v),has=marks.has(key);
-                return <button key={v} onClick={()=>show(key)} data-version={v} aria-label={l.name+' · '+edition+(has?' · 已收集':' · 未收集')}>
+                return <button key={v} onClick={()=>show(key)} data-version={v} aria-label={l.name+'\u2002'+edition+(has?'\u2002已收集':'\u2002未收集')}>
                     {has?<Picture station={l.s} v={v}/>:<span className="tg-empty">
                         {marks.has(printId(l.s,1-v))?<><PrintLock/><small>旅行提示</small></>:<LockSimple weight="duotone"/>}
                     </span>}

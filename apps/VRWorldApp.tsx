@@ -1114,7 +1114,7 @@ const PendingLetterRow: React.FC<{ l: VRLetter; onMenu: (l: VRLetter) => void }>
             style={{ background: pressing ? 'rgba(244,180,90,0.16)' : 'rgba(255,255,255,.05)', border: `1px solid ${over ? 'rgba(244,120,90,0.5)' : pressing ? 'rgba(244,180,90,0.4)' : 'transparent'}` }}>
             <div className="flex items-center gap-1.5 mb-0.5">
                 <span className="text-amber-200/90 font-bold text-[10.5px]">{l.pen}</span>
-                <span className={`ml-auto text-[11px] ${over ? 'text-red-300 font-semibold' : 'text-white/25'}`}>{over ? `${len}/${MAX_LETTER_CHARS} 超长·需精简` : '长按编辑/删除'}</span>
+                <span className={`ml-auto text-[11px] ${over ? 'text-red-300 font-semibold' : 'text-white/25'}`}>{over ? `${len}/${MAX_LETTER_CHARS} 过长，请精简` : '长按编辑/删除'}</span>
             </div>
             <p className="leading-snug whitespace-pre-wrap">{l.content}</p>
         </div>
@@ -1677,7 +1677,7 @@ const FeedCard: React.FC<{ item: FeedItem; onJump: (novelId: string | undefined,
                 {item.meta.room === 'signal' && item.meta.signalLine && (
                     <div className="mt-1">
                         <div className="text-[11px] text-indigo-300/55">
-                            《{item.meta.poemTitle || '无题'}》{item.meta.poemLineSeq ? ` · 第 ${item.meta.poemLineSeq}/${item.meta.poemTargetLines || '?'} 句` : ''}{item.meta.signalIsNew ? ' · 起新篇' : ''}
+                            《{item.meta.poemTitle || '无题'}》{item.meta.poemLineSeq ? `\u2002第 ${item.meta.poemLineSeq}/${item.meta.poemTargetLines || '?'} 句` : ''}{item.meta.signalIsNew ? '\u2002起新篇' : ''}
                         </div>
                         <div className="mt-0.5 text-[11px] text-indigo-100/85 pl-2 border-l-2 border-indigo-300/45 leading-snug" style={{ fontStyle: 'italic' }}>
                             {item.meta.signalLine}
@@ -2177,7 +2177,7 @@ const PoemLineRow: React.FC<{ l: SignalPoem['lines'][number]; showSeq?: boolean;
             <span className="flex-1 leading-relaxed" style={{ fontSize: '13.5px', fontFamily: `'Noto Serif SC',serif` }}>
                 <span style={{ color: mine ? '#f3e2b4' : 'rgba(233,222,201,.9)', textShadow: mine ? '0 0 12px rgba(201,168,106,.5)' : 'none' }}>{l.content}</span>
                 {mine
-                    ? <span className="ml-2 text-[11px] align-middle rounded-sm px-1.5 py-[1px] whitespace-nowrap" style={{ color: '#2a2012', background: 'linear-gradient(180deg,#e6ce97,#c9a86a)', border: '1px solid rgba(120,92,48,.5)' }}>{mineName ? `你 · ${mineName}` : '你'}</span>
+                    ? <span className="ml-2 text-[11px] align-middle rounded-sm px-1.5 py-[1px] whitespace-nowrap" style={{ color: '#2a2012', background: 'linear-gradient(180deg,#e6ce97,#c9a86a)', border: '1px solid rgba(120,92,48,.5)' }}>{mineName ? `你\u2002${mineName}` : '你'}</span>
                     : <span className="text-[11px] tracking-wide" style={{ color: 'rgba(201,168,106,.45)' }}> — {l.pen}</span>}
             </span>
         </div>
@@ -2608,7 +2608,7 @@ const SignalPanel: React.FC<{ addToast?: (m: string, t?: any) => void; character
                             border: '1px solid rgba(120,92,48,.6)',
                             boxShadow: '0 3px 12px rgba(120,92,48,.4), inset 0 1px 0 rgba(255,244,214,.7)',
                         }}>
-                        {state?.paused ? '活动已暂停' : '❦ 参与 · 让我的角色接一句'}
+                        {state?.paused ? '活动已暂停' : '❦ 参与\u2002让我的角色接一句'}
                     </button>
                 )}
             </div>
@@ -3034,7 +3034,7 @@ const RoomScene: React.FC<{
                             <div className="mt-1.5 flex items-center gap-1.5 px-2 py-1 rounded-full overflow-x-auto no-scrollbar" style={{ background: 'rgba(20,8,40,0.45)' }}>
                                 <Queue size={12} weight="bold" className="text-pink-200/70 shrink-0" />
                                 {musicState.queue.slice(0, 6).map((q, i) => (
-                                    <span key={i} className="text-[11px] text-pink-100/70 whitespace-nowrap shrink-0">《{q.song.name}》<span className="text-pink-200/40">&ensp;{q.charName}</span>{i < Math.min(5, musicState.queue.length - 1) ? ' ·' : ''}</span>
+                                    <span key={i} className="text-[11px] text-pink-100/70 whitespace-nowrap shrink-0">《{q.song.name}》<span className="text-pink-200/40">&ensp;{q.charName}</span>{i < Math.min(5, musicState.queue.length - 1) ? '\u2002' : ''}</span>
                                 ))}
                             </div>
                         )}
@@ -3398,7 +3398,7 @@ const UploadModal: React.FC<{
                             <BookOpen size={16} weight="fill" className="text-amber-200 shrink-0" />
                             <span className="text-[12.5px] text-white font-semibold truncate flex-1">{fileInfo.name}</span>
                             <span className="text-[11px] text-indigo-300/60 border border-indigo-300/30 rounded px-1 uppercase">
-                                {fileInfo.kind === 'pdf' ? `PDF · ${fileInfo.pages} 页` : fileInfo.encoding}
+                                {fileInfo.kind === 'pdf' ? `PDF\u2002${fileInfo.pages} 页` : fileInfo.encoding}
                             </span>
                             {!busy && <button aria-label="移除文件" onClick={clearFile} className="text-indigo-300/60 p-1"><X size={14} /></button>}
                         </div>
@@ -3411,10 +3411,10 @@ const UploadModal: React.FC<{
                                     className="flex-1 text-[10px] bg-[#1b2236] text-indigo-100 [color-scheme:dark] border border-indigo-300/25 rounded px-1.5 py-1 outline-none">
                                     <option value="auto" className="bg-[#1b2236] text-indigo-100">自动识别</option>
                                     <option value="utf-8" className="bg-[#1b2236] text-indigo-100">UTF-8</option>
-                                    <option value="gb18030" className="bg-[#1b2236] text-indigo-100">简体中文 · GB18030 / GBK</option>
-                                    <option value="big5" className="bg-[#1b2236] text-indigo-100">繁体中文 · Big5</option>
-                                    <option value="shift_jis" className="bg-[#1b2236] text-indigo-100">日文 · Shift_JIS</option>
-                                    <option value="euc-jp" className="bg-[#1b2236] text-indigo-100">日文 · EUC-JP</option>
+                                    <option value="gb18030" className="bg-[#1b2236] text-indigo-100">简体中文（GB18030 / GBK）</option>
+                                    <option value="big5" className="bg-[#1b2236] text-indigo-100">繁体中文（Big5）</option>
+                                    <option value="shift_jis" className="bg-[#1b2236] text-indigo-100">日文（Shift_JIS）</option>
+                                    <option value="euc-jp" className="bg-[#1b2236] text-indigo-100">日文（EUC-JP）</option>
                                 </select>
                             </div>
                         )}
@@ -3497,7 +3497,7 @@ const ChibiEditor: React.FC<{
                 <div className="flex-1 min-h-0">
                     <CreatorIframe mode="char" charName={char.name} isSully={isSully} presets={presets}
                         savedState={existing?.state}
-                        draftKey={`vr_${char.id}`} title={`捏一个小人 · ${char.name}`} subtitle="彼方 · CHIBI"
+                        draftKey={`vr_${char.id}`} title={`捏一个小人\u2002${char.name}`} subtitle="彼方&ensp;CHIBI"
                         onConfirm={onConfirm} />
                 </div>
             </div>
@@ -3573,7 +3573,7 @@ const UserChibiEditor: React.FC<{
                 <div className="flex-1 min-h-0">
                     <CreatorIframe mode="user" charName={userName} presets={presets}
                         savedState={existing?.state}
-                        draftKey="vr_user" title={`捏一个你自己 · ${userName}`} subtitle="彼方 · 你的 CHIBI"
+                        draftKey="vr_user" title={`捏一个你自己\u2002${userName}`} subtitle="彼方&ensp;你的 CHIBI"
                         onConfirm={onConfirm} />
                 </div>
             </div>
@@ -3658,7 +3658,7 @@ const UserVRPanel: React.FC<{
                 </button>
                 <div className="flex-1 min-w-0">
                     <div className="text-[13px] font-bold text-white truncate">你自己&ensp;{userProfile?.name || '我'}</div>
-                    <div className="text-[10px] text-indigo-300/60">{enabled ? '已接入彼方 · 角色能看到你在这儿' : chibi?.img ? '已捏形象 · 未接入' : '捏个自己的小人，接入彼方'}</div>
+                    <div className="text-[10px] text-indigo-300/60">{enabled ? '已接入彼方，角色能看到你在这里' : chibi?.img ? '已捏形象，尚未接入' : '捏个自己的小人，接入彼方'}</div>
                 </div>
                 <button aria-label="接入彼方" role="switch" aria-checked={enabled} onClick={enabled ? logout : join}
                     className={`relative w-11 h-6 rounded-full transition-colors ${enabled ? 'bg-indigo-400' : 'bg-white/15'}`}>
@@ -3823,12 +3823,12 @@ const SettingsView: React.FC<{
                                 <div className="text-[13px] font-bold truncate">{char.name}</div>
                                 {enabled ? (
                                     <div className="text-[10px] text-indigo-300/60">
-                                        {automatic ? `每 ${formatActivityInterval(interval)}自动活动一次` : '仅手动活动 · 等你邀请'}
+                                        {automatic ? `每 ${formatActivityInterval(interval)}自动活动一次` : '只在邀请时活动'}
                                         {st?.sarModule && <span className="text-emerald-200/70">&ensp;{st.sarModule.moduleTitle} {st.sarModule.phase === 'active' ? `${st.sarModule.remainingTurns}/${st.sarModule.totalTurns}` : `稳定 ${st.sarModule.afterglowTurns}/3`}</span>}
                                         {/* 后台失败本来一点声响都没有，攒到熔断前先让用户看见 */}
                                         {automatic && failStreak > 0 && <span className="text-amber-300/80">&ensp;已连续 {failStreak} 次没调通</span>}
                                     </div>
-                                ) : <div className="text-[10px] text-indigo-300/40">{chibi.isFallback ? '未设形象 · 未接入' : '未接入'}</div>}
+                                ) : <div className="text-[10px] text-indigo-300/40">{chibi.isFallback ? '未设形象，尚未接入' : '未接入'}</div>}
                             </div>
                             <button type="button" role="switch" aria-checked={enabled} aria-label={`${char.name}的彼方接入`} onClick={() => enabled ? disable(char) : onRequestEnable(char)}
                                 className={`relative w-11 h-6 rounded-full transition-colors ${enabled ? 'bg-indigo-400' : 'bg-white/15'}`}>
@@ -3976,7 +3976,7 @@ const VRApiSettings: React.FC<{
             <div className="rounded-2xl p-3" style={{ background: 'rgba(0,0,0,0.2)', border: '1px solid rgba(255,255,255,0.07)' }}>
                 <div className="flex items-center gap-1.5 mb-2">
                     <span className="text-[10px] tracking-[0.2em] text-indigo-200/60" style={{ fontFamily: `'Noto Serif SC',serif` }}>调用记录</span>
-                    <span className="text-[11px] text-white/40 rounded-full px-1.5 leading-tight" style={{ background: 'rgba(255,255,255,.08)' }}>{calls.length}{calls.length ? ` · 成功${okCount}` : ''}</span>
+                    <span className="text-[11px] text-white/40 rounded-full px-1.5 leading-tight" style={{ background: 'rgba(255,255,255,.08)' }}>{calls.length}{calls.length ? `\u2002成功${okCount}` : ''}</span>
                     {log.length > 0 && <button onClick={() => setConfirmClearLog(true)} className="ml-auto text-[10px] text-white/40 hover:text-rose-300/80">清空</button>}
                 </div>
                 {log.length === 0 ? (

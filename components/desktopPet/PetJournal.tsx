@@ -133,10 +133,10 @@ export function PetJournal({characters,entries,owner,cards,readOnly,filter,onFil
                                 <div className="diary-byline">
                                     <Portrait char={companion?owner:char} name={line.charName}/>
                                     <div className="diary-attribution">
-                                        <b>{companion?owner?.name+' · 与'+line.charName+'同游':line.charName}</b>
+                                        <b>{companion?owner?.name+'\u2002与'+line.charName+'同游':line.charName}</b>
                                         {i===0 && <div className="diary-origin">
                                             <time>{[date.getHours(),date.getMinutes()].map(n=>String(n).padStart(2,'0')).join(':')}</time>
-                                            <span>{e.appLabel}{origin && ' · '+origin}</span>
+                                            <span>{e.appLabel}{origin && '\u2002'+origin}</span>
                                         </div>}
                                     </div>
                                     {i===0 && deletable && <button type="button" aria-label="删除" title="删除这条手记" onClick={()=>onRemove(e.id)}>

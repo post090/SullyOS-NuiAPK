@@ -18,7 +18,7 @@ function RequestPrompt({ request, title }: { request?: CompanionDebugRequest; ti
     <summary>{title}&ensp;实际请求提示词&ensp;{body.messages.length} 条</summary>
     <p>模型：{body.model}&ensp;{body.stream ? '流式' : '整包'}&ensp;temperature {body.temperature}&ensp;max_tokens {body.max_tokens ?? '未指定'}</p>
     <p>文本 {counts!.text.toLocaleString()} 字符&ensp;请求体 {(counts!.bytes / 1024).toFixed(1)} KiB（含附图编码；不是 Token 数）</p>
-    <p>传输层响应：{request.headers ? `提交后 ${seconds(request.headers.at - request.submitted)} · HTTP ${request.headers.status} · ${request.headers.streaming ? '流式响应' : '整包响应'}` : '尚未收到响应头'}；收到响应头不代表已生成正文。</p>
+    <p>传输层响应：{request.headers ? `提交后 ${seconds(request.headers.at - request.submitted)}\u2002HTTP ${request.headers.status}\u2002${request.headers.streaming ? '流式响应' : '整包响应'}` : '尚未收到响应头'}；收到响应头不代表已生成正文。</p>
     <p>提交于 +{seconds(request.submitted)}；首段正文：{request.firstDelta === undefined ? '未观测到（不推算首字耗时）' : `提交后 ${seconds(request.firstDelta - request.submitted)}`}</p>
     <button type="button" onClick={async () => {
       try { await navigator.clipboard.writeText(request.body); setCopied('已复制请求体'); }
@@ -59,7 +59,7 @@ function TurnDetails({ turn, elapsed }: { turn: CompanionDebugTurn; elapsed: num
           return <tr key={key} data-stage={key} data-state={span.status}>
             <th scope="row"><span>{COMPANION_STAGES[key]}</span>
               <span className="companion-debug-track"><i style={{ left: `${span.start / total * 100}%`, width: `${Math.max(0, end - span.start) / total * 100}%` }}/></span>
-              <small>{statusText[span.status]}{span.note ? ` · ${span.note}` : ''}</small>
+              <small>{statusText[span.status]}{span.note ? `\u2002${span.note}` : ''}</small>
             </th>
             <td>{seconds(span.start)}</td><td>{span.end === undefined ? '—' : seconds(span.end)}</td><td>{seconds(end - span.start)}</td>
           </tr>;
@@ -89,7 +89,7 @@ export function CompanionDebugPanel({ store }: { store: CompanionDebugStore }) {
     <div className="companion-debug-body">
       {!!turns.length && <label>查看轮次 <select aria-label="调试轮次" value={selected} onChange={event => setSelected(event.target.value)}>
         <option value="latest">跟随最新一轮</option>
-        {[...turns].reverse().map(item => <option key={item.id} value={item.id}>第 {item.id} 轮 · {statusText[item.status]} · {item.input.slice(0, 20)}</option>)}
+        {[...turns].reverse().map(item => <option key={item.id} value={item.id}>第 {item.id} 轮&ensp;{statusText[item.status]}&ensp;{item.input.slice(0, 20)}</option>)}
       </select></label>}
       {turn ? <TurnDetails turn={turn} elapsed={Math.max(0, now - turn.origin, store.now() - turn.origin)}/> : <p>发一句话后可查看本轮耗时和实际请求。</p>}
     </div>

@@ -235,7 +235,7 @@ const MemoryArchivist: React.FC<MemoryArchivistProps> = ({ memories, refinedMemo
                          <span className="text-[11px] bg-slate-100 px-2 py-1 rounded-full text-slate-500 font-mono">
                              {Object.values(tree[year]).reduce((acc, curr) => acc + curr.length, 0)}日度
                              {Object.keys(tree[year]).some(month => !!refinedMemories?.[`${year}-${month}`])
-                                 ? ` · ${Object.keys(tree[year]).filter(month => !!refinedMemories?.[`${year}-${month}`]).length}核心`
+                                 ? `\u2002${Object.keys(tree[year]).filter(month => !!refinedMemories?.[`${year}-${month}`]).length}核心`
                                  : ''}
                          </span>
                     </div>

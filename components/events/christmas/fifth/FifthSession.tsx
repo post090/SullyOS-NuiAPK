@@ -337,7 +337,7 @@ export function FifthSession(props:Props) {
         <div className="fv-year">THE FIFTH MINUTE　&ensp;　2026</div>
         <Plane/>
         <div className="fv-cover-actions">
-            <p>{current?'你的双人票还在。':'平安夜 · 怪奇圣诞夜市'}</p>
+            <p>{current?'你的双人票还在。':'平安夜\u2002怪奇圣诞夜市'}</p>
             <small>{me+'　×　'+name+(demo?'　/　设计预览':'')}</small>
             {!current&&!demo&&cost}
             {current?btn('resume','继续逛夜市',()=>demo?start(current):popup('saved')):
@@ -388,7 +388,7 @@ export function FifthSession(props:Props) {
                 {t.memory&&!page&&btn('revoke',t.sharedContext?'清除本场进度':'撤回本局回忆授权',()=>popup('revoke'),'link')}
                 {btn('home','保存并回到首页',home)}</>:
                 <><div className="fv-history">{album.past.map((a,i)=><button type="button" data-act={'past-'+i} key={a.id} onClick={()=>{open(a);rememberHistory(true);popup(null);}}>
-                    <small>第 {album.past.length-i} 封　{savedTime(a.completedAt)}{a.modelOnly||demo?'':' · 旧版'}</small>
+                    <small>第 {album.past.length-i} 封　{savedTime(a.completedAt)}{a.modelOnly||demo?'':'\u2002旧版'}</small>
                     <b>{a.parcel?.present||'圣诞信'}</b>
                     <span>{a.parcel?.letter.slice(0,90)}</span>
                 </button>)}</div>

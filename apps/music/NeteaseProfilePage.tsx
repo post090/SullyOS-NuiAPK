@@ -828,7 +828,7 @@ const NeteaseProfilePage: React.FC<Props> = ({ onBack, onOpenPlayer, onOpenSearc
                     <div className="flex-1 min-w-0">
                       <div className="text-sm truncate" style={{ color: C.text }}>{pl.name}</div>
                       <div className="text-[10px] truncate" style={{ color: C.muted }}>
-                        {pl.trackCount} 首{pl.creatorNickname ? ` · ${pl.creatorNickname}` : ''}
+                        {pl.trackCount} 首{pl.creatorNickname ? `\u2002${pl.creatorNickname}` : ''}
                       </div>
                     </div>
                     <div className="text-[10px] shrink-0" style={{ color: C.accent }}>›</div>

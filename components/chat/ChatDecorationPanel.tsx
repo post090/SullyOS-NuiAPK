@@ -70,7 +70,7 @@ export default function ChatDecorationPanel({character:char,theme,themes,updateC
    </header>
    {!collapsed&&<>
     <div className="chat-decoration-scope"><span>正在设置</span><div className="chat-decoration-scope-buttons" role="group" aria-label="正在设置"><button type="button" aria-pressed={!global} disabled={presetBusy} onClick={()=>setScope('character')} title={`${char.name}专属`}>{char.name}专属</button><button type="button" aria-pressed={global} disabled={presetBusy} onClick={()=>setScope('global')}>全局默认</button></div></div>
-    <p className="chat-decoration-summary">{global?'全局修改会影响未单独定制的聊天。':`布局${customized?'已单独定制':'跟随全局'} · 气泡 ${activeBubble?.name||'默认'}`}</p>
+    <p className="chat-decoration-summary">{global?'全局修改会影响未单独定制的聊天。':`布局${customized?'已单独定制':'跟随全局'}\u2002气泡 ${activeBubble?.name||'默认'}`}</p>
     <nav className="chat-decoration-tabs" aria-label="装扮分类">{tabs.map(item=><button key={item.id} type="button" aria-pressed={tab===item.id} disabled={presetBusy} onClick={()=>switchTab(item.id)}>{item.name}</button>)}</nav>
     <div className="chat-decoration-body" key={tab}>
      {tab==='presets'&&<ChatDecorationPresets onBusyChange={setPresetBusy} target={global?'全局默认':`${char.name}专属`} scope={scope} currentBubble={activeBubble} exportCurrent={name=>exportDecoration(name,theme,global?undefined:char,activeBubble)} onApply={async(preset,parts)=>{await applyPreset(preset,parts);await startBeautyUsage(await decorationSourceKey(preset),global?'chat:global':'chat:'+char.id);}}/>}

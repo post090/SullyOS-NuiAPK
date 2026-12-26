@@ -44,7 +44,7 @@ function initialMetadata(): BeautyMetadata {
   return { name: '', allowPublicListing:false, credit: typeof saved.credit === 'string' ? saved.credit : '', platforms: Array.isArray(saved.platforms) ? saved.platforms.filter(p => BEAUTY_PLATFORMS.includes(p as any)) : [], contact: saved.contact || '', allowRemix: saved.allowRemix === true, allowRedistribute: saved.allowRedistribute === true, exportVersion: APP_VERSION, bugFeedback: saved.bugFeedback === 'self-fix' ? 'self-fix' : 'welcome', message: saved.message || '' };
 }
 function Terms({ metadata: m }: { metadata: BeautyMetadata }) {
-  return <div className="beauty-share-terms"><strong>{m.name}</strong><p>署名：{m.credit}</p><p>Repo 平台：{m.platforms.join('、')}{m.contact && ` · ${m.contact}`}</p><p>{m.allowRemix ? '允许二改' : '不允许二改'}&ensp;{m.allowRedistribute ? '允许二次传播' : '不允许二次传播'}</p><p>导出版本：{m.exportVersion}</p><p>{m.bugFeedback === 'welcome' ? '欢迎反馈 Bug' : 'Bug 请自行修复处理'}</p>{m.message && <p className="beauty-share-message">{m.message}</p>}</div>;
+  return <div className="beauty-share-terms"><strong>{m.name}</strong><p>署名：{m.credit}</p><p>Repo 平台：{m.platforms.join('、')}{m.contact && `\u2002${m.contact}`}</p><p>{m.allowRemix ? '允许二改' : '不允许二改'}&ensp;{m.allowRedistribute ? '允许二次传播' : '不允许二次传播'}</p><p>导出版本：{m.exportVersion}</p><p>{m.bugFeedback === 'welcome' ? '欢迎反馈 Bug' : 'Bug 请自行修复处理'}</p>{m.message && <p className="beauty-share-message">{m.message}</p>}</div>;
 }
 
 export default function BeautySharePanel(props: Props) {

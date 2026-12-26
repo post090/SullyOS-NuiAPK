@@ -81,13 +81,13 @@ export function PetObservationSettings({state,change,apps}:{state:PetState;chang
             <p><strong>分享范围</strong>　页面内容和这位伙伴的私聊上下文会交给对话 API，可能产生费用。若启用了识图 API，截图会先交给它生成描述。回避列表里的应用、锁屏和密码页会暂停借看。</p>
         </div>
         <p className="pet-hint" role="status">{observation?
-            (!state.enabled?'放出桌宠后才会自动观察。':!watching.length?'等待放出指定伙伴。':!observation.apps.some(id=>allowed.some(a=>a.id===id))?'可见范围已全部回避。':watching.join('、')+' · '+observationModes[observation.mode]+'观察中'):
+            (!state.enabled?'放出桌宠后才会自动观察。':!watching.length?'等待放出指定伙伴。':!observation.apps.some(id=>allowed.some(a=>a.id===id))?'可见范围已全部回避。':watching.join('、')+'\u2002'+observationModes[observation.mode]+'观察中'):
             mode==='manual'?'长按桌宠，点「吐槽当前页」才会借看。':'确认开启前，伙伴只会在你邀请时看屏幕。'}</p>
         <div className="pet-pills" role="group" aria-label="借眼方式">{(['manual','interval','random'] as const).map(k=>
             <button key={k} type="button" aria-pressed={mode===k} onClick={()=>k==='manual'?manual():setMode(k)}>{observationModes[k]}</button>)}</div>
         {mode!=='manual'&&<>
             <div className="tide-observer-group" role="group" aria-label="谁来看看">
-                <div>谁来看看 <small>{active.length?'可多选 · 每次轮到一位':'请先在阵容里选择伙伴'}</small></div>
+                <div>谁来看看 <small>{active.length?'可多选\u2002每次轮到一位':'请先在阵容里选择伙伴'}</small></div>
                 {!!active.length&&<div className="tide-observers">
                     {active.map(c=><ObserverOption key={c.id} char={c} on={participants.includes(c.id)}
                         select={()=>setIds(participants.includes(c.id)?participants.filter(id=>id!==c.id):[...participants,c.id])}/>)}

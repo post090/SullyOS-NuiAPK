@@ -173,7 +173,7 @@ export default function HomeLifePanel({editor,character,user,api,conversationCon
      {panel==='journal'&&records.length>limit&&<button className="home-load-more" onClick={()=>setLimit(n=>n+40)}>更早的日常</button>}
      {!entries.length&&<div className="home-life-empty"><ChatCircle size={36}/><p>{panel==='chat'?'聊点什么，让这里有你们的声音。':'一起做过的事，会慢慢留在这里。'}</p></div>}
      {entries.map(e=><article key={e.id} className={`home-record home-record-${e.kind} home-record-${e.actor}`}>
-      <div className="home-record-meta"><span>{e.kind!=='message'&&<span className="home-event-mark" aria-label="行动">◇ </span>}{e.actorName||(e.actor==='user'?user?.name||'你':character?.name||'TA')}{panel==='journal'?` · ${sourceName[e.source]}`:''}{e.editedAt?' · 已编辑':''}</span><time>{new Date(e.at).toLocaleString('zh-CN',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'})}&ensp;{e.roomName}</time></div>
+      <div className="home-record-meta"><span>{e.kind!=='message'&&<span className="home-event-mark" aria-label="行动">◇ </span>}{e.actorName||(e.actor==='user'?user?.name||'你':character?.name||'TA')}{panel==='journal'?`\u2002${sourceName[e.source]}`:''}{e.editedAt?'\u2002已编辑':''}</span><time>{new Date(e.at).toLocaleString('zh-CN',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'})}&ensp;{e.roomName}</time></div>
       {editing===e.id?<form onSubmit={event=>{event.preventDefault();if(!editText.trim())return;controller.current?.abort(new DOMException('家园记录已修改，取消旧回复','AbortError'));update(editHomeRecord(current(),e.id,editText));setEditing(undefined);}}><textarea aria-label="编辑记录" value={editText} maxLength={8000} onChange={event=>setEditText(event.target.value)}/><div className="home-record-edit-actions"><button type="button" onClick={()=>setEditing(undefined)}>取消</button><button type="submit"><Check/>保存</button></div></form>:<p>{e.text}</p>}
       <details className="home-record-menu" onToggle={event=>{if(!event.currentTarget.open&&confirmingRetryId===e.id)setConfirmingRetryId(null);}}><summary aria-label="记录操作"><DotsThree size={22}/></summary><div>
        <button disabled={busy} onClick={()=>{setConfirmingRetryId(null);setEditing(e.id);setEditText(e.text);}}><PencilSimple/>编辑</button>
@@ -186,7 +186,7 @@ export default function HomeLifePanel({editor,character,user,api,conversationCon
       </div></details>
      </article>)}
      
-     {busy&&<p className="home-typing" role="status">{editor.isSocialReplyBusy?.()?'':character?.name+' · '}{replyStage}<span>…</span><button onClick={()=>controller.current?.abort(new DOMException('用户点击停止家园回复','AbortError'))}>停止</button></p>}
+     {busy&&<p className="home-typing" role="status">{editor.isSocialReplyBusy?.()?'':character?.name+'\u2002'}{replyStage}<span>…</span><button onClick={()=>controller.current?.abort(new DOMException('用户点击停止家园回复','AbortError'))}>停止</button></p>}
     </div>
     {removed&&<div className="home-life-notice">已移除一条记录<button onClick={restore}>撤销</button></div>}
     {error&&<div role="alert" className="home-life-notice">{error}{retry&&<button disabled={busy} onClick={()=>void reply(retry.userId,retry.replyId)}>重试</button>}</div>}

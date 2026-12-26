@@ -17,7 +17,7 @@ export function Imprint({n}:{n:number}){
 }
 // This is the same ticket that comes back at the sound of the bell.
 export function Passport({round,compact=false}:{round:number;compact?:boolean}){
-    return <div className={'nt-stub'+(compact?' compact':'')} aria-label={'夜游票 · 盖章 '+round+' / 3'}>
+    return <div className={'nt-stub'+(compact?' compact':'')} aria-label={'夜游票\u2002盖章 '+round+' / 3'}>
         <span>平安夜<br/>双人票</span>
         {indexes.map(i=><span key={i} className="nt-station">{i<round?<Imprint n={i+1}/>:['Ⅰ','Ⅱ','Ⅲ'][i]}</span>)}
     </div>;
@@ -149,7 +149,7 @@ export function Parcel({name,local,onUnwrap}:{name:string;local:boolean;onUnwrap
                 </g>
             </g>
         </svg>
-        <span>{local?'现在拆开 · 使用本地回礼':'解开'+name+'系的蝴蝶结'}</span>
+        <span>{local?'现在拆开\u2002使用本地回礼':'解开'+name+'系的蝴蝶结'}</span>
     </button>;
 }
 

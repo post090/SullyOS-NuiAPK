@@ -415,7 +415,7 @@ export default function FriendFeedApp({embedded = false, initialCharacterId, onB
                     <p className="friend-feed-author-label">{panel.kind === 'edit-comment' ? `编辑 ${panel.authorName} 的评论` : `以 ${selectedUserAccount?.name || '已停用账号'} 的身份`}{panel.kind === 'edit-comment' ? '' : panel.kind === 'post' ? '发布' : '评论'}</p>
                     {(panel.kind==='post'||panel.kind==='comment')&&<label className="ff-setting-field">发言账号<select aria-label="发言账号" value={speakingAccount} disabled={busy} onChange={e=>setSpeakingAccount(e.target.value)}>
                         {!selectedUserAccount&&<option value={speakingAccount} disabled>账号已停用，请重新选择</option>}
-                        {userAccounts.map(a=><option key={a.id} value={a.id}>{a.name}{a.id==='main'?' · 主号':' · 小号'}</option>)}
+                        {userAccounts.map(a=><option key={a.id} value={a.id}>{a.name}{a.id==='main'?'\u2002主号':'\u2002小号'}</option>)}
                     </select>{selectedUserAccount?.bio&&<small>{selectedUserAccount.bio}</small>}</label>}
                     {panel.kind === 'comment' && <blockquote>{replyTarget?<><strong>{replyComment?`回复 ${replyComment.authorName}${replyTarget.kind==='source'?'（仅本地）':''}`:'该评论已不可用'}</strong><p>{replyComment?.text}</p></>:commentPost?.text}</blockquote>}
                     <label>{panel.kind === 'post' ? '今天有什么想说的？' : '写下评论'}<textarea autoFocus required={panel.kind!=='post'||!draftImages.length} value={body} onChange={e => setBody(e.target.value)}

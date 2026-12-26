@@ -1877,9 +1877,9 @@ export const ChristmasVigilSession: React.FC<ChristmasVigilSessionProps> = ({
 
             {cost.stage !== 'local' && (
                 <div className="xn-cost" role="status" aria-live="polite">
-                    <span>{cost.stage === 'running' ? 'API '+cost.count+'/4 · '+cost.current+'生成中'
-                        : cost.stage === 'stopped' ? '已停用 API · 本局离线'
-                        : 'API '+cost.count+'/4 · '+(cost.fallback?'已用本地内容补足':cost.count===4 || stage==='act4_vigil' || stage==='act3_echo' ? '本局调用结束':cost.count===3?'还可写字回信':'等待下一章')}</span>
+                    <span>{cost.stage === 'running' ? 'API '+cost.count+'/4\u2002'+cost.current+'生成中'
+                        : cost.stage === 'stopped' ? '已停用 API\u2002本局离线'
+                        : 'API '+cost.count+'/4\u2002'+(cost.fallback?'已用本地内容补足':cost.count===4 || stage==='act4_vigil' || stage==='act3_echo' ? '本局调用结束':cost.count===3?'还可写字回信':'等待下一章')}</span>
                     {((cost.stage !== 'stopped' && cost.count < 4 && stage!=='act4_vigil' && stage!=='act3_echo') || cost.stage==='running')
                         ? <button type="button" data-night="stop" onClick={()=>queue.current?.stop()}>停止调用</button> : null}
                 </div>
@@ -2057,7 +2057,7 @@ export const ChristmasVigilSession: React.FC<ChristmasVigilSessionProps> = ({
                                 onClick={() => void handleSubmitPrayer()}
                             >
                                 {glass ? '画好了，换你' : replay ? '重听那晚的回音' : userPrayerText.trim()
-                                    ? queue.current && !queue.current.stopped ? '写下这句话 · 调用 1 次 API' : '写下这句话'
+                                    ? queue.current && !queue.current.stopped ? '写下这句话（调用 1 次 API）' : '写下这句话'
                                     : userStrokes.length ? '留住这一笔' : '就这样坐一会儿'}
                             </button>
                         </div>

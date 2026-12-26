@@ -313,7 +313,7 @@ const ApiCallLogModal: React.FC<ApiCallLogModalProps> = ({ isOpen, onClose, embe
                                     <span className={swapped ? 'font-semibold text-amber-700' : ''}>&ensp;后端自报 {e.backendModel || '未返回'}{swapped ? ' ⚠️' : ''}</span>
                                 </div>
                                 {/* 自定义 App 写进来的数据连带引出的调用，比如角色接 App 发的哔哔动态 */}
-                                {e.initiatedBy && <div className="mt-1 pl-[26px] text-xs text-slate-500 break-words">来源 {`${e.initiatedBy.appName}（自定义 App）· ${e.initiatedBy.purposeLabel}`}</div>}
+                                {e.initiatedBy && <div className="mt-1 pl-[26px] text-xs text-slate-500 break-words">来源 {`${e.initiatedBy.appName}（自定义 App）\u2002${e.initiatedBy.purposeLabel}`}</div>}
                                 <div className="mt-1 pl-[26px] flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-slate-500">
                                     {!ok && !e.superseded && !e.pending && <span className="font-bold text-red-600">{statusLabel}</span>}
                                     {e.pending && !e.superseded && <span className="font-bold text-amber-700">{statusLabel}</span>}
@@ -871,13 +871,13 @@ const PromptBreakdownView: React.FC<{ blocks: PromptBlockStat[]; promptTokens?: 
                         >
                             <div className="flex items-baseline gap-1.5 min-w-0">
                                 <span className={`text-[11px] font-bold px-1.5 py-0.5 rounded-full shrink-0 ${color.bg} ${color.text}`}>{name}</span>
-                                <span className="text-[11px] text-slate-500 truncate" title={r.source}>{r.source}{r.count > 1 ? ` · ${r.count} 块` : ''}</span>
+                                <span className="text-[11px] text-slate-500 truncate" title={r.source}>{r.source}{r.count > 1 ? `\u2002${r.count} 块` : ''}</span>
                                 {hasDetail && (
                                     <span className="text-[11px] text-slate-500 shrink-0">{open ? '▲' : '▼'}</span>
                                 )}
                             </div>
                             <span className="text-[10px] font-mono text-slate-500 shrink-0">
-                                {estTok != null ? `~${fmt(estTok)} tok · ${pct < 1 ? '<1' : Math.round(pct)}%` : `${fmt(r.chars)} 字 · ${pct < 1 ? '<1' : Math.round(pct)}%`}
+                                {estTok != null ? `~${fmt(estTok)} tok\u2002${pct < 1 ? '<1' : Math.round(pct)}%` : `${fmt(r.chars)} 字\u2002${pct < 1 ? '<1' : Math.round(pct)}%`}
                             </span>
                         </div>
                         <div className="h-1 rounded-full bg-slate-100 overflow-hidden">

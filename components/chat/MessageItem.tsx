@@ -807,7 +807,7 @@ const LifeRecordCard: React.FC<{
                             {summary}
                         </div>
                         <div className="text-[10px] text-slate-400 mt-0.5">
-                            {style.label}{dateLabel ? ` · ${dateLabel}` : ''}&ensp;{meta.recordedByName || charName} 代记
+                            {style.label}{dateLabel ? `\u2002${dateLabel}` : ''}&ensp;{meta.recordedByName || charName} 代记
                         </div>
                     </div>
                 </div>
@@ -1999,7 +1999,7 @@ const MessageItem = React.memo(({
                                         <span className="text-[10px]">🗒️</span>
                                         <span className="text-[11px] font-bold text-slate-600 truncate">{mCharName} 更新了备忘录</span>
                                     </div>
-                                    <div className="text-[11px] text-slate-500 mt-0.5">{summaryParts.join(' · ')}</div>
+                                    <div className="text-[11px] text-slate-500 mt-0.5">{summaryParts.join('\u2002')}</div>
                                 </div>
                             </div>
                             {changes.length > 0 && (
@@ -2849,7 +2849,7 @@ const MessageItem = React.memo(({
                         onPointerDown={e => { if (!selectionMode) e.stopPropagation(); }}
                         onContextMenu={e => { if (!selectionMode) e.stopPropagation(); }}
                         style={{WebkitTouchCallout:'default'}}>
-                        {noteUrl ? '点击查看原帖 · 长按此处复制链接' : '这张卡片缺少有效链接，可按标题搜索原帖'}
+                        {noteUrl ? '轻触查看原帖，长按复制链接' : '这张卡片缺少有效链接，可按标题搜索原帖'}
                     </div>
                 </div>
             </a>
@@ -2920,7 +2920,7 @@ const MessageItem = React.memo(({
                         <div className="flex items-center justify-between mt-1.5 gap-2">
                             <span className="text-[10px] text-slate-500 truncate">{vd.authorName ? `@${vd.authorName}` : ''}</span>
                             {vdStats.length > 0 && (
-                                <span className="text-[10px] text-slate-400 shrink-0">{vdStats.join(' · ')}</span>
+                                <span className="text-[10px] text-slate-400 shrink-0">{vdStats.join('\u2002')}</span>
                             )}
                         </div>
                     ) : excerpt ? (
@@ -3106,7 +3106,7 @@ const MessageItem = React.memo(({
                         <span className="text-base leading-none text-indigo-200/80" style={{ filter: 'drop-shadow(0 0 5px rgba(170,180,255,.6))' }}>✦</span>
                         <div className="flex-1 min-w-0">
                             <div className="text-[9px] tracking-[0.25em] text-indigo-300/80 font-bold uppercase">彼方&ensp;动态</div>
-                            <div className="text-[12px] text-indigo-100 font-semibold truncate">{roomInfo.name}{md.novelTitle ? ` · 《${md.novelTitle}》` : ''}</div>
+                            <div className="text-[12px] text-indigo-100 font-semibold truncate">{roomInfo.name}{md.novelTitle ? `\u2002《${md.novelTitle}》` : ''}</div>
                             {library && <div className="text-[10px] text-indigo-200/80">{libraryReadingProgress(library)}</div>}
                         </div>
                         <span className="text-[9px] text-indigo-300/60">{timeStr}</span>
@@ -3122,7 +3122,7 @@ const MessageItem = React.memo(({
                                 : <><span className="font-bold text-amber-200">{charName || 'Ta'}</span> {activity}</>}
                         </p>
                         {readingNotes?.map((note, i) => <div key={note.id || i} className="mt-2 border-l-2 border-amber-300/50 pl-2 text-[11px] leading-relaxed">
-                            <span className="text-indigo-300">第 {note.segIdx + 1} 段{note.sourceQuote ? ' · 原文摘句' : note.segmentExcerpt ? ' · 同段节选' : ''}</span>
+                            <span className="text-indigo-300">第 {note.segIdx + 1} 段{note.sourceQuote ? '\u2002原文摘句' : note.segmentExcerpt ? '\u2002同段节选' : ''}</span>
                             {(note.sourceQuote || note.segmentExcerpt) && <blockquote className="text-indigo-100">{note.sourceQuote || note.segmentExcerpt}</blockquote>}
                             <p className="text-amber-100/90">TA 的批注　{note.text}</p>
                         </div>)}
@@ -3268,7 +3268,7 @@ const MessageItem = React.memo(({
                             <span className="w-6 h-6 rounded-lg flex items-center justify-center text-[13px] shrink-0" style={{ background: `${mm.accent}22` }}>{mm.glyph}</span>
                             <div className="flex-1 min-w-0">
                                 <div className="text-[9px] tracking-[0.22em] font-bold uppercase" style={{ color: mm.accent }}>智能体&ensp;{mm.label}</div>
-                                <div className="text-[12px] text-white/90 font-semibold truncate">{pc.serviceName ? `${pc.serviceName} · ${pc.title || ''}` : (pc.title || '一段对话')}</div>
+                                <div className="text-[12px] text-white/90 font-semibold truncate">{pc.serviceName ? `${pc.serviceName}\u2002${pc.title || ''}` : (pc.title || '一段对话')}</div>
                             </div>
                             <span className="shrink-0 text-[12px] font-bold leading-none transition-transform group-open:rotate-90" style={{ color: mm.accent }}>›</span>
                         </summary>
@@ -3476,7 +3476,7 @@ const MessageItem = React.memo(({
                     <div className="relative px-3 py-2.5">
                         <p className="text-[11px] text-[#6a5790] mb-1">
                             <span className="font-bold text-rose-400">{charName || 'Ta'}</span>
-                            {md.location ? ` 在${md.location}` : ''}{md.mood ? ` · ${md.mood}` : ''}
+                            {md.location ? ` 在${md.location}` : ''}{md.mood ? `\u2002${md.mood}` : ''}
                         </p>
                         {narrative && (
                             <p className="text-[12px] leading-[1.6] text-[#4a3f63] whitespace-pre-wrap max-h-44 overflow-y-auto no-scrollbar">

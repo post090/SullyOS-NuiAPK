@@ -95,7 +95,7 @@ const OtomeCompanionChrome: React.FC<OtomeCompanionChromeProps> = ({
       <button type="button" className="otome-episode-ribbon pointer-events-auto" onClick={openCharacterSchedule} data-testid="companion-otome-current-trip">
         <span>CURRENT ROUTE</span>
         <strong>当前行程&ensp;{currentScheduleSlot?.activity || '尚未安排'}</strong>
-        <small>{currentScheduleSlot ? `${currentScheduleSlot.startTime}${currentScheduleSlot.location ? ` · ${currentScheduleSlot.location}` : ''}` : '打开角色日程'}</small>
+        <small>{currentScheduleSlot ? `${currentScheduleSlot.startTime}${currentScheduleSlot.location ? `\u2002${currentScheduleSlot.location}` : ''}` : '打开角色日程'}</small>
         <Icons.Journal />
       </button>
 

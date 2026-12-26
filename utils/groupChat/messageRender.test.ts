@@ -37,7 +37,7 @@ describe('群消息经 MessageItem 渲染', () => {
         const meta = makePacketMeta({ packetType: 'lucky', totalAmount: 10, shares: 3, note: '恭喜发财', now: Date.now() });
         const markup = renderGroup({ type: 'transfer', content: '[红包]', metadata: meta });
         expect(markup).toContain('sully-chat-packet');
-        expect(markup).toContain('拼手气红包 · 3 份');
+        expect(markup).toContain('拼手气红包\u20023 份');
         expect(markup).not.toContain('sully-chat-transfer-card');
     });
 

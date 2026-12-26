@@ -542,7 +542,7 @@ export default function ScheduleApp() {
                                     <span className="tc-relative" data-state={info.state}>{info.label}</span>
                                     <button className="tc-row-more" aria-label={'更多操作：' + record.title} onClick={() => setMenu({ entry, alarmDate: info.date })}><DotsThree size={18} weight="bold" /></button>
                                 </div>
-                                <p className="tc-meta">{[anniversaryKinds[record.kind ?? 'once'], record.kind === 'annual' ? undefined : record.date.slice(0,4), characters.find(c => c.id === record.charId)?.name].filter(Boolean).join(' · ')}</p>
+                                <p className="tc-meta">{[anniversaryKinds[record.kind ?? 'once'], record.kind === 'annual' ? undefined : record.date.slice(0,4), characters.find(c => c.id === record.charId)?.name].filter(Boolean).join('\u2002')}</p>
                                 {renderAppointment(entry)}
                                 {roleBubble(entry)}
                                 {errorFor('anniversary:' + record.id)}

@@ -196,7 +196,7 @@ describe('全局指示条', () => {
     ])('%s：保持本机文案，点一下深链回到演出', async (_label, setup) => {
         setup();
         await render();
-        expect(host.textContent).toContain('演出生成中 · 小明');
+        expect(host.textContent).toContain('演出生成中\u2002小明');
         await act(async () => host.querySelector('button')!.click());
         expect(getCloudGenSheet()).toBeNull();
         expect(personaSimStore.getDeepLink()).toBe('c1');

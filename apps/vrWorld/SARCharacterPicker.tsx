@@ -30,7 +30,7 @@ export function SARCharacterPicker({ characters, groups = [], selectedId, onSele
     return <section className="sar-character-picker" aria-label="按角色查看柜子">
         <div className="sar-character-picker-filters">
             <label><span className="sr-only">角色分组</span><select aria-label="角色分组" value={group} onChange={event => { setGroup(event.target.value); setPage(0); }}>
-                <option value="all">全部角色 · {characters.length}</option>
+                <option value="all">全部角色&ensp;{characters.length}</option>
                 {groups.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
                 <option value="ungrouped">未分组</option>
             </select></label>

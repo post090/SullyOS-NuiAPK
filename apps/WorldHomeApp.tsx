@@ -267,7 +267,7 @@ const ThreadBubbles: React.FC<{
                         : <div className="w-[22px] h-[22px] rounded-full bg-white/15 flex items-center justify-center text-[11px] shrink-0">{isNpc(m.fromId) ? emojiOf(m.fromId) : m.fromName.slice(0, 1)}</div>
                 )}
                 <div className={`max-w-[78%] ${mine ? 'items-end' : 'items-start'} flex flex-col`}>
-                    {!mine && showNames && <div className="text-[11px] text-white/45 font-bold mb-0.5 px-1">{m.fromName}{isNpc(m.fromId) ? ' · NPC' : ''}</div>}
+                    {!mine && showNames && <div className="text-[11px] text-white/45 font-bold mb-0.5 px-1">{m.fromName}{isNpc(m.fromId) ? '\u2002NPC' : ''}</div>}
                     <div role={onPick ? 'button' : undefined} onClick={onPick ? () => onPick(m) : undefined}
                         className={`px-2.5 py-1.5 text-[11px] leading-[1.5] shadow-sm ${onPick ? 'cursor-pointer active:opacity-80 transition-opacity' : ''} ${mine
                         ? 'rounded-2xl rounded-br-md bg-gradient-to-br from-emerald-400 to-emerald-500 text-white'
@@ -433,7 +433,7 @@ const PhoneModal: React.FC<{
                                 : <div className="w-9 h-9 rounded-2xl bg-white/15 flex items-center justify-center text-white font-bold">{ownerName.slice(0, 1)}</div>}
                             <div className="min-w-0">
                                 <div className="text-[13px] font-bold text-white truncate">{ownerName} 的手机</div>
-                                <div className="text-[11px] text-white/50">{latestBeat ? `${latestBeat.location} · ${latestBeat.mood}` : `${world.name} 居民`}</div>
+                                <div className="text-[11px] text-white/50">{latestBeat ? `${latestBeat.location}\u2002${latestBeat.mood}` : `${world.name} 居民`}</div>
                             </div>
                             <button aria-label="关闭手机" onClick={closePhone} className="ml-auto p-1.5 rounded-full bg-white/10 text-white/70 active:scale-90"><X size={13} weight="bold" /></button>
                         </div>
@@ -605,7 +605,7 @@ const PhoneModal: React.FC<{
                                                     </div>
                                                 ) : (
                                                     <div className="text-center text-[11px] text-white/40 font-bold pb-1 flex items-center justify-center gap-1">
-                                                        <span>「{group.name}」&ensp;{group.memberIds.length} 人{world.npcs.length > 0 ? ` + ${world.npcs.length} NPC` : ''}{onEditContent ? ' · 点按消息可编辑/删除' : ''}</span>
+                                                        <span>「{group.name}」&ensp;{group.memberIds.length} 人{world.npcs.length > 0 ? ` + ${world.npcs.length} NPC` : ''}{onEditContent ? '\u2002点按消息可编辑/删除' : ''}</span>
                                                         {onRenameGroup && (
                                                             <button onClick={() => setRenamingGroup(group.name || '')} className="text-white/40 active:scale-90" title="修改群名">
                                                                 <NotePencil size={11} />
@@ -1793,7 +1793,7 @@ const WorldView: React.FC<{
                         <button onClick={observe} disabled={!!progress}
                             className="relative overflow-hidden wh-sheen shrink-0 px-4 py-2.5 rounded-2xl text-[12.5px] font-black tracking-wide text-amber-950 shadow-[0_6px_18px_rgba(255,180,60,.45)] disabled:opacity-60 active:scale-95 transition-transform"
                             style={{ background: 'linear-gradient(135deg,#ffd76e 0%,#ffb347 100%)' }}>
-                            <span className="relative z-10 flex items-center gap-1.5"><Sparkle size={15} weight="fill" />{progress ? '演绎中…' : '观测 · 推进一段'}</span>
+                            <span className="relative z-10 flex items-center gap-1.5"><Sparkle size={15} weight="fill" />{progress ? '演绎中…' : '观测\u2002推进一段'}</span>
                         </button>
                     </div>
                     {progress && (
@@ -2409,7 +2409,7 @@ const WorldHomeApp: React.FC<{ embedded?: boolean; launchWorldId?: string; onLau
                                     <div className="min-w-0">
                                         <div className="text-[14px] font-black font-serif text-stone-800 truncate">{w.name}</div>
                                         <div className="text-[10px] text-stone-500 mt-0.5">
-                                            {ms.length} 位角色{w.npcs.length > 0 ? ` · ${w.npcs.length} 个NPC` : ''}&ensp;{worldTimeLabel(w)}
+                                            {ms.length} 位角色{w.npcs.length > 0 ? `\u2002${w.npcs.length} 个NPC` : ''}&ensp;{worldTimeLabel(w)}
                                         </div>
                                     </div>
                                     <CaretRight size={14} className="text-stone-400 shrink-0 ml-auto" />

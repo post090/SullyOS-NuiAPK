@@ -359,7 +359,7 @@ const FavoritesPortal: React.FC<FavoritesPortalProps> = ({ onClose, onJumpToMess
                     className="min-w-0 flex-1 text-left disabled:cursor-default"
                 >
                     <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[10px] text-slate-500">
-                        <span className="max-w-[60%] truncate font-bold text-slate-700">{item.charName}{item.senderName && ` · ${item.senderName}`}</span>
+                        <span className="max-w-[60%] truncate font-bold text-slate-700">{item.charName}{item.senderName && `\u2002${item.senderName}`}</span>
                         <span className="whitespace-nowrap px-1.5 py-0.5 rounded bg-violet-100 text-violet-700">{messageTypeLabel(message?.type)}</span>
                         <time>{formatTime(item.sourceTimestamp)}</time>
                     </div>

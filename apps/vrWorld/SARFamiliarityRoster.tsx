@@ -33,9 +33,9 @@ const formatDate = (at: number) => new Date(at).toLocaleDateString('zh-CN', { mo
 function MemoryRow({ scene, progress, index, onOpen }: { scene: FamiliarityScene; progress: FamiliarityProgress; index: number; onOpen: () => void }) {
     const completed = progress.completed[scene.id], preview = !completed && canPreviewFamiliarityEvent(scene), available = !!completed || preview;
     const label = available ? scene.title : scene.kind === 'event' ? `${rankNames[scene.rank - 1]}星事件` : `${scene.kind === 'topic' ? '话题' : '彩蛋'} ${String(index + 1).padStart(2, '0')}`;
-    return <button data-scene-id={scene.id} className={`sar-roster-memory ${available ? 'is-complete' : 'is-locked'}`} type="button" disabled={!available} onClick={onOpen} aria-label={available ? `回顾${scene.title}` : `${label} · 尚未解锁`}>
+    return <button data-scene-id={scene.id} className={`sar-roster-memory ${available ? 'is-complete' : 'is-locked'}`} type="button" disabled={!available} onClick={onOpen} aria-label={available ? `回顾${scene.title}` : `${label}\u2002尚未解锁`}>
         <span className="sar-roster-memory-icon">{available ? <Play size={15} weight="fill"/> : <LockKey size={15}/>}</span>
-        <span className="sar-roster-memory-title"><strong>{label}</strong><small>{completed ? `${formatDate(completed.at)} · 已收录` : preview ? '临时开放 · 测试回顾' : '尚未解锁'}</small></span>
+        <span className="sar-roster-memory-title"><strong>{label}</strong><small>{completed ? `${formatDate(completed.at)}\u2002已收录` : preview ? '临时开放\u2002测试回顾' : '尚未解锁'}</small></span>
         {scene.kind === 'event' && <span className="sar-roster-memory-rank">{'★'.repeat(scene.rank)}</span>}
     </button>;
 }

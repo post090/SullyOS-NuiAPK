@@ -454,7 +454,7 @@ export const FoodQuickLookupModal: React.FC<FoodQuickLookupModalProps> = ({
                                             <span>基准：{matchedItem.servingHint || (matchedItem.basis === '100g' ? '每100g' : '每1份')}</span>
                                         </div>
                                         <div className="text-[13.5px] font-bold mt-0.5" style={{ color: 'var(--lf-ink)' }}>
-                                            {matchedItem.brand ? `${matchedItem.brand} · ` : ''}{matchedItem.name}
+                                            {matchedItem.brand ? `${matchedItem.brand}\u2002` : ''}{matchedItem.name}
                                         </div>
                                     </div>
 
@@ -546,7 +546,7 @@ export const FoodQuickLookupModal: React.FC<FoodQuickLookupModalProps> = ({
                                                 style={{ background: 'var(--lf-card-alt)', border: '1px solid var(--lf-rule)' }}
                                             >
                                                 <span className="truncate font-medium" style={{ color: 'var(--lf-ink)' }}>
-                                                    {it.brand ? `${it.brand} · ` : ''}{it.name}
+                                                    {it.brand ? `${it.brand}\u2002` : ''}{it.name}
                                                 </span>
                                                 <span className="text-[10px] tabular-nums shrink-0" style={{ color: 'var(--lf-muted)' }}>
                                                     {it.barcode}
@@ -645,7 +645,7 @@ export const FoodQuickLookupModal: React.FC<FoodQuickLookupModalProps> = ({
                                                 </div>
                                                 {badges.length > 0 && (
                                                     <div className="text-[10px] mt-0.5 tabular-nums truncate" style={{ color: 'var(--lf-rose)' }}>
-                                                        {badges.join(' · ')}
+                                                        {badges.join('\u2002')}
                                                     </div>
                                                 )}
                                             </div>

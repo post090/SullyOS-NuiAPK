@@ -553,7 +553,7 @@ const MemoryRepairPortal: React.FC<MemoryRepairPortalProps> = ({
                                 <div className="memory-search-status">
                                     {searching
                                         ? '正在记忆库里寻找相近的痕迹……'
-                                        : `找到 ${searchResults.length} 条可修改的记忆 · 仅本地搜索`}
+                                        : `找到 ${searchResults.length} 条可修改的记忆\u2002仅本地搜索`}
                                 </div>
                                 {!searching && searchResults.map(item => (
                                     <button

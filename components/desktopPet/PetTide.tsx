@@ -134,7 +134,7 @@ export function TideName({name,expanded,click}:{name:string;expanded:boolean;cli
         <path fill="currentColor" d="M11 0Q43-1.8 76 0Q43 1.8 11 0M16 0Q23-7 31-5Q26 0 16 0M16 0Q24 5 28 4Q26 1 16 0M4-5Q4.4-.4 8 0Q4.4.4 4 5Q3.6.4 0 0Q3.6-.4 4-5"/>
         <circle fill="currentColor" cx="77" r="1.1"/>
     </svg>;
-    return <button type="button" className="pet-tide-name" aria-expanded={expanded} aria-label="试玩动作" title={name+' · 试玩动作'} onClick={click}>
+    return <button type="button" className="pet-tide-name" aria-expanded={expanded} aria-label="试玩动作" title={name+'\u2002试玩动作'} onClick={click}>
         {sprig}<strong>{name}</strong>{sprig}
     </button>;
 }
@@ -182,7 +182,7 @@ export function TideSlot({member,slot,focused,recalled,onSelect,onReplace}:{
     return <button type="button" className="pet-tide-slot"
         aria-label={member?(focused?'替换':'选择')+member.name:'邀请伙伴到第'+(slot+1)+'位'}
         aria-description={recalled?'已从屏幕收回':undefined}
-        title={member?(recalled?'已收回 · ':'')+(focused?'点按或长按替换桌宠':'点按选中，长按替换桌宠'):undefined}
+        title={member?(recalled?'已收回\u2002':'')+(focused?'点按或长按替换桌宠':'点按选中，长按替换桌宠'):undefined}
         data-selected={focused} aria-current={focused?'true':undefined}
         onContextMenu={e=>e.preventDefault()}
         onPointerDown={e=>{

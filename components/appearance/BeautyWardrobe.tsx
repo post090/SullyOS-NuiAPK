@@ -43,7 +43,7 @@ function WardrobeTile({ entry, onOpen, getUsage, ...actions }: WardrobeActions &
     <div className="wardrobe-cover" aria-hidden="true">
       {loaded ? <BeautyPresetPreview data={loaded.pack} compact/> : <span className="wardrobe-placeholder">{error ? '点按重试预览' : '预览载入中'}</span>}
     </div>
-    <strong>{entry.name}</strong>{usage&&<span className="wardrobe-usage">{usage}</span>}<span className="wardrobe-credit">{loaded ? `${originLabel(loaded.origin)}${loaded.origin.credit?' · '+loaded.origin.credit:''}${!canEditDecoration(loaded.origin)?' · 禁止二改':''}` : error ? '读取失败 · 可重试或删除' : '正在读取来源'}</span>
+    <strong>{entry.name}</strong>{usage&&<span className="wardrobe-usage">{usage}</span>}<span className="wardrobe-credit">{loaded ? `${originLabel(loaded.origin)}${loaded.origin.credit?'\u2002'+loaded.origin.credit:''}${!canEditDecoration(loaded.origin)?'\u2002禁止二改':''}` : error ? '读取失败，请重试或删除' : '正在读取来源'}</span>
   </button>{error&&<p className="wardrobe-credit" role="alert">{error}</p>}<CardActions entry={entry} origin={loaded?.origin} {...actions}/ >{loaded?.share && <BeautyRepoBadge share={loaded.share}/>}</article>;
 }
 
@@ -104,14 +104,14 @@ function WardrobeDetail({ entry, initial, onClose, onApply,onEdit,onExport,onSha
     <header><button type="button" disabled={starting} onClick={onClose} aria-label="返回我的装扮">‹</button><span>装扮预览</span>{loaded?.share ? <BeautyRepoBadge share={loaded.share}/> : <span className="wardrobe-detail-label" aria-hidden="true"/>}</header>
     <div className="wardrobe-detail-scroll">
       <div className="wardrobe-detail-stage">{loaded ? <BeautyPresetPreview data={loaded.pack}/> : error ? <div role="alert"><p>{error}</p><button onClick={() => setAttempt(v => v + 1)}>重新载入</button></div> : <p role="status">正在载入预览…</p>}</div>
-      <div className="wardrobe-detail-info"><h2 id="wardrobe-detail-title">{entry.name}</h2><p>{metadata ? `作者 · ${metadata.credit}` : '保存在这台设备上的装扮'}</p>
-        {loaded&&<p>{originLabel(loaded.origin)}{!canEditDecoration(loaded.origin)?' · 作者禁止二改，编辑已锁定':''}</p>}
+      <div className="wardrobe-detail-info"><h2 id="wardrobe-detail-title">{entry.name}</h2><p>{metadata ? `作者\u2002${metadata.credit}` : '保存在这台设备上的装扮'}</p>
+        {loaded&&<p>{originLabel(loaded.origin)}{!canEditDecoration(loaded.origin)?'，作者禁止二改':''}</p>}
         <CardActions entry={entry} origin={loaded?.origin} updateHints={updateHints} onEdit={onEdit?item=>{onClose();onEdit(item);}:undefined} onShare={onShare?item=>{onClose();onShare(item);}:undefined} onUpdate={onUpdate?item=>{onClose();onUpdate(item);}:undefined} onDelete={onDelete?item=>{onClose();onDelete(item);}:undefined}/>
         {entry.contents && <p>会应用：{entry.contents}。按作者提供的完整作品应用。</p>}
         {metadata && <details><summary>作者留言与使用规范</summary>
           {metadata.message && <p className="wardrobe-message">{metadata.message}</p>}
           <p>{metadata.allowRemix ? '允许二改' : '不允许二改'}&ensp;{metadata.allowRedistribute ? '允许二次传播' : '不允许二次传播'}</p>
-          <p>导出版本：{metadata.exportVersion}</p><p>Repo：{metadata.platforms.join('、')}{metadata.contact && ` · ${metadata.contact}`}</p>
+          <p>导出版本：{metadata.exportVersion}</p><p>Repo：{metadata.platforms.join('、')}{metadata.contact && `\u2002${metadata.contact}`}</p>
           <p>{metadata.bugFeedback === 'welcome' ? '欢迎反馈 Bug' : 'Bug 请自行修复处理'}</p>
         </details>}
       </div>

@@ -188,7 +188,7 @@ export const PetRosterPickerModal: React.FC<{
                                             <div className="pet-person">
                                                 <PetFigure char={c}/>
                                                 <div className="pet-person-meta">
-                                                    <b>{isSelfPet(c.id) && c.name!=='自己'?'自己 · '+c.name:c.name}</b>
+                                                    <b>{isSelfPet(c.id) && c.name!=='自己'?'自己\u2002'+c.name:c.name}</b>
                                                     <div className="pet-person-tags">
                                                         {isActive && <span className="pet-badge active">{activeIdx + 1}号出勤</span>}
                                                         {isVector ? (

@@ -854,7 +854,7 @@ const DreamTheater: React.FC<{ char: CharacterProfile; onExit: () => void }> = (
                             <div className="flex items-center justify-between mb-2.5">
                                 <span className="text-[10px] tracking-wider text-amber-200/80 font-semibold">🛠 指定梦境&ensp;仅本地测试</span>
                                 {forcedArchetype && (
-                                    <button onClick={() => setForcedArchetype(null)} className="text-[9px] text-white/40 underline active:scale-95">清除·改回自动</button>
+                                    <button onClick={() => setForcedArchetype(null)} className="text-[9px] text-white/40 underline active:scale-95">恢复自动选择</button>
                                 )}
                             </div>
                             <div className="grid grid-cols-3 gap-1.5">
@@ -872,7 +872,7 @@ const DreamTheater: React.FC<{ char: CharacterProfile; onExit: () => void }> = (
                                 })}
                             </div>
                             <p className="text-[9px] text-white/30 mt-2.5 leading-relaxed">
-                                勾一个则注入「管理员调试指令」，强制本次生成该原型（含隐藏·深眠）；不勾 = 模型自动选。
+                                勾一个则注入「管理员调试指令」，强制本次生成该原型（含隐藏的深眠原型）；不勾 = 模型自动选。
                             </p>
                         </div>
                     )}
@@ -1104,7 +1104,7 @@ const DreamTheater: React.FC<{ char: CharacterProfile; onExit: () => void }> = (
                                 <span className="text-[12px] text-white/80" style={{ fontFamily: SERIF }}>{THEMES[boxReveal.archetype].label}喵</span>
                             </div>
                             <button onClick={() => { setPhase('collection'); trackEvent('打开梦境盲盒收藏册'); }} className="mt-2 text-[11px] text-white/45 underline active:scale-95">
-                                {boxReveal.isNew ? '已收入收藏册 · 去看看' : '查看收藏册'}
+                                {boxReveal.isNew ? '已收藏，去看看' : '查看收藏册'}
                             </button>
                         </div>
                     )}

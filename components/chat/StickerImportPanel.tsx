@@ -364,7 +364,7 @@ export default function StickerImportPanel({
                     if (value !== createFolder) setDestination(value);
                     setSummary('');
                 }}>
-                    <option value="">{pasting ? '默认分组' : '按文件夹分组 · 仅自己使用'}</option>
+                    <option value="">{pasting ? '默认分组' : '按文件夹分组（仅自己使用）'}</option>
                     <option value={createFolder}>＋ 新建文件夹…</option>
                     {groups.map((g) => (
                         <option key={g.id} value={g.id}>
@@ -434,7 +434,7 @@ export default function StickerImportPanel({
                                             ? '已处理'
                                             : item.error ||
                                               (plan.duplicate
-                                                  ? '同名同图 · 跳过'
+                                                  ? '跳过同名同图'
                                                   : plan.name !== item.name
                                                     ? '保存为 ' + plan.name
                                                     : destination

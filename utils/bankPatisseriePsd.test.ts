@@ -197,7 +197,7 @@ describe('bankPatisseriePsd & patisserie pack integrity', () => {
             expect(lounge).toContain('Petit Patisse');
             expect(lounge).toContain('aria-label="草莓鲜奶"');
             expect(lounge).toContain('cake_s08_p02');
-            expect(lounge).toContain('✦ 刷新情报 · 40 币');
+            expect(lounge).toContain('✦ 刷新情报\u200240 币');
             expect(lounge).toContain('今日甜言');
             expect(lounge).toContain('MOCHI SHIFT DIARY');
             expect(lounge).toContain('昨日收支与备料单');
@@ -237,7 +237,7 @@ describe('bankPatisseriePsd & patisserie pack integrity', () => {
             const manageHtml = renderToStaticMarkup(
                 React.createElement(BankGameMenu, { ...menuProps, room: false }),
             );
-            expect(manageHtml).toContain('云朵甜盒 · 使用中');
+            expect(manageHtml).toContain('云朵甜盒\u2002使用中');
             expect(manageHtml).toContain('进入团子休息室');
             expect(manageHtml).not.toMatch(/undefined|NaN/);
 

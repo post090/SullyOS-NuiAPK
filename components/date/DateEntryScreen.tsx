@@ -102,7 +102,7 @@ export default function DateEntryScreen({ char, experience, onExperienceChange, 
                     <button className="date-entry__confirm" type="button" onClick={() => void confirm()} disabled={entering} aria-label="确认进入见面">
                         <span aria-hidden="true">◇</span><span>{entering ? '正在进入…' : '确认进入'}</span><span aria-hidden="true">◇</span>
                     </button>
-                    <p aria-live="polite">{error || `已选择 · ${current.label}`}</p>
+                    <p aria-live="polite">{error || `已选择\u2002${current.label}`}</p>
                 </div>
                 <footer className="date-entry__controls">
                     <DateExperiencePicker compact dark char={char} value={experience} presets={char.dateExtraPresets} onChange={onExperienceChange} />

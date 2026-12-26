@@ -54,7 +54,7 @@ export default function FriendFeedPostDetail({post,characters,user,onComment,onP
         <article className="ff-detail-original"><header><button onClick={()=>onProfile(post.authorId,post.accountId)} aria-label={`查看${name}的主页`}>
             <FriendFeedAvatar name={name} avatar={post.accountId&&post.accountId!=='main'?undefined:post.authorId==='user'?user.avatar:author?.avatar||(post.authorId.startsWith('weibo:')||post.authorKind==='external'?post.source?.authorAvatar:undefined)}/><strong>{name}</strong></button>
             <time>{new Date(post.createdAt).toLocaleString('zh-CN')}</time></header>
-            {!!post.accountTags?.length&&<small className="ff-account-tags">{post.accountTags.map(t=>'#'+t).join(' · ')}</small>}
+            {!!post.accountTags?.length&&<small className="ff-account-tags">{post.accountTags.map(t=>'#'+t).join('\u2002')}</small>}
             <p data-pet-public-excerpt={post.authorKind==='external' ? '' : undefined}>{post.text}</p>
             {post.source&&!post.synced&&post.source.text!==post.text&&<blockquote><strong>{post.source.author}</strong><p>{post.source.text}</p></blockquote>}
             {!!friendPostMediaCount(post)&&<FriendFeedImages images={friendPostImages(post)} imageCards={post.imageCards}/>}

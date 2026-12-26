@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { STOP_TAP_GRACE_MS, beginGroupRound, endGroupRound, notifyGroupMessagesSaved, stopGroupRound, subscribeGroupMessages } from './roundRegistry';
+import { STOP_TAP_GRACE_MS, abortGroupRound, beginGroupRound, endGroupRound, notifyGroupMessagesSaved, stopGroupRound, subscribeGroupMessages } from './roundRegistry';
 
 describe('群聊一轮的停止', () => {
     let abort: AbortController | undefined;
@@ -9,6 +9,12 @@ describe('群聊一轮的停止', () => {
         abort = beginGroupRound('g1', 1000);
         expect(stopGroupRound('g1', 1000 + 120)).toBe(false);
         expect(abort.signal.aborted).toBe(false);
+    });
+
+    it('确认解散时立即停止，不误判为双击', () => {
+        abort = beginGroupRound('g1');
+        abortGroupRound('g1');
+        expect(abort.signal.aborted).toBe(true);
     });
 
     it('过了这一瞬间再点就停', () => {

@@ -547,7 +547,7 @@ ${chapterText.substring(0, 200000)}
             >
                 <div className="h-16 flex items-center justify-between px-4 pt-2">
                     <BackButton onClick={onBack} className={activeTheme.text} />
-                    <button type="button" title="编辑设定" aria-label={`编辑设定 · ${activeBook.title}`} className="flex min-w-0 flex-col items-center py-1 px-2 active:opacity-70 transition-opacity" onClick={onOpenSettings}>
+                    <button type="button" title="编辑设定" aria-label={`编辑设定\u2002${activeBook.title}`} className="flex min-w-0 flex-col items-center py-1 px-2 active:opacity-70 transition-opacity" onClick={onOpenSettings}>
                         <span className={`flex items-center gap-1 max-w-full font-bold text-base ${activeTheme.text}`}>
                             <span className="truncate max-w-[150px]">{activeBook.title}</span>
                             <PencilSimple size={15} className="shrink-0" />

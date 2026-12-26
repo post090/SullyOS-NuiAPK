@@ -142,7 +142,7 @@ const ModuleDetail: React.FC<{
                     <span>{inventoryMode ? <><MagicWand size={17} weight="fill" />{targetName ? `装载给 ${targetName}` : '选择装载对象'}</> : <><ShoppingBag size={17} weight="fill" />{busy?'正在保存…':balance<quote.price?'鳞币不足':'购买模块'}</>}</span>
                     <span>{inventoryMode ? '消耗 1 枚' : `${quote.price} 鳞币`}</span>
                 </button>
-                <div className="sar-module-detail__owned">当前持有 {owned} 枚&ensp;{inventoryMode ? '角色端持续 10 次成功互动' : `余额 ${balance} 鳞币 · 购买后收入模块袋`}</div>
+                <div className="sar-module-detail__owned">当前持有 {owned} 枚&ensp;{inventoryMode ? '角色端持续 10 次成功互动' : `余额 ${balance} 鳞币\u2002购买后收入模块袋`}</div>
                 {error&&<p role="alert" className="sar-module-detail__owned">{error}</p>}
             </section>
         </div>
@@ -396,7 +396,7 @@ export const SARModuleShopOverlay: React.FC<{
             <style>{`.sar-module-buy{min-height:48px;font-size:13px}.sar-module-buy span:last-child{font:500 13px/1.4 system-ui,sans-serif;color:inherit}.sar-module-buy:disabled{opacity:.48;cursor:not-allowed}.sar-module-detail__owned{font-size:11px;line-height:1.8;color:#b0c1ba}.sar-module-original{font-size:10px;opacity:.58;margin-right:2px}.sar-module-discount{display:flex;gap:9px;align-items:flex-start;margin:14px 0;padding:11px 12px;border:1px solid rgba(199,164,112,.24);border-radius:10px;background:rgba(185,142,83,.07);color:#dbc39e}.sar-module-discount svg{flex-shrink:0;margin-top:3px}.sar-module-discount b{display:block;font-size:12px;font-weight:600;line-height:1.6}.sar-module-discount span{display:block;font-size:11px;line-height:1.7;color:inherit;opacity:.82}`}</style>
             <header className="sar-module-shop__header" data-statusbar-tone="light" style={{ paddingTop: SAFE_TOP, height: `calc(58px + ${SAFE_TOP})` }}>
                 <button type="button" className="sar-module-shop__back" onClick={onClose} aria-label={capturedTarget ? '放开角色并返回' : '离开模块商店'}><CaretLeft size={18} /></button>
-                <div className="sar-module-shop__title"><small>{capturedTarget ? 'SAR · FIELD LOADOUT' : 'SAR · MODULE COUNTER'}</small><h1>{capturedTarget ? '现场装载' : '模块商店'}</h1></div>
+                <div className="sar-module-shop__title"><small>{capturedTarget ? 'SAR\u2002FIELD LOADOUT' : 'SAR\u2002MODULE COUNTER'}</small><h1>{capturedTarget ? '现场装载' : '模块商店'}</h1></div>
                 <div className="sar-module-shop__currency">{capturedTarget ? ownedTotal : balance}<span>{capturedTarget ? '袋中模块' : '鳞币'}</span></div>
                 <SARFacilityGuide facility="modules" auto={!capturedTarget}/>
             </header>
@@ -537,7 +537,7 @@ export const SARModuleShopOverlay: React.FC<{
                                                             ? <TokenImg value={character.avatar} alt={character.name} />
                                                             : <span className="sar-module-target__fallback"><UserCircle size={18} /></span>}
                                                         <div><b>{character.name}</b><span>{character.vrState?.sarModule
-                                                            ? `${character.vrState.sarModule.moduleTitle} · ${character.vrState.sarModule.phase === 'active' ? `余 ${character.vrState.sarModule.remainingTurns} 回合` : `稳定 ${character.vrState.sarModule.afterglowTurns}/3`}`
+                                                            ? `${character.vrState.sarModule.moduleTitle}\u2002${character.vrState.sarModule.phase === 'active' ? `余 ${character.vrState.sarModule.remainingTurns} 回合` : `稳定 ${character.vrState.sarModule.afterglowTurns}/3`}`
                                                             : character.vrState?.currentRoom === 'sar' ? '正在 SAR' : '已接入彼方'}</span></div>
                                                     </button>
                                                 ))}

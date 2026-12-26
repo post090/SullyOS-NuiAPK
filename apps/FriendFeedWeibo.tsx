@@ -115,7 +115,7 @@ export function FriendFeedWeiboTimeline({feed,circleId,onConnect,showConnectionL
     return <details open className="friend-feed-profile-controls ff-disclosure"><summary><span>微博同步</span><small>{feed.syncLimit||50} 条</small><CaretDown size={16} aria-hidden="true"/></summary>
         <div className="ff-disclosure-body">
         <label className="ff-setting-field">微博首页模式<select aria-label="微博首页模式" value={resolveFriendFeedSettings(feed.settings).weiboHomeMode} disabled={busy} onChange={e=>void run(()=>saveWeiboHomeMode(e.target.value==='latest'?'latest':'default'))}>
-            <option value="default">默认关注 · 刷新换一批</option><option value="latest">最新关注 · 按时间排序</option></select></label>
+            <option value="default">默认关注（刷新后换一批）</option><option value="latest">最新关注（按时间排序）</option></select></label>
         <p>默认关注保留微博推荐顺序，刷新重新读取一批；最新关注读取按时间排列的关注动态。独立「微博首页」保留所选顺序，混合动态仍按发布时间展示。</p>
         <p>模式只影响微博读取与展示，不改变角色阅读授权。第一次同步和翻历史不会通知角色。</p>
         {showConnectionLink&&<button className="ff-settings-navigation" type="button" onClick={onConnect}><LinkSimple size={18} aria-hidden="true"/><span>管理微博连接<small>使用系统设置中的网络代理</small></span><ArrowRight size={17} aria-hidden="true"/></button>}

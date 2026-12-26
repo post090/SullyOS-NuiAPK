@@ -800,7 +800,7 @@ const ActiveMsg2SettingsModal: React.FC<ActiveMsg2SettingsModalProps> = ({
     <Panel
       isOpen={isOpen}
       hidden={fullPage && pacingOpen}
-      title={taskEditorOpen ? (editingTaskUuid ? '编辑定时任务' : '手动安排消息') : fullPage ? `${char.name} · 主动消息` : '主动消息 2.0'}
+      title={taskEditorOpen ? (editingTaskUuid ? '编辑定时任务' : '手动安排消息') : fullPage ? `${char.name}\u2002主动消息` : '主动消息 2.0'}
       onClose={() => { if (isSubmitting) return; if (taskEditorOpen) closeTaskEditor(); else onClose(); }}
       footer={footerSubmit ? (
         <button
@@ -871,7 +871,7 @@ const ActiveMsg2SettingsModal: React.FC<ActiveMsg2SettingsModalProps> = ({
             要求用户显式确认已知时间错乱风险才放行，存量已开未确认的也在此引导处理。 */}
         {!enabled && timeAwareConfirmOpen && isChatTimeAwarenessOff(char) ? (
           <div role="region" aria-label="时间感知冲突确认" className={`${CALLOUT_WARNING_CLASS} space-y-2.5`}>
-            <div className="font-bold">当前角色已关闭「聊天 · 时间感知强化」</div>
+            <div className="font-bold">当前角色已关闭「聊天时间感知强化」</div>
             <p>
               主动消息 2.0 固定按现实时间（或角色时区）定时触发、读取当日作息并安排后续联系，无法跟随架空剧情里的虚拟时段推进。强行开启后，可能出现早晚问候、作息状态与剧情时间错乱等问题。
             </p>
@@ -901,7 +901,7 @@ const ActiveMsg2SettingsModal: React.FC<ActiveMsg2SettingsModalProps> = ({
             </div>
           ) : (
             <div role="region" aria-label="时间感知冲突提示" className={`${CALLOUT_WARNING_CLASS} space-y-2.5`}>
-              <div className="font-bold">当前角色已关闭「聊天 · 时间感知强化」</div>
+              <div className="font-bold">当前角色已关闭「聊天时间感知强化」</div>
               <p>
                 主动消息 2.0 固定按现实时间（或角色时区）定时触发、读取当日作息并安排后续联系，无法跟随架空剧情时段，容易出现早晚问候或作息错乱。建议停用主动消息 2.0。
               </p>

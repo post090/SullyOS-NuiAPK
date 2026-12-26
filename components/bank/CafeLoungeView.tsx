@@ -799,7 +799,7 @@ export default function CafeLoungeView({
                                         </p>
                                     )}
                                     <p className="cafe-slip-note">
-                                        当日记收入或支出即领 24 币 · 备料参考额取近两周支出中位数 ×1.25 封顶，省下正差自动存入首个未完成心愿罐。
+                                        当日记收入或支出即领 24 币&ensp;备料参考额取近两周支出中位数 ×1.25 封顶，省下正差自动存入首个未完成心愿罐。
                                     </p>
                                 </div>
                             )}
@@ -812,7 +812,7 @@ export default function CafeLoungeView({
                         <div>
                             <small className="cafe-kicker">
                                 💬 门廊留言簿&ensp;客人情报志
-                                {guestbook.length > 0 ? ` · 共 ${guestbook.length} 条` : ''}
+                                {guestbook.length > 0 ? `\u2002共 ${guestbook.length} 条` : ''}
                             </small>
                             <h2>门廊留言簿</h2>
                             <p>
@@ -827,7 +827,7 @@ export default function CafeLoungeView({
                         >
                             {guestbookBusy
                                 ? '✦ AI 生成客评中…'
-                                : `✦ 刷新情报 · ${guestbookRefreshCost} 币`}
+                                : `✦ 刷新情报\u2002${guestbookRefreshCost} 币`}
                         </button>
                     </div>
                     {characters.length === 0 ? (

@@ -79,7 +79,7 @@ const CharRecentPage: React.FC<Props> = ({ charId, charName, onBack, onOpenPlaye
                       {s.name}
                     </div>
                     <div className="text-[11px] truncate mt-0.5" style={{ color: C.muted }}>
-                      {s.artists}{s.album ? ` · ${s.album}` : ''}
+                      {s.artists}{s.album ? `\u2002${s.album}` : ''}
                     </div>
                   </div>
                 </button>

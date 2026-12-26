@@ -33,7 +33,7 @@ function HolidayGift({ holiday, npc, reward, onClose, onSellFish }: Props & { re
             {dinosaur ? <FishArt speciesId={christmas ? 'christmas-dinosaur' : 'halloween-dinosaur'} size={112}/>
                 : christmas ? <ChristmasTicket/> : <HalloweenCandyArt id={reward} size={80}/>}
             <p>收到{name}！</p>
-            <small>{dinosaur ? '已收入收藏册，也可以带去恐龙箱庭。' : christmas ? '发车时间 · 等你坐好' : '已收入收藏册 · 万圣节'}</small>
+            <small>{dinosaur ? '已收入收藏册，也可以带去恐龙箱庭。' : christmas ? '发车时间\u2002等你坐好' : '已收入收藏册\u2002万圣节'}</small>
         </>}
         <div className="kanata-reward-actions">
             <button type="button" onClick={onClose}>收好</button>

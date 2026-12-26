@@ -240,7 +240,7 @@ export default function PersonalTodoModule({ allTasks, day, onSelectDay }: { all
                         className="text-[11.5px] font-bold px-2.5 py-0.5"
                         style={{ color: ACCENT }}
                     >
-                        {day}{day !== today ? ' · 回今天' : ' · 今日'}
+                        {day}{day !== today ? '\u2002回今天' : '\u2002今日'}
                     </button>
                     <button
                         type="button"

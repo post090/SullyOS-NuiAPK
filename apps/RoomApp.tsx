@@ -2042,7 +2042,7 @@ ${!shouldGenerateTodo ? `(系统: 今日待办已存在，无需生成，请忽�
                 <div className="space-y-4">
                     <div className="bg-slate-50 border border-slate-100 rounded-lg px-3 py-2.5">
                         <p className="text-sm font-bold text-slate-700">这里看起来空空的，Sully 来给你推销两款样板房：</p>
-                        <p className="text-[10px] text-slate-400 leading-relaxed mt-1">样板房收纳在「家具超市 · 样板房」里，可以再次选择并二次调整。</p>
+                        <p className="text-[10px] text-slate-400 leading-relaxed mt-1">可在「家具超市 → 样板房」再次选择和调整。</p>
                     </div>
                     <div className="grid grid-cols-2 gap-3">
                         {BUILTIN_ROOM_TEMPLATES.map(template => renderTemplateButton(template, chooseSampleRoom, sampleRoomLoadingId === template.id ? '导入中...' : '点我套用'))}
@@ -2625,7 +2625,7 @@ ${!shouldGenerateTodo ? `(系统: 今日待办已存在，无需生成，请忽�
                             {typeof pendingImport.description === 'string' && pendingImport.description && (
                                 <p className="text-[11px] text-slate-400 mt-1 leading-relaxed">{pendingImport.description}</p>
                             )}
-                            <p className="text-[10px] text-slate-400 mt-1.5">共 {pendingImport.items.length} 件物品{pendingImport.room?.wallImage || pendingImport.room?.floorImage ? ' · 含墙面/地板' : ''}</p>
+                            <p className="text-[10px] text-slate-400 mt-1.5">共 {pendingImport.items.length} 件物品{pendingImport.room?.wallImage || pendingImport.room?.floorImage ? '\u2002含墙面/地板' : ''}</p>
                         </div>
                         <div className="bg-sky-50 border border-sky-100 rounded-xl px-3 py-2.5 text-[10px] text-sky-700 leading-relaxed">
                             <b>替换</b>：清掉现有家具，按样板房原样复原（含墙面/地板）。

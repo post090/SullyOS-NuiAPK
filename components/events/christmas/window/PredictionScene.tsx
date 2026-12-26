@@ -79,7 +79,7 @@ export function PredictionScene({t,name,onEdit,onFinish}:Props){
                 {card.retort?.trim()&&<p>我把胸牌翻过来给你戴好。「现在你是我。刚才那句得算我说的了。」</p>}
             </details>
             <button type="button" className="wn-btn primary" data-act="next-guess" onClick={()=>onFinish({place:card.place,guess,answer,hit,retort:card.retort})}>
-                {num<count?'再猜一封 · '+placeNames[stops(t)[num]]:'收好回信，听第二次钟声'}</button>
+                {num<count?'再猜一封\u2002'+placeNames[stops(t)[num]]:'收好回信，听第二次钟声'}</button>
         </>}
     </section>
 }

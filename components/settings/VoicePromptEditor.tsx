@@ -23,7 +23,7 @@ export default function VoicePromptEditor({ title, hint, value, template, onChan
           onChange={event => onChange(event.target.value)} onBlur={onBlur}
           className={`${FIELD_CLASS} resize-y font-mono leading-relaxed`} />
         <div className="mx-1 flex flex-wrap items-center justify-between gap-2 text-xs">
-          <span className="text-slate-500">{value.trim() ? `已自定义 · ${value.length} 字` : '使用内置默认'}</span>
+          <span className="text-slate-500">{value.trim() ? `已自定义\u2002${value.length} 字` : '使用内置默认'}</span>
           <div className="flex gap-4">
             <button type="button" onClick={() => onApply(template)} className="font-semibold text-primary-text">载入默认模板</button>
             <button type="button" onClick={() => onApply('')} disabled={!value.trim()}

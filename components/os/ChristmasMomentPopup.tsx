@@ -75,14 +75,14 @@ export const ChristmasMomentPopup = React.memo(function ChristmasMomentPopup({
 
                 <div className="xmas-moment-body">
                     <div className="xmas-moment-date">
-                        <span>{isChristmasDay ? '圣诞节 · 限定时光' : '平安夜 · 限定时光'}</span>
-                        <time>{isChristmasDay ? '2026 · 12 · 25' : '2026 · 12 · 24'}</time>
+                        <span>{isChristmasDay ? '圣诞节\u2002限定时光' : '平安夜\u2002限定时光'}</span>
+                        <time>{isChristmasDay ? '2026.12.25' : '2026.12.24'}</time>
                     </div>
 
                     <h2 id={titleId}>{isChristmasDay ? '圣诞夜，好像有人在找你' : '圣诞前夕，好像有人在找你'}</h2>
 
                     <p id={descId} className="xmas-moment-copy">
-                        怪奇圣诞夜市亮灯了，零点前的最后五分钟还留着位子。去「特别时光 · 第五分钟」，选一位此刻想见的人赴约吧。
+                        怪奇圣诞夜市亮灯了，零点前的最后五分钟还留着位子。去「特别时光 → 第五分钟」，选一位此刻想见的人赴约吧。
                     </p>
                 </div>
 

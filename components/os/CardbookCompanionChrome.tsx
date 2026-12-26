@@ -80,7 +80,7 @@ const CardbookCompanionChrome: React.FC<CardbookCompanionChromeProps> = ({
       <button type="button" className="cardbook-route pointer-events-auto" onClick={openCharacterSchedule}>
         <span>今日卡面&ensp;CURRENT ROUTE</span>
         <strong>{currentScheduleSlot?.activity || '尚未安排行程'}</strong>
-        <small>{currentScheduleSlot ? `${currentScheduleSlot.startTime}${currentScheduleSlot.location ? ` · ${currentScheduleSlot.location}` : ''}` : '翻开角色今天的事件流'}</small>
+        <small>{currentScheduleSlot ? `${currentScheduleSlot.startTime}${currentScheduleSlot.location ? `\u2002${currentScheduleSlot.location}` : ''}` : '翻开角色今天的事件流'}</small>
         <Sparkle weight="fill" />
       </button>
 

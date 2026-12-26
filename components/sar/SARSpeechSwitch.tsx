@@ -7,7 +7,7 @@ export function SARSpeechSwitch({ truth, onToggle, moduleTitle, className = '' }
 }) {
     return <button type="button" className={`sar-speech-switch control-panel ${className}`} data-sar-view={truth ? 'truth' : 'surface'}
         aria-label={truth ? '显示污染台词' : '查看原台词'} aria-pressed={truth}
-        title={`${moduleTitle || '临时模块'} · 当前${truth ? '原台词' : '污染台词'}`}
+        title={`${moduleTitle || '临时模块'}\u2002当前${truth ? '原台词' : '污染台词'}`}
         onPointerDown={event => event.stopPropagation()} onTouchStart={event => event.stopPropagation()}
         onClick={event => { event.stopPropagation(); event.preventDefault(); onToggle(); }}>
         <Cpu size={13}/><strong>{truth ? '原台词' : '污染台词'}</strong><ArrowsLeftRight size={11}/>

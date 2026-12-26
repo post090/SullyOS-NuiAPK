@@ -162,7 +162,7 @@ const AlbumDetailPage: React.FC<Props> = ({ album, onBack, onOpenPlayer, onOpenA
                       onOpenArtist={onOpenArtist}
                     />
                   ) : '未知歌手'}
-                  {year ? ` · ${year}` : ''}
+                  {year ? `\u2002${year}` : ''}
                 </div>
                 <div className="flex items-center gap-1.5 mt-1.5">
                   <span className="text-[11px] px-2 py-0.5 rounded-full shizuku-glass" style={{ color: C.primary }}>
@@ -256,7 +256,7 @@ const AlbumDetailPage: React.FC<Props> = ({ album, onBack, onOpenPlayer, onOpenA
               <span className="inline-block w-3 h-3 border-2 rounded-full animate-spin align-middle"
                 style={{ borderColor: `${C.faint}40`, borderTopColor: C.primary }} />
               <span className="ml-2 align-middle">
-                {fromCache ? '已显示上次的曲目 · 正在同步最新…' : '加载专辑中…'}
+                {fromCache ? '正在更新曲目…' : '加载专辑中…'}
               </span>
             </div>
           )}

@@ -413,7 +413,7 @@ const PersonaSim: React.FC<Props> = ({ targetChar, onExit, openLifeLog, sim, onS
                         ))}
                     </div>
                     <p className="text-[11px] text-white/35 mb-4 px-1">
-                        {mode === 'daily' ? '体验 TA 某个普通日子的生活 · 生活感与陪伴' : '体验 TA 人生中的某个特殊事件 · 情绪张力'}
+                        {mode === 'daily' ? '体验 TA 某个普通日子的生活\u2002生活感与陪伴' : '体验 TA 人生中的某个特殊事件\u2002情绪张力'}
                     </p>
 
                     {/* 你的存在感（这一天里"你"占多少分量） */}
@@ -1091,7 +1091,7 @@ export const LifeLog: React.FC<{
                         </div>
                         <div className="text-[15px] font-light text-white mb-1.5" style={{ fontFamily: "'Shippori Mincho','Noto Sans SC',serif" }}>{log.title}</div>
                         {!canResumePersonaSim(log) && log.ending && <div className="text-[10px] text-white/40 mb-1.5">结局&ensp;{log.ending}</div>}
-                        <p className="text-[12.5px] text-white/60 leading-relaxed" style={{ fontFamily: "'Shippori Mincho','Noto Sans SC',serif" }}>{canResumePersonaSim(log) ? `未看完 · 停在第 ${getPersonaSimBeatIndex(log) + 1} / ${log.script!.beats.length} 段` : log.summary}</p>
+                        <p className="text-[12.5px] text-white/60 leading-relaxed" style={{ fontFamily: "'Shippori Mincho','Noto Sans SC',serif" }}>{canResumePersonaSim(log) ? `上次看到第 ${getPersonaSimBeatIndex(log) + 1} / ${log.script!.beats.length} 段` : log.summary}</p>
                         <div className="flex flex-wrap items-center justify-between mt-3 gap-2">
                             {log.buff?.label ? (
                                 <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-[10px]" style={{ borderColor: `${log.buff.color || ACCENT}55`, color: 'rgba(255,255,255,0.8)', background: `${log.buff.color || ACCENT}14` }}>

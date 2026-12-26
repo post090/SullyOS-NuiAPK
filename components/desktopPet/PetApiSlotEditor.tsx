@@ -48,7 +48,7 @@ export default function PetApiSlotEditor({value,presets,onCommit}:{value:Value|n
             {value:'',name:'跟随角色或全局',icon:<Globe weight="duotone"/>},
             {value:'custom',name:'自定义接口',icon:<PlugsConnected weight="duotone"/>},
             ...(mode && mode!=='custom' && !presets.some(p=>p.id===mode)
-                ? [{value:mode,name:'已移除的预设 · 使用快照',icon:<BookmarkSimple weight="duotone"/>}]:[]),
+                ? [{value:mode,name:'预设已移除，沿用保存的配置',icon:<BookmarkSimple weight="duotone"/>}]:[]),
             ...presets.map(p=>({value:p.id,name:p.name,icon:<BookmarkSimple weight="duotone"/>})),
         ]}/>
         {mode==='custom' && <div>

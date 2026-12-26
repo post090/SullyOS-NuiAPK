@@ -117,13 +117,13 @@ const ChristmasEventCardView: React.FC<{
                 {keepsakes.length > 0 && (
                     <div className="xmas-chat-card__keepsakes">
                         {keepsakes.map((item, idx) => (
-                            <span key={`${item}-${idx}`}>{item === card.keptLabel ? `烛光里 · ${item}` : item}</span>
+                            <span key={`${item}-${idx}`}>{item === card.keptLabel ? `烛光里\u2002${item}` : item}</span>
                         ))}
                     </div>
                 )}
 
                 <div className="xmas-chat-card__footer">
-                    <span>{card.endingTitle ? `卡牌故事 · 《${card.endingTitle}》` : '两盏烛火并排亮着 · 已记入共同记忆'}</span>
+                    <span>{card.endingTitle ? `卡牌故事\u2002《${card.endingTitle}》` : '两盏烛火并排亮着\u2002已记入共同记忆'}</span>
                 </div>
             </div>
         </div>

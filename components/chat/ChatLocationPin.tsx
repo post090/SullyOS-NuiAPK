@@ -57,7 +57,7 @@ function LocationDetails({ result, pending, refreshed, busy, onRefresh, onClose 
         <section>
             <h2><MapPin size={19} aria-hidden="true" />本轮定位</h2>
             <p role="status">{pending ? '正在定位…' : result?.description || '本轮未取得位置。'}</p>
-            {result?.kind === 'place' && result.attribution && <small>Geoapify · © OpenStreetMap contributors</small>}
+            {result?.kind === 'place' && result.attribution && <small>Geoapify&ensp;© OpenStreetMap contributors</small>}
             {refreshed && <small>下轮回复将使用这次位置。</small>}
             <LocationPinPreference />
             <div className="chat-location-actions">

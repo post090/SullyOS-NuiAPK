@@ -711,7 +711,7 @@ const MemoryWaterlineEditor: React.FC<{
                                     <span style={{ display: 'block', fontSize: 10, fontWeight: 800 }}>{WATERLINE_PRESET_COPY[preset].label}</span>
                                     <span style={{ display: 'block', marginTop: 2, fontSize: 9, opacity: 0.72 }}>
                                         {presetNumbers
-                                            ? `最近 ${presetNumbers.hotZoneSize} · 攒 ${presetNumbers.bufferThreshold}`
+                                            ? `最近 ${presetNumbers.hotZoneSize}\u2002攒 ${presetNumbers.bufferThreshold}`
                                             : WATERLINE_PRESET_COPY[preset].short}
                                     </span>
                                 </button>
@@ -2677,7 +2677,7 @@ export default function MemoryPalaceApp() {
                 title: `导入 ${totalNodes} 条记忆？`,
                 message: (
                     <span className="whitespace-pre-line">
-                        {`即将把文件里的 ${totalNodes} 条记忆合并进【${char.name}】的记忆宫殿。\n\n· 不会覆盖现有记忆，是追加合并（重复导入会得到多份副本）。\n${hadVectors ? '· 文件含向量，将一并导入。' : '· 文件不含向量，导入后这些记忆需重建向量才能被语义检索。'}`}
+                        {`即将把文件里的 ${totalNodes} 条记忆合并进【${char.name}】的记忆宫殿。\n\n原有记忆会保留，重复导入会产生副本。\n${hadVectors ? '文件中的向量也会导入。' : '文件不含向量，需重建向量后才能按语义检索。'}`}
                     </span>
                 ),
                 confirmText: '导入合并',
@@ -3084,7 +3084,7 @@ export default function MemoryPalaceApp() {
                                                                 overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
                                                             }}
                                                         >
-                                                            七房间空间模型 · 向量检索
+                                                            七个记忆房间，按语义检索
                                                         </div>
                                                     </div>
                                                 </div>
@@ -3165,7 +3165,7 @@ export default function MemoryPalaceApp() {
                                                         >
                                                             {syncing
                                                                 ? autoArchiveSyncProgress || '追平中...'
-                                                                : '自动归档 · 推水位线 · 隐藏已总结'}
+                                                                : '自动归档并推进归档位置，隐藏已总结消息'}
                                                         </div>
                                                     </div>
                                                 </div>
@@ -3602,10 +3602,10 @@ export default function MemoryPalaceApp() {
                         <Icon name="settings" size={28} />
                     </div>
                     <div style={{ fontSize: 16, fontWeight: 700 }}>
-                        {isGlobal ? '记忆宫殿 · 全局配置' : `${char?.name ?? ''} 的记忆设置`}
+                        {isGlobal ? '记忆宫殿全局设置' : `${char?.name ?? ''} 的记忆设置`}
                     </div>
                     <div style={{ fontSize: 12, color: '#9ca3af', marginTop: 4 }}>
-                        {isGlobal ? '所有角色共用同一套 API · 与角色无关' : '仅对当前角色生效'}
+                        {isGlobal ? '所有角色共用这套 API' : '仅对当前角色生效'}
                     </div>
                 </div>
 
@@ -4982,7 +4982,7 @@ export default function MemoryPalaceApp() {
                                 <div style={{ fontSize: 17, fontWeight: 800, color: '#0f172a', marginTop: 4 }}>手动总结完成</div>
                                 <div style={{ fontSize: 11, color: '#94a3b8', marginTop: 4 }}>
                                     新增 {rangeResultData.stored} 条&ensp;去重跳过 {rangeResultData.skipped} 条
-                                    {rangeResultData.batches.length > 1 && ` · ${rangeResultData.batches.length} 批`}
+                                    {rangeResultData.batches.length > 1 && `\u2002${rangeResultData.batches.length} 批`}
                                     {'\u2002'}处理 {rangeResultData.processedMessages} 条消息
                                 </div>
                                 <div style={{ fontSize: 10, color: '#16a34a', marginTop: 2 }}>未改动水位线，与全自动记忆互不干扰</div>
@@ -6884,11 +6884,11 @@ export default function MemoryPalaceApp() {
                                             <span>事件盒：<b>{currentBox.name || '未命名'}</b></span>
                                         </span>
                                         {currentBox.tags.length > 0 && (
-                                            <span style={{ color: '#6366f1', fontSize: 10 }}> 〈{currentBox.tags.slice(0, 4).join(' · ')}〉</span>
+                                            <span style={{ color: '#6366f1', fontSize: 10 }}> 〈{currentBox.tags.slice(0, 4).join('\u2002')}〉</span>
                                         )}
                                         <span style={{ color: '#6b7280', fontSize: 10 }}>
                                             {' '}&ensp;近期 {currentBox.liveMemoryIds.length}&ensp;已合入总结 {currentBox.archivedMemoryIds.length}
-                                            {currentBox.compressionCount > 0 && ` · 压缩过 ${currentBox.compressionCount} 次`}
+                                            {currentBox.compressionCount > 0 && `\u2002压缩过 ${currentBox.compressionCount} 次`}
                                         </span>
                                     </div>
                                 )}

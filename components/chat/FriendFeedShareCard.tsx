@@ -22,7 +22,7 @@ export default function FriendFeedShareCard({share}:{share:FriendFeedShareSnapsh
     const source=share.source?.platform==='weibo'?'微博':'哔哔';
     return <details className="sully-chat-card-face friend-feed-share-card">
         <summary><div className="ff-share-card-copy"><small>{source}&ensp;{share.authorName}</small><p>{share.text||share.imageCards?.[0]?.caption||'配图'}</p>
-            <span><ChatCircle size={13}/>{share.comments.length} 条讨论{share.originalComments.length>0&&` · ${share.originalComments.length} 条原评论`}<ArrowUpRight size={14}/></span></div>
+            <span><ChatCircle size={13}/>{share.comments.length} 条讨论{share.originalComments.length>0&&`\u2002${share.originalComments.length} 条原评论`}<ArrowUpRight size={14}/></span></div>
             {coverValue&&<TokenImg alt="分享帖子的封面" referrerPolicy="no-referrer" loading="lazy" value={coverValue} onError={()=>setFailed(n=>n+1)}/>}
         </summary>
         <div className="ff-share-card-expanded"><p>{share.text}</p>

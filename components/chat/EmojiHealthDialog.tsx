@@ -54,7 +54,7 @@ export default function EmojiHealthDialog({ emojis, onClose, onRemove, onRefresh
         <div className="space-y-3 text-sm leading-relaxed text-slate-600">
             <p>检查当前用户的全部分类，含其他角色的专属分类。</p>
             {!report ? <div role="status">正在检查 {progress} / {emojis.length} 张…</div> : <>
-                <p role="status">{message || `可用 ${report.usable.length} 张 · 可清理 ${problemCount} 张 · 待重试 ${report.unknown.length} 张`}</p>
+                <p role="status">{message || `可用 ${report.usable.length} 张\u2002可清理 ${problemCount} 张\u2002待重试 ${report.unknown.length} 张`}</p>
                 {!!report.missing.length && <details open>
                     <summary className="font-medium text-slate-800">确认失效（{report.missing.length}）</summary>
                     <p className="mt-1 break-words">{report.missing.map(e => e.name).join('、')}</p>

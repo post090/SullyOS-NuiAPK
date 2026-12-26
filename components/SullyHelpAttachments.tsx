@@ -9,7 +9,7 @@ import TokenImg from './os/TokenImg';
 
 export function HelpAttachmentView({ item }: { item: HelpAttachment }) {
     if (item.kind === 'file') return <details className="s11-file">
-        <summary><FileText /> {item.name}{item.clipped && ' · 节选'}</summary>
+        <summary><FileText /> {item.name}{item.clipped && '\u2002节选'}</summary>
         <pre>{item.text}</pre>
     </details>;
     return <figure className={'s11-media ' + item.kind}>

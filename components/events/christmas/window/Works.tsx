@@ -166,7 +166,7 @@ export function Works({draft,onDraft,onBoundary,onComplete,privateCut=false,seco
             <Block title="第一封　✧"><p>{text.part1}</p></Block>
             <Block title="第二封　✧"><p>{text.part2}</p></Block>
             <Block title="临时休庭"><p>{w.problem}</p><h4>主审答复</h4><p>{w.answer}</p></Block>
-            <Block title={'特别奖　·　'+text.title} kind="ww-prize">
+            <Block title={'特别奖　\u2002　'+text.title} kind="ww-prize">
                 <SceneArt place={place} page={3}/><p>{text.part3}</p>
                 <button className="ww-inline" data-stall-action="host" onClick={()=>set({side:award?0:1})} aria-pressed={award}>
                     {award?'✓ 反颁给主持人，点此撤回':'反过来给主持人颁奖'}

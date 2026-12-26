@@ -325,7 +325,7 @@ const ProductSheet: React.FC<{
                         onClick={() => onAdd({ skuCode: working.skuCode, productId: working.productId, name: working.productName, price, spec: buildSpecDesc(attrs) })}
                         disabled={switching}
                         className="w-full px-3 py-2.5 bg-[#0B1F3A] text-white text-[13px] font-bold rounded-xl active:scale-95 disabled:opacity-50">
-                        加入购物车 {price != null ? `· ${fmtMoney(price)}` : ''}
+                        加入购物车 {price != null ? `\u2002${fmtMoney(price)}` : ''}
                     </button>
                 </div>
             </div>

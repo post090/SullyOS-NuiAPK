@@ -136,7 +136,7 @@ export function PetRaising({state,char,section,onEat,startWithTravel=false,chapt
  return <div className="pet-raise"><div className="pet-paper-buttons">{(['work','study','travel'] as const).map((k,i)=><button key={k} aria-pressed={k===mode} onClick={()=>chooseMode(k)}>{['打工','学习','旅行'][i]}</button>)}</div>
  {mode==='work'&&jobs.map((j,i)=><button className="pet-paper-row" key={j.name} disabled={levels[j.skill]<j.level} onClick={()=>void change(s=>depart(s,char,'work',i),'出发')}>
     {chapter?<ActivityMark index={i}/>:<ErrandBadgeSvg kind={i===1?'stroll':'work'} size={27}/>}
-    <span>{j.name}<small>{levels[j.skill]<j.level?skillNames[j.skill]+' Lv.'+j.level+' 解锁':j.min+' 分钟 · 基础工钱 '+j.pay+' · 元气 −'+OUTING_ENERGY}</small></span>
+    <span>{j.name}<small>{levels[j.skill]<j.level?skillNames[j.skill]+' Lv.'+j.level+' 解锁':j.min+' 分钟\u2002基础工钱 '+j.pay+'\u2002元气 −'+OUTING_ENERGY}</small></span>
  </button>)}
  {mode==='study'&&courses.map((c,i)=><button className="pet-paper-row" key={c} onClick={()=>void change(s=>depart(s,char,'study',i),'进修')}>
     {chapter?<ActivityMark study index={i}/>:<ErrandBadgeSvg kind="study" size={27}/>}

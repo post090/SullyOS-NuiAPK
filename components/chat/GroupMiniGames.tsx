@@ -89,7 +89,7 @@ function RoundResult({ round, members }: { round: GameRound; members: GameMember
                 return <li key={member.id}>
                     <div><b>{member.name}</b><span className={score ? 'gg-point' : ''}>
                         {round.skippedGuessers.includes(member.id) ? '本次识图跳过' : guesses.length ? <>
-                            {round.kind === 'avoid' && (score ? '独选 · ' : '撞车 · ')}{score > 0 ? '+' : ''}{score} 分
+                            {round.kind === 'avoid' && (score ? '独选\u2002' : '撞车\u2002')}{score > 0 ? '+' : ''}{score} 分
                         </> : '未作答'}
                     </span></div>
                     {guesses.length > 0 && <p>{guesses.map(g => g.text).join(' → ')}</p>}
@@ -321,7 +321,7 @@ function GameTable({ group, characters, user, apiConfig, onPublish, onClose }: P
                         <button type="submit" className="gg-primary" disabled={!members.length}>开始本局<ArrowRight aria-hidden="true" /></button>
                     </form>}
                     {round && <>
-                        <div className="gg-meta">{host ? `${round.kind === 'draw' ? '画手' : '出题人'} · ${host.name}` : '全员秘密选择'}
+                        <div className="gg-meta">{host ? `${round.kind === 'draw' ? '画手' : '出题人'}\u2002${host.name}` : '全员秘密选择'}
                             {round.kind === 'draw' && !finished && <span>第 {round.attempt} / 3 猜</span>}
                         </div>
                         <h3 className="gg-topic">{round.topic}</h3>

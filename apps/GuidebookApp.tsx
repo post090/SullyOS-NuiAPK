@@ -1254,7 +1254,7 @@ const GuidebookApp: React.FC = () => {
                                                 <div className={`flex items-center gap-1.5 mt-1 ${isEven ? '' : 'flex-row-reverse'}`}>
                                                     <div className="h-px w-3 bg-pink-300/40" />
                                                     <span className="text-[8px] text-pink-200/50 tracking-wider">
-                                                        {charSessions.length}回攻略{lastSession?.endCard ? ` ·「${lastSession.endCard.title}」` : ''}
+                                                        {charSessions.length}回攻略{lastSession?.endCard ? `\u2002「${lastSession.endCard.title}」` : ''}
                                                     </span>
                                                 </div>
                                             )}
@@ -1609,7 +1609,7 @@ const GuidebookApp: React.FC = () => {
         <GameFrame>
             {/* Header */}
             <GameHeader
-                title={isReplay ? '攻略本 · 回放' : `攻略本 · ${session?.currentRound || 0}/${session?.maxRounds || 0}`}
+                title={isReplay ? '攻略本回放' : `攻略本 ${session?.currentRound || 0}/${session?.maxRounds || 0}`}
                 subtitle={`${charName} vs ${userProfile.name}`}
                 onBack={() => {
                     if (isReplay || !session?.rounds.length || session?.status === 'ended') {

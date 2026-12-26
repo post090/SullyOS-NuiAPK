@@ -202,7 +202,7 @@ export default function SupportReport({ onClose, ...owners }: FigureOwners & { o
                 </ReceiptLookupForm> : <>
                     <ReceiptActions onMemoSearch={() => openSearch('memo')}><button type="button" ref={searchButton} className="feeding-search" onClick={() => openSearch('time')}>
                         <span>查找我的小票</span><SupportIcon name="arrow" /></button></ReceiptActions>
-                    <div className="feeding-list-title"><strong>饲养员感谢名单</strong><span>{directory && directory.total + ' 份心意 · '}按时间排列</span></div>
+                    <div className="feeding-list-title"><strong>饲养员感谢名单</strong><span>{directory && directory.total + ' 份心意\u2002'}按时间排列</span></div>
                     {listBusy && <p role="status">正在翻开感谢名单…</p>}
                     {failedPage !== null && <p role="alert">名单暂时没有载入。<button onClick={() => void loadPage(failedPage)}>重新加载</button></p>}
                     <ol className="feeding-list" ref={list} start={page * PAGE_SIZE + 1}>{directory?.names.map((name, offset) => {

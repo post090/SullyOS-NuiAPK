@@ -219,7 +219,7 @@ export function SullyHelpDesk({ knowledge }: { knowledge: ReturnType<typeof buil
         ? (helpTopicLabel(page.title) + ' ' + page.areas.map(a => a.label).join(' ')).toLowerCase().includes(filter.trim().toLowerCase())
         : page.category === category);
     const welcome = <div className={'s11-welcome' + (topic ? ' s11-topic' : '') + (thread.length ? ' s11-compact' : '')} aria-label="当前咨询">
-        <div><span>{topic ? 'Sully-11 · 当前正在咨询' : thread.length ? 'Sully-11 · 当前咨询' : '糯米机答疑'}</span>
+        <div><span>{topic ? '正在咨询 Sully-11' : thread.length ? '当前咨询 Sully-11' : '糯米机答疑'}</span>
             <h2>{topic ? helpTopicLabel(topic.title) : thread.length ? '自动找入口' : 'Sully-11'}</h2>
             {!thread.length && <p>{topic ? '想问「' + topic.areas.slice(0, 2).map(a => a.label).join('」或「') + '」？也可以直接说你卡在哪一步。' : <>卡在哪一步啦？<br />你说，我去翻手册。</>}</p>}
         </div><img src={SULLY_HELP_DESK_AVATAR} alt="戴墨镜的 11 号黑猫" />
@@ -244,7 +244,7 @@ export function SullyHelpDesk({ knowledge }: { knowledge: ReturnType<typeof buil
                     <button key={k} aria-pressed={category === k} onClick={() => { setCategory(k); setFilter(''); }}>{categories[k]}</button>)}</div>}
                 <button className="s11-row" onClick={() => choose(automaticScope)}><Compass /><span>说不准，帮我找入口</span><CaretRight /></button>
                 {catalogMatches.map(page => <button className="s11-catalog-row" key={page.title} onClick={() => choose({ category: page.category, topic: page.title })}>
-                    <span><strong>{helpTopicLabel(page.title)}</strong><small>{page.areas.map(a => a.label).join(' · ')}</small></span><em>{page.areas.length} 区</em><CaretRight />
+                    <span><strong>{helpTopicLabel(page.title)}</strong><small>{page.areas.map(a => a.label).join('\u2002')}</small></span><em>{page.areas.length} 区</em><CaretRight />
                 </button>)}
                 {!catalogMatches.length && <p>目录里没找到这个词，可以选「帮我找入口」直接问。</p>}
             </> : <>
@@ -252,7 +252,7 @@ export function SullyHelpDesk({ knowledge }: { knowledge: ReturnType<typeof buil
                 {historyThreads.map(row => <button key={row.id} className="s11-catalog-row" onClick={() => {
                     activate({ id: recordConsultation(row), lastActive: Date.now() }); setDraft(''); setAttachment(undefined); choose(row.scope, row.characterId);
                 }}>
-                    <span><strong>{helpTopicLabel(row.scope.topic)}{row.scope.category !== 'community' && ' · ' + (row.characterId ? (os.characters.find(c => c.id === row.characterId)?.name ?? '原角色已移除') : '所有角色')}</strong><small>{recordConsultation(row) === session.id ? '进行中' : '已归档'}{row.sentAt ? ' · ' + new Date(row.sentAt).toLocaleString() : ''}</small><small>{(row.content || row.attachment?.name || '').slice(0, 60)}</small></span><CaretRight />
+                    <span><strong>{helpTopicLabel(row.scope.topic)}{row.scope.category !== 'community' && '\u2002' + (row.characterId ? (os.characters.find(c => c.id === row.characterId)?.name ?? '原角色已移除') : '所有角色')}</strong><small>{recordConsultation(row) === session.id ? '进行中' : '已归档'}{row.sentAt ? '\u2002' + new Date(row.sentAt).toLocaleString() : ''}</small><small>{(row.content || row.attachment?.name || '').slice(0, 60)}</small></span><CaretRight />
                 </button>)}
                 {!historyThreads.length && <p>发出第一条问题后，可以在这里接着聊。</p>}
             </>}

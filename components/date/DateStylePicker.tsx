@@ -26,7 +26,7 @@ export default function DateStylePicker({ value, onChange, compact = false, dark
     return <>
         <button ref={trigger} type="button" aria-label={compact ? '选择陪伴文风' : '本次写作风格'} aria-haspopup="dialog" aria-expanded={open}
             data-style-value={selected.id} className={compact ? 'date-entry__style-trigger' : 'date-writing__style-trigger'} onClick={() => setOpen(true)}>
-            {compact ? selected.label : <span><strong>{selected.label}</strong><small>{selected.title.split(' · ').slice(1).join(' · ')}</small></span>}
+            {compact ? selected.label : <span><strong>{selected.label}</strong><small>{selected.title.split(' · ').slice(1).join('\u2002')}</small></span>}
             <svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="m8 5 5 5-5 5" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" /></svg>
         </button>
         {open && <StyleDialog selectedId={selected.id} dark={dark} onSelect={id => { onChange(id); setOpen(false); }} onClose={() => setOpen(false)} restoreFocus={() => trigger.current?.focus({ preventScroll: true })} />}
@@ -69,7 +69,7 @@ function StyleDialog({ selectedId, dark, onSelect, onClose, restoreFocus }: {
             }}>
                 {styles.map(style => <button key={style.id} type="button" role="option" aria-selected={style.id === selectedId} aria-label={style.title} data-style-id={style.id} className="date-style-option" onClick={() => onSelect(style.id)}>
                     <span className="date-style-option__title"><strong>{style.label}</strong><span aria-hidden="true">{style.id === selectedId ? '✓' : ''}</span></span>
-                    <span className="date-style-option__literature">{style.title.split(' · ').slice(1).join(' · ')}</span>
+                    <span className="date-style-option__literature">{style.title.split(' · ').slice(1).join('\u2002')}</span>
                     <span className="date-style-option__description">{DESCRIPTIONS[style.id]}</span>
                 </button>)}
                 {styles.length === 0 && <p role="status" className="date-style-empty">没有匹配的文风，试试其他关键词。</p>}

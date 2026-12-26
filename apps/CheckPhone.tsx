@@ -2605,7 +2605,7 @@ ${olderText}
                     <button onClick={openChat}
                         className="w-full flex items-center gap-2 mt-1.5 px-3 py-1.5 text-white/35 active:text-white/60 transition">
                         <ChatCircleDots size={13} weight="light" className="shrink-0" />
-                        <span className="text-[10.5px] flex-1 text-left">旧版聊天归档{chatRecords.length ? ` · ${chatRecords.length}` : ''}</span>
+                        <span className="text-[10.5px] flex-1 text-left">旧版聊天归档{chatRecords.length ? `\u2002${chatRecords.length}` : ''}</span>
                         <CaretRight size={11} weight="bold" className="shrink-0" />
                     </button>
                 </div>
@@ -2820,7 +2820,7 @@ ${olderText}
                         <div className="min-w-0 text-center">
                             <div className="text-[15px] font-semibold tracking-wide truncate">{isTavern ? s.title : t.label}</div>
                             <div className="text-[10px] tracking-[0.15em] uppercase truncate" style={{ color: t.accent }}>
-                                {isTavern ? `${partnerName} · 潜入对戏` : `${s.title} · 你来当 AI`}
+                                {isTavern ? `${partnerName}\u2002潜入对戏` : `${s.title}\u2002你来当 AI`}
                             </div>
                         </div>
                     </div>
@@ -2862,7 +2862,7 @@ ${olderText}
                             <div className="min-w-0 flex-1">
                                 <div className="text-[12.5px] font-semibold flex items-center gap-1.5 flex-wrap" style={{ color: t.text }}>
                                     {card.name}
-                                    <span className="text-[8.5px] px-1.5 py-0.5 rounded-full" style={{ background: `${t.accent}26`, color: t.accent }}>{card.kind === 'world' ? '世界卡 · 跑团' : '角色卡'}</span>
+                                    <span className="text-[8.5px] px-1.5 py-0.5 rounded-full" style={{ background: `${t.accent}26`, color: t.accent }}>{card.kind === 'world' ? '世界卡\u2002跑团' : '角色卡'}</span>
                                     {card.basedOnUser ? <span className="text-[8.5px] px-1.5 py-0.5 rounded-full" style={{ background: `${t.accent}26`, color: t.accent }}>⚑ 照着你捏的</span>
                                         : card.basedOn ? <span className="text-[8.5px] px-1.5 py-0.5 rounded-full" style={{ background: `${t.accent}26`, color: t.accent }}>⚑ 照着「{card.basedOn}」捏的</span> : null}
                                 </div>
@@ -3035,7 +3035,7 @@ ${olderText}
                     {parsed.length === 0 && !isLoading && (
                         <div className="flex flex-col items-center justify-center h-full gap-2.5 text-white/30">
                             <ChatCircleDots size={42} weight="light" />
-                            <span className="text-[12px] tracking-wide">{isReal ? '还没聊过 · 在下面发起对话' : '还没偷看过 · 下面偷看一段'}</span>
+                            <span className="text-[12px] tracking-wide">{isReal ? '暂无对话' : '暂无记录'}</span>
                         </div>
                     )}
                     {hidden > 0 && (

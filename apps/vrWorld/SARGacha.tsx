@@ -115,7 +115,7 @@ const SARGachaMachine = React.memo(function SARGachaMachine({ pool, phase, resul
             <div className="sarg-machine__core">
                 <i />
                 <b>{pool === 'variant' ? '异格' : '世界'}</b>
-                <small>{pool === 'variant' ? 'I · 25' : 'W · 24'}</small>
+                <small>{pool === 'variant' ? 'I\u200225' : 'W\u200224'}</small>
             </div>
         </div>
         <div className="sarg-machine__horizon"><i /></div>

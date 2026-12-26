@@ -102,7 +102,7 @@ export function AtelierPartStrip({
                         type="button"
                         className="atelier-part-card"
                         title={part.name}
-                        aria-label={part.name + (locked ? ' · 待解锁' : '')}
+                        aria-label={part.name + (locked ? '\u2002待解锁' : '')}
                         aria-pressed={selection[slot.key] === part.id}
                         onClick={() => onChoose(slot, part.id)}
                     >

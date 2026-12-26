@@ -260,7 +260,7 @@ export default function PostcardView({card,characters:roster,album,preview,notif
         <article className="pet-postcard" data-card={key} hidden={failed}>
             <div ref={host} className="sully-chat-card-media"/>
             <button type="button" className="pet-postcard-open" aria-haspopup="dialog"
-                aria-label={'查看明信片 · '+art.title} disabled={!ready}
+                aria-label={'查看明信片\u2002'+art.title} disabled={!ready}
                 onPointerDown={e=>{press.current={x:e.clientX,y:e.clientY,at:e.timeStamp};}}
                 onClick={e=>{
                     // Leave selection, hold and swipe-to-reply to the message row.

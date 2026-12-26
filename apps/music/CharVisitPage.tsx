@@ -347,7 +347,7 @@ const CharVisitPage: React.FC<Props> = ({ charId, onBack, onOpenPlayer, onOpenPl
       style={{ background: `linear-gradient(180deg, #ffffff 0%, ${C.bg} 50%, ${C.bgDeep} 100%)` }}>
       <BokehBg />
       <MizuHeader
-        title={`拜访 · ${char.name}`}
+        title={`拜访\u2002${char.name}`}
         onBack={onBack}
         right={
           <button
@@ -432,7 +432,7 @@ const CharVisitPage: React.FC<Props> = ({ charId, onBack, onOpenPlayer, onOpenPl
               className="w-full py-2.5 rounded-xl text-xs text-white tracking-wider transition-all disabled:opacity-60"
               style={{ background: `linear-gradient(135deg, ${C.primary}, ${C.accent})`, boxShadow: `0 3px 18px ${C.glow}30` }}
             >
-              {initializing ? '敲门中…' : '敲敲门 · 生成音乐人格'}
+              {initializing ? '敲门中…' : '敲敲门\u2002生成音乐人格'}
             </button>
           </div>
         )}

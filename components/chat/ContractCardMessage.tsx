@@ -30,7 +30,7 @@ export default function ContractCardMessage({ message, selecting }: { message: M
         </span>
         <strong className="tc-chat-ticket-title">{card.title}</strong>
         {meta && <small className="tc-chat-ticket-meta">{meta}</small>}
-        {capsule && <span className="tc-chat-ticket-seal">{days !== null && days > 0 ? '✦ 已封蜡 · 距解锁 ' + days + ' 天' : '前往信匣查看'}</span>}
+        {capsule && <span className="tc-chat-ticket-seal">{days !== null && days > 0 ? '✦ 已封蜡\u2002距解锁 ' + days + ' 天' : '前往信匣查看'}</span>}
         {card.action !== 'created' && card.body && <p className="tc-chat-ticket-note">{card.body}</p>}
         <span className="tc-chat-ticket-foot">
             <span>{card.author === 'char' ? 'TA 立下的记录' : '我们共同的记录'}</span>

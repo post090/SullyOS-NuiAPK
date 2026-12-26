@@ -187,12 +187,12 @@ export function Live2DMotionTuningPanel({ timeline, time, playing, dirty, error,
     <div className="motion-tune__body">
       <div className="motion-tune__settings">
         <label className="motion-tune__track"><span>部位</span>
-          <select aria-label="动作部位" value={track.id} title={[track.parameter.name, track.id].filter(Boolean).join(' · ')} onChange={event => {
+          <select aria-label="动作部位" value={track.id} title={[track.parameter.name, track.id].filter(Boolean).join('\u2002')} onChange={event => {
             const row = timeline.tracks.find(item => item.id === event.currentTarget.value);
             if (row) { setTrackId(row.id); onSeek(row.keys[closestKey(row, time)].time); }
           }}>
             {timeline.tracks.map((row, i) => <option key={row.id} value={row.id}>
-              {names[i]}{(nameCounts.get(names[i]) ?? 0) > 1 ? ' · ' + row.id : ''}
+              {names[i]}{(nameCounts.get(names[i]) ?? 0) > 1 ? '\u2002' + row.id : ''}
             </option>)}
           </select>
         </label>

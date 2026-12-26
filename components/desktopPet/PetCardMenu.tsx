@@ -69,7 +69,7 @@ export default function PetCardMenu({state,char,anchor,onClose,onRun,onHide,onCh
  {tab==='outing'&&latest&&<><Suspense fallback="正在拆信…"><Postcard card={latest} characters={travelers} notify={s=>os.addToast(s,'info')}/></Suspense><button onClick={()=>{if(latest.arrival&&!latest.pendingNote)void changePets(s=>dismissArrival(s,cardKey(latest))).then(()=>home('travel')).catch(()=>os.addToast('保存失败','error'));else home('travel');}}>本地群岛相册</button></>}
  {tab==='journal'&&state.journal.flatMap(e=>e.lines).filter(l=>l.charId===char.id).slice(-4).reverse().map((l,i)=>
     self?<div className="pet-paper-row" key={i}>{l.text}</div>
-        :<button className="pet-paper-row" key={i} onClick={()=>petChat(os,l)}>{l.borrowed||l.sentToChat?'本人借看 · ':''}{l.text} ↗</button>)}
+        :<button className="pet-paper-row" key={i} onClick={()=>petChat(os,l)}>{l.borrowed||l.sentToChat?'本人借看\u2002':''}{l.text} ↗</button>)}
  {tab==='journal'&&!state.journal.some(e=>e.lines.some(l=>l.charId===char.id))&&<small>还没有手记</small>}
  {tab==='growth'&&<>{children}<div className="pet-paper-buttons"><button onClick={()=>void changePets(s=>{s.auto=!s.auto;}).catch(()=>os.addToast('保存失败','error'))}>本地碎碎念 {state.auto?'开':'关'}</button><button onClick={()=>home('care')}>进入桌宠主页</button></div></>}
  </div>}</div>;

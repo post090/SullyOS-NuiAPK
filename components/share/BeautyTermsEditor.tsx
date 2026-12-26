@@ -20,7 +20,7 @@ export default function BeautyTermsEditor({items,session,onClose,onDone}:{items:
   useEffect(()=>{ref.current?.showModal();return()=>ref.current?.close();},[]);
   const completed=items.every(item=>results[item.id]?.ok);
   return createPortal(<dialog ref={ref} className="beauty-confirm-dialog beauty-terms-editor" aria-label="修改使用协议" onCancel={e=>{e.preventDefault();if(!inFlight.current)onClose();}}>
-    <h3>{single?'修改使用协议':`批量修改协议 · ${items.length} 份`}</h3>
+    <h3>{single?'修改使用协议':`批量修改协议\u2002${items.length} 份`}</h3>
     <div className="beauty-confirm-body"><p>沿用各作品已审核的文件和分享码，只修改下方约定。新协议仍需人工审核，通常 1–2 天；通过前继续使用旧协议。</p>
       <fieldset disabled={busy||Object.keys(results).length>0}>
         <label>二改许可<select value={remix} onChange={e=>setRemix(e.target.value)}><option value="keep">保持各作品原设置</option><option value="true">允许二改</option><option value="false">禁止二改</option></select></label>

@@ -28,6 +28,7 @@ export interface DeleteMemoryNodeOptions {
      * 有备份却没给选择时整笔回滚并抛错，避免替用户做决定。
      */
     archiveChoice?: LinkedArchiveDeletionChoice;
+    expectedGroupId?: string;
     /** 已启用并初始化时，本机删除提交后再顺带删云端向量（不等结果） */
     remoteVectorConfig?: RemoteVectorConfig;
 }
@@ -49,7 +50,7 @@ export async function deleteMemoryNode(
         async tx => {
             const nodes = tx.objectStore('memory_nodes');
             const node = await txRequest<MemoryNode | undefined>(nodes.get(nodeId));
-            if (!node) return;
+            if (!node || (options.expectedGroupId !== undefined && node.groupId !== options.expectedGroupId)) return;
 
             const characters = tx.objectStore('characters');
             const character = await txRequest<CharacterProfile | undefined>(characters.get(node.charId));

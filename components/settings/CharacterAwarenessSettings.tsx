@@ -46,7 +46,7 @@ export function CharacterWeatherCities({characters, value, defaultCity, onChange
     const count=characters.filter(c=>value[c.id]?.trim()).length;
     return <details className="character-awareness ca-weather"><summary><span><strong>按角色设置城市</strong><small>{count?`${count} 位角色使用专属城市`:'所有角色沿用默认城市'}</small></span><span aria-hidden="true">＋</span></summary>
         <p className="ca-note">默认：{defaultCity.trim()||'尚未设置'}。城市用于天气感知，不改变角色时区，也不使用你的真实定位。</p>
-        <CharacterList characters={characters}>{c=><div className="ca-weather-person"><button type="button" className="ca-row" aria-label={`设置${c.name}的天气城市`} aria-expanded={editing===c.id} onClick={()=>setEditing(editing===c.id?'':c.id)}><Avatar character={c}/><span className="ca-name">{c.name}<small>{value[c.id]?.trim()||`默认 · ${defaultCity.trim()||'未设置'}`}</small></span><PencilSimple size={17}/></button>
+        <CharacterList characters={characters}>{c=><div className="ca-weather-person"><button type="button" className="ca-row" aria-label={`设置${c.name}的天气城市`} aria-expanded={editing===c.id} onClick={()=>setEditing(editing===c.id?'':c.id)}><Avatar character={c}/><span className="ca-name">{c.name}<small>{value[c.id]?.trim()||`默认\u2002${defaultCity.trim()||'未设置'}`}</small></span><PencilSimple size={17}/></button>
             {editing===c.id&&<div className="ca-city-editor"><label>天气城市<input aria-label={`${c.name}的天气城市`} value={value[c.id]||''} maxLength={100} placeholder={defaultCity||'例如 上海 / London'} onChange={e=>setCity(c.id,e.target.value)}/></label><div><button type="button" onClick={()=>setCity(c.id,'')}>恢复默认</button><button type="button" onClick={()=>setEditing('')}>完成</button></div></div>}</div>}</CharacterList>
     </details>;
 }

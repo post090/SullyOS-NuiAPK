@@ -90,7 +90,7 @@ export function SocialPost({theme,post,user,characters,onProfile,onComment,onDel
             {onDelete&&<details className="ff-post-menu"><summary aria-label="动态操作"><DotsThree size={23}/></summary><button onClick={e=>{e.currentTarget.closest('details')?.removeAttribute('open');onDelete();}}><Trash size={15}/>删除动态</button></details>}
         </header>
         <div className="ff-post-content">
-            {!!post.accountTags?.length&&<small className="ff-account-tags">{post.accountTags.map(t=>`#${t}`).join(' · ')}</small>}
+            {!!post.accountTags?.length&&<small className="ff-account-tags">{post.accountTags.map(t=>`#${t}`).join('\u2002')}</small>}
             {post.authorKind!=='external'&&<><p className="ff-post-text">{fullText||textCharacters.length<=textLimit?post.text:textCharacters.slice(0,textLimit).join('')+'…'}</p>
                 {textCharacters.length>textLimit&&<button className="ff-read-more" onClick={()=>setFullText(v=>!v)}>{fullText?'收起':theme==='weibo'?'展开全文':'显示更多'}</button>}</>}
             {post.source&&!post.synced&&<FriendFeedSourceQuote source={post.source}/>}

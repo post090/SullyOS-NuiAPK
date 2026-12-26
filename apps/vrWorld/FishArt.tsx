@@ -43,7 +43,7 @@ export const FishArt: React.FC<FishArtProps> = ({ speciesId, size = 112, silhoue
     );
     const [light, mid, dark, shape] = palette;
     return (
-        <span role="img" aria-label={silhouette ? '尚未发现的鱼影' : f!.name + (christmasHat && !halloweenHat ? ' · 圣诞帽' : '')}
+        <span role="img" aria-label={silhouette ? '尚未发现的鱼影' : f!.name + (christmasHat && !halloweenHat ? '\u2002圣诞帽' : '')}
             className={`fish-art fish-art--${shape} ${silhouette ? 'is-unknown' : ''} ${animated ? 'is-swimming' : ''}`}
             style={{ width: size, height: size * .65, '--fish-light': light, '--fish-mid': mid, '--fish-dark': dark } as React.CSSProperties}>
             <span className="fish-tail" /><span className="fish-dorsal" /><span className="fish-belly-fin" />

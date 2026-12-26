@@ -2623,7 +2623,7 @@ ${isInitialGeneration ? `
                                                     {isMounted && <span className="text-[11px] text-slate-500 shrink-0">已挂载</span>}
                                                 </div>
                                                 <div className="text-[11px] text-slate-500 truncate mt-0.5">
-                                                    {wb.group ? `${wb.group} · ` : ''}{wb.category || WORLDBOOK_DEFAULT_CATEGORY}{wb.bookDisabled ? '（已停用）' : ''}
+                                                    {wb.group ? `${wb.group}\u2002` : ''}{wb.category || WORLDBOOK_DEFAULT_CATEGORY}{wb.bookDisabled ? '（已停用）' : ''}
                                                 </div>
                                             </button>
                                         );
@@ -2814,7 +2814,7 @@ ${isInitialGeneration ? `
                     主动消息 2.0 按现实时间（或角色时区）定时触发、读取当日作息并安排后续联系，无法跟随架空剧情里的虚拟时间推进。
                 </p>
                 <p className="text-xs text-slate-500">
-                    关闭「聊天 · 时间感知强化」后，默认会一并停用该角色的主动消息 2.0 并取消待发排期；强行保留可能出现早晚问候、作息与剧情时段错乱等问题。
+                    关闭「聊天时间感知强化」会同时停用该角色的主动消息 2.0，取消待发安排。若保留主动消息，早晚问候、作息与剧情时段可能错乱。
                 </p>
             </div>
         </Modal>

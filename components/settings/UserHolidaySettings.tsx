@@ -45,7 +45,7 @@ export default function UserHolidaySettings({ value, onChange }: { value: UserHo
                     {value.subdivisionCode && !regions.includes(value.subdivisionCode) && <option value={value.subdivisionCode}>{value.subdivisionCode}（已保存）</option>}
                     {regions.map(code => {
                         const region = value.countryCode === 'MY' ? malaysiaHolidayRegion(code) : undefined;
-                        return <option key={code} value={code}>{region ? `${region.name} · ${region.english}` : code}</option>;
+                        return <option key={code} value={code}>{region ? `${region.name}\u2002${region.english}` : code}</option>;
                     })}
                 </select>
             </label>}

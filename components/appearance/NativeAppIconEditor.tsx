@@ -52,7 +52,7 @@ export default function NativeAppIconEditor() {
                     onClick={() => void choose(option.id)}
                     className={`flex flex-col items-center gap-2 p-3 rounded-2xl border transition-colors disabled:opacity-50 ${icon === option.id ? 'border-primary bg-primary/5' : 'border-slate-200'}`}>
                     <img src={option.image} alt="" className="w-20 h-20 rounded-2xl" />
-                    <span className="text-xs text-slate-700">{option.name}{icon === option.id ? ' · 已选' : ''}</span>
+                    <span className="text-xs text-slate-700">{option.name}{icon === option.id ? '\u2002已选' : ''}</span>
                 </button>)}
         </div>
         {busy && <p role="status" className="text-xs text-slate-500">正在读取或切换图标…</p>}

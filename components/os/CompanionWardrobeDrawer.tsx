@@ -252,7 +252,7 @@ const CompanionWardrobeDrawer: React.FC<CompanionWardrobeDrawerProps> = ({
             <button type="button" onClick={onImportOutfit} disabled={importBusy}><UploadSimple weight="bold" /> {importBusy ? '正在导入…' : `导入更多${staticSource === 'upload' ? '图片' : modelOutfits[0]?.format === 'vrm' ? ' VRM' : ' Live2D'}`}</button>
           )}
           <button type="button" onClick={onManageActions}><Gear weight="bold" /> {staticSource === 'date' ? '管理见面立绘' : staticMode ? '更换静态图片' : '管理服装动作'}</button>
-          <small>{staticSource === 'date' ? 'DATE SPRITES · 5 EXPRESSIONS' : staticMode ? 'STATIC IMAGE · PNG / GIF · 长按删除' : 'WARDROBE ACTIONS · USER ONLY · 长按删除'}</small>
+          <small>{staticSource === 'date' ? 'DATE SPRITES\u20025 EXPRESSIONS' : staticMode ? 'STATIC IMAGE\u2002PNG / GIF\u2002长按删除' : 'WARDROBE ACTIONS\u2002USER ONLY\u2002长按删除'}</small>
         </footer>
       </section>
 

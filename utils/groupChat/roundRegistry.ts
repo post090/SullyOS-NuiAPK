@@ -24,6 +24,9 @@ export function stopGroupRound(groupId: string, now = Date.now()): boolean {
     return true;
 }
 
+/** 解散已确认，不受连点「停止」的时间间隔影响。 */
+export const abortGroupRound = (groupId: string): void => rounds.get(groupId)?.abort.abort('disband');
+
 type GroupMessagesListener = (groupId: string) => unknown;
 const messageListeners = new Set<GroupMessagesListener>();
 

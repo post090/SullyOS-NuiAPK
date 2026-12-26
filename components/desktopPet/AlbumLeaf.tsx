@@ -150,7 +150,7 @@ export default function AlbumLeaf({
                 </div>
                 <div className="ta-caption" id={captionId}>
                     <span>
-                        <strong>{flipped?'随信附上 · '+spot.souvenir:spot.name}</strong>
+                        <strong>{flipped?'随信附上\u2002'+spot.souvenir:spot.name}</strong>
                         {!flipped&&<small>{date}　{card.v?'档案特印':'风景版'}</small>}
                     </span>
                     <i><ArrowArcRight size={18} weight="bold"/>{flipped?'正面':'翻面'}</i>

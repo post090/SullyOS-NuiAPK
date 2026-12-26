@@ -229,7 +229,7 @@ const SongActionsSheet: React.FC<Props> = ({ song, onClose, onOpenComments, onOp
           <div className="flex-1 min-w-0">
             <div className="text-sm font-medium truncate" style={{ color: C.text }}>{song.name}</div>
             <div className="text-[10px] truncate" style={{ color: C.muted }}>
-              {song.artists}{song.album ? ` · ${song.album}` : ''}
+              {song.artists}{song.album ? `\u2002${song.album}` : ''}
             </div>
           </div>
         </div>

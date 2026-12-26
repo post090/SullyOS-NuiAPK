@@ -145,7 +145,7 @@ export function Live2DMotionAuthorPanel({ author, ready, loading, canPlay, back,
     <div className="live2d-author__body">
       {draft.action && <div className="live2d-author__version">
         <div><strong>{draft.action.name}</strong>
-          {duration && <small>{duration}{draft.action.authoredMotion?.Meta?.Loop ? ' · 循环动作' : ''}</small>}
+          {duration && <small>{duration}{draft.action.authoredMotion?.Meta?.Loop ? '\u2002循环动作' : ''}</small>}
         </div>
         <div className="live2d-author__version-tools">
           <button type="button" onClick={author.replay} disabled={!canPlay || saving} aria-label="重新试播"><Play size={13} weight="fill" aria-hidden />重播</button>

@@ -98,7 +98,7 @@ export function ReceiptDialog({ name, memo, onClose, ...owners }: FigureOwners &
             </div>
             <footer>{status && <p role="status">{status}</p>}
                 <button disabled={busy} onClick={() => { setDraftName(sponsor); setDraftMemo(note); setStep('text'); }}>编辑文字</button>
-                <button disabled={busy} onClick={() => setStep('members')}>{cast.length ? '合影成员 · '+cast.length : '添加角色'}</button>
+                <button disabled={busy} onClick={() => setStep('members')}>{cast.length ? '合影成员\u2002'+cast.length : '添加角色'}</button>
                 <button className="feeding-primary" disabled={busy || !cast.length} onClick={image ? save : makeImage}>
                     {busy ? '处理中…' : image ? '保存小票图片' : '生成小票图片'}</button>
             </footer>

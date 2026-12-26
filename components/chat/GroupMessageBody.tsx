@@ -52,7 +52,7 @@ export const GroupPacketCard = ({ msg, nameOf, onOpen }: {
             <div className="text-3xl drop-shadow-sm">🧧</div>
             <div className="z-10 min-w-0 flex-1 pb-3">
                 <div className="font-bold text-sm tracking-wide truncate">{m.note}</div>
-                <div className="text-[10px] opacity-90">{m.packetType === 'lucky' ? `拼手气红包 · ${m.shares} 份` : `专属红包 · 给 ${nameOf(m.targetId || '')}`}</div>
+                <div className="text-[10px] opacity-90">{m.packetType === 'lucky' ? `拼手气红包\u2002${m.shares} 份` : `专属红包\u2002给 ${nameOf(m.targetId || '')}`}</div>
             </div>
             <div className="absolute right-2 bottom-1.5 text-[9px] bg-black/20 px-1.5 py-0.5 rounded-full whitespace-nowrap">{statusText}</div>
         </div>

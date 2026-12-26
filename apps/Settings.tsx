@@ -2540,7 +2540,7 @@ const Settings: React.FC = () => {
                     </div>
                     <span className="shrink-0 rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-bold text-slate-500">
                         {avatarModelInventory
-                            ? `${avatarModelInventory.availableCount} 个 · ${formatBackupBytes(avatarModelInventory.totalBytes)}`
+                            ? `${avatarModelInventory.availableCount} 个\u2002${formatBackupBytes(avatarModelInventory.totalBytes)}`
                             : '正在扫描…'}
                     </span>
                 </div>
@@ -3118,7 +3118,7 @@ const Settings: React.FC = () => {
                             <span className="text-xs font-bold text-slate-700 block">语音合成（TTS）</span>
                             <span className="text-[11px] text-slate-500 mt-0.5 block">
                                 当前引擎：{localTtsProvider === 'fishaudio' ? '鱼声 Fish' : localTtsProvider === 'elevenlabs' ? 'ElevenLabs' : 'MiniMax'}
-                                {localTtsProvider === 'fishaudio' ? (localFishKey ? ' · Key 已配' : ' · 未配 Key') : localTtsProvider === 'elevenlabs' ? (localElevenLabsKey ? ' · Key 已配' : ' · 未配 Key') : (localMiniMaxKey ? ' · 独立 Key 已配' : ' · 沿用主 Key')}
+                                {localTtsProvider === 'fishaudio' ? (localFishKey ? '\u2002Key 已配' : '\u2002未配 Key') : localTtsProvider === 'elevenlabs' ? (localElevenLabsKey ? '\u2002Key 已配' : '\u2002未配 Key') : (localMiniMaxKey ? '\u2002独立 Key 已配' : '\u2002沿用主 Key')}
                             </span>
                         </span>
                         <span className={`shrink-0 ml-2 text-slate-400 transition-transform ${expandedOtherCard === 'tts' ? 'rotate-180' : ''}`}>▾</span>
@@ -3145,7 +3145,7 @@ const Settings: React.FC = () => {
                             <span className="text-xs font-bold text-slate-700 block">语音输入（STT）</span>
                             <span className="text-[11px] text-slate-500 mt-0.5 block">
                                 {localSttCloudMode === 'cloud'
-                                    ? `云端识别 · ${localSttModel.trim() || 'FunAudioLLM/SenseVoiceSmall'}${localSttKey ? '' : ' · 未配 Key'}`
+                                    ? `云端识别\u2002${localSttModel.trim() || 'FunAudioLLM/SenseVoiceSmall'}${localSttKey ? '' : '\u2002未配 Key'}`
                                     : '系统识别（国产 ROM 上可能不稳）'}
                             </span>
                         </span>
@@ -3206,7 +3206,7 @@ const Settings: React.FC = () => {
                         <span>
                             <span className="text-xs font-bold text-slate-700 block">MiniMax 账号</span>
                             <span className="text-[11px] text-slate-500 mt-0.5 block">
-                                {localMiniMaxRegion === 'overseas' ? '海外站' : '国服'}&ensp;{localMiniMaxKey ? '独立 Key 已配' : '沿用主 Key'}{localMiniMaxGroupId ? ' · Group ID 已填' : ''}
+                                {localMiniMaxRegion === 'overseas' ? '海外站' : '国服'}&ensp;{localMiniMaxKey ? '独立 Key 已配' : '沿用主 Key'}{localMiniMaxGroupId ? '\u2002Group ID 已填' : ''}
                             </span>
                         </span>
                         <span className={`shrink-0 ml-2 text-slate-400 transition-transform ${expandedOtherCard === 'minimax' ? 'rotate-180' : ''}`}>▾</span>
@@ -3234,7 +3234,7 @@ const Settings: React.FC = () => {
                     <button type="button" onClick={() => setExpandedOtherCard(v => v === 'acestep' ? null : 'acestep')} className="w-full flex items-center justify-between px-4 py-3 text-left">
                         <span>
                             <span className="text-xs font-bold text-slate-700 block">写歌（ACE-Step）</span>
-                            <span className="text-[11px] text-slate-500 mt-0.5 block">{localAceStepKey ? 'Replicate Token 已配' : '未配 Token · 可选'}</span>
+                            <span className="text-[11px] text-slate-500 mt-0.5 block">{localAceStepKey ? 'Replicate Token 已配' : '未配置 Token（可选）'}</span>
                         </span>
                         <span className={`shrink-0 ml-2 text-slate-400 transition-transform ${expandedOtherCard === 'acestep' ? 'rotate-180' : ''}`}>▾</span>
                     </button>
@@ -3633,7 +3633,7 @@ const Settings: React.FC = () => {
                 const toolCount = on.reduce((n, s) => n + (s.tools?.length || 0), 0);
                 return (
                     <p className="text-xs text-slate-500 mt-2">
-                        已配置 {list.length} 个服务器&ensp;{on.length} 个启用中{toolCount ? ` · 共 ${toolCount} 个工具` : ''}
+                        已配置 {list.length} 个服务器&ensp;{on.length} 个启用中{toolCount ? `\u2002共 ${toolCount} 个工具` : ''}
                     </p>
                 );
             })()}

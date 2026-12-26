@@ -118,7 +118,7 @@ export default function WaterlineCalibrationModal({ charId, name, messages, onCl
                 <p className="text-xs">{describe(selected)}</p>
                 <p className="whitespace-pre-wrap break-words">{preview(selected)}</p>
                 <p>从旧水位到这句（含）共 {through} 条，将全部标为已处理。请确认中间的原文都已整理。</p>
-                <p className="text-xs">{pending[through] ? '下一条待整理 · ' + describe(pending[through]) + ' · ' + preview(pending[through]).slice(0, 100) : '已选到当前末尾，下次从新消息继续。'}</p>
+                <p className="text-xs">{pending[through] ? '下一条待整理\u2002' + describe(pending[through]) + '\u2002' + preview(pending[through]).slice(0, 100) : '已选到当前末尾，下次从新消息继续。'}</p>
                 <button type="button" disabled={saving || stale} onClick={() => { setSelected(null); setError(''); }} className="text-violet-700 underline">重新选点</button>
             </section> : <section className="space-y-2">
                 <h4 className="font-bold">选出最后一条已整理的聊天消息</h4>

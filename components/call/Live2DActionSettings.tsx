@@ -369,7 +369,7 @@ const Live2DActionSettings: React.FC<Live2DActionSettingsProps> = ({
             <div className="absolute inset-x-3 bottom-3 flex items-end justify-between gap-3">
               <div className="min-w-0 rounded-2xl border border-white/10 bg-black/55 px-3 py-2 backdrop-blur-md">
                 <div className="text-[9px] font-medium text-emerald-200/80">
-                  {focusedSemantics ? `${focusedSemantics.areaLabel} · ${focusedSemantics.label}` : '动作预览'}
+                  {focusedSemantics ? `${focusedSemantics.areaLabel}\u2002${focusedSemantics.label}` : '动作预览'}
                 </div>
                 <div className="mt-0.5 max-w-[52vw] truncate text-[9px] text-white/45">
                   {focusedSemantics?.description || '添加参数后，拖动滑杆即可观察模型变化。'}
@@ -513,14 +513,14 @@ const Live2DActionSettings: React.FC<Live2DActionSettingsProps> = ({
                   <div className="min-w-0 flex-1">
                     <div className="truncate text-sm text-white/85">{action.name}</div>
                     <div className="mt-0.5 truncate text-[9px] text-white/30">
-                      {action.authoredMotion ? ['AI 动作', authoredMotionDuration(action)].filter(Boolean).join(' · ') : action.kind === 'motion'
-                        ? `动作 · ${action.group || 'Motion'} #${(action.index ?? 0) + 1}`
+                      {action.authoredMotion ? ['AI 动作', authoredMotionDuration(action)].filter(Boolean).join('\u2002') : action.kind === 'motion'
+                        ? `动作\u2002${action.group || 'Motion'} #${(action.index ?? 0) + 1}`
                         : action.kind === 'params'
-                          ? `参数动作 · ${(action.params || []).length} 项参数`
-                          : `表情 · ${action.expressionId || action.id}`}
-                      {action.hotkey ? ` · 热键 ${action.hotkey}` : ''}
-                      {action.source === 'vtube' ? ' · VTube Studio' : action.source === 'discovered' ? ' · 自动扫描' : action.source === 'custom' ? ' · 自建' : ''}
-                      {action.tags.length ? ` · ${action.tags.join(' / ')}` : ''}
+                          ? `参数动作\u2002${(action.params || []).length} 项参数`
+                          : `表情\u2002${action.expressionId || action.id}`}
+                      {action.hotkey ? `\u2002热键 ${action.hotkey}` : ''}
+                      {action.source === 'vtube' ? '\u2002VTube Studio' : action.source === 'discovered' ? '\u2002自动扫描' : action.source === 'custom' ? '\u2002自建' : ''}
+                      {action.tags.length ? `\u2002${action.tags.join(' / ')}` : ''}
                     </div>
                   </div>
                   {(action.kind === 'params' || action.authoredMotion) && (
@@ -689,7 +689,7 @@ const Live2DActionSettings: React.FC<Live2DActionSettingsProps> = ({
                           const itemSemantics = describeLive2DParameter(item.id);
                           return (
                             <option key={item.id} value={item.id} disabled={customDraft.params.some((other, i) => i !== index && other.id === item.id)}>
-                              {itemSemantics.label} · {item.id}
+                              {itemSemantics.label}&ensp;{item.id}
                             </option>
                           );
                         })}

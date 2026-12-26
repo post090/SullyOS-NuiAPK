@@ -1660,7 +1660,7 @@ export default function Stage({state: saved}: {state: PetState}) {
                             ))}
                             {catalogue.filter(item=>item.count<=partners.length).map(item=>
                                 <button type="button" key={item.id} onClick={()=>perform(item)}>
-                                    {item.count===1?'':item.count+'人 · '}{item.label}
+                                    {item.count===1?'':item.count+'人\u2002'}{item.label}
                                 </button>
                             )}
                         </div>

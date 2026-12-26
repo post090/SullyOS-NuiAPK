@@ -360,18 +360,18 @@ export default function StickerWorkshop({
               <button
                 type="button"
                 key={i}
-                aria-label={label+' · '+scenes.length}
+                aria-label={label+'\u2002'+scenes.length}
                 disabled={busy}
                 aria-pressed={!review && pack === i}
                 onClick={() => switchPack(i)}
               >
-                {label}{!standalone && ' · '+scenes.length}
+                {label}{!standalone && '\u2002'+scenes.length}
               </button>
             ))}
           </div>
           <div className="sw-selection">
             <span>
-              {review ? '已选动作' : !renderer ? '正在准备造型…' : '点图播放 · 点名称勾选'}
+              {review ? '已选动作' : !renderer ? '正在准备造型…' : '点图播放\u2002点名称勾选'}
             </span>
             {!review && (
               <button

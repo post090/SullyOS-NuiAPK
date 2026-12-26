@@ -86,7 +86,7 @@ const IdolCompanionChrome: React.FC<IdolCompanionChromeProps> = ({
       <button type="button" className="idol-live-route pointer-events-auto" onClick={openCharacterSchedule}>
         <span><i aria-hidden /> CURRENT SET</span>
         <strong>{currentScheduleSlot?.activity || '自由互动时间'}</strong>
-        <small>{currentScheduleSlot ? `${currentScheduleSlot.startTime}${currentScheduleSlot.location ? ` · ${currentScheduleSlot.location}` : ''}` : '打开今天的舞台行程'}</small>
+        <small>{currentScheduleSlot ? `${currentScheduleSlot.startTime}${currentScheduleSlot.location ? `\u2002${currentScheduleSlot.location}` : ''}` : '打开今天的舞台行程'}</small>
         <em>{dayProgress}%</em>
       </button>
 

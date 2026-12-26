@@ -80,7 +80,7 @@ const CatCompanionChrome: React.FC<CatCompanionChromeProps> = ({
         <span className="cat-route-copy">
           <small>CURRENT ROUTE&ensp;当前行程</small>
           <strong>{currentScheduleSlot?.activity || '尚未安排行程'}</strong>
-          <em>{currentScheduleSlot ? `${currentScheduleSlot.startTime}${currentScheduleSlot.location ? ` · ${currentScheduleSlot.location}` : ''}` : '查看今天的事件流'}</em>
+          <em>{currentScheduleSlot ? `${currentScheduleSlot.startTime}${currentScheduleSlot.location ? `\u2002${currentScheduleSlot.location}` : ''}` : '查看今天的事件流'}</em>
         </span>
         <span className="cat-route-arrow" aria-hidden>›</span>
       </button>

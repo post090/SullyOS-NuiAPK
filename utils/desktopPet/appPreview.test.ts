@@ -104,12 +104,12 @@ it('自己只出现在桌宠名册，可与现有角色同台，选中后直接�
         await render();
         await act(async()=>host.querySelectorAll<HTMLButtonElement>('.pet-tide-slot')[1].click());
         const row=host.querySelector('.pet-row')!;
-        expect(row.textContent).toContain('自己 · 小橙');
+        expect(row.textContent).toContain('自己\u2002小橙');
         await act(async()=>row.querySelector('button')!.click());
         await render();
         expect(state.active).toEqual(['a',SELF_PET_ID]);
         expect(state.primaryId).toBe(SELF_PET_ID);
-        expect(host.querySelector('.pet-tide-panel')?.textContent).toContain('小橙 · 自己');
+        expect(host.querySelector('.pet-tide-panel')?.textContent).toContain('小橙\u2002自己');
         expect(host.querySelector('[aria-label="造型室"]')).toBeTruthy();
         await act(async()=>host.querySelectorAll<HTMLButtonElement>('nav button')[1].click());
         expect(host.querySelector('[aria-label="小橙的状态"]')).toBeTruthy();

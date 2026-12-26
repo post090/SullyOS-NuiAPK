@@ -2995,7 +2995,7 @@ const CompanionHome: React.FC<{covered?: boolean}> = ({covered=false}) => {
                 {startupActionGenerating
                   ? '动作导演正在编排（只请求一次）…'
                   : startupCuesMatchDraft
-                    ? `重新编排动作 · 当前 ${startupPerformanceCues.length} 拍`
+                    ? `重新编排动作\u2002当前 ${startupPerformanceCues.length} 拍`
                     : '让动作导演按台词编排'}
               </button>
               <div className="mt-1 text-center text-[7px] leading-relaxed text-white/30">
@@ -3101,7 +3101,7 @@ const CompanionHome: React.FC<{covered?: boolean}> = ({covered=false}) => {
                 {!touchVoiceAvailable
                   ? '角色尚未配置可用音色'
                   : startupVoiceMatchesDraft
-                    ? `已保存${savedStartup?.voiceGeneratedAt ? ` · ${new Date(savedStartup.voiceGeneratedAt).toLocaleString()}` : ''}，以后开场直接复用`
+                    ? `已保存${savedStartup?.voiceGeneratedAt ? `\u2002${new Date(savedStartup.voiceGeneratedAt).toLocaleString()}` : ''}，以后开场直接复用`
                     : savedStartup?.voiceAssetId
                       ? '当前台词已变化；旧语音仍保存在本地，重新生成后才会播放'
                       : '生成一次后写入本地语音资产，刷新或重启不会重新调用 TTS'}
@@ -3410,7 +3410,7 @@ const CompanionHome: React.FC<{covered?: boolean}> = ({covered=false}) => {
             </button>
             <div className="mt-2 text-center text-[8px] tracking-wide text-white/30">
               {savedTouchSettings?.generatedAt
-                ? `上次生成 ${new Date(savedTouchSettings.generatedAt).toLocaleString()} · 台词 ${preparedReactionCount} 条 · 语音 ${preparedVoiceCount} 条`
+                ? `上次生成 ${new Date(savedTouchSettings.generatedAt).toLocaleString()}\u2002台词 ${preparedReactionCount} 条\u2002语音 ${preparedVoiceCount} 条`
                 : `${touchPackContentLabel}正常只请求一次；语音仅在勾选时批量预生成`}
             </div>
           </section>
@@ -3741,7 +3741,7 @@ const CompanionHome: React.FC<{covered?: boolean}> = ({covered=false}) => {
                           }}
                           className={`border px-2 py-2 text-[9px] transition ${compositionFramingMode === 'face' ? 'bg-white/12 text-white' : 'border-white/10 text-white/42'}`}
                           style={compositionFramingMode === 'face' ? { borderColor: `${uiTint}88` } : undefined}
-                        >面部特写锚点{faceAnchorDraftEnabled ? ' · 已设' : ''}</button>
+                        >面部特写锚点{faceAnchorDraftEnabled ? '\u2002已设' : ''}</button>
                         {character.videoAvatar.format === 'live2d' && (
                           <button
                             type="button"
@@ -3750,7 +3750,7 @@ const CompanionHome: React.FC<{covered?: boolean}> = ({covered=false}) => {
                             onClick={() => setCompositionFramingMode('touch')}
                             className={`border px-2 py-2 text-[9px] transition ${compositionFramingMode === 'touch' ? 'bg-white/12 text-white' : 'border-white/10 text-white/42'}`}
                             style={compositionFramingMode === 'touch' ? { borderColor: `${uiTint}88` } : undefined}
-                          >触摸圈选{touchRegionsDraft.length ? ` · ${touchRegionsDraft.length}` : ''}</button>
+                          >触摸圈选{touchRegionsDraft.length ? `\u2002${touchRegionsDraft.length}` : ''}</button>
                         )}
                       </div>
                       {compositionFramingMode === 'face' && (
@@ -3909,7 +3909,7 @@ const CompanionHome: React.FC<{covered?: boolean}> = ({covered=false}) => {
                         className="h-9 w-12 cursor-pointer rounded border border-white/20 bg-transparent" />
                     </label>
                     <div className="mt-2 flex items-center justify-between gap-2 text-[10px] text-white/50">
-                      <span>{character?.companionThemeColor ? '已使用自选颜色 · 仅对当前角色生效' : '自动取色 · 跟随角色与场景'}</span>
+                      <span>{character?.companionThemeColor ? '自选颜色仅对当前角色生效' : '跟随角色与场景取色'}</span>
                       {character?.companionThemeColor && <button type="button" className="shrink-0 rounded-lg border border-white/20 px-2 py-1.5 text-white/80"
                         onClick={() => updateCharacter(character.id, { companionThemeColor: undefined })}>恢复自动</button>}
                     </div>

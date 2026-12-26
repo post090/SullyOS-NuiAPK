@@ -1132,7 +1132,7 @@ const ChatInputArea: React.FC<ChatInputAreaProps> = ({
                                 >
                                     <span>
                                         <span className="block text-xs font-bold text-slate-400 tracking-wider uppercase">气泡样式&ensp;当前角色</span>
-                                        <span className="block mt-1 text-[10px] text-slate-400">{isBubbleSectionOpen ? '选择或管理当前角色的气泡' : '已折叠 · 点此展开'}</span>
+                                        <span className="block mt-1 text-[10px] text-slate-400">{isBubbleSectionOpen ? '选择或管理当前角色的气泡' : '已折叠\u2002点此展开'}</span>
                                     </span>
                                     <span className={`text-slate-400 transition-transform ${isBubbleSectionOpen ? 'rotate-180' : ''}`} aria-hidden>⌄</span>
                                 </button>

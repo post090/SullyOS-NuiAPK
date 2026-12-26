@@ -1082,7 +1082,7 @@ const TamagotchiHome: React.FC = () => {
                         <div className="flex-1 min-w-0">
                             <div className="flex items-baseline gap-2">
                                 <span className="text-[17px] leading-none truncate" style={{ fontFamily: FONT_NUM, color: PAL.grape, letterSpacing: '0.03em' }}>{char.name}</span>
-                                <span className="text-[9px] tabular-nums shrink-0" style={{ fontFamily: FONT_PX, color: PAL.fade }}>Lv.{level}&ensp;{hh}:{mm}{night ? ' ·🌙' : ''}</span>
+                                <span className="text-[9px] tabular-nums shrink-0" style={{ fontFamily: FONT_PX, color: PAL.fade }}>Lv.{level}&ensp;{hh}:{mm}{night ? '\u2002🌙' : ''}</span>
                             </div>
                             <div className="h-[5px] rounded-full overflow-hidden mt-1.5" style={{ background: 'var(--tg-frame-a22)' }}>
                                 <div className="h-full rounded-full" style={{ width: `${Math.max(3, Math.min(100, Math.round((exp / expMax) * 100)))}%`, background: `linear-gradient(90deg, ${PAL.peri}, ${PAL.pink}, ${PAL.hot})`, boxShadow: '0 0 6px var(--tg-frame-a30)' }} />

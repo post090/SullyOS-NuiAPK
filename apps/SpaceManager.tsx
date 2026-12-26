@@ -210,8 +210,8 @@ export default function SpaceManager(){
         {detail&&<div className="sp-detail" role="dialog" aria-modal="true" aria-label="图片详情">
             <header><button autoFocus aria-label="关闭详情" onClick={()=>setPreview(null)}><X size={20}/></button><b>{where(detail)}</b><span/></header>
             <div className={'sp-large'+(detail.missing?' sp-lost':'')}><Thumb item={detail}/></div>
-            <section><h2>{detail.title}{detail.scheduleDays && ' · 使用 '+detail.scheduleDays+' 天'}</h2>
-            <small>{[ownerLabel(ownerKey(detail)),date(detail),detail.inlineScheduleDays && detail.scheduleDays?'单张 '+size(detail):size(detail),detail.uses>1?detail.uses+' 处使用':''].filter(Boolean).join(' · ')}</small>
+            <section><h2>{detail.title}{detail.scheduleDays && '\u2002使用 '+detail.scheduleDays+' 天'}</h2>
+            <small>{[ownerLabel(ownerKey(detail)),date(detail),detail.inlineScheduleDays && detail.scheduleDays?'单张 '+size(detail):size(detail),detail.uses>1?detail.uses+' 处使用':''].filter(Boolean).join('\u2002')}</small>
             {storageNote && <p>{storageNote}</p>}
             {detail.context&&<p>{detail.context==='active'?'仍在当前聊天上下文中':detail.context==='outside'?'已退出当前聊天上下文':'无法确定当前聊天范围'}</p>}
             {detail.source.reviewKey && selectable(detail) && <p>这张照片有点评，清理时会一起删除。</p>}

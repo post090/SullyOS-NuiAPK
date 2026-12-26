@@ -219,7 +219,7 @@ export const UnifiedLifeCalendar: React.FC<UnifiedLifeCalendarProps> = ({
                         <span className="text-[14px] font-bold px-1 truncate" style={{ color: 'var(--lf-ink)' }}>
                             {fmtCN(selectedDate)}
                             <span className="text-xs font-medium ml-1.5" style={{ color: 'var(--lf-muted)' }}>
-                                {isTodaySelected ? `${weekdayLabelCN(selectedDate)} · 今天` : weekdayLabelCN(selectedDate)}
+                                {isTodaySelected ? `${weekdayLabelCN(selectedDate)}\u2002今天` : weekdayLabelCN(selectedDate)}
                             </span>
                         </span>
                         <button

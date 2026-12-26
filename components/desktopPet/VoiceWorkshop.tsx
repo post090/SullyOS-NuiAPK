@@ -106,7 +106,7 @@ export default function VoiceWorkshop({char,state,close}:{char:CharacterProfile;
     const theme=resolvePetTheme(state);
     const progress=phase&&self&&phase==='reading'?'正在整理桌宠经历':phase&&stages[phase];
     if(mini)return <button type="button" data-pet-private data-pet-theme={theme} data-tide={state.tide || 'day'} className="pet-voice-badge" onClick={()=>minimize(false)}>
-        <VoiceCharm/>{progress||(error?'生成待检查':dirty?'草稿未保存 · 退出前请保存':char.name+' · 查看语料稿')}</button>;
+        <VoiceCharm/>{progress||(error?'生成待检查':dirty?'草稿尚未保存':char.name+'\u2002查看语料稿')}</button>;
     const index=keys.indexOf(key);
     const activeGroup=groups.findIndex(([,items])=>items.some(k=>k===key));
     const lines=(draft[key]||'').split('\n').map(s=>s.trim()).filter(Boolean);

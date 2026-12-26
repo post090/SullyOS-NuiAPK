@@ -429,7 +429,7 @@ export const VRNovelReader: React.FC<{
                     <div className="text-[10px]" style={{ color: theme.sub }}>
                         {mode === 'page'
                             ? `第 ${page * PAGE_SIZE + 1}~${Math.min((page + 1) * PAGE_SIZE, total)} 段 / 共 ${total} 段`
-                            : `读到第 ${topSeg + 1} 段 / 共 ${total} 段 · ${Math.round((topSeg / Math.max(1, total)) * 100)}%`}
+                            : `读到第 ${topSeg + 1} 段 / 共 ${total} 段\u2002${Math.round((topSeg / Math.max(1, total)) * 100)}%`}
                     </div>
                 </div>
                 <button onClick={() => setShowCtl(s => !s)} aria-label="阅读外观设置" className="p-1.5 rounded-full active:bg-black/5" style={{ color: theme.accent }}><Palette size={18} weight="bold" /></button>

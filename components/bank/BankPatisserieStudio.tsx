@@ -691,7 +691,7 @@ export const BankPatisserieStudio: React.FC<BankPatisserieStudioProps> = ({
                         <p className="atelier-completed-meta">
                             定价 {currencySymbol}
                             {completed.dish.price}
-                            {completed.tags.length > 0 ? ` · ${completed.tags.join(' / ')}` : ''}
+                            {completed.tags.length > 0 ? `\u2002${completed.tags.join(' / ')}` : ''}
                         </p>
                         {completed.earned.length > 0 && (
                             <p className="atelier-completed-stamp">
@@ -734,7 +734,7 @@ export const BankPatisserieStudio: React.FC<BankPatisserieStudioProps> = ({
                     >
                         {flavor.tags.length > 0 && (
                             <small style={{ fontSize: 11, opacity: 0.7 }}>
-                                风味印记：{flavor.tags.slice(0, 6).join(' · ')}
+                                风味印记：{flavor.tags.slice(0, 6).join('\u2002')}
                             </small>
                         )}
                         <div className="atelier-finish-fields">
@@ -1081,7 +1081,7 @@ export const BankPatisserieStudio: React.FC<BankPatisserieStudioProps> = ({
                                                 <button
                                                     type="button"
                                                     className="flex w-full flex-col items-center"
-                                                    aria-label={'载入配方 · ' + item.name}
+                                                    aria-label={'载入配方\u2002' + item.name}
                                                     onClick={() => handleLoadSavedCreation(item)}
                                                 >
                                                     {renderLayeredPreview(

@@ -29,7 +29,7 @@ export default function FriendFeedRelations({feed,characters,groups=[],user,onPr
         <FriendFeedCharacterPicker label="关系所属人物" characters={characters} groups={groups} value={owner} includeUser disabled={busy}
             onChange={id=>{setOwner(id);onOwnerChange?.(id);setSelected('');setPreview(false);}}/>
         {own.length>1&&<label className="ff-setting-field">使用哪个账号<select aria-label="发起关注的账号" value={source?.id||''} onChange={e=>setSelected(e.target.value)}>
-            {own.map(a=><option value={a.id} key={a.id}>{name(a)}{a.accountId==='main'?' · 主号':''}</option>)}
+            {own.map(a=><option value={a.id} key={a.id}>{name(a)}{a.accountId==='main'?'\u2002主号':''}</option>)}
         </select></label>}
         {owner!=='user'&&<div className="ff-relation-modes" role="group" aria-label="关系查看模式">
             <button type="button" aria-pressed={!preview} onClick={()=>setPreview(false)}>管理关系</button>
@@ -51,11 +51,11 @@ export default function FriendFeedRelations({feed,characters,groups=[],user,onPr
                 const following=graph?.follows[source.id]?.includes(a.id)===true,back=graph?.follows[a.id]?.includes(source.id)===true,known=knowsFriendAccount(feed,owner,a);
                 return <article className="ff-relation-item" key={a.id}>
                     <div className="ff-relation-person"><FriendFeedAvatar name={name(a)} avatar={a.accountId==='main'?(a.ownerId==='user'?user.avatar:characterMap.get(a.ownerId)?.avatar):undefined}/>
-                        <div><strong>{name(a)}</strong><small>{preview?(known?`你知道是 ${ownerName(a.ownerId)}`:'身份未知'):`${ownerName(a.ownerId)} · ${a.accountId==='main'?'主号':'小号'}`}</small></div>
+                        <div><strong>{name(a)}</strong><small>{preview?(known?`你知道是 ${ownerName(a.ownerId)}`:'身份未知'):`${ownerName(a.ownerId)}\u2002${a.accountId==='main'?'主号':'小号'}`}</small></div>
                         {onProfile&&!preview&&<button type="button" className="ff-setting-link" onClick={()=>onProfile(a.id)}>主页 ↗</button>}
                     </div>
                     <div className="ff-relation-edges">
-                        {preview?<><span>{following?'已关注':'未关注'}{following&&back?' · 互关':''}</span><span>{known?'认得身份':'只认网名'}</span></>:<>
+                        {preview?<><span>{following?'已关注':'未关注'}{following&&back?'\u2002互关':''}</span><span>{known?'认得身份':'只认网名'}</span></>:<>
                             <label><input type="checkbox" role="switch" aria-label={`关注 ${name(a)}`} checked={following} disabled={busy} onChange={e=>void change({kind:'follow',sourceId:source.id,targetId:a.id,value:e.target.checked})}/>{following&&back?'互相关注':'关注这个号'}</label>
                             {owner!=='user'&&<label><input type="checkbox" role="switch" aria-label={`知道 ${name(a)} 是谁`} checked={known} disabled={busy} onChange={e=>void change({kind:'known',viewerId:owner,targetId:a.id,value:e.target.checked})}/>知道是 {ownerName(a.ownerId)}</label>}
                         </>}

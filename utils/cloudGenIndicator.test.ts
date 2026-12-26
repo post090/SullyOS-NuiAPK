@@ -33,7 +33,7 @@ const noneOff = (_: CloudGenPurpose) => false;
 describe('pickCloudGenPill', () => {
   it('没有 acceptedAt 的在飞任务不显示', () => {
     expect(pickCloudGenPill([job({ jobId: 'a' })], noneOff)).toBeNull();
-    expect(pickCloudGenPill([job({ jobId: 'a', acceptedAt: 1 })], noneOff)?.label).toBe('云端生成 · 日程');
+    expect(pickCloudGenPill([job({ jobId: 'a', acceptedAt: 1 })], noneOff)?.label).toBe('云端生成\u2002日程');
   });
 
   it('选了不再提醒的功能不显示；人格模拟、梦境写好后用各自原来的胶囊', () => {
@@ -46,11 +46,11 @@ describe('pickCloudGenPill', () => {
   });
 
   it('在飞的提示三个功能共用一颗，几个功能同时在跑就并列写出来', () => {
-    expect(pickCloudGenPill([job({ jobId: 'p', purpose: 'persona-sim', acceptedAt: 1 })], noneOff)?.label).toBe('云端生成 · 人格模拟');
+    expect(pickCloudGenPill([job({ jobId: 'p', purpose: 'persona-sim', acceptedAt: 1 })], noneOff)?.label).toBe('云端生成\u2002人格模拟');
     expect(pickCloudGenPill([
       job({ jobId: 's', acceptedAt: 1 }),
       job({ jobId: 'd', purpose: 'dream', charId: 'x', acceptedAt: 1 }),
-    ], noneOff)).toMatchObject({ label: '云端生成 · 日程、梦境', jobIds: ['s', 'd'] });
+    ], noneOff)).toMatchObject({ label: '云端生成\u2002日程、梦境', jobIds: ['s', 'd'] });
   });
 
   it('几位角色同时在跑合成一颗；有一份不发通知就不承诺通知', () => {
@@ -58,14 +58,14 @@ describe('pickCloudGenPill', () => {
       job({ jobId: 'a', acceptedAt: 1, notify: true }),
       job({ jobId: 'b', acceptedAt: 1, notify: false }),
     ], noneOff);
-    expect(pill).toMatchObject({ kind: 'running', label: '云端生成 · 日程 ×2', notify: false });
+    expect(pill).toMatchObject({ kind: 'running', label: '云端生成\u2002日程 ×2', notify: false });
   });
 
-  it('落地的优先显示「日程好了 · 进入」，失败的什么都不显示', () => {
+  it('落地的优先显示「日程好了\u2002进入」，失败的什么都不显示', () => {
     expect(pickCloudGenPill([
       job({ jobId: 'a', acceptedAt: 1 }),
       job({ jobId: 'b', status: 'landed', settledAt: 5 }),
-    ], noneOff)).toMatchObject({ kind: 'landed', label: '日程好了 · 进入' });
+    ], noneOff)).toMatchObject({ kind: 'landed', label: '日程好了\u2002进入' });
     expect(pickCloudGenPill([job({ jobId: 'c', status: 'failed', settledAt: 5 })], noneOff)).toBeNull();
   });
 });
@@ -98,12 +98,12 @@ describe('CloudGenIndicator', () => {
     seed([job({ jobId: 'a', acceptedAt: 1, notify: true })]);
     await render(React.createElement(React.Fragment, null, React.createElement(CloudGenIndicator), React.createElement(CloudGenSheet)));
     push.getPushStatus.mockResolvedValue({ hasSubscription: true, permission: 'granted' });
-    await act(async () => { buttonByText('云端生成 · 日程')!.click(); });
+    await act(async () => { buttonByText('云端生成\u2002日程')!.click(); });
     await flush();
     expect(host.textContent).toContain('生成完毕会弹出消息通知。');
     await act(async () => { buttonByText('本功能不再提醒')!.click(); });
     expect(isCloudGenHintOff('schedule')).toBe(true);
-    expect(host.textContent).not.toContain('云端生成 · 日程');
+    expect(host.textContent).not.toContain('云端生成\u2002日程');
     expect(host.textContent).not.toContain('这次请求交给了你的主动消息 2.0 后台');
   });
 
@@ -114,7 +114,7 @@ describe('CloudGenIndicator', () => {
     ]);
     await render(React.createElement(CloudGenIndicator));
     expect(listCloudGenJobs().map((r) => r.jobId).sort()).toEqual(['bad', 'done']);
-    await act(async () => { buttonByText('日程好了 · 进入')!.click(); });
+    await act(async () => { buttonByText('日程好了\u2002进入')!.click(); });
     await flush();
     expect(lander.open).toHaveBeenCalledWith(expect.objectContaining({ jobId: 'done' }));
     expect(listCloudGenJobs().map((r) => r.jobId)).toEqual(['bad']);
@@ -129,9 +129,9 @@ describe('CloudGenIndicator · 一次性提示', () => {
     vi.useFakeTimers();
     seed([job({ jobId: 't1', acceptedAt: 1 })]);
     await render(React.createElement(CloudGenIndicator));
-    expect(host.textContent).toContain('云端生成 · 日程');
+    expect(host.textContent).toContain('云端生成\u2002日程');
     await act(async () => { vi.advanceTimersByTime(2900); });
-    expect(host.textContent).toContain('云端生成 · 日程');
+    expect(host.textContent).toContain('云端生成\u2002日程');
     await act(async () => { vi.advanceTimersByTime(500); });
     expect(host.textContent).toBe('');
     // 同一份任务重渲染、重新挂载都不再弹
@@ -139,7 +139,7 @@ describe('CloudGenIndicator · 一次性提示', () => {
     expect(host.textContent).toBe('');
     seed([job({ jobId: 't1', acceptedAt: 1 }), job({ jobId: 't2', charId: 'other', acceptedAt: 1 })]);
     await render(React.createElement(React.Fragment, { key: 'again' }, React.createElement(CloudGenIndicator)));
-    expect(host.textContent).toContain('云端生成 · 日程 ×2');
+    expect(host.textContent).toContain('云端生成\u2002日程 ×2');
   });
 
   it('上滑立刻收起，不会顺手打开说明页', async () => {
@@ -153,7 +153,7 @@ describe('CloudGenIndicator · 一次性提示', () => {
       pill.click();
     });
     await act(async () => { vi.advanceTimersByTime(400); });
-    expect(host.textContent).not.toContain('云端生成 · 日程');
+    expect(host.textContent).not.toContain('云端生成\u2002日程');
     expect(host.textContent).not.toContain('这次请求交给了你的主动消息 2.0 后台');
   });
 });
@@ -182,7 +182,7 @@ describe('CloudGenSheet', () => {
     await render(React.createElement(CloudGenSheet));
     await act(async () => { openCloudGenSheet({ purpose: 'persona-sim', notify: true }); });
     await flush();
-    expect(host.textContent).toContain('云端生成 · 人格模拟');
+    expect(host.textContent).toContain('云端生成\u2002人格模拟');
     expect(host.textContent).toContain('回到应用就能看到');
   });
 
@@ -204,15 +204,15 @@ describe('埋点', () => {
     seed([job({ jobId: 'a', acceptedAt: 1 })]);
     await render(React.createElement(React.Fragment, null, React.createElement(CloudGenIndicator), React.createElement(CloudGenSheet)));
     push.getPushStatus.mockResolvedValue({ hasSubscription: true, permission: 'granted' });
-    await act(async () => { buttonByText('云端生成 · 日程')!.click(); });
+    await act(async () => { buttonByText('云端生成\u2002日程')!.click(); });
     await act(async () => { buttonByText('本功能不再提醒')!.click(); });
     expect(hintEvents()).toEqual([{ 功能: '日程', 动作: '点开说明' }, { 功能: '日程', 动作: '不再提醒' }]);
   });
 
-  it('日程「好了 · 进入」报一次进入', async () => {
+  it('日程「好了\u2002进入」报一次进入', async () => {
     seed([job({ jobId: 'done', status: 'landed', settledAt: Date.now() })]);
     await render(React.createElement(CloudGenIndicator));
-    await act(async () => { buttonByText('日程好了 · 进入')!.click(); });
+    await act(async () => { buttonByText('日程好了\u2002进入')!.click(); });
     await flush();
     expect(hintEvents()).toEqual([{ 功能: '日程', 动作: '进入' }]);
   });

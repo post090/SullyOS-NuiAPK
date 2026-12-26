@@ -164,7 +164,7 @@ const PwaAppIconEditor: React.FC = () => {
           return <button key={option.name} type="button" disabled={processing} aria-pressed={selected}
             onClick={()=>void chooseBuiltin(option.classic)} className={`flex flex-col items-center gap-2 p-3 rounded-2xl border transition-colors disabled:opacity-50 ${selected ? 'border-primary bg-primary/5' : 'border-slate-200'}`}>
             <img src={option.image} alt="" className="w-20 h-20 rounded-2xl"/>
-            <span className="text-xs text-slate-700">{option.name}{selected ? ' · 已选' : ''}</span>
+            <span className="text-xs text-slate-700">{option.name}{selected ? '\u2002已选' : ''}</span>
           </button>;
         })}
       </div>
@@ -184,7 +184,7 @@ const PwaAppIconEditor: React.FC = () => {
         </div>
         <div className="min-w-0">
           <div className="text-xs text-slate-500">
-            {currentValue === PWA_CLASSIC_ICON_VALUE ? '经典图标' : currentValue ? '已设置自定义图标' : '水母图标 · 默认'}
+            {currentValue === PWA_CLASSIC_ICON_VALUE ? '经典图标' : currentValue ? '已设置自定义图标' : '水母图标\u2002默认'}
           </div>
           {currentValue && (
             <button

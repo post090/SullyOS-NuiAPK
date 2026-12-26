@@ -49,7 +49,7 @@ const CloudGenSheet: React.FC = () => {
     return (
         <Modal
             isOpen
-            title={`云端生成 · ${feature}`}
+            title={`云端生成\u2002${feature}`}
             onClose={closeCloudGenSheet}
             footer={<>
                 <button

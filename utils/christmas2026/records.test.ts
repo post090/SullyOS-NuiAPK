@@ -68,8 +68,8 @@ describe('圣诞守夜的收集与回放', () => {
             const card = tryParseChristmasEventChatCard(JSON.parse(JSON.stringify(raw)))!;
             const html = renderToStaticMarkup(createElement(ChristmasEventCard, { card }));
             expect(html).toContain(detail);
-            expect(html).toContain('烛光里 · 纸星星');
-            expect(html).toContain('卡牌故事 · 《两杯半糖》');
+            expect(html).toContain('烛光里\u2002纸星星');
+            expect(html).toContain('卡牌故事\u2002《两杯半糖》');
             for (const text of [card.summary, formatChristmasEventCardForContext(card, 'char'), formatChristmasEventCardForContext(card, 'archive')]) {
                 expect(text).toContain(detail);
                 expect(text).toContain('把「纸星星」留在了烛光里');

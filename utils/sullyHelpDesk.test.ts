@@ -372,7 +372,7 @@ it('opens from chat, looks up missing areas once, and resumes the same local que
         await observe(() => expect(host.querySelector('.s11-turn.assistant')?.textContent).toContain('管理规则'));
         await click('最近咨询');
         expect(host.querySelectorAll('.s11-catalog-row')).toHaveLength(4);
-        expect(host.textContent).toContain('自动找入口 · 所有角色');
+        expect(host.textContent).toContain('自动找入口\u2002所有角色');
         expect(host.textContent).not.toContain('旧咨询');
         await click('新咨询');
         expect(host.querySelectorAll('.s11-turn')).toHaveLength(0);

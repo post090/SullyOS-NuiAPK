@@ -8,38 +8,23 @@ export const GROUP_TOPIC_HOT_ZONE = 200;
 export const GROUP_TOPIC_BUFFER_THRESHOLD = 100;
 export const GROUP_TOPIC_MAX_BATCH = 200;
 
-export type GroupTopicBatch = {
-    messages: Message[];
-    pendingCount: number;
-    hotZoneCount: number;
-};
+/** 群索引按消息编号顺序读入。只留最早的一批原文，其余用来计算数量。 */
+export class GroupTopicWindow {
+    private count = 0;
+    private first: Message[] = [];
 
-/** 只规划公共成盒范围；最近 200 条永远保留为原文热区。 */
-export function planGroupTopicBatch(
-    allMessages: Message[],
-    archivedThroughMessageId: number = 0,
-    force: boolean = false,
-): GroupTopicBatch | null {
-    const semantic = allMessages
-        .filter(isMessageSemanticallyRelevant)
-        .sort((a, b) => a.id - b.id);
-    if (semantic.length <= GROUP_TOPIC_HOT_ZONE) return null;
-    const hotZoneStartId = semantic[semantic.length - GROUP_TOPIC_HOT_ZONE].id;
-    const pending = semantic.filter(m => m.id > archivedThroughMessageId && m.id < hotZoneStartId);
-    const threshold = force ? 1 : GROUP_TOPIC_BUFFER_THRESHOLD;
-    if (pending.length < threshold) return null;
-    return {
-        messages: pending.slice(0, GROUP_TOPIC_MAX_BATCH),
-        pendingCount: pending.length,
-        hotZoneCount: Math.min(GROUP_TOPIC_HOT_ZONE, semantic.length),
-    };
-}
-
-export function groupTopicPendingCount(allMessages: Message[], archivedThroughMessageId: number = 0): number {
-    const semantic = allMessages.filter(isMessageSemanticallyRelevant).sort((a, b) => a.id - b.id);
-    if (semantic.length <= GROUP_TOPIC_HOT_ZONE) return 0;
-    const hotZoneStartId = semantic[semantic.length - GROUP_TOPIC_HOT_ZONE].id;
-    return semantic.filter(m => m.id > archivedThroughMessageId && m.id < hotZoneStartId).length;
+    add(message: Message) {
+        if (!isMessageSemanticallyRelevant(message)) return;
+        this.count++;
+        if (this.first.length < GROUP_TOPIC_MAX_BATCH) this.first.push(message);
+    }
+    get pendingCount() {
+        return Math.max(0, this.count - GROUP_TOPIC_HOT_ZONE);
+    }
+    batch(force = false) {
+        if (this.pendingCount < (force ? 1 : GROUP_TOPIC_BUFFER_THRESHOLD)) return null;
+        return this.first.slice(0, this.pendingCount);
+    }
 }
 
 export function buildGroupTopicPrompt(
@@ -47,7 +32,7 @@ export function buildGroupTopicPrompt(
     batch: Message[],
     characters: CharacterProfile[],
     userName: string,
-): string {
+) {
     const nameOf = (m: Message) => m.role === 'user'
         ? userName
         : groupSenderName(group, characters, m.charId, '未知成员');
@@ -59,11 +44,17 @@ export function buildGroupTopicPrompt(
         const c = char as CharacterProfile;
         return `### ${c.name}（${c.id}）\n角色简介：${c.description || '无'}\n核心设定：${c.systemPrompt || '无'}\n世界观：${c.worldview || '无'}\n写作人格：${c.writerPersona || '无'}\n核心记忆：${c.refinedMemories ? JSON.stringify(c.refinedMemories) : '无'}`;
     }).join('\n\n');
-    const logs = batch.map(m => {
+    let logs = '';
+    const source: Message[] = [];
+    for (const m of batch) {
         const time = new Date(m.timestamp).toLocaleString('zh-CN', { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' });
-        return `[${time}] ${nameOf(m)}: ${messageLogText(m)}`;
-    }).join('\n');
-    return `你是群聊档案整理员。请把下面一段已经离开近期上下文的群聊，整理成一张所有成员共享的“公共话题盒”。
+        const line = `[${time}] ${nameOf(m)}: ${messageLogText(m)}`;
+        // 在整条消息之间分批，进度只推进到这次实际发送的最后一句。
+        if (logs && logs.length + 1 + line.length > 30000) break;
+        logs += (logs ? '\n' : '') + line;
+        source.push(m);
+    }
+    const prompt = `你是群聊档案整理员。请把下面一段已经离开近期上下文的群聊，整理成一张所有成员共享的“公共话题盒”。
 
 群名：${group.name}
 成员：${participants}
@@ -80,7 +71,8 @@ ${memberProfiles}
 4. 这张盒子会同时进入本群长期上下文，并作为卡片送到每位成员私聊。
 5. 严格只输出 JSON：{"title":"...","summary":"..."}
 群聊原文：
-${logs.slice(0, 30000)}`;
+${logs}`;
+    return { prompt, source };
 }
 
 export function buildGroupTopicContext(group: GroupProfile): string {

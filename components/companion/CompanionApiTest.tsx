@@ -71,7 +71,7 @@ export function CompanionApiTest({ label, description, config, disabled, begin, 
       {state === 'running' && <button type="button" onClick={cancel}>取消测试</button>}
       {state !== 'idle' && <span className="companion-test-time">{(elapsed / 1000).toFixed(1)} 秒</span>}
     </div>
-    <div role="status" aria-live="polite"><strong>{state === 'success' ? `${successLabel} · ` : state === 'error' ? '测试失败 · ' : ''}{message}</strong>{detail && <pre>{detail}</pre>}</div>
+    <div role="status" aria-live="polite"><strong>{state === 'success' ? `${successLabel}\u2002` : state === 'error' ? '测试失败\u2002' : ''}{message}</strong>{detail && <pre>{detail}</pre>}</div>
     <CompanionMicMeter data={micDiagnostics} active={state === 'running'}/>
   </div>;
 }

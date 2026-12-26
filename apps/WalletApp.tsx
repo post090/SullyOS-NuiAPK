@@ -300,7 +300,7 @@ const WalletApp: React.FC = () => {
                                     )}
                                     {profile.monthlyIncome != null && profile.monthlyIncome > 0 && (
                                         <div className="mt-3 pt-3 border-t border-white/[0.07] text-[11px] text-white/45">
-                                            月收入 <span className="text-white/85 font-bold tabular-nums">{fmt(profile.monthlyIncome)}</span>{profile.incomeNote ? ` · ${profile.incomeNote}` : ''}
+                                            月收入 <span className="text-white/85 font-bold tabular-nums">{fmt(profile.monthlyIncome)}</span>{profile.incomeNote ? `\u2002${profile.incomeNote}` : ''}
                                         </div>
                                     )}
                                 </>
@@ -320,7 +320,7 @@ const WalletApp: React.FC = () => {
                                                 <div className={`w-9 h-9 rounded-xl flex items-center justify-center bg-white/10 ${meta.tint}`}>{meta.icon}</div>
                                                 <div className="flex-1 min-w-0">
                                                     <div className="text-sm font-bold text-white/95 truncate">{a.name}</div>
-                                                    <div className="text-[10px] text-white/40 truncate mt-0.5">{meta.label}{a.note ? ` · ${a.note}` : ''}</div>
+                                                    <div className="text-[10px] text-white/40 truncate mt-0.5">{meta.label}{a.note ? `\u2002${a.note}` : ''}</div>
                                                 </div>
                                                 <div className="text-right shrink-0">
                                                     <div className={`text-sm font-black tabular-nums ${a.type === 'credit' ? 'text-rose-300' : 'text-white/95'}`}>{fmt(a.type === 'credit' ? -a.balance : a.balance)}</div>
@@ -353,7 +353,7 @@ const WalletApp: React.FC = () => {
                                                 <div className="text-sm font-black tabular-nums text-rose-300">{fmt(-l.principal)}</div>
                                             </div>
                                             <div className="text-[10px] text-white/40 mt-1">
-                                                每月还 {fmt(l.monthly)}{l.dueDay ? ` · ${l.dueDay} 号扣` : ''}{l.remainingMonths != null ? ` · 还剩 ${l.remainingMonths} 期` : ''}
+                                                每月还 {fmt(l.monthly)}{l.dueDay ? `\u2002${l.dueDay} 号扣` : ''}{l.remainingMonths != null ? `\u2002还剩 ${l.remainingMonths} 期` : ''}
                                             </div>
                                             {l.note && <div className="text-[10px] text-white/35 mt-1 italic">"{l.note}"</div>}
                                         </div>

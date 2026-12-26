@@ -153,9 +153,15 @@ describe('其余打脏入口接线', () => {
   it('GroupChat：群消息 / 一轮收尾 / 话题盒归档都对成员打脏', () => {
     const src = read('../apps/GroupChat.tsx');
     expect(src).toContain('markAmsgStateDirty(');
+    const topic = sliceBetween(src, 'const createNextGroupTopicBox', 'const runGroupTopicArchive');
+    expect(topic).toContain("topicAction: 'add'");
+    expect(topic).toContain('await updateGroup(');
+    const update = sliceBetween(read('../context/OSContext.tsx'), 'const updateGroup:', 'const deleteGroup');
+    expect(update.indexOf('await DB.updateGroup')).toBeGreaterThan(-1);
+    expect(update.indexOf('markGroupMembersDirty(')).toBeGreaterThan(update.indexOf('await DB.updateGroup'));
+    expect(update).toContain('deliveredMemberIds');
     for (const [start, end] of [
       ['const handleSendMessage = async', 'const handleImageFile'],
-      ['const createNextGroupTopicBox', 'const runGroupTopicArchive'],
       ['const triggerDirector = async', '// 轮询模式'],
       ['const triggerRoundRobin = async', '// 触发入口'],
     ] as const) {

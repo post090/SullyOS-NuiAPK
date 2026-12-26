@@ -54,7 +54,7 @@ export default function CharacterStatsPanel({ character, user, emojis = EMPTY_EM
         {error ? <p role="alert" className="py-8 text-sm">读取失败，请点击刷新重试。</p> : !stats ? <p role="status" className="py-8 text-sm text-slate-500">正在读取当前范围…</p> : <>
             <div className="border-y border-slate-200 py-5">
                 <div className="flex items-center justify-between text-xs"><span>记忆宫殿</span><span className={character.memoryPalaceEnabled ? 'text-primary-text' : 'text-slate-500'}>● {character.memoryPalaceEnabled ? '已启动' : '未启动'}</span></div>
-                <div className="mt-4 flex items-start justify-between gap-4 text-xs"><span>上下文水位线</span><span className="text-right font-medium">{stats.range.mode === 'adaptive' ? '跟随记忆宫殿' : `用户设定 · 最近 ${clampManualContextLimit(character.contextLimit)} 条`}</span></div>
+                <div className="mt-4 flex items-start justify-between gap-4 text-xs"><span>上下文水位线</span><span className="text-right font-medium">{stats.range.mode === 'adaptive' ? '跟随记忆宫殿' : `用户设定\u2002最近 ${clampManualContextLimit(character.contextLimit)} 条`}</span></div>
                 <p className="mt-3 text-[11px] leading-5 text-slate-500">{stats.range.mode === 'adaptive' ? '读取记忆宫殿整理水位之后的对话原文。' : '手动范围不随宫殿整理水位收缩。'}{stats.range.effectiveStartMessageId ? ` 当前共读取 ${stats.range.messages.length} 条原文。` : ' 当前范围为空。'}{stats.range.userStartMessageId ? ' 已按你指定的起点截取。' : ''}{stats.range.userBreakpointExpired ? ' 之前手动指定的起点已随新消息自动失效。' : ''}</p>
                 <p className="mt-1 text-[11px] leading-5 text-slate-500">自动归档{character.autoArchiveEnabled ? '开启' : '关闭'}&ensp;平时保留 {waterline.hotZoneSize} 条原文 / 每满 {waterline.bufferThreshold} 条整理一次（整理节奏，不是上下文条数上限）</p>
             </div>

@@ -348,7 +348,7 @@ export function clearStaleMemoryMirror(transaction: IDBTransaction, charId: stri
     };
 }
 
-function clearStaleMessageCursor(msg:Pick<Message,'charId'|'groupId'>,id:number) {
+export function clearStaleMessageCursor(msg:Pick<Message,'charId'|'groupId'>,id:number) {
     try {
         const keys = [`mp_lastMsgId_${msg.charId}`];
         if(msg.groupId)keys.push(`mp_lastMsgId_group_${msg.groupId}`);
@@ -356,7 +356,7 @@ function clearStaleMessageCursor(msg:Pick<Message,'charId'|'groupId'>,id:number)
     } catch { /* 持久化已成功，设备可能禁止写本地偏好。 */ }
 }
 
-function writeMessageOnce(
+export function writeMessageOnce(
     tx: IDBTransaction,
     deliveryId: string,
     msg: Omit<Message, 'id' | 'timestamp'> & { timestamp?: number },
@@ -2064,14 +2064,17 @@ export const DB = {
   },
 
   /** 在同一事务里读最新的群资料再合并；群已解散时不写，返回 undefined。 */
-  updateGroup: async (id: string, updates: Partial<GroupProfile> | ((latest: GroupProfile) => Partial<GroupProfile>)): Promise<GroupProfile | undefined> =>
-      (await updateStoredRow<GroupProfile>(STORE_GROUPS, id, latest => ({ ...latest, ...(typeof updates === 'function' ? updates(latest) : updates), id }), 'updateGroup')) ?? undefined,
+  updateGroup: async (id: string, updates: Partial<GroupProfile> | import('./groupChat/topicStore').GroupTopicChange | ((latest: GroupProfile) => Partial<GroupProfile>)): Promise<GroupProfile | undefined> => {
+      if ('topicAction' in updates) {
+          const { commitGroupTopic } = await import('./groupChat/topicStore');
+          return commitGroupTopic(id, updates);
+      }
+      return (await updateStoredRow<GroupProfile>(STORE_GROUPS, id, latest => ({ ...latest, ...(typeof updates === 'function' ? updates(latest) : updates), id }), 'updateGroup')) ?? undefined;
+  },
 
-  deleteGroup: async (id: string): Promise<void> => {
-      const db = await openDB();
-      const transaction = db.transaction(STORE_GROUPS, 'readwrite');
-      transaction.objectStore(STORE_GROUPS).delete(id);
-      return transactionDone(transaction, 'deleteGroup');
+  deleteGroup: async (id: string, expected?: GroupProfile): Promise<void> => {
+      const { disbandGroup } = await import('./groupChat/topicStore');
+      return disbandGroup(await openDB(), id, expected);
   },
 
   getGroupMessages: async (groupId: string): Promise<Message[]> => {

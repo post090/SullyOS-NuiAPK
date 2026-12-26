@@ -100,7 +100,7 @@ const JellyfishBootSequence: React.FC<Props> = ({ dataReady, onDone, poster }) =
     >
       {showPoster ? <div className="sully-boot-poster-scene">
         <div className="sully-boot-poster-frame">
-          <img src={poster} alt="SullyOS 糯米机·中秋，月亮上的猫与玉兔" className="sully-boot-poster" draggable={false}
+          <img src={poster} alt="SullyOS 糯米机中秋插画，月亮上的猫与玉兔" className="sully-boot-poster" draggable={false}
             onLoad={() => {
               startRef.current = typeof performance !== 'undefined' ? performance.now() : Date.now();
               setPosterLoaded(true);

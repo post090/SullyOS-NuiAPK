@@ -66,7 +66,7 @@ export function ReceiptCastEditor({ owners, cast, step, setStep, onApply }: {
         const p = people.find(p => p.id === creatorId);
         return p && <div className="receipt-creator"><Suspense fallback={<p role="status">正在打开捏人器…</p>}>
             <PortraitCreator mode={p.isUser ? 'user' : 'char'} charName={p.name} savedState={chosen(p)?.state}
-                isSully={!p.isUser && p.name.toLowerCase().includes('sully')} title={'给'+p.name+'捏个合影形象'} subtitle="SULLYOS · GROUP PHOTO"
+                isSully={!p.isUser && p.name.toLowerCase().includes('sully')} title={'给'+p.name+'捏个合影形象'} subtitle="SULLYOS&ensp;GROUP PHOTO"
                 onConfirm={r => {
                     const look = { label:'本票新形象', src:r.transparentDataUrl || r.dataUrl, state:r.state };
                     setCustom(prev => ({ ...prev, [p.id]:look })); setChoices(prev => ({ ...prev, [p.id]:look })); setStep('looks');

@@ -312,7 +312,7 @@ export function CssCodeExpandModal({
                 <header className="css-code-dialog-header">
                     <div className="css-code-dialog-heading">
                         <h2>{title}</h2>
-                        <small>{lineCount > 0 ? `共 ${lineCount} 行 · ${compact.text.length} 字` : '暂无代码'}</small>
+                        <small>{lineCount > 0 ? `共 ${lineCount} 行\u2002${compact.text.length} 字` : '暂无代码'}</small>
                     </div>
                     <button type="button" className="css-code-dialog-close" onClick={handleClose}>
                         <Check size={16} weight="bold" aria-hidden="true" />

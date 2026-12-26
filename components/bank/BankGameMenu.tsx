@@ -137,7 +137,7 @@ export default function BankGameMenu({
                                 <span className="cafe-genre-pill">共 {candidates.length} 只限定团子</span>
                             </div>
                             <small>
-                                每天免费拆封一封应聘履历（SR 70% · SSR 25% · UR 5%）。确定录用才按排班位收取甜点币。
+                                每天免费拆封一封应聘履历（SR 70%&ensp;SSR 25%&ensp;UR 5%）。确定录用才按排班位收取甜点币。
                             </small>
                             {!candidate ? (
                                 <button
@@ -252,7 +252,7 @@ export default function BankGameMenu({
                                             <b>{candidate.name}</b>
                                             <p>「{candidate.bio}」</p>
                                             <small style={{ opacity: 0.72 }}>
-                                                限定招募造型固定 · 签约后可改名与分配归属
+                                                限定招募造型固定&ensp;签约后可改名与分配归属
                                             </small>
                                         </div>
                                     </div>
@@ -294,7 +294,7 @@ export default function BankGameMenu({
                                             ? '今日已签约入职'
                                             : Number.isFinite(hirePrice(state))
                                               ? hirePrice(state) > 0
-                                                  ? `签约入职 · ${hirePrice(state)} 币`
+                                                  ? `签约入职\u2002${hirePrice(state)} 币`
                                                   : '免费签约入职'
                                               : '排班岗位已满'}
                                     </button>
@@ -358,8 +358,8 @@ export default function BankGameMenu({
                                         复聘
                                         {hirePrice(state)
                                             ? Number.isFinite(hirePrice(state))
-                                                ? ' · ' + hirePrice(state) + ' 币扩位'
-                                                : ' · 满员'
+                                                ? '\u2002' + hirePrice(state) + ' 币扩位'
+                                                : '\u2002满员'
                                             : ''}
                                     </button>
                                     <button onClick={() => void onDeleteStaff(s.id)}>彻底删除</button>
@@ -466,7 +466,7 @@ export default function BankGameMenu({
                                     </span>
                                     <span>
                                         {t.name}
-                                        {isCurrent ? ' · 使用中' : cost ? ` · ${cost} 币` : ' · 免费'}
+                                        {isCurrent ? '\u2002使用中' : cost ? `\u2002${cost} 币` : '\u2002免费'}
                                     </span>
                                 </button>
                             );
@@ -479,7 +479,7 @@ export default function BankGameMenu({
                 </section>
                 <button className="cafe-sheet cafe-roster-entry" onClick={() => { setRoomTab('staff'); onRoom(true); }}>
                     {duty && <StaffPortrait staff={duty} />}
-                    <span><strong>今日当班&ensp;{duty ? duty.name + ' · ' + staffOwnerLabel(duty, characters) : '暂无店员'}</strong>
+                    <span><strong>今日当班&ensp;{duty ? duty.name + '\u2002' + staffOwnerLabel(duty, characters) : '暂无店员'}</strong>
                     <span className="cafe-mini-roster">{shop.staff.map(s => <StaffPortrait key={s.id} staff={s} />)}</span>
                     进入团子休息室&ensp;管理与抽卡 →</span>
                 </button>
@@ -552,7 +552,7 @@ export default function BankGameMenu({
                             <b>{characters.find((c) => c.id === id)?.name || '旧日熟客'}</b>
                             <p>
                                 {f.count} 次上餐&ensp;{f.lastDishName}
-                                {f.chefSpecial ? ' · 主厨特批「' + f.chefSpecial + '」' : ''}
+                                {f.chefSpecial ? '\u2002主厨特批「' + f.chefSpecial + '」' : ''}
                             </p>
                             <p>「{f.lastQuote}」</p>
                         </article>
@@ -566,7 +566,7 @@ export default function BankGameMenu({
                             {studio.legacyOrders.map((o) => (
                                 <p key={o.id}>
                                     <b>{o.guestName}</b>　{o.requestLine}　
-                                    {o.fulfilled ? '已上餐 · ' + (o.servedName || '') : '旧店点单'}
+                                    {o.fulfilled ? '已上餐\u2002' + (o.servedName || '') : '旧店点单'}
                                 </p>
                             ))}
                         </details>

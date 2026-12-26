@@ -101,9 +101,9 @@ export default function SARClubRoom({onOpenGacha,onOpenCabinet,onOpenModuleShop,
             </div>
         </div>
         {occupants.length>0&&<div className="sar-room-roster">
-            <button type="button" aria-expanded={roster} onClick={()=>setRoster(r=>!r)}>在场 {occupants.length} 人{overflow.length>0?` · ${overflow.length} 人候位`:''}</button>
+            <button type="button" aria-expanded={roster} onClick={()=>setRoster(r=>!r)}>在场 {occupants.length} 人{overflow.length>0?`\u2002${overflow.length} 人候位`:''}</button>
             {roster&&<div className="sar-room-roster__list">{occupants.map(char=><button key={char.id} type="button" onClick={()=>{if(char.id!=='user'||holiday==='christmas')onSelectCharacter?.(char);}}>
-                <span>{char.name}</span><small>{char.vrState?.sarActivity==='fishing'?'钓鱼区':'活动室'}{overflow.includes(char.id)?' · 候位':''}</small>
+                <span>{char.name}</span><small>{char.vrState?.sarActivity==='fishing'?'钓鱼区':'活动室'}{overflow.includes(char.id)?'\u2002候位':''}</small>
             </button>)}</div>}
         </div>}
     </div>;

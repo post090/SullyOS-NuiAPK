@@ -29,7 +29,7 @@ export function SARFacilityGuide({ facility, auto = true, onOpenChange }: { faci
         return () => { cancelAnimationFrame(frame); unregister(); window.removeEventListener('keydown', key, true); };
     }, [open, close]);
     return <>
-        <button ref={trigger} type="button" className="sar-facility-help" aria-label={`${guide.title} · 玩法说明`} aria-expanded={open} onClick={() => setOpen(true)}><Question size={21}/></button>
+        <button ref={trigger} type="button" className="sar-facility-help" aria-label={`${guide.title}\u2002玩法说明`} aria-expanded={open} onClick={() => setOpen(true)}><Question size={21}/></button>
         {open && createPortal(<div className="sar-facility-guide-backdrop" onClick={event => { if (event.target === event.currentTarget) close(); }}>
             <section ref={sheet} className="sar-facility-guide" role="dialog" aria-modal="true" aria-label={`${guide.title}玩法引导`} data-sar-guide={facility}
                 onKeyDown={event => {

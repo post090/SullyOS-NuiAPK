@@ -900,7 +900,7 @@ ${charPart}
         return (
             <Modal
                 isOpen={true}
-                title={`已归档 · ${archiveResult.date}`}
+                title={`已归档\u2002${archiveResult.date}`}
                 onClose={() => setArchiveResult(null)}
             >
                 <div className="space-y-3 text-sm text-slate-700 leading-relaxed max-h-[60vh] overflow-y-auto no-scrollbar pr-1">

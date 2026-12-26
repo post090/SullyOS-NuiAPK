@@ -69,11 +69,11 @@ export function ClassicPost({theme, post, index, user, characters, onProfile, on
         </header>
         <div className="ff-classic-content">
             {theme === 'insta' && media}
-            {!!post.accountTags?.length && <small className="ff-account-tags">{post.accountTags.map(t => `#${t}`).join(' · ')}</small>}
+            {!!post.accountTags?.length && <small className="ff-account-tags">{post.accountTags.map(t => `#${t}`).join('\u2002')}</small>}
             {body}
             {theme !== 'insta' && media}
             {post.source && !post.synced && <FriendFeedSourceQuote source={post.source}/>}
-            {post.source && <a className="friend-feed-source-hint" href={post.source.url} target="_blank" rel="noopener noreferrer">{post.synced ? '来自真实微博' : post.authorKind === 'external' ? '导入的公开资料' : '角色转发'} ↗{post.source.truncated ? ' · 正文摘录' : ''}</a>}
+            {post.source && <a className="friend-feed-source-hint" href={post.source.url} target="_blank" rel="noopener noreferrer">{post.synced ? '来自真实微博' : post.authorKind === 'external' ? '导入的公开资料' : '角色转发'} ↗{post.source.truncated ? '\u2002正文摘录' : ''}</a>}
         </div>
         <footer className="ff-classic-actions"><span>{theme === 'island' ? '留一句话吧' : theme === 'journal' ? 'CONVERSATION' : ''}</span><button className="friend-feed-comment-button" onClick={onComment}><ChatCircle size={theme === 'insta' ? 24 : 18}/>{post.comments.length ? `${post.comments.length} 条评论` : '评论'}</button></footer>
         {!!post.comments.length && <div className="ff-classic-replies">{post.comments.slice(0, theme === 'moments' ? 5 : 2).map(c => <p key={c.id}><strong>{c.authorName}</strong><span>：{c.text}</span></p>)}

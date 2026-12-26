@@ -83,14 +83,14 @@ describe('群聊小游戏面板', () => {
         });
         expect(ask).not.toHaveBeenCalled();
         await click('开始本局');
-        expect(table().textContent).toContain('出题人 · 北');
+        expect(table().textContent).toContain('出题人\u2002北');
         expect(table().textContent).not.toContain('我的秘密晚餐');
         await enter('麻辣香锅');
         await click('提交猜测');
         expect(table().textContent).toContain('我的秘密晚餐');
         expect(table().textContent).toContain('小何 最懂 TA');
         await click('再来一局');
-        expect(table().textContent).toContain('出题人 · 青');
+        expect(table().textContent).toContain('出题人\u2002青');
         expect(table().textContent).not.toContain('我的秘密晚餐');
     });
 

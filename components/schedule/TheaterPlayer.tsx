@@ -193,7 +193,7 @@ const TheaterPlayer: React.FC<TheaterPlayerProps> = ({
                     {error ? '同步中断' : isGenerating || !lines
                         ? '⟶ 正在同步 TA 的行为轨迹…'
                         : finished
-                            ? `✦ 同步完成 · 共截获 ${total} 帧行为`
+                            ? `✦ 同步完成\u2002共截获 ${total} 帧行为`
                             : '⟶ 正在同步 TA 的行为轨迹…'}
                 </p>
             </div>

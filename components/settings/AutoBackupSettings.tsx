@@ -40,7 +40,7 @@ const AutoBackupSettings: React.FC = () => {
                 <div className="flex items-baseline justify-between gap-2 text-xs">
                     <span className="font-bold text-slate-600 shrink-0">上次备份</span>
                     <span className="text-slate-500 tabular-nums min-w-0 truncate">
-                        {running ? '备份中…' : state.lastSuccessAt ? `${formatAutoBackupTime(state.lastSuccessAt)} · ${formatBytes(state.lastSize)}` : '无'}
+                        {running ? '备份中…' : state.lastSuccessAt ? `${formatAutoBackupTime(state.lastSuccessAt)}\u2002${formatBytes(state.lastSize)}` : '无'}
                     </span>
                 </div>
                 {!running && lastFailed && (

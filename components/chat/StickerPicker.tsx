@@ -66,7 +66,7 @@ export default function StickerPicker({ label, searchLabel, options, groups, val
             </label>
             {groups && <button className="st-picker-filter" type="button" onClick={() => {
                 setGroupQuery(''); setPage(0); setView(choosingGroup ? 'items' : 'groups');
-            }}>{choosingGroup ? '返回角色列表' : '按分组筛选 · ' + (groups.find(g => g.id === filter)?.name || '全部角色')}</button>}
+            }}>{choosingGroup ? '返回角色列表' : '按分组筛选\u2002' + (groups.find(g => g.id === filter)?.name || '全部角色')}</button>}
             <div className="st-picker-list" key={view + current + search + filter} aria-label={choosingGroup ? '角色分组' : label}>
                 {matches.slice(current * pageSize, (current + 1) * pageSize).map(item => {
                     const active = item.id === (choosingGroup ? filter : value);

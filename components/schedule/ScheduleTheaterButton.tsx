@@ -14,7 +14,7 @@ export default function ScheduleTheaterButton({ slot, future, onPlay, onPress }:
     const cached = !!slot.theater?.lines.length;
     const label = future ? '还没到这个时间哦' : cached ? '重看小剧场' : '窥视这一刻';
     return <div className="sully-schedule-play">
-        <button type="button" title={label} aria-label={`${slot.startTime} ${slot.activity} · ${label}`}
+        <button type="button" title={label} aria-label={`${slot.startTime} ${slot.activity}\u2002${label}`}
             aria-disabled={future} data-cached={cached && !future}
             onPointerDown={event => { event.stopPropagation(); onPress?.(); }}
             onClick={event => {

@@ -105,7 +105,7 @@ export default function AmsgConnectionTransfer({ config, onApply, receive = fals
   const discoveryBody = <>
         {found?.length ? <div ref={resultsRef} tabIndex={-1} className="amsg-discovery-actions" aria-label="已有后台的下一步">
           <h4>找到 {found.length} 个已有后台</h4>
-          {found.length > 1 && <label>选择后台<select aria-label="选择已有后台" disabled={busy || !!pendingRedeploy} value={selectedAccount} onChange={event => setSelectedAccount(event.target.value)}><option value="">请选择账号</option>{found.map(item => <option key={item.account.id} value={item.account.id}>{item.account.name} · {item.scriptName}</option>)}</select></label>}
+          {found.length > 1 && <label>选择后台<select aria-label="选择已有后台" disabled={busy || !!pendingRedeploy} value={selectedAccount} onChange={event => setSelectedAccount(event.target.value)}><option value="">请选择账号</option>{found.map(item => <option key={item.account.id} value={item.account.id}>{item.account.name}&ensp;{item.scriptName}</option>)}</select></label>}
           {found.filter(item => item.account.id === selectedAccount).map(item => <div key={item.account.id} className="amsg-discovered-backend"><strong>{item.account.name}&ensp;{item.scriptName}</strong>{item.urls.map(url => <p key={url}>{url}</p>)}{item.redeploying && <p>后台已暂停，继续完成上次的重新配置。</p>}</div>)}
           {pendingRedeploy ? <div className="amsg-redeploy-confirm" aria-label="重新部署确认">
             <h4>重新部署 {pendingRedeploy.scriptName}？</h4>

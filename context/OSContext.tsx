@@ -534,8 +534,8 @@ interface OSContextType {
   // Groups
   groups: GroupProfile[];
   createGroup: (name: string, members: string[], npcs?: GroupNpc[]) => void;
-  updateGroup: (id: string, updates: Partial<GroupProfile> | ((latest: GroupProfile) => Partial<GroupProfile>)) => Promise<GroupProfile | undefined>;
-  deleteGroup: (id: string) => void;
+  updateGroup: typeof DB.updateGroup;
+  deleteGroup: (id: string) => Promise<void>;
 
   // User Profile
   userProfile: UserProfile;
@@ -4888,10 +4888,10 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
   // 群的名字和成员名单都会进每个成员的 fire_pack（角色知道自己在哪些群、群里都有谁），
   // 群一变就要让受影响的成员各刷一次云端快照，否则角色到点还按旧群名 / 旧成员说话。
   // nextGroups 传变更后的完整 groups 列表：markDirty 存的是快照，拿旧列表等于没改。
-  const markGroupMembersDirty = (memberIds: string[], nextGroups: GroupProfile[]) => {
+  const markGroupMembersDirty = (memberIds: string[], nextGroups: GroupProfile[], reason: 'refresh' | 'invalidate' = 'refresh') => {
       for (const memberId of new Set(memberIds)) {
           const member = characters.find(c => c.id === memberId);
-          if (member) markAmsgStateDirty({ char: member, userProfile, groups: nextGroups, realtimeConfig });
+          if (member) markAmsgStateDirty({ char: member, userProfile, groups: nextGroups, realtimeConfig }, reason);
       }
   };
 
@@ -4916,18 +4916,23 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
       if (!updated) return undefined;
       setGroups(prev => prev.map(g => g.id === id ? updated : g));
       // 老成员也要打脏：被移出群的角色，他那份快照里的群名单同样得把这个群去掉。
+      const revised = 'topicAction' in updates && updates.topicAction !== 'add' ? updates.base : undefined;
       markGroupMembersDirty(
-          [...(before?.members ?? []), ...updated.members],
+          [...(before?.members ?? []), ...updated.members, ...(revised?.deliveredMemberIds ?? [])],
           groupsRef.current.map(g => g.id === id ? updated : g),
+          revised ? 'invalidate' : 'refresh',
       );
       return updated;
   };
 
   const deleteGroup = async (id: string) => {
       const removed = groups.find(g => g.id === id);
-      await DB.deleteGroup(id);
+      await DB.deleteGroup(id, removed);
       setGroups(prev => prev.filter(g => g.id !== id));
-      if (removed) markGroupMembersDirty(removed.members, groups.filter(g => g.id !== id));
+      if (removed) markGroupMembersDirty(
+          [...removed.members, ...(removed.topicBoxes ?? []).flatMap(box => box.deliveredMemberIds ?? [])],
+          groupsRef.current.filter(g => g.id !== id), 'invalidate',
+      );
   };
 
   // Worldbook Methods

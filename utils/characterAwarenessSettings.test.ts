@@ -24,5 +24,5 @@ it('edits one city and can restore inheritance without changing another role',()
     act(()=>root.render(React.createElement(App)));act(()=>host.querySelector('summary')!.click());
     act(()=>host.querySelector<HTMLButtonElement>('[aria-label="设置小白的天气城市"]')!.click());
     fill(host.querySelector('[aria-label="小白的天气城市"]')!,'London');expect(result).toEqual({a:'London',b:'上海'});
-    click('恢复默认');expect(result).toEqual({b:'上海'});expect(host.textContent).toContain('默认 · 北京');
+    click('恢复默认');expect(result).toEqual({b:'上海'});expect(host.textContent).toContain('默认\u2002北京');
 });

@@ -1226,7 +1226,7 @@ const LifeRecordPanel: React.FC<LifeRecordPanelProps> = ({
                                     {renderHeroPickerRow()}
                                     <div className="text-xs leading-relaxed" style={{ color: 'var(--lf-muted)' }}>
                                         {dayDiet.length > 0
-                                            ? dayDiet.map(r => r.payload?.text).filter(Boolean).join(' · ')
+                                            ? dayDiet.map(r => r.payload?.text).filter(Boolean).join('\u2002')
                                             : '支持拍照 AI 直记、扫商品条码与常见食物速查'}
                                     </div>
                                     <div className="flex items-center justify-between gap-2">
@@ -1236,7 +1236,7 @@ const LifeRecordPanel: React.FC<LifeRecordPanelProps> = ({
                                                     const def = DIET_METRIC_DEFS.find(d => d.key === k)!;
                                                     const sum = Math.round(dayDiet.reduce((s, r) => s + (Number(r.payload?.metrics?.[k]) || 0), 0));
                                                     return `${def.shortLabel} ${sum}${def.unit}`;
-                                                }).join(' · ')
+                                                }).join('\u2002')
                                                 : `已记 ${dayDiet.length} 餐`}
                                         </span>
                                         <button
@@ -1338,7 +1338,7 @@ const LifeRecordPanel: React.FC<LifeRecordPanelProps> = ({
                                                     onClick={() => void handleTogglePlanTaken(p, taken)}
                                                     className={`px-3 py-1 text-xs ${taken ? 'lf-btn-primary' : 'lf-btn-brass'}`}
                                                 >
-                                                    {taken ? '✓ ' : '○ '}{taken?.payload.time || p.time} {taken?.payload.name || p.name}{carried ? ' · 顺延待核对' : ''}
+                                                    {taken ? '✓ ' : '○ '}{taken?.payload.time || p.time} {taken?.payload.name || p.name}{carried ? '\u2002顺延待核对' : ''}
                                                 </button>
                                             );
                                         })}
@@ -1414,7 +1414,7 @@ const LifeRecordPanel: React.FC<LifeRecordPanelProps> = ({
                                             <span className="block text-xs truncate mt-0.5" style={{ color: 'var(--lf-muted)' }}>
                                                 {dayDiet.length > 0
                                                     ? dayDiet[0].payload?.text
-                                                    : '拍照直记 · 扫条码 · 常见食物库'}
+                                                    : '拍照、扫码或从食物库选择'}
                                             </span>
                                         </span>
                                     </button>
@@ -1494,7 +1494,7 @@ const LifeRecordPanel: React.FC<LifeRecordPanelProps> = ({
                                                     className={`px-3 py-1.5 text-xs ${hit ? 'lf-btn-primary' : 'lf-btn-brass'}`}
                                                 >
                                                     {ct.name}
-                                                    {hit ? ` · ${hit.payload?.value ?? '✓'}${ct.unit || ''}` : ' ›'}
+                                                    {hit ? `\u2002${hit.payload?.value ?? '✓'}${ct.unit || ''}` : ' ›'}
                                                 </button>
                                             );
                                         })}
@@ -1639,7 +1639,7 @@ const LifeRecordPanel: React.FC<LifeRecordPanelProps> = ({
                                                     dayBandRecord.payload.duration,
                                                     dayBandRecord.payload.steps ? `${dayBandRecord.payload.steps} 步` : '',
                                                     dayBandRecord.payload.activeKcal ? `${dayBandRecord.payload.activeKcal} kcal` : '',
-                                                ].filter(Boolean).join(' · ')
+                                                ].filter(Boolean).join('\u2002')
                                                 : '有运动手环或圆环截图？'}
                                         </span>
                                     </span>
@@ -1662,8 +1662,8 @@ const LifeRecordPanel: React.FC<LifeRecordPanelProps> = ({
                                             >
                                                 <FourPointStar size={7} color="var(--lf-chip-active-bg)" className="shrink-0" />
                                                 <span className="flex-1 min-w-0 break-words" style={{ color: 'var(--lf-ink)' }}>
-                                                    {[r.payload.activity, r.payload.duration, r.payload.steps && r.payload.steps + '步', r.payload.activeKcal && r.payload.activeKcal + 'kcal'].filter(Boolean).join(' · ')}
-                                                    {!countsAsWorkout(r) && ' · 不计次'}
+                                                    {[r.payload.activity, r.payload.duration, r.payload.steps && r.payload.steps + '步', r.payload.activeKcal && r.payload.activeKcal + 'kcal'].filter(Boolean).join('\u2002')}
+                                                    {!countsAsWorkout(r) && '\u2002不计次'}
                                                     <span className="text-[10px]" style={{ color: 'var(--lf-faint)' }}>{recordedByLabel(r)}</span>
                                                 </span>
                                                 <button type="button" onClick={() => setEditing(r)} className="text-[11px] py-1.5 px-1 shrink-0" style={{ color: 'var(--lf-crimson)' }}>编辑</button>
@@ -1826,7 +1826,7 @@ const LifeRecordPanel: React.FC<LifeRecordPanelProps> = ({
                                             style={{ color: 'var(--lf-crimson)', background: 'var(--lf-chip-bg)' }}
                                         >
                                             {periodStatus.daysUntilNext >= 0
-                                                ? `下次经期约 ${fmtCN(periodStatus.nextPredicted!)} · ${periodStatus.daysUntilNext} 天后`
+                                                ? `下次经期约 ${fmtCN(periodStatus.nextPredicted!)}\u2002${periodStatus.daysUntilNext} 天后`
                                                 : `较预测推迟 ${-periodStatus.daysUntilNext} 天`}
                                         </span>
                                         {periodStatus.ovulationDate && (
@@ -1906,11 +1906,11 @@ const LifeRecordPanel: React.FC<LifeRecordPanelProps> = ({
                                                     </span>
                                                     <span className="min-w-0 flex-1">
                                                         <span className="block text-xs font-bold truncate" style={{ color: 'var(--lf-ink)' }}>
-                                                            {taken ? [taken.payload.name, taken.payload.dosage].filter(Boolean).join(' · ') : [p.name, p.dosage].filter(Boolean).join(' · ')}
+                                                            {taken ? [taken.payload.name, taken.payload.dosage].filter(Boolean).join('\u2002') : [p.name, p.dosage].filter(Boolean).join('\u2002')}
                                                         </span>
                                                         <span className="text-[10.5px]" style={{ color: 'var(--lf-muted)' }}>
-                                                            {medFreqLabel(p)}{p.planKind === 'course' && p.endDate ? ` · 疗程至${fmtCN(p.endDate)}` : ' · 长期'}
-                                                            {taken && p.carryForward === true && nextDate && ` · 下次 ${fmtMD(nextDate)}`}
+                                                            {medFreqLabel(p)}{p.planKind === 'course' && p.endDate ? `\u2002疗程至${fmtCN(p.endDate)}` : '\u2002长期'}
+                                                            {taken && p.carryForward === true && nextDate && `\u2002下次 ${fmtMD(nextDate)}`}
                                                         </span>
                                                         {carried && <span className="block text-[11px]" style={{ color: 'var(--lf-crimson)' }}>未打卡，已顺延</span>}
                                                     </span>
@@ -1929,7 +1929,7 @@ const LifeRecordPanel: React.FC<LifeRecordPanelProps> = ({
                                         {otherMeds.map(r => (
                                             <div key={r.id} className="flex items-center justify-between text-xs py-1">
                                                 <span style={{ color: 'var(--lf-ink)' }}>
-                                                    {[r.payload.name, r.payload.time, r.payload.dosage].filter(Boolean).join(" · ")}
+                                                    {[r.payload.name, r.payload.time, r.payload.dosage].filter(Boolean).join("\u2002")}
                                                     <span className="text-[10px]" style={{ color: 'var(--lf-faint)' }}>{recordedByLabel(r)}</span>
                                                 </span>
                                                 <button type="button" onClick={() => setEditing(r)} className="text-[11px] py-1.5 px-1 shrink-0" style={{ color: 'var(--lf-crimson)' }}>编辑</button>
@@ -1950,9 +1950,9 @@ const LifeRecordPanel: React.FC<LifeRecordPanelProps> = ({
                                     >
                                         <span className="tabular-nums w-10 shrink-0 font-bold" style={{ color: 'var(--lf-crimson)' }}>{p.time}</span>
                                         <span className="flex-1 min-w-0 truncate font-semibold" style={{ color: 'var(--lf-ink)' }}>
-                                            {p.name}{p.dosage ? ` · ${p.dosage}` : ''}
+                                            {p.name}{p.dosage ? `\u2002${p.dosage}` : ''}
                                             <span className="text-[10.5px] ml-1 font-normal" style={{ color: 'var(--lf-muted)' }}>
-                                                {medFreqLabel(p)}{p.planKind === 'course' && p.endDate ? ` · ${fmtMD(p.startDate || '')}~${fmtMD(p.endDate)}` : ''}
+                                                {medFreqLabel(p)}{p.planKind === 'course' && p.endDate ? `\u2002${fmtMD(p.startDate || '')}~${fmtMD(p.endDate)}` : ''}
                                             </span>
                                         </span>
                                         <button type="button" onClick={() => loadPlan(p)} aria-label={`编辑${p.name}计划`}

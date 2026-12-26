@@ -622,7 +622,7 @@ const WorldbookApp: React.FC = () => {
                         <BookOpen size={22} weight="duotone" aria-hidden="true" />
                         <span>
                             <b>{category}</b>
-                            <small>{books.length} 条词条{bookDisabled && ' · 已停用'}</small>
+                            <small>{books.length} 条词条{bookDisabled && '\u2002已停用'}</small>
                         </span>
                         <CaretRight size={15} className={isExpanded ? 'rotate-90' : ''} aria-hidden="true" />
                     </button>
@@ -956,7 +956,7 @@ const WorldbookApp: React.FC = () => {
                                 >
                                     {(Object.entries(WORLDBOOK_POSITION_LABELS) as [string, string][]).map(([value, label]) => (
                                         <option key={value} value={value}>
-                                            {label}{value === '1' ? '（默认 · 旧版位置）' : ''}
+                                            {label}{value === '1' ? '（默认，旧版位置）' : ''}
                                         </option>
                                     ))}
                                 </select>
@@ -1285,7 +1285,7 @@ const WorldbookApp: React.FC = () => {
                                             <span className="min-w-0 flex-1">
                                                 <span className="block text-xs font-bold text-slate-700 truncate">{pkg.category}</span>
                                                 <span className="block text-[10px] text-slate-400">
-                                                    {pkg.books.length} 条词条{inOtherGroup ? ` · 当前在「${pkg.group}」` : ''}
+                                                    {pkg.books.length} 条词条{inOtherGroup ? `\u2002当前在「${pkg.group}」` : ''}
                                                 </span>
                                             </span>
                                         </button>

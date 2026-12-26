@@ -295,8 +295,8 @@ const StorageUsagePanel: React.FC<{ onManageFonts?: () => void }> = ({ onManageF
                     : !overview.supported
                         ? '这个浏览器不提供存储用量信息'
                         : quota != null
-                            ? `上限 ${formatBytes(quota)}${percent != null ? ` · 已占 ${percent.toFixed(1)}%` : ''} · 数字由浏览器估算`
-                            : '浏览器没给出上限 · 数字由浏览器估算'}
+                            ? `上限 ${formatBytes(quota)}${percent != null ? `\u2002已占 ${percent.toFixed(1)}%` : ''}\u2002数字由浏览器估算`
+                            : '浏览器未提供上限，用量为估算值'}
             </p>
             {isUsageEstimateInflated(usage, breakdown?.totalBytes ?? null) && (
                 <p role="status" className="-mt-1.5 mb-3 text-xs leading-relaxed text-amber-700">

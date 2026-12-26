@@ -295,16 +295,16 @@ const ImportRecoveryPopup: React.FC<{
             </div>
           )}
           <div className="bg-amber-50 border border-amber-200 rounded-2xl p-3 text-[12px] text-amber-700 leading-relaxed">
-            <div>中断阶段：{phaseLabel}{marker.stage ? ` · ${marker.stage}` : ''}</div>
+            <div>中断阶段：{phaseLabel}{marker.stage ? `\u2002${marker.stage}` : ''}</div>
             {marker.current && <div>当前部分：{marker.current}</div>}
             {hasItemProgress && <div>条目进度：{marker.itemDone || 0}/{marker.itemTotal}</div>}
             {hasAssetProgress && <div>素材进度：{marker.assetDone || 0}/{marker.assetTotal}</div>}
             {marker.currentFile && (
-              <div className="break-all">当前文件：{marker.currentFile}{currentFileSize ? ` · ${currentFileSize}` : ''}</div>
+              <div className="break-all">当前文件：{marker.currentFile}{currentFileSize ? `\u2002${currentFileSize}` : ''}</div>
             )}
             {startedAt && <div>开始时间：{startedAt}</div>}
             {updatedAt && <div>最后进度：{updatedAt}</div>}
-            {marker.source && <div className="break-all">备份文件：{marker.source}{sourceSize ? ` · ${sourceSize}` : ''}</div>}
+            {marker.source && <div className="break-all">备份文件：{marker.source}{sourceSize ? `\u2002${sourceSize}` : ''}</div>}
           </div>
         </div>
 

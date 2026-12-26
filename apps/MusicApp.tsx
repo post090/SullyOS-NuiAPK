@@ -671,7 +671,7 @@ const MusicApp: React.FC = () => {
             </button>
             {queue.length > 0 && (
               <span className="text-[10px]" style={{ color: C.faint }}>
-                {idx >= 0 ? `${idx + 1}/${queue.length}` : ''} {playMode === 'shuffle' ? '· 随机' : playMode === 'single' ? '· 单曲循环' : '· 列表'}
+                {idx >= 0 ? `${idx + 1}/${queue.length}` : ''} {playMode === 'shuffle' ? '\u2002随机' : playMode === 'single' ? '\u2002单曲循环' : '\u2002列表'}
               </span>
             )}
           </div>
@@ -1340,7 +1340,7 @@ const MusicApp: React.FC = () => {
             <div className="rounded-2xl p-2.5 mb-3 max-h-24 overflow-y-auto shizuku-scrollbar"
               style={{ background: 'rgba(255,255,255,0.5)', fontFamily: `'Noto Serif','Georgia',serif` }}>
               <div className="text-[11px] tracking-wider mb-1" style={{ color: C.muted }}>
-                {current?.name || '这首歌'}{current?.artists ? ` · ${current.artists}` : ''}
+                {current?.name || '这首歌'}{current?.artists ? `\u2002${current.artists}` : ''}
               </div>
               <p className="text-[12px] leading-relaxed whitespace-pre-wrap" style={{ color: C.text }}>{selectedLyricText}</p>
             </div>

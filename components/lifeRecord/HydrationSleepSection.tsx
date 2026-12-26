@@ -263,7 +263,7 @@ export const SleepPanel: React.FC<SleepPanelProps> = ({
                         className={`flex-1 py-2 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 disabled:opacity-65 ${hasEarlyCheckIn ? 'lf-btn-brass' : 'lf-btn-primary'}`}
                     >
                         {LifeIcons.sleep('currentColor')}
-                        <span>{hasEarlyCheckIn ? '已签今夜早睡卡 ✓' : '准备睡了 · 签晚安卡'}</span>
+                        <span>{hasEarlyCheckIn ? '已签今夜早睡卡 ✓' : '准备睡了\u2002签晚安卡'}</span>
                     </button>
                     <button
                         type="button"

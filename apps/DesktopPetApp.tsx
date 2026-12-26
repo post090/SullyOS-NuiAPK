@@ -575,7 +575,7 @@ export default function DesktopPetApp() {
                         </section>
                         <section className="pet-tide-panel" aria-label="出勤阵容">
                             {char ? <>
-                                <TideName name={isSelfPet(char.id)&&char.name!=='自己'?char.name+' · 自己':char.name} expanded={stageMenu===char.id}
+                                <TideName name={isSelfPet(char.id)&&char.name!=='自己'?char.name+'\u2002自己':char.name} expanded={stageMenu===char.id}
                                     click={()=>setStageMenu(stageMenu===char.id?'':char.id)}/>
                                 {stageMenu===char.id && <div className="pet-tide-tricks" role="group" aria-label="舞台动作试玩">
                                     <button type="button" onClick={()=>{setStageMenu('');setClosetId(char.id);}}>衣柜</button>

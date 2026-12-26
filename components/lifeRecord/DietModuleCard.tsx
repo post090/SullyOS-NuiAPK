@@ -565,7 +565,7 @@ export const DietModuleCard: React.FC<DietModuleCardProps> = ({
                                             >
                                                 <FourPointStar size={6} color="currentColor" className="inline mr-1 -mt-0.5" />
                                                 {slotLabel(rec.payload?.mealSlot)}
-                                                {srcTag ? ` · ${srcTag}` : ''}
+                                                {srcTag ? `\u2002${srcTag}` : ''}
                                             </span>
                                             <div className="flex items-center gap-1.5 shrink-0">
                                                 <button

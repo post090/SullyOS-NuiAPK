@@ -80,7 +80,7 @@ const GrantsCard: React.FC<Props> = ({ app, run }) => {
               <li key={key} className="flex items-center justify-between gap-3">
                 <div className="min-w-0">
                   <p className="truncate text-sm text-slate-700">{label}</p>
-                  <p className="mt-0.5 truncate text-xs text-slate-400">写入不再询问{name && ` · ${name}`}</p>
+                  <p className="mt-0.5 truncate text-xs text-slate-400">写入不再询问{name && `\u2002${name}`}</p>
                 </div>
                 <button
                   onClick={() => void run(() => setCustomAppGrants(app.id, revokeCustomAppWriteNoAsk(grants, key)), FAILURE).then((ok) => { if (ok) trackCustomAppWriteNoAskRevoked(); })}
@@ -98,7 +98,7 @@ const GrantsCard: React.FC<Props> = ({ app, run }) => {
               <li key={`media:${key}`} className="flex items-center justify-between gap-3">
                 <div className="min-w-0">
                   <p className="truncate text-sm text-slate-700">{purpose?.label ?? '已移除的用途'}</p>
-                  <p className="mt-0.5 truncate text-xs text-slate-400">{purpose ? `${MODEL_KIND_TEXT[modelPurposeKind(purpose)]}不再提醒` : '不再提醒'}{name && ` · ${name}`}</p>
+                  <p className="mt-0.5 truncate text-xs text-slate-400">{purpose ? `${MODEL_KIND_TEXT[modelPurposeKind(purpose)]}不再提醒` : '不再提醒'}{name && `\u2002${name}`}</p>
                 </div>
                 <button onClick={() => save(revokeCustomAppMediaNoAsk(grants, key))} className={revokeButton}>收回</button>
               </li>

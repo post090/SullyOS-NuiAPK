@@ -303,8 +303,8 @@ const McpConnectionConsole: React.FC<{
                                         <span className="block truncate text-sm font-semibold text-slate-700">{server.name || '未命名服务器'}</span>
                                         <span className="mt-0.5 block truncate text-xs text-slate-500">
                                             {live ? '已启用' : ready ? '已连接，未启用' : '尚未测试'}
-                                            {ready ? ` · ${server.tools?.length} 个工具` : ''}
-                                            {server.lastConnection?.protocolVersion ? ` · ${server.lastConnection.protocolVersion}` : ''}
+                                            {ready ? `\u2002${server.tools?.length} 个工具` : ''}
+                                            {server.lastConnection?.protocolVersion ? `\u2002${server.lastConnection.protocolVersion}` : ''}
                                         </span>
                                     </span>
                                     <CaretDown size={14} className={`shrink-0 text-slate-400 transition-transform ${expanded ? 'rotate-180' : ''}`} />

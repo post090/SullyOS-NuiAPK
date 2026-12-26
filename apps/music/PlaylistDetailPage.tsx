@@ -521,7 +521,7 @@ const PlaylistDetailPage: React.FC<Props> = ({ source, onBack, onOpenPlayer, onO
                           buttonColor={C.muted}
                         />
                       ) : s.artists}
-                      {s.album ? ` · ${s.album}` : ''}
+                      {s.album ? `\u2002${s.album}` : ''}
                     </div>
                   </div>
                   <span className="text-[11px] shrink-0 tabular-nums" style={{ color: C.faint }}>{fmtTime(s.duration)}</span>
@@ -546,7 +546,7 @@ const PlaylistDetailPage: React.FC<Props> = ({ source, onBack, onOpenPlayer, onO
                 style={{ borderColor: `${C.faint}40`, borderTopColor: C.primary }} />
               <span className="ml-2 align-middle">
                 {fromCache
-                  ? '已显示上次的曲目 · 正在同步最新…'
+                  ? '正在更新曲目…'
                   : neteaseTracks.length > 0 ? `已加载 ${neteaseTracks.length} 首，还在继续…` : '加载歌单中…'}
               </span>
             </div>
@@ -556,7 +556,7 @@ const PlaylistDetailPage: React.FC<Props> = ({ source, onBack, onOpenPlayer, onO
               {filter
                 ? '歌单里没搜到这首'
                 : isChar
-                  ? `还空着 · 加几首，或者让 ${char?.name} 来挑`
+                  ? `还空着\u2002加几首，或者让 ${char?.name} 来挑`
                   : '这个歌单是空的'}
             </div>
           )}
@@ -707,7 +707,7 @@ const AddSongPanel: React.FC<{
                   )}
                 </div>
                 <div className="text-[11px] truncate mt-0.5" style={{ color: C.muted }}>
-                  {s.artists}{s.album ? ` · ${s.album}` : ''}
+                  {s.artists}{s.album ? `\u2002${s.album}` : ''}
                 </div>
               </div>
               <button

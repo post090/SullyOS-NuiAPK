@@ -539,7 +539,7 @@ const EnvelopeNotice: React.FC<{ data: any }> = ({ data }) => {
                             麦当劳没返回内容。常见原因: 该门店此时段不营业 / 不支持当前模式 / 参数不对 / 服务临时抖动。可以换个门店或让角色重试。
                         </div>
                     )}
-                    {code != null && <div className="text-[9px] text-slate-400 font-mono mt-1">code: {String(code)}{traceId && ` · trace: ${traceId.slice(0, 8)}…`}</div>}
+                    {code != null && <div className="text-[9px] text-slate-400 font-mono mt-1">code: {String(code)}{traceId && `\u2002trace: ${traceId.slice(0, 8)}…`}</div>}
                 </div>
             </div>
         </div>

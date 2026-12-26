@@ -114,7 +114,7 @@ function Replay({ ctx, draft: d, set, end }: {
         <p className="six-stall-prose">{old.lead}</p>
         <p className="six-prediction">{prediction(ctx)}</p>
         {!blocked && (place === 'portrait'
-            ? <Drawer id="customize" label={`换顶帽子 · 已选${pieces[2][guess]}`}>
+            ? <Drawer id="customize" label={`换顶帽子\u2002已选${pieces[2][guess]}`}>
                 <div className="six-mini" role="group" aria-label="猜一顶画里的帽子">
                     {pieces[2].map((k,i) => <Action id={`hat-${i}`} key={k} active={guess===i} onClick={() => set({ guess: i })}>{k}</Action>)}
                 </div>
@@ -253,7 +253,7 @@ export function Shops({ draft, onDraft, onBoundary, onComplete, ...ctx }: Props)
                 {page > 0 ? <Drawer key={page} id="more" label={offer} alongside={drop}>
                     {place === 'shop' && <>
                         <Action id="complain" active={d.complaint === page} onClick={() => set({complaint: d.complaint === page ? undefined : page})}>
-                            {d.complaint === page ? '收回这一条投诉' : `按铃投诉 · ${current}`}
+                            {d.complaint === page ? '收回这一条投诉' : `按铃投诉\u2002${current}`}
                         </Action>
                         {d.complaint === page && <p role="status" className="six-prediction">{ringBell(ctx, page)}</p>}
                     </>}
@@ -269,7 +269,7 @@ export function Shops({ draft, onDraft, onBoundary, onComplete, ...ctx }: Props)
                         <div className="six-mini">
                             <Action id="replace" active={d.changedSlot === slot}
                                 onClick={() => set({changedSlot: d.changedSlot === slot ? undefined : slot})}>
-                                {d.changedSlot === slot ? '换回原来那件' : `重配一件 · ${portraitSlots[slot]}`}
+                                {d.changedSlot === slot ? '换回原来那件' : `重配一件\u2002${portraitSlots[slot]}`}
                             </Action>
                             <Action id="split" onClick={() => set({split: !d.split})}>{d.split ? '合起来' : '拆开看'}</Action>
                         </div>

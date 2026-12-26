@@ -498,7 +498,7 @@ const HotNewsApp: React.FC = () => {
                                 数据来自 hot_news（news.orz.ai）多平台热榜{rssLabel}
                             </p>
                             <p className="text-center text-[11px] tracking-wide mt-0.5" style={{ color: theme.faint }}>
-                                每天 6 个时段自动更新&ensp;点右上角可手动真·刷新
+                                每天自动更新 6 次
                             </p>
                         </div>
                     );

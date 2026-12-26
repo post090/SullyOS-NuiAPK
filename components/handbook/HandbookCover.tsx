@@ -282,7 +282,7 @@ const HandbookCover: React.FC<CoverProps> = ({
                             >
                                 {todayEntry
                                     ? `今天已经记下 ${todayEntry.pages.length} 页 ♡`
-                                    : `今天还没翻开 · 想写就写`}
+                                    : `今天还没翻开\u2002想写就写`}
                             </div>
                             <div className="flex gap-2">
                                 <button

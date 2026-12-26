@@ -60,7 +60,7 @@ const ModuleSocket: React.FC<{
             <div className="sarc-socket__glyph"><i /><i /><b /></div>
             <strong>{module?.title || label.empty}</strong>
             <span className="sarc-socket__group">{module?.group || label.cn}</span>
-            <em>{module ? '已装载 · 点击更换' : 'EMPTY SOCKET'}</em>
+            <em>{module ? '已装载\u2002点击更换' : 'EMPTY SOCKET'}</em>
         </button>
     );
 };
@@ -163,7 +163,7 @@ const CabinetRecordsView: React.FC<{
         </div>
         <SARCharacterPicker characters={characters} groups={characterGroups} selectedId={selectedCharId} onSelect={onSelectChar} counts={counts}/>
         {selectedChar && <header className="sarc-library-owner">
-            <CharacterPortrait char={selectedChar}/><div><h2>{selectedChar.name}</h2><p>{shelf === 'mine' ? selectedCards.length + ' 张异格 · 每一张都能继续启程' : 'TA 自由活动时留下的异界随笔'}</p></div>
+            <CharacterPortrait char={selectedChar}/><div><h2>{selectedChar.name}</h2><p>{shelf === 'mine' ? selectedCards.length + ' 张异格\u2002每一张都能继续启程' : 'TA 自由活动时留下的异界随笔'}</p></div>
             <BookOpen size={23} weight="light"/>
         </header>}
         {shelf === 'mine' ? (selectedCards.length ? <div className="sarc-library-books">{selectedCards.slice(page * 6, (page + 1) * 6).map(card => {
@@ -173,7 +173,7 @@ const CabinetRecordsView: React.FC<{
             const worldline = resolveSARWorldlineProfile(card);
             return <button type="button" className="sarc-library-book" key={card.id} onClick={() => onOpenCard(card)}>
                 <span className="sarc-library-spine" aria-hidden="true"><BookOpen size={20}/></span>
-                <span className="sarc-library-book-text"><small>{worldline.worldName}</small><strong>{card.profile.title}</strong><em>{card.profile.logline || card.profile.steelSeal}</em><i>{status}{cardRuns.length > 0 && ' · ' + cardRuns.length + ' 卷'}</i></span>
+                <span className="sarc-library-book-text"><small>{worldline.worldName}</small><strong>{card.profile.title}</strong><em>{card.profile.logline || card.profile.steelSeal}</em><i>{status}{cardRuns.length > 0 && '\u2002' + cardRuns.length + ' 卷'}</i></span>
                 <span aria-hidden="true">↗</span>
             </button>;
         })}</div> : <div className="sarc-library-empty"><BookOpen size={32} weight="light"/><h3>故事还没翻开</h3><p>点右上角「铸造」，为{selectedChar?.name || '角色'}选好两枚芯片，写下第一个开场。</p></div>)
@@ -461,7 +461,7 @@ export const SARAssemblyCabinetOverlay: React.FC<{
                         <div className="sarc-start__summary"><span>{selectedChar ? <><Check size={11} />角色已确认</> : '尚未选择角色'}</span><span>{variant && story ? <><Check size={11} />双槽已锁定</> : `${Number(!!variant) + Number(!!story)} / 2 槽位`}</span></div>
                         <button type="button" className={loading ? 'is-loading' : ''} disabled={!selectedChar || !variant || !story || loading} onClick={forge}>
                             {loading ? <><CircleNotch size={17} className="animate-spin" /> 正在编译异世界</> : <><Fingerprint size={17} /> 铸造异世界异格</>}
-                            <small>{loading ? '正在写下开场' : '永久收藏 · 开始一段共同经历'}</small>
+                            <small>{loading ? '正在写下开场' : '永久收藏\u2002开始一段共同经历'}</small>
                         </button>
                         {error && <p className="sarc-error" role="alert">{error}</p>}
                         <p>模块不会被消耗。一次生成角色身份、你的异界身份与故事开场。</p>

@@ -25,11 +25,11 @@ export const pickCloudGenPill = (
     records: CloudGenJobRecord[],
     hintOff: (purpose: CloudGenPurpose) => boolean,
 ): CloudGenPill | null => {
-    // 「不再提醒」连「好了 · 进入」一起藏：日程在本机生成时本来就没有这颗胶囊，选了不再提醒还冒出来就是打扰。
+    // 「不再提醒」连「好了\u2002进入」一起藏：日程在本机生成时本来就没有这颗胶囊，选了不再提醒还冒出来就是打扰。
     const landed = records
         .filter((r) => r.status === 'landed' && !OWN_READY_PILL_PURPOSES.has(r.purpose) && !hintOff(r.purpose))
         .sort((a, b) => (b.settledAt ?? 0) - (a.settledAt ?? 0))[0];
-    if (landed) return { kind: 'landed', label: `${CLOUD_GEN_PURPOSE_META[landed.purpose].label}好了 · 进入`, record: landed };
+    if (landed) return { kind: 'landed', label: `${CLOUD_GEN_PURPOSE_META[landed.purpose].label}好了\u2002进入`, record: landed };
     // 上传那几秒里切走照样会断，所以没有 acceptedAt 的不提示「可以切出去」。
     const running = records.filter((r) => r.status === 'running' && r.acceptedAt && !hintOff(r.purpose));
     if (running.length === 0) return null;
@@ -38,7 +38,7 @@ export const pickCloudGenPill = (
     return {
         kind: 'running',
         purpose: purposes[0],
-        label: `云端生成 · ${purposes.map((p) => CLOUD_GEN_PURPOSE_META[p].label).join('、')}${count}`,
+        label: `云端生成\u2002${purposes.map((p) => CLOUD_GEN_PURPOSE_META[p].label).join('、')}${count}`,
         // 几份里有一份不发通知，说明页就不承诺通知。
         notify: running.every((r) => r.notify),
         jobIds: running.map((r) => r.jobId),
@@ -49,7 +49,7 @@ export const pickCloudGenPill = (
 const collapsedJobIds = new Set<string>();
 
 // 全局「云端生成」提示 —— 挂在 PhoneShell，贴着安全区下方（与挂起的通话、见面条同一高度）。
-// 在飞的提示是一次性的：弹出停 3 秒、或者上滑，就往上收起；日程写好后的「日程好了 · 进入」一直留着，上滑收走。
+// 在飞的提示是一次性的：弹出停 3 秒、或者上滑，就往上收起；日程写好后的「日程好了\u2002进入」一直留着，上滑收走。
 const CloudGenIndicator: React.FC = () => {
     const [records, setRecords] = useState<CloudGenJobRecord[]>(listCloudGenJobs);
     const [, setVersion] = useState(0);

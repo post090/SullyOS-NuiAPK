@@ -75,7 +75,7 @@ const AnniversaryFieldEditor = ({ config, onChange }: FieldEditorProps) => {
         }} />
         {events && config.anniversaryId && !events.some(a => a.id === config.anniversaryId)
             && <p className="px-1 text-sm text-[#685a49]">原纪念日已删除，请重新选择。</p>}
-        <AnniversaryChoices events={events || []}>{a => <PickOption key={a.id} label={`${a.title} · ${a.date}`} active={config.anniversaryId === a.id}
+        <AnniversaryChoices events={events || []}>{a => <PickOption key={a.id} label={`${a.title}\u2002${a.date}`} active={config.anniversaryId === a.id}
             onPick={() => onChange({ ...config, anniversaryId: a.id })} />}</AnniversaryChoices>
     </div>;
 };

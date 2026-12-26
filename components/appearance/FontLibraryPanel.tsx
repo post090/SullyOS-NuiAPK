@@ -121,7 +121,7 @@ const FontLibraryPanel: React.FC<{
                 <>
                     <div className="flex items-baseline justify-between text-xs text-slate-500 mb-1.5 px-1">
                         <span>已导入的字体</span>
-                        <span className="tabular-nums text-slate-500">{fonts.length} 个{totalBytes ? ` · ${formatBytes(totalBytes)}` : ''}</span>
+                        <span className="tabular-nums text-slate-500">{fonts.length} 个{totalBytes ? `\u2002${formatBytes(totalBytes)}` : ''}</span>
                     </div>
                     <ul className="divide-y divide-slate-100 border-t border-slate-100">
                         {fonts.map(font => {
@@ -136,7 +136,7 @@ const FontLibraryPanel: React.FC<{
                                 <li key={font.id} className="flex items-center gap-2 px-1 py-2">
                                     <div className="min-w-0 flex-1">
                                         <div className="text-xs font-medium text-slate-700 truncate">{font.name}</div>
-                                        <div className="text-[11px] text-slate-500 truncate">{[formatBytes(font.bytes), ...tags].filter(Boolean).join(' · ')}</div>
+                                        <div className="text-[11px] text-slate-500 truncate">{[formatBytes(font.bytes), ...tags].filter(Boolean).join('\u2002')}</div>
                                     </div>
                                     {usage.appearance ? (
                                         <span className="flex items-center gap-1 text-[11px] text-primary-text font-bold px-2"><Check size={12} weight="bold" />使用中</span>

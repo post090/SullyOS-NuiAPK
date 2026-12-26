@@ -50,7 +50,7 @@ const FakeLlmDebugSection: React.FC = () => {
                 <Robot size={14} weight="bold" />
                 假模型
                 <span className="ml-auto truncate font-mono text-[10px] font-normal text-white/40">
-                    {onFake ? apiConfig.model : `${hostOf(apiConfig.baseUrl)} · ${apiConfig.model}`}
+                    {onFake ? apiConfig.model : `${hostOf(apiConfig.baseUrl)}\u2002${apiConfig.model}`}
                 </span>
             </div>
             <input

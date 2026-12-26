@@ -73,7 +73,7 @@ describe('圣诞限定时光首登弹窗（12.24–12.25）', () => {
             }),
         );
         expect(eve).toContain('圣诞前夕，好像有人在找你');
-        expect(eve).toContain('2026 · 12 · 24');
+        expect(eve).toContain('2026.12.24');
         expect(eve).toContain('去赴约');
         expect(eve).not.toContain('Sully');
         expect(eve).not.toContain('xmas-moment-handwritten');
@@ -87,7 +87,7 @@ describe('圣诞限定时光首登弹窗（12.24–12.25）', () => {
             }),
         );
         expect(day).toContain('圣诞夜，好像有人在找你');
-        expect(day).toContain('2026 · 12 · 25');
+        expect(day).toContain('2026.12.25');
         expect(day).not.toContain('Sully');
     });
 });

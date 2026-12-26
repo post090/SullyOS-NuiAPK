@@ -428,7 +428,7 @@ const SingleProductCard: React.FC<{ data: any }> = ({ data }) => {
                 </div>
                 <div className="flex-1 min-w-0">
                     <div className="font-bold text-[12px] text-slate-800 truncate">{name}</div>
-                    {selected.length > 0 && <div className="text-[10px] text-slate-500 truncate">{selected.join(' · ')}</div>}
+                    {selected.length > 0 && <div className="text-[10px] text-slate-500 truncate">{selected.join('\u2002')}</div>}
                     {price != null && (
                         <div className="text-[12px] font-bold text-[#16386F]">
                             {fmtMoney(price)}
@@ -553,7 +553,7 @@ const EnvelopeNotice: React.FC<{ data: any }> = ({ data }) => {
                             瑞幸没返回内容。常见原因: 该门店此时段不营业 / 不支持当前模式 / 参数不对 / 服务临时抖动。可以换个门店或让角色重试。
                         </div>
                     )}
-                    {code != null && <div className="text-[9px] text-slate-400 font-mono mt-1">code: {String(code)}{traceId && ` · trace: ${String(traceId).slice(0, 8)}…`}</div>}
+                    {code != null && <div className="text-[9px] text-slate-400 font-mono mt-1">code: {String(code)}{traceId && `\u2002trace: ${String(traceId).slice(0, 8)}…`}</div>}
                 </div>
             </div>
         </div>

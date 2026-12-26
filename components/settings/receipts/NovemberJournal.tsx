@@ -65,7 +65,7 @@ export default function NovemberJournal() {
                 <label className="nov-journal-contents">目录
                     <select value={index} onChange={e => turn(Number(e.target.value))} aria-label="跳到手记章节或页面">
                         {chapters?.map(part => <optgroup key={part.title} label={part.title}>
-                            {part.pages.map(page => <option key={page[0]} value={pages.indexOf(page)}>{pages.indexOf(page) + 1} · {page[0]}</option>)}
+                            {part.pages.map(page => <option key={page[0]} value={pages.indexOf(page)}>{pages.indexOf(page) + 1}&ensp;{page[0]}</option>)}
                         </optgroup>)}
                     </select>
                 </label>

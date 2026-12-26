@@ -69,6 +69,6 @@ it('私聊旧卡可点击补回原文，补回后同段原文与感想出现在�
     expect(restore).toHaveBeenCalledWith(legacy);
     expect(container.textContent).toContain('第 4 段 / 共 9 段');
     expect(container.textContent).toContain('已读片段节选');
-    expect(container.querySelector('blockquote')?.parentElement?.textContent).toContain('第 4 段 · 同段节选毛茸茸的爪子TA 的批注　像我');
+    expect(container.querySelector('blockquote')?.parentElement?.textContent).toContain('第 4 段\u2002同段节选毛茸茸的爪子TA 的批注　像我');
     expect(container.textContent).not.toMatch(/从书库补回|原文摘句|本段梗概/);
 });

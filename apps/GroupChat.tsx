@@ -14,7 +14,7 @@ import { setSessionEntry, type SessionKeyedState } from '../utils/sessionKeyedSt
 import { createPortal } from 'react-dom';
 import { useOS } from '../context/OSContext';
 import { DB } from '../utils/db';
-import { Message, GroupProfile, GroupNpc, ScheduleSlot, CharacterProfile, MessageType, ChatTheme, EmojiCategory, Emoji, DailySchedule, AppID as ShortcutAppID } from '../types';
+import { Message, GroupProfile, GroupTopicBox, GroupNpc, ScheduleSlot, CharacterProfile, MessageType, ChatTheme, EmojiCategory, Emoji, DailySchedule, AppID as ShortcutAppID } from '../types';
 import MessageItem, { ThinkingChainBlock } from '../components/chat/MessageItem';
 import { renderGroupMessageBody } from '../components/chat/GroupMessageBody';
 import GroupTopicDate from '../components/chat/GroupTopicDate';
@@ -139,7 +139,7 @@ import {
 import GroupNpcEditor from '../components/chat/GroupNpcEditor';
 import { safeFetchJson } from '../utils/safeApi';
 import { completeGroupChatWithMcp } from '../utils/groupChat/mcp';
-import { beginGroupRound, endGroupRound, notifyGroupMessagesSaved, stopGroupRound, subscribeGroupMessages } from '../utils/groupChat/roundRegistry';
+import { abortGroupRound, beginGroupRound, endGroupRound, notifyGroupMessagesSaved, stopGroupRound, subscribeGroupMessages } from '../utils/groupChat/roundRegistry';
 import { CharacterGroupFilterBar, filterCharactersByGroup, GROUP_FILTER_ALL } from '../components/character/CharacterGroupFilter';
 // 群聊输入区/表情面板使用共享 ChatInputArea。
 import { UsersThree, Money, GearSix, Image as ImageIcon, ArrowsClockwise, PaintBrush, Code, Question, DiceFive, BookOpenText } from '@phosphor-icons/react';
@@ -174,11 +174,9 @@ import {
     buildGroupTopicPrompt,
     GROUP_TOPIC_BUFFER_THRESHOLD,
     GROUP_TOPIC_HOT_ZONE,
-    groupTopicPendingCount,
-    groupTopicSummaryText,
     makeGroupTopicBox,
-    planGroupTopicBatch,
 } from '../utils/groupChat/topicBoxes';
+import { readGroupTopics } from '../utils/groupChat/topicStore';
 
 const TWEMOJI_BASE = 'https://cdnjs.cloudflare.com/ajax/libs/twemoji/14.0.2/72x72';
 const twemojiUrl = (codepoint: string) => `${TWEMOJI_BASE}/${codepoint}.png`;
@@ -256,7 +254,7 @@ const GroupChat: React.FC = () => {
     const mcpStatus = (activeGroup && mcpStatuses[activeGroup.id]) || '';
     const setGroupMcpStatus = (groupId: string, text: string) => setMcpStatuses(all => setSessionEntry(all, groupId, text || null));
     /** 群公共话题盒整理状态——非空时显示顶部胶囊状态条 */
-    const [groupPalaceStatus, setGroupPalaceStatus] = useState<string>('');
+    const [archiving, setArchiving] = useState<{ groupId: string; manual: boolean; status: string }>();
 
     // 公共成盒异步完成时使用最新角色名与成员资料，避免长回复期间闭包数据过期。
     const charactersRef = useRef(characters);
@@ -292,14 +290,19 @@ const GroupChat: React.FC = () => {
     const [activeEmojiCategory, setActiveEmojiCategory] = useState('default');
     const [modalType, setModalType] = useState<'none' | 'create' | 'settings' | 'transfer' | 'member_select' | 'message-options' | 'edit-message' | 'packet-detail' | 'chrome-css' | 'chrome-sound' | 'chrome-layout' | 'html-prompt' | 'help' | 'games'>('none');
     const [tempHtmlPrompt, setTempHtmlPrompt] = useState('');
+    const htmlBase = useRef<GroupProfile['htmlModeCustomPrompt']>();
+    const [savingHtml, setSavingHtml] = useState(false);
+    const [disbanding, setDisbanding] = useState(false);
     const [selectedMessage, setSelectedMessage] = useState<Message | null>(null);
     const [replyTarget, setReplyTarget] = useState<Message | null>(null);
     const [editContent, setEditContent] = useState('');
     const [preserveContext, setPreserveContext] = useState(true);
-    const [isSummarizing, setIsSummarizing] = useState(false);
-    const [summaryProgress, setSummaryProgress] = useState('');
-    const [topicPendingCount, setTopicPendingCount] = useState(0);
-    const [editingTopicBoxId, setEditingTopicBoxId] = useState<string | null>(null);
+    const groupPalaceStatus = archiving && archiving.groupId === activeGroup?.id ? archiving.status : '';
+    const isSummarizing = !!groupPalaceStatus && !!archiving?.manual;
+    const [topicPendingCount, setTopicPendingCount] = useState<number | null>();
+    const [editingTopicBox, setEditingTopicBox] = useState<GroupTopicBox | null>(null);
+    const [savingTopic, setSavingTopic] = useState(false);
+    const [savingMode, setSavingMode] = useState(false);
     const [topicTitleDraft, setTopicTitleDraft] = useState('');
     const [topicSummaryDraft, setTopicSummaryDraft] = useState('');
     const { requestConfirm, confirmDialog } = useConfirmDialog();
@@ -355,7 +358,7 @@ const GroupChat: React.FC = () => {
     const streamPreview = (activeGroup && streamPreviews[activeGroup.id]) || null;
     const setGroupStreamPreview = (groupId: string, update: GroupStreamPreview | null | ((prev: GroupStreamPreview | null) => GroupStreamPreview | null)) =>
         setStreamPreviews(all => setSessionEntry(all, groupId, typeof update === 'function' ? update(all[groupId] ?? null) : update));
-    const topicArchiveLockRef = useRef(false);
+    const topicArchiveLockRef = useRef<{ groupId: string; controller: AbortController }>();
     // 白框提示音回合计时（对齐私聊 Chat.tsx 的 soundSyncRef 方案）
     const SOUND_ROUND_GAP_MS = 3000;
     const soundSyncRef = useRef<{ groupId: string | null; maxId: number | null; lastAt: number | null }>({ groupId: null, maxId: null, lastAt: null });
@@ -794,17 +797,19 @@ const GroupChat: React.FC = () => {
             userBubbleThemeId: tempUserBubbleThemeId || undefined, npcs: tempNpcs,
         }, groupOptions(activeGroup)) : undefined;
     const closeGroupSettings = async () => {
-        if (savingGroup) return;
+        if (savingGroup || savingTopic || disbanding) return;
+        if (editingTopicBox && !await confirmCloseTopicEdit()) return;
         if (groupEdit && groupBase && (Object.keys(groupEdit.patch).length
             || changedChatInputs(groupBase.input, settingsInputPreferences).length) && !await requestConfirm({
             title: '放弃未保存的修改？', message: '已生效的设置会保留。',
             confirmText: '放弃修改', cancelText: '继续编辑', variant: 'warning',
         })) return;
-        if (currentGroupId.current === groupBase?.id) setModalType('none');
+        if (currentGroupId.current === groupBase?.id) { setEditingTopicBox(null); setModalType('none'); }
     };
 
     const handleUpdateGroupInfo = async () => {
-        if (!activeGroup || !groupEdit || !groupBase || savingGroup) return;
+        if (!activeGroup || !groupEdit || !groupBase || savingGroup || savingTopic || disbanding) return;
+        if (editingTopicBox && !await confirmCloseTopicEdit()) return;
         setSavingGroup(true);
         try {
             const { patch, conflicts } = groupEdit;
@@ -847,6 +852,21 @@ const GroupChat: React.FC = () => {
         }
     };
 
+    const saveGroupChange = async (patch: Partial<GroupProfile>, expected?: Partial<GroupProfile>) => {
+        if (!activeGroup || currentGroupId.current !== activeGroup.id) return false;
+        try {
+            const saved = await updateGroup(activeGroup.id, latest => {
+                if (expected && !settingsMatch(latest, expected) && !settingsMatch(latest, patch)) throw new SettingsChanged('群设置');
+                return patch;
+            });
+            if (!saved) addToast('群聊已解散', 'info');
+            return !!saved && currentGroupId.current === activeGroup.id;
+        } catch (error) {
+            addToast(error instanceof SettingsChanged ? error.message : '群设置保存失败，请重试', 'error');
+            return false;
+        }
+    };
+
     const handleGroupAvatarUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
         const file = e.target.files?.[0];
         if (!file || !activeGroup) return;
@@ -854,11 +874,7 @@ const GroupChat: React.FC = () => {
             const base64 = await processImage(file);
             // 群头像存令牌，二进制单独躺在 blob_assets 里；转不动时原样还回 data URL，图不会丢
             const avatar = await migrateDataUrlToRef(base64);
-            // 走 context 的 updateGroup：同步内存 groups + DB，
-            // 否则只改了本地 activeGroup，退出回列表/再次进群会读回旧头像（恢复默认）
-            await updateGroup(activeGroup.id, { avatar });
-            setActiveGroup({ ...activeGroup, avatar });
-            addToast('群头像已修改', 'success');
+            if (await saveGroupChange({ avatar }, { avatar: activeGroup.avatar })) addToast('群头像已修改', 'success');
         } catch (err: any) {
             addToast('图片处理失败', 'error');
         }
@@ -878,27 +894,27 @@ const GroupChat: React.FC = () => {
             message: '群消息、群记忆以及成员私聊里关联的话题盒卡片都会被永久清除。',
             confirmText: '解散群聊',
         }))) return;
-        // 清理旧版本可能留下的群记忆副本，以及公共话题盒投递到成员私聊的卡片。
+        if (currentGroupId.current !== id) return;
+        autoReply.cancel();
+        abortGroupRound(id);
+        if (topicArchiveLockRef.current?.groupId === id) topicArchiveLockRef.current.controller.abort();
+        setDisbanding(true);
         try {
-            const result = await deleteGroupMemoriesByGroupId(id);
-            if (result.deleted > 0) {
-                console.log(`🗑️ [GroupChat] 解散群同时清理群记忆 ${result.deleted} 条`);
-            }
-        } catch (err) {
-            console.warn('🗑️ [GroupChat] 清理群记忆失败（不影响解散）:', err);
+            await deleteGroup(id);
+        } catch (error) {
+            addToast(error instanceof Error ? error.message : '解散失败，群聊已保留', 'error');
+            return;
+        } finally {
+            setDisbanding(false);
         }
-        if (targetGroup) {
-            // 扫全部角色而非只扫当前成员：已经退群的人也可能留有早期成盒卡片。
-            await Promise.all(characters.map(async ({ id: memberId }) => {
-                const msgs = await DB.getMessagesByCharId(memberId, true);
-                const ids = msgs.filter(m => m.type === 'group_topic_card' && m.metadata?.groupTopicBox?.groupId === id).map(m => m.id);
-                if (ids.length) await DB.deleteMessages(ids);
-            }));
+        if (currentGroupId.current === id) {
+            setModalType('none');
+            setView('list');
         }
-        await deleteGroup(id);
-        setModalType('none');
-        if (activeGroup?.id === id) setView('list');
         addToast('群聊已解散', 'success');
+        void deleteGroupMemoriesByGroupId(id).then(({ failed, remoteFailed }) => {
+            if (failed || remoteFailed) addToast(`群记忆未清理完，本机 ${failed} 条，云端向量 ${remoteFailed} 条`, 'error');
+        }).catch(() => addToast('群聊已解散，旧群记忆未清理完', 'error'));
     };
 
     const handleClearHistory = async () => {
@@ -1231,10 +1247,10 @@ const GroupChat: React.FC = () => {
 
     const loadTopicBoxStats = async (group: GroupProfile) => {
         try {
-            const allMsgs = await DB.getGroupMessages(group.id);
-            setTopicPendingCount(groupTopicPendingCount(allMsgs, group.archivedThroughMessageId || 0));
+            const topics = await readGroupTopics(group);
+            if (currentGroupId.current === group.id) setTopicPendingCount(topics.pendingCount);
         } catch {
-            setTopicPendingCount(0);
+            if (currentGroupId.current === group.id) setTopicPendingCount(null);
         }
     };
 
@@ -1242,6 +1258,7 @@ const GroupChat: React.FC = () => {
         if (!activeGroup) return;
         const input = loadChatInputPreferences();
         setSettingsInputPreferences(input);
+        setEditingTopicBox(null);
         setGroupBase({ id: activeGroup.id, options: groupOptions(activeGroup), input });
         setTempGroupName(activeGroup.name);
         setTempPrivateContextCap(activeGroup?.privateContextCap ?? 80);
@@ -1253,7 +1270,8 @@ const GroupChat: React.FC = () => {
         setTempVoiceEnabled(activeGroup?.voiceEnabled === true);
         setTempUserBubbleThemeId(activeGroup?.userBubbleThemeId ?? '');
         setTempNpcs(activeGroup?.npcs ?? []);
-        if (activeGroup) void loadTopicBoxStats(activeGroup);
+        setTopicPendingCount(undefined);
+        void loadTopicBoxStats(activeGroup);
         setModalType('settings');
         setShowPanel('none');
         trackEvent('打开群设置面板');
@@ -1377,25 +1395,33 @@ const GroupChat: React.FC = () => {
     const createNextGroupTopicBox = async (force: boolean = false): Promise<boolean> => {
         // 话题盒总结是辅助任务：走记忆副 API，没配时回退全局主 API（与私聊的记忆整理同一个解析函数）
         const summaryApi = resolveAuxiliaryApi(memoryPalaceConfig?.lightLLM, apiConfig);
-        if (!activeGroup || topicArchiveLockRef.current || !isRunnableLlmApi(summaryApi)) return false;
-        const groupForArchive = activeGroup;
-        topicArchiveLockRef.current = true;
-        if (force) setIsSummarizing(true);
+        if (!activeGroup) return false;
+        if (topicArchiveLockRef.current || !isRunnableLlmApi(summaryApi)) {
+            if (force) addToast(topicArchiveLockRef.current ? '正在整理群聊，请稍候' : '请先设置记忆副 API 或对话 API', 'info');
+            return false;
+        }
+        const groupId = activeGroup.id;
+        const controller = new AbortController();
+        topicArchiveLockRef.current = {groupId, controller};
+        if (force) setArchiving({ groupId, manual: true, status: '正在读取群消息…' });
         try {
-            const allMsgs = await DB.getGroupMessages(groupForArchive.id);
-            const batchPlan = planGroupTopicBatch(allMsgs, groupForArchive.archivedThroughMessageId || 0, force);
-            setTopicPendingCount(groupTopicPendingCount(allMsgs, groupForArchive.archivedThroughMessageId || 0));
+            const groupForArchive = (await DB.getGroups()).find(g => g.id === groupId);
+            if (!groupForArchive || (!force && groupForArchive.topicArchiveMode === 'manual')) return false;
+            const topics = await readGroupTopics(groupForArchive);
+            if (controller.signal.aborted) return false;
+            const batchPlan = topics.batch(force);
+            if (currentGroupId.current === groupForArchive.id) setTopicPendingCount(topics.pendingCount);
             if (!batchPlan) {
-                if (force) addToast(`最近 ${GROUP_TOPIC_HOT_ZONE} 条会保留原文；热区以前暂无可整理记录`, 'info');
+                if (force) addToast(`最近 ${GROUP_TOPIC_HOT_ZONE} 条保留原文，暂无更早的记录`, 'info');
                 return false;
             }
-            setGroupPalaceStatus(`正在把 ${batchPlan.messages.length} 条旧群聊整理成公共话题盒…`);
-            setSummaryProgress(`正在整理 ${batchPlan.messages.length} 条旧群聊…`);
-            const prompt = buildGroupTopicPrompt(groupForArchive, batchPlan.messages, charactersRef.current, userProfile.name);
+            const { prompt, source } = buildGroupTopicPrompt(groupForArchive, batchPlan, charactersRef.current, userProfile.name);
+            setArchiving({ groupId, manual: force, status: `正在整理 ${source.length} 条群消息…` });
             const response = await fetch(`${summaryApi.baseUrl.replace(/\/+$/, '')}/chat/completions`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${summaryApi.apiKey || 'sk-none'}` },
                 body: JSON.stringify({ model: summaryApi.model, messages: [{ role: 'user', content: prompt }], temperature: 0.3, max_tokens: MIN_FIXED_OUTPUT_TOKENS }),
+                signal: controller.signal,
                 __sullyMeta: { appId: 'groupchat', appName: '群聊', purpose: '群话题归档总结' },
             } as RequestInit);
             if (!response.ok) throw new Error(`API 返回 ${response.status}`);
@@ -1404,42 +1430,19 @@ const GroupChat: React.FC = () => {
             // 被截断导致的解析失败直接说原因，重试没用
             if (!parsed) throw new Error(isTruncatedCompletionAtOutputLimit(data) ? outputLimitIncompleteMessage(true) : '总结格式无法解析');
 
-            const box = makeGroupTopicBox(groupForArchive, batchPlan.messages, parsed.title, parsed.summary);
-            const updatedGroup: GroupProfile = {
-                ...groupForArchive,
-                topicBoxes: [...(groupForArchive.topicBoxes || []), box],
-                archivedThroughMessageId: box.sourceEndMessageId,
-            };
-            await updateGroup(groupForArchive.id, {
-                topicBoxes: updatedGroup.topicBoxes,
-                archivedThroughMessageId: updatedGroup.archivedThroughMessageId,
-            });
-            setActiveGroup(updatedGroup);
-
-            // 成盒时给所有当前成员一张私聊卡。正文可被私聊上下文/归档正常解析；
-            // metadata 保留引用，后续编辑/删除公共盒时同步这些卡片。
-            await Promise.all(groupForArchive.members.map(memberId => DB.saveMessage({
-                charId: memberId,
-                role: 'system',
-                type: 'group_topic_card',
-                content: `[群聊公共话题盒：${groupForArchive.name}｜${box.title}]\n${groupTopicSummaryText(box)}`,
-                metadata: { groupTopicBox: { ...box, groupName: groupForArchive.name } },
-            })));
-            // 话题盒卡片是直接写进成员私聊历史的，也就是 fire_pack 转写的直接来源
-            markGroupMembersDirty(groupForArchive.members);
-            const remaining = groupTopicPendingCount(allMsgs, box.sourceEndMessageId);
-            setTopicPendingCount(remaining);
+            if (controller.signal.aborted) return false;
+            const box = makeGroupTopicBox(groupForArchive, source, parsed.title, parsed.summary);
+            await updateGroup(groupForArchive.id, { topicAction: 'add', group: groupForArchive, source, box, manual: force });
+            if (currentGroupId.current !== groupForArchive.id) return true;
+            setTopicPendingCount(topics.pendingCount - box.messageCount);
             addToast(`「${box.title}」已成盒，并送达 ${groupForArchive.members.length} 位成员私聊`, 'success');
             return true;
         } catch (err: any) {
-            console.warn('[GroupChat] 公共话题盒整理失败:', err);
-            if (force) addToast(isOutputLimitError(err) ? `话题盒整理失败。${outputLimitShortMessage(err.fixedLimit)}` : `话题盒整理失败：${err.message || err}`, 'error');
+            if (!controller.signal.aborted && currentGroupId.current === groupId) addToast(isOutputLimitError(err) ? `话题盒整理失败。${outputLimitShortMessage(err.fixedLimit)}` : `话题盒整理失败：${err.message || err}`, 'error');
             return false;
         } finally {
-            topicArchiveLockRef.current = false;
-            setGroupPalaceStatus('');
-            setSummaryProgress('');
-            if (force) setIsSummarizing(false);
+            topicArchiveLockRef.current = undefined;
+            setArchiving(undefined);
         }
     };
 
@@ -1448,46 +1451,30 @@ const GroupChat: React.FC = () => {
         void createNextGroupTopicBox(false);
     };
 
-    const saveTopicBoxEdit = async (boxId: string) => {
-        if (!activeGroup || !topicTitleDraft.trim() || !topicSummaryDraft.trim()) return;
-        const now = Date.now();
-        const nextBoxes = (activeGroup.topicBoxes || []).map(box => box.id === boxId
-            ? { ...box, title: topicTitleDraft.trim(), summary: topicSummaryDraft.trim(), updatedAt: now }
-            : box);
-        const updated = { ...activeGroup, topicBoxes: nextBoxes };
-        await updateGroup(activeGroup.id, { topicBoxes: nextBoxes });
-        setActiveGroup(updated);
-        const edited = nextBoxes.find(box => box.id === boxId)!;
-        const deliveredIds = (activeGroup.topicBoxes || []).find(box => box.id === boxId)?.deliveredMemberIds || activeGroup.members;
-        await Promise.all(deliveredIds.map(async memberId => {
-            const msgs = await DB.getMessagesByCharId(memberId, true);
-            const cards = msgs.filter(m => m.type === 'group_topic_card' && m.metadata?.groupTopicBox?.id === boxId);
-            await Promise.all(cards.map(async card => {
-                await DB.updateMessage(card.id, `[群聊公共话题盒：${activeGroup.name}｜${edited.title}]\n${groupTopicSummaryText(edited)}`);
-                await DB.updateMessageMetadata(card.id, prev => ({ ...(prev || {}), groupTopicBox: { ...edited, groupName: activeGroup.name } }));
-            }));
-        }));
-        setEditingTopicBoxId(null);
-        addToast('话题盒已更新，成员私聊卡片同步完成', 'success');
-    };
+    const confirmCloseTopicEdit = async () => !editingTopicBox
+        || (topicTitleDraft === editingTopicBox.title && topicSummaryDraft === editingTopicBox.summary)
+        || requestConfirm({ title: '放弃话题盒修改？', message: '成员的摘要卡会保留原内容。', confirmText: '放弃修改', cancelText: '继续编辑', variant: 'warning' });
 
-    const deleteTopicBox = async (boxId: string) => {
-        if (!activeGroup) return;
-        if (!(await requestConfirm({
-            title: '删除这个公共话题盒？',
-            message: '成员私聊里同步的话题盒卡片也会一并移除。',
+    const changeTopicBox = async (base: GroupTopicBox, remove: boolean) => {
+        if (!activeGroup || savingTopic) return;
+        if (remove && !await requestConfirm({
+            title: `删除话题盒「${base.title}」？`,
+            message: '同时删除成员私聊里的摘要卡，群聊原文会保留。',
             confirmText: '删除',
-        }))) return;
-        const nextBoxes = (activeGroup.topicBoxes || []).filter(box => box.id !== boxId);
-        await updateGroup(activeGroup.id, { topicBoxes: nextBoxes });
-        setActiveGroup({ ...activeGroup, topicBoxes: nextBoxes });
-        const deliveredIds = (activeGroup.topicBoxes || []).find(box => box.id === boxId)?.deliveredMemberIds || activeGroup.members;
-        await Promise.all(deliveredIds.map(async memberId => {
-            const msgs = await DB.getMessagesByCharId(memberId, true);
-            const ids = msgs.filter(m => m.type === 'group_topic_card' && m.metadata?.groupTopicBox?.id === boxId).map(m => m.id);
-            if (ids.length) await DB.deleteMessages(ids);
-        }));
-        addToast('话题盒和成员私聊卡片已删除', 'success');
+        })) return;
+        if (currentGroupId.current !== activeGroup.id) return;
+        setSavingTopic(true);
+        try {
+            await updateGroup(activeGroup.id, remove ? { topicAction: 'remove', base }
+                : { topicAction: 'edit', base, title: topicTitleDraft.trim(), summary: topicSummaryDraft.trim() });
+            if (currentGroupId.current !== activeGroup.id) return;
+            setEditingTopicBox(null);
+            addToast(remove ? '话题盒和摘要卡已删除' : '话题盒和摘要卡已更新', 'success');
+        } catch (error) {
+            addToast(error instanceof Error ? error.message : '话题盒保存失败', 'error');
+        } finally {
+            setSavingTopic(false);
+        }
     };
 
     // ⑥ 群聊事件驱动日程修订：回复轮结束后对开了修订的成员逐个 fire
@@ -1745,8 +1732,10 @@ const GroupChat: React.FC = () => {
             setGroupStreamPreview(activeGroup.id, null);
             setMcpStatus('');
             // 中途报错 / 用户点停也照打：已经落库的那几条同样进了成员的私聊背景
-            markGroupMembersDirty(activeGroup.members);
-            runGroupTopicArchive();
+            if (abort.signal.reason !== 'disband') {
+                markGroupMembersDirty(activeGroup.members);
+                runGroupTopicArchive();
+            }
         }
     };
 
@@ -2071,8 +2060,10 @@ const GroupChat: React.FC = () => {
             setGroupStreamPreview(group.id, null);
             setMcpStatus('');
             // 播放到一半被停止时已经落库的那几条同样进了成员的私聊背景
-            markGroupMembersDirty(group.members);
-            runGroupTopicArchive();
+            if (abort.signal.reason !== 'disband') {
+                markGroupMembersDirty(group.members);
+                runGroupTopicArchive();
+            }
         }
     };
 
@@ -2623,15 +2614,19 @@ const GroupChat: React.FC = () => {
 
                         {/* HTML 模式：tap 切换开关；右键/长按打开自定义提示词（交互对齐私聊） */}
                         <button
-                            onClick={() => {
+                            disabled={savingHtml}
+                            aria-pressed={!!activeGroup?.htmlModeEnabled}
+                            onClick={async () => {
                                 if (!activeGroup) return;
                                 const next = !activeGroup.htmlModeEnabled;
-                                updateGroup(activeGroup.id, { htmlModeEnabled: next });
-                                setActiveGroup({ ...activeGroup, htmlModeEnabled: next });
+                                setSavingHtml(true);
+                                const saved = await saveGroupChange({ htmlModeEnabled: next }, { htmlModeEnabled: activeGroup.htmlModeEnabled });
+                                setSavingHtml(false);
+                                if (!saved) return;
                                 addToast(next ? 'HTML 模式已开启' : 'HTML 模式已关闭', 'info');
                                 trackEvent('开启群聊 HTML 模式', { state: next ? 'on' : 'off' });
                             }}
-                            onContextMenu={(e) => { e.preventDefault(); setTempHtmlPrompt(activeGroup?.htmlModeCustomPrompt || ''); setModalType('html-prompt'); setShowPanel('none'); }}
+                            onContextMenu={(e) => { e.preventDefault(); htmlBase.current = activeGroup?.htmlModeCustomPrompt; setTempHtmlPrompt(htmlBase.current || ''); setModalType('html-prompt'); setShowPanel('none'); }}
                             className="flex flex-col items-center gap-2 active:scale-95 transition-transform text-slate-600 relative"
                         >
                             <div className={`w-14 h-14 rounded-2xl flex items-center justify-center shadow-sm border relative ${activeGroup?.htmlModeEnabled ? 'bg-fuchsia-100 text-fuchsia-600 border-fuchsia-200' : 'bg-fuchsia-50 text-fuchsia-500 border-fuchsia-100'}`}>
@@ -2659,7 +2654,7 @@ const GroupChat: React.FC = () => {
                 }} />}
 
             {/* Group Settings Modal */}
-            <Modal isOpen={modalType === 'settings'} title="群组设置" onClose={closeGroupSettings} footer={<button disabled={savingGroup} onClick={handleUpdateGroupInfo} className={MODAL_PRIMARY_BUTTON_CLASS}>{savingGroup ? '保存中…' : '保存设置'}</button>}>
+            <Modal isOpen={modalType === 'settings'} title="群组设置" onClose={closeGroupSettings} footer={<button disabled={savingGroup || savingTopic || disbanding} onClick={handleUpdateGroupInfo} className={MODAL_PRIMARY_BUTTON_CLASS}>{savingGroup ? '保存中…' : '保存设置'}</button>}>
                 <div className="space-y-6">
                     {/* Header Info */}
                     <div className="flex justify-center">
@@ -2785,59 +2780,56 @@ const GroupChat: React.FC = () => {
                         <ChatSettingsSection title="群聊总结与公共话题盒" summary={`${activeGroup?.topicBoxes?.length || 0} 个盒子`}>
                             <div className="grid grid-cols-2 gap-2 rounded-2xl bg-slate-100 p-1.5">
                                 {([
-                                    { id: 'auto' as const, title: '自动整理', desc: '满100条自动成盒' },
-                                    { id: 'manual' as const, title: '手动整理', desc: '只在点击时成盒' },
+                                    { id: 'auto' as const, title: '自动整理', desc: `满 ${GROUP_TOPIC_BUFFER_THRESHOLD} 条后整理` },
+                                    { id: 'manual' as const, title: '手动整理', desc: '由你决定何时整理' },
                                 ]).map(option => {
                                     const active = (activeGroup?.topicArchiveMode || 'auto') === option.id;
                                     return (
-                                        <button key={option.id} onClick={async () => {
+                                        <button key={option.id} disabled={active || savingMode} aria-pressed={active} onClick={async () => {
                                             if (!activeGroup) return;
-                                            await updateGroup(activeGroup.id, { topicArchiveMode: option.id });
-                                            setActiveGroup({ ...activeGroup, topicArchiveMode: option.id });
-                                            trackEvent('切换群聊总结整理方式', { mode: option.id });
-                                        }} className={`rounded-xl px-3 py-2.5 text-left transition-all ${active ? 'bg-white shadow-sm ring-1 ring-primary/20' : 'text-slate-400'}`}>
+                                            setSavingMode(true);
+                                            const saved = await saveGroupChange({ topicArchiveMode: option.id }, { topicArchiveMode: activeGroup.topicArchiveMode });
+                                            setSavingMode(false);
+                                            if (saved) trackEvent('切换群聊总结整理方式', { mode: option.id });
+                                        }} className={`rounded-xl px-3 py-2.5 text-left transition-all hover:bg-white/80 focus-visible:outline-primary disabled:cursor-default ${active ? 'bg-white shadow-sm ring-1 ring-primary/20' : 'text-slate-400'}`}>
                                             <div className={`text-[11px] font-bold ${active ? 'text-primary' : 'text-slate-500'}`}>{option.title}</div>
                                             <div className="text-[9px] mt-0.5">{option.desc}</div>
                                         </button>
                                     );
                                 })}
                             </div>
-                            <div className="rounded-2xl border border-primary/20 bg-primary/5 p-3.5 space-y-2">
-                                <p className="text-[11px] font-bold text-primary">一份总结，全群共同记住</p>
-                                <p className="text-[10px] leading-5 text-slate-500">
-                                    最近 {GROUP_TOPIC_HOT_ZONE} 条始终保留原文；更早的记录累计 {GROUP_TOPIC_BUFFER_THRESHOLD} 条后{(activeGroup?.topicArchiveMode || 'auto') === 'auto' ? '自动整理' : '等待你手动整理'}成公共话题盒。
-                                    盒子只属于本群，同时会作为卡片送到每位成员私聊，之后可被各自的私聊上下文与归档正常理解。
-                                </p>
-                                <div className="flex items-center justify-between rounded-xl bg-white/70 px-3 py-2 text-[10px]">
-                                    <span className="text-slate-500">热区以前待整理</span>
-                                    <span className={`font-bold ${topicPendingCount >= GROUP_TOPIC_BUFFER_THRESHOLD ? 'text-amber-500' : 'text-slate-500'}`}>{topicPendingCount} / {GROUP_TOPIC_BUFFER_THRESHOLD} 条</span>
-                                </div>
+                            <div className="flex items-center justify-between gap-2 rounded-2xl border border-slate-100 bg-slate-50 px-3 py-2 text-xs text-slate-600">
+                                <span aria-live="polite">
+                                    {topicPendingCount === undefined ? '读取中…' : topicPendingCount === null ? '读取失败' : `待整理 ${topicPendingCount} 条`}
+                                </span>
+                                {topicPendingCount === null && activeGroup ? (
+                                    <button className="rounded-lg px-2 py-1 font-bold text-primary hover:bg-primary/10 focus-visible:outline-primary" onClick={() => {
+                                        setTopicPendingCount(undefined);
+                                        void loadTopicBoxStats(activeGroup);
+                                    }}>重新读取</button>
+                                ) : <span>最近 {GROUP_TOPIC_HOT_ZONE} 条保留原文</span>}
                             </div>
+                            <details className="rounded-xl border border-slate-100 bg-white px-3 text-xs text-slate-600">
+                                <summary className="cursor-pointer rounded-lg py-3 font-bold hover:text-primary focus-visible:outline-primary">摘要卡会发给谁？</summary>
+                                <p className="pb-3 leading-5">每位群成员都会在私聊收到一份摘要卡。整理时会读取这段群聊和成员的简介、设定、世界观、写作人格与核心记忆。</p>
+                            </details>
 
-                            <div className="bg-white border border-slate-100 rounded-2xl p-3 flex items-center gap-3">
-                                <div className="w-9 h-9 rounded-xl bg-primary/10 flex items-center justify-center">✦</div>
-                                <div>
-                                    <div className="text-[10px] font-bold text-slate-600">内置&ensp;群聊共同记忆总结</div>
-                                    <p className="text-[9px] text-slate-400 mt-0.5 leading-4">总结机会读取全体成员的简介、核心设定、世界观、写作人格与核心记忆，不再复用私聊归档风格。</p>
-                                </div>
-                            </div>
-
-                            <button onClick={() => { void createNextGroupTopicBox(true); trackEvent('手动整理群话题盒'); }} disabled={isSummarizing || topicPendingCount === 0} className={`w-full py-3 rounded-2xl border font-bold text-xs flex items-center justify-center gap-2 ${topicPendingCount === 0 ? 'bg-slate-50 border-slate-100 text-slate-300' : 'bg-primary-fill border-primary-fill text-on-primary'}`}>
-                                {isSummarizing ? <><span className="w-4 h-4 rounded-full border-2 border-current border-t-transparent animate-spin opacity-70" />{summaryProgress || '正在成盒…'}</> : '立即整理当前可归档内容'}
+                            <button onClick={() => { void createNextGroupTopicBox(true); trackEvent('手动整理群话题盒'); }} disabled={!!groupPalaceStatus || !topicPendingCount || disbanding} className={`w-full py-3 rounded-2xl border font-bold text-xs flex items-center justify-center gap-2 ${groupPalaceStatus || !topicPendingCount || disbanding ? 'bg-slate-50 border-slate-100 text-slate-300' : 'bg-primary-fill border-primary-fill text-on-primary'}`}>
+                                {groupPalaceStatus ? <><span className="w-4 h-4 rounded-full border-2 border-current border-t-transparent animate-spin opacity-70" />{groupPalaceStatus}</> : '立即整理当前可归档内容'}
                             </button>
 
                             <div className="space-y-2">
                                 {(activeGroup?.topicBoxes || []).slice().reverse().map(box => {
-                                    const editing = editingTopicBoxId === box.id;
+                                    const editing = editingTopicBox?.id === box.id;
                                     return (
                                         <div key={box.id} className="rounded-2xl border border-slate-100 bg-white p-3 shadow-sm">
                                             {editing ? (
                                                 <div className="space-y-2">
-                                                    <input value={topicTitleDraft} onChange={e => setTopicTitleDraft(e.target.value)} className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs font-bold text-slate-800 placeholder:text-slate-400" placeholder="话题盒标题" />
-                                                    <textarea value={topicSummaryDraft} onChange={e => setTopicSummaryDraft(e.target.value)} className="w-full min-h-28 px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-800 placeholder:text-slate-400 leading-5 resize-y" placeholder="共同回忆总结" />
+                                                    <input aria-label="话题盒标题" disabled={savingTopic} value={topicTitleDraft} onChange={e => setTopicTitleDraft(e.target.value)} className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs font-bold text-slate-800 placeholder:text-slate-400" placeholder="话题盒标题" />
+                                                    <textarea aria-label="共同回忆总结" disabled={savingTopic} value={topicSummaryDraft} onChange={e => setTopicSummaryDraft(e.target.value)} className="w-full min-h-28 px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-800 placeholder:text-slate-400 leading-5 resize-y" placeholder="共同回忆总结" />
                                                     <div className="flex gap-2">
-                                                        <button onClick={() => setEditingTopicBoxId(null)} className="flex-1 py-2 rounded-xl bg-slate-100 text-slate-500 text-[11px] font-bold">取消</button>
-                                                        <button onClick={() => void saveTopicBoxEdit(box.id)} className="flex-1 py-2 rounded-xl bg-primary-fill text-on-primary text-[11px] font-bold">保存并同步卡片</button>
+                                                        <button disabled={savingTopic} onClick={async () => { if (await confirmCloseTopicEdit()) setEditingTopicBox(null); }} className="disabled:opacity-50 focus-visible:outline-primary hover:brightness-95 flex-1 py-2 rounded-xl bg-slate-100 text-slate-500 text-[11px] font-bold">取消</button>
+                                                        <button disabled={savingTopic || !topicTitleDraft.trim() || !topicSummaryDraft.trim()} onClick={() => void changeTopicBox(editingTopicBox, false)} className="disabled:opacity-50 focus-visible:outline-primary hover:brightness-95 flex-1 py-2 rounded-xl bg-primary-fill text-on-primary text-[11px] font-bold">{savingTopic ? '保存中…' : '保存并同步卡片'}</button>
                                                     </div>
                                                 </div>
                                             ) : (
@@ -2850,10 +2842,10 @@ const GroupChat: React.FC = () => {
                                                             <div className="text-[9px] text-slate-400 mt-0.5">{box.messageCount} 条原文&ensp;归档于 {new Date(box.createdAt).toLocaleDateString('zh-CN')}</div>
                                                         </div>
                                                     </div>
-                                                    <p className="mt-2.5 text-[11px] leading-5 text-slate-600 whitespace-pre-wrap">{box.summary}</p>
+                                                    <p className="mt-2.5 text-[11px] leading-5 text-slate-600 whitespace-pre-wrap break-words">{box.summary}</p>
                                                     <div className="mt-3 flex gap-2 justify-end">
-                                                        <button onClick={() => { setEditingTopicBoxId(box.id); setTopicTitleDraft(box.title); setTopicSummaryDraft(box.summary); }} className="px-3 py-1.5 rounded-lg bg-primary/10 text-primary text-[10px] font-bold">修改</button>
-                                                        <button onClick={() => void deleteTopicBox(box.id)} className="px-3 py-1.5 rounded-lg bg-rose-50 text-rose-500 text-[10px] font-bold">删除</button>
+                                                        <button disabled={savingTopic || !!editingTopicBox} onClick={() => { setEditingTopicBox(box); setTopicTitleDraft(box.title); setTopicSummaryDraft(box.summary); }} className="hover:bg-primary/20 focus-visible:outline-primary disabled:opacity-50 px-3 py-1.5 rounded-lg bg-primary/10 text-primary text-[10px] font-bold">修改</button>
+                                                        <button disabled={savingTopic || !!editingTopicBox} onClick={() => void changeTopicBox(box, true)} className="hover:bg-rose-100 focus-visible:outline-rose-500 disabled:opacity-50 px-3 py-1.5 rounded-lg bg-rose-50 text-rose-500 text-[10px] font-bold">删除</button>
                                                     </div>
                                                 </>
                                             )}
@@ -2861,7 +2853,7 @@ const GroupChat: React.FC = () => {
                                     );
                                 })}
                                 {(activeGroup?.topicBoxes?.length || 0) === 0 && (
-                                    <div className="rounded-2xl border border-dashed border-slate-200 px-4 py-5 text-center text-[10px] text-slate-400">聊天还在近期热区里。内容足够多后，会自动出现第一只公共话题盒。</div>
+                                    <div className="rounded-2xl border border-dashed border-slate-200 px-4 py-5 text-center text-[10px] text-slate-400">暂无公共话题盒</div>
                                 )}
                             </div>
                         </ChatSettingsSection>
@@ -2877,7 +2869,7 @@ const GroupChat: React.FC = () => {
                                     <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="w-4 h-4"><path strokeLinecap="round" strokeLinejoin="round" d="m14.74 9-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 0 1-2.244 2.077H8.084a2.25 2.25 0 0 1-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 0 0-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 0 1 3.478-.397m7.5 0v-.916c0-1.18-.91-2.164-2.09-2.201a51.964 51.964 0 0 0-3.32 0c-1.18.037-2.09 1.022-2.09 2.201v.916m7.5 0a48.667 48.667 0 0 0-7.5 0" /></svg>
                                     清空聊天
                                 </button>
-                                <button onClick={() => { if(activeGroup) handleDeleteGroup(activeGroup.id); }} className="flex-1 py-3 text-white bg-red-500 hover:bg-red-600 rounded-2xl text-xs font-bold transition-colors shadow-lg shadow-red-200">解散群聊</button>
+                                <button disabled={disbanding || savingTopic || savingGroup} onClick={() => { if(activeGroup) void handleDeleteGroup(activeGroup.id); }} className="disabled:opacity-50 focus-visible:outline-red-500 flex-1 py-3 text-white bg-red-500 hover:bg-red-600 rounded-2xl text-xs font-bold transition-colors shadow-lg shadow-red-200">{disbanding ? '正在解散…' : '解散群聊'}</button>
                             </div>
                             <button type="button" onClick={() => { setModalType('none'); setShowHistoryCleanup(true); }} className="mt-2 w-full rounded-2xl border border-red-100 bg-red-50 py-3 text-xs font-bold text-red-600">清理指定范围 / 保留最近 N 条</button>
                         </ChatSettingsSection>
@@ -2998,7 +2990,7 @@ const GroupChat: React.FC = () => {
                                 <div className="text-xs text-slate-400 mt-1">「{meta.note}」</div>
                                 <div className="text-2xl font-black text-orange-500 mt-2">¥{meta.totalAmount}</div>
                                 {meta.packetType === 'lucky' && (
-                                    <div className="text-[10px] text-slate-400 mt-1">共 {meta.shares} 份&ensp;已领 {meta.claims.length} 份{status === 'expired' ? ' · 已过期' : ''}</div>
+                                    <div className="text-[10px] text-slate-400 mt-1">共 {meta.shares} 份&ensp;已领 {meta.claims.length} 份{status === 'expired' ? '\u2002已过期' : ''}</div>
                                 )}
                                 {meta.packetType === 'direct' && (
                                     <div className="text-[10px] text-slate-400 mt-1">发给 {nameOf(meta.targetId || '')}&ensp;{status === 'pending' ? '待领取' : status === 'done' ? '已收下' : status === 'returned' ? '已退回' : '已过期'}</div>
@@ -3043,7 +3035,10 @@ const GroupChat: React.FC = () => {
                 群没有自己的布局字段，布局页直接改全局默认（ChatLayoutSettings 本来就只读写全局主题）。
                 气泡、背景、心象按角色存，群里不搬，见 docs/group-chat.md「入口与操作」。 */}
             {activeGroup && (modalType === 'chrome-css' || modalType === 'chrome-sound' || modalType === 'chrome-layout') && (() => {
-                const applyGroup = (patch: Partial<GroupProfile>) => { updateGroup(activeGroup.id, patch); setActiveGroup({ ...activeGroup, ...patch }); };
+                const applyGroup = (patch: Partial<GroupProfile>) => {
+                    setActiveGroup(prev => prev?.id === activeGroup.id ? { ...prev, ...patch } : prev);
+                    return saveGroupChange(patch);
+                };
                 const boundSound = parseWhiteboxSound(activeGroup.chromeCustomCss);
                 const isBound = !!activeGroup.chatSoundBound || !!boundSound;
                 const curSound: WhiteboxSound | null = isBound ? boundSound : (activeGroup.chatSound || null);
@@ -3099,10 +3094,9 @@ const GroupChat: React.FC = () => {
                             <button
                                 id="sully-safe-reset"
                                 type="button"
-                                onClick={(e) => {
+                                onClick={async (e) => {
                                     e.stopPropagation();
-                                    applyGroup({ chromeCustomCss: '' });
-                                    addToast('已还原本群白框', 'success');
+                                    if (await applyGroup({ chromeCustomCss: '' })) addToast('已还原本群白框', 'success');
                                 }}
                                 style={{ padding: '7px 12px', borderRadius: 20, background: '#272537', color: '#fff', border: '1px solid #fff6', fontSize: 11 }}
                             >还原本群白框</button>
@@ -3128,7 +3122,7 @@ const GroupChat: React.FC = () => {
                     </div>
                     <div>
                         <div className="font-bold text-slate-800 mb-1">在哪里整理？</div>
-                        <p>打开「群设置 → 群聊总结 · 公共话题盒」选择整理方式。已有可归档内容时，点「立即整理当前可归档内容」就会为本群整理一次，摘要卡送到各成员的私聊。</p>
+                        <p>在「群设置 → 群聊总结与公共话题盒」选择整理方式。手动整理后，摘要卡会送到各成员私聊。</p>
                     </div>
                     <div className="rounded-2xl bg-slate-50 border border-slate-100 p-4 text-xs text-slate-500">
                         模型看到一段记录，不代表必须马上回应；是否主动提起仍会受当前话题和角色性格影响。
@@ -3139,11 +3133,18 @@ const GroupChat: React.FC = () => {
             {/* HTML 模式自定义提示词 Modal（瓦片右键/长按进入） */}
             <Modal
                 isOpen={modalType === 'html-prompt'} title="HTML 模式&ensp;自定义提示词" onClose={() => setModalType('none')}
-                footer={<button onClick={() => { if (activeGroup) { updateGroup(activeGroup.id, { htmlModeCustomPrompt: tempHtmlPrompt }); setActiveGroup({ ...activeGroup, htmlModeCustomPrompt: tempHtmlPrompt }); } setModalType('none'); addToast('已保存', 'success'); }} className="w-full py-3 bg-fuchsia-500 text-white font-bold rounded-2xl shadow-lg shadow-fuchsia-200">保存</button>}
+                footer={<button disabled={savingHtml} onClick={async () => {
+                    setSavingHtml(true);
+                    const saved = await saveGroupChange({ htmlModeCustomPrompt: tempHtmlPrompt }, { htmlModeCustomPrompt: htmlBase.current });
+                    setSavingHtml(false);
+                    if (saved) { setModalType('none'); addToast('已保存', 'success'); }
+                }} className="w-full py-3 bg-primary-fill text-on-primary font-bold rounded-2xl disabled:opacity-50 hover:brightness-95 focus-visible:outline-primary">保存</button>}
             >
                 <div className="space-y-3">
                     <p className="text-[10px] text-slate-400 leading-relaxed">追加在内置 HTML 提示词之后（不覆盖）。可以写卡片风格偏好、常用配色、想要的卡片类型等。</p>
                     <textarea
+                        disabled={savingHtml}
+                        aria-label="HTML 自定义提示词"
                         value={tempHtmlPrompt}
                         onChange={e => setTempHtmlPrompt(e.target.value)}
                         placeholder="例如：卡片统一用暖色系、圆角 16px；多用进度条和标签组……"

@@ -103,7 +103,7 @@ export function CompanionHistory({ lines, charId, charName, userName, liveSpeaki
   return <CompanionDialog title="本次同行记录" close={close} floating>
     {!lines.length && <p>说过的话会留在这里。</p>}
     {lines.map(line => <article key={line.id} className="companion-log-line" data-role={line.role}>
-      <small>{line.role === 'user' ? userName : charName}{line.status === 'interrupted' ? ' · 已打断' : ''}</small>
+      <small>{line.role === 'user' ? userName : charName}{line.status === 'interrupted' ? '\u2002已打断' : ''}</small>
       <p>{line.text}</p>{line.translation && <p className="companion-log-translation" lang={line.language}>{line.translation}</p>}
       {line.role === 'assistant' && <div className="companion-log-actions">
         {line.audio?.length ? <>

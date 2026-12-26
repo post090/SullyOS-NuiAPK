@@ -2598,7 +2598,7 @@ const SongwritingApp: React.FC = () => {
                                                 ? 'ACE-Step'
                                                 : activeSong.audio?.provider === 'minimax-paid'
                                                     ? 'MiniMax'
-                                                    : 'MiniMax · 免费'}
+                                                    : 'MiniMax\u2002免费'}
                                         </MetaChip>
                                         {activeSong.audio?.generatedAt && (
                                             <span className="text-[9px]" style={{ color: MusicC.faint, fontFamily: 'monospace' }}>
@@ -3082,7 +3082,7 @@ const SongwritingApp: React.FC = () => {
                                     ? '完整长歌（最长 4 分钟）— 自费走 Replicate，约 ¥0.1-0.3/首'
                                     : provider === 'minimax-paid'
                                         ? '完整长歌（最长 4-6 分钟）— 出歌更快、不易排队'
-                                        : '完整长歌（最长 4-6 分钟）— 完全免费 · 用你已填的 MiniMax Key'}
+                                        : '完整长歌（最长 4-6 分钟）— 完全免费\u2002用你已填的 MiniMax Key'}
                             </p>
                         </div>
 
@@ -3221,8 +3221,8 @@ const SongwritingApp: React.FC = () => {
                             <Sparkle size={9} color={MusicC.accent} delay={0} />
                             <span>
                                 {provider === 'ace-step'
-                                    ? '约 30-60s 出歌 · ~¥0.1-0.3/首'
-                                    : '约 30-60s 出歌 · 免费完整长歌'}
+                                    ? '约 30-60s 出歌\u2002~¥0.1-0.3/首'
+                                    : '约 30-60s 出歌\u2002免费完整长歌'}
                             </span>
                         </div>
 
@@ -3535,7 +3535,7 @@ const SongwritingApp: React.FC = () => {
                                                             }
                                                         }}
                                                         rows={1}
-                                                        placeholder={`第 ${slot.index + 1} 句 · ${slot.chars === '不限' ? '随心写' : `建议 ${slot.chars} 字`}`}
+                                                        placeholder={`第 ${slot.index + 1} 句\u2002${slot.chars === '不限' ? '随心写' : `建议 ${slot.chars} 字`}`}
                                                         className="w-full bg-transparent resize-none outline-none py-4 pr-10 text-[15px] leading-6 placeholder:opacity-35"
                                                         style={{ color: paper.ink, fontFamily: 'Georgia, "Noto Serif SC", serif' }}
                                                         aria-label={`第 ${slot.index + 1} 句歌词`}

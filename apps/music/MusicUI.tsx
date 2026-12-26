@@ -493,7 +493,7 @@ export const MiniPlayer: React.FC<{
     {(!companions || companions.length === 0) && charsWithSong && charsWithSong.length > 0 && (
       <div className="mt-1.5 text-[11px] italic truncate" style={{ color: C.muted }}>
         🎵 {charsWithSong[0].name} 的《{charsWithSong[0].playlistTitle}》里也有
-        {charsWithSong.length > 1 && ` · 还有 ${charsWithSong.length - 1} 位`}
+        {charsWithSong.length > 1 && `\u2002还有 ${charsWithSong.length - 1} 位`}
       </div>
     )}
   </div>

@@ -387,8 +387,8 @@ const ChibiStudio: React.FC<{ charId: string; onClose: () => void }> = ({ charId
                         presets={isSully ? sullyPresets() : undefined}
                         savedState={slotView?.state}
                         draftKey={`studio_${char.id}_${editing}`}
-                        title={`${char.name} · ${slotMeta.label}`}
-                        subtitle={`FIGURE STUDIO · ${slotMeta.en}`}
+                        title={`${char.name}\u2002${slotMeta.label}`}
+                        subtitle={`FIGURE STUDIO\u2002${slotMeta.en}`}
                         onConfirm={r => { void confirmSlot(editing, r); }}
                     />
                 </div>

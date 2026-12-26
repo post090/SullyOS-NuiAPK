@@ -38,7 +38,7 @@ const selectProvider = (provider: string) => act(() => {
     select.dispatchEvent(new Event('change',{bubbles:true}));
 });
 it('provides global street setup, automatically selects a pasted Key and hides it again on return',()=>{
-    openLocation();expect(host.querySelector('[aria-label="定位方式"]')!.textContent).toContain('全球 · 街道地址');
+    openLocation();expect(host.querySelector('[aria-label="定位方式"]')!.textContent).toContain('全球街道地址');
     selectProvider('geoapify');expect(host.textContent).toContain('不用绑信用卡');
     const input=host.querySelector<HTMLInputElement>('[aria-label="Geoapify Key"]')!;
     applyApiSecret(input, 'sample-global-key');

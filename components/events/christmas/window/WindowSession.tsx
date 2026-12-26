@@ -70,7 +70,7 @@ function Titles({t,name,user,skip,muted,mute,replay}:{t:Trip;name:string;user:st
         ['道具保管',t.returnGift||'柜台的纸袋'],['现场音效','被塞住的漏风窗缝'],['报时','迟迟不肯下班的 23:59'],
         ['片尾曲','Silent Night · 八音盒'],['让我舍不得喊停的人',user]];
     return <section className="wn-film" onClick={()=>showBar(s=>!s)}><div style={{animationDuration:times+'s'}} onAnimationEnd={e=>{if(e.currentTarget===e.target)off.current()}}>
-        <h1>{destinations[t.ending!][1]}</h1><small>{t.ending==='minute'?'SULLY CINEMA':'第六分钟　·　SULLY CINEMA'}</small>
+        <h1>{destinations[t.ending!][1]}</h1><small>{t.ending==='minute'?'SULLY CINEMA':'第六分钟　\u2002　SULLY CINEMA'}</small>
         {rows.map(([a,b],i)=><p key={i}><small>{a}</small>{b}</p>)}<h2>平安夜，散场。</h2></div>
         <footer className="pv-transport" data-show={show} onClick={e=>e.stopPropagation()}>
             <button type="button" onClick={mute}>{muted?'开启声音':'静音'}</button>
@@ -551,7 +551,7 @@ export function WindowSession({char,user,globalApi,account,confirm,onSave,onClos
         case 'call':return <><h2>{destinations[t.ending!][1]}</h2>
             {t.ending==='again'&&focus?<Souvenir visit={focus}/>:sheet(t,'last','view')}
             {controls(btn('final',running?'不等生成，读本地尾声':'读尾声',settle))}</>;
-        case 'end':return <Greeting name={name} title={'尾声 · '+destinations[t.ending!][1]} text={t.final||''}>
+        case 'end':return <Greeting name={name} title={'尾声\u2002'+destinations[t.ending!][1]} text={t.final||''}>
             {controls(btn('roll','圣诞快乐，'+name,()=>{
                 if(now()?.stage!=='end')return;
                 music.unlock();
@@ -610,14 +610,14 @@ export function WindowSession({char,user,globalApi,account,confirm,onSave,onClos
             {btn('resume','回到'+actName(progress)+' · 离线继续',()=>start(false,progress),'sub')}
         </section>}
         <details open={!progress} className="wn-invite">
-            <summary>{progress?'重新开场 · 会替换未完进度':'与 '+name+' 同行'}</summary>
+            <summary>{progress?'重新开场并替换未完进度':'与 '+name+' 同行'}</summary>
             <p className="wn-soft">还有五分钟到圣诞节。和 {name} 去逛一两家店，看看对方把你写成了什么样子。</p>
             {actors()}{preferences}
             {btn('local','推开窗 · 离线游玩',()=>fresh(false))}
             {ready&&<>{consent}
                 <label><input type="checkbox" checked={memory} onChange={e=>allow(e.target.checked)}/> 允许使用可用的共同回忆，默认仅限本次约会</label>
                 {btn('bill','同意常规调用并开始 · 最多 6 次',()=>fresh(true),'sub')}</>}
-            <p className="wn-soft">{demo?'虚构同行者 · 本机存档 · 无 API 调用':ready?'离线游玩使用本地剧本，不读取回忆。':'暂未配置对话模型，使用本地剧本。'}</p>
+            <p className="wn-soft">{demo?'虚构同行者\u2002本机存档\u2002无 API 调用':ready?'离线游玩使用本地剧本，不读取回忆。':'暂未配置对话模型，使用本地剧本。'}</p>
         </details>
         {history.length>0&&<><h3>窗边旧照</h3>{history.map(t=>btn(t.id,who(t)+'　·　'+destinations[t.ending!][1],()=>{read(t);overlay('archive')},'sub'))}</>}
         {onPrior&&btn('prior','旧版约会与回看',onPrior,'sub')}
@@ -693,7 +693,7 @@ export function WindowSession({char,user,globalApi,account,confirm,onSave,onClos
             </header>}
             {run&&run.stage!=='done'&&<Guide t={run} open={()=>overlay('pause')}/>}
             {run?.online&&!run.stopped&&!run.finished&&<div className="wn-cost" aria-live="polite">
-                <button onClick={()=>overlay('cost')}>{running?'正在生成 '+work[running]+' · 约 '+sizeOf(running,run)+' 字':'按进度调用模型 · 费用未知'}<br/>{budget(run)}</button>
+                <button onClick={()=>overlay('cost')}>{running?'正在生成 '+work[running]+'\u2002约 '+sizeOf(running,run)+' 字':'按进度调用模型，费用未定'}<br/>{budget(run)}</button>
                 <button data-act="stop" onClick={()=>stop()}>停止生成</button></div>}
             {(error||msg)&&<div className="wn-flash" role="status">{error?'未能保存进度，请检查存储空间。':msg}</div>}
             <div className="wn-scroll" ref={scroll}><div className="wn-main">{run?screens(run):entry}</div></div>

@@ -4,10 +4,9 @@ import {
     buildGroupTopicPrompt,
     buildGroupTopicContext,
     GROUP_TOPIC_HOT_ZONE,
-    groupTopicPendingCount,
+    GroupTopicWindow,
     groupTopicDateRange,
     makeGroupTopicBox,
-    planGroupTopicBatch,
 } from './topicBoxes';
 
 const messages = (count: number): Message[] => Array.from({ length: count }, (_, i) => ({
@@ -21,6 +20,12 @@ const messages = (count: number): Message[] => Array.from({ length: count }, (_,
 }));
 
 const group: GroupProfile = { id: 'g1', name: '测试群', members: ['a', 'b'], createdAt: 1 };
+
+function windowFor(messages: Message[], through: number) {
+    const window = new GroupTopicWindow();
+    for (const message of messages) if (message.id > through) window.add(message);
+    return window;
+}
 
 describe('群公共话题盒批处理', () => {
     it('同日只标一次日期，跨年采用原消息范围，独立于模型正文和成盒时间', () => {
@@ -36,26 +41,37 @@ describe('群公共话题盒批处理', () => {
 
     it('始终保留最近 200 条，热区以前满 100 条后整批成盒', () => {
         const all = messages(300);
-        const plan = planGroupTopicBatch(all, 0, false);
+        const plan = windowFor(all, 0);
         expect(GROUP_TOPIC_HOT_ZONE).toBe(200);
-        expect(plan?.pendingCount).toBe(100);
-        expect(plan?.messages).toHaveLength(100);
-        expect(plan?.messages[0].id).toBe(1);
-        expect(plan?.messages.at(-1)?.id).toBe(100);
+        expect(plan.pendingCount).toBe(100);
+        expect(plan.batch()!).toHaveLength(100);
+        expect(plan.batch()![0].id).toBe(1);
+        expect(plan.batch()!.at(-1)?.id).toBe(100);
     });
 
     it('旧版成盒到第 85 条，未成盒的尾部与下一批连续', () => {
-        expect(planGroupTopicBatch(messages(384), 85)).toBeNull();
-        const next = planGroupTopicBatch(messages(385), 85);
-        expect(next?.messages.map(m => m.id)).toEqual(messages(385).slice(85, 185).map(m => m.id));
-        expect(planGroupTopicBatch(messages(685), 185)?.messages).toHaveLength(200);
+        expect(windowFor(messages(384), 85).batch()).toBeNull();
+        const next = windowFor(messages(385), 85).batch();
+        expect(next?.map(m => m.id)).toEqual(messages(385).slice(85, 185).map(m => m.id));
+        expect(windowFor(messages(685), 185).batch()).toHaveLength(200);
     });
 
     it('公共游标推进后不会重复处理已经成盒的消息', () => {
         const all = messages(400);
-        expect(groupTopicPendingCount(all, 120)).toBe(80);
-        expect(planGroupTopicBatch(all, 120, false)).toBeNull();
-        expect(planGroupTopicBatch(all, 120, true)?.messages[0].id).toBe(121);
+        expect(windowFor(all, 120).pendingCount).toBe(80);
+        expect(windowFor(all, 120).batch()).toBeNull();
+        expect(windowFor(all, 120).batch(true)?.[0].id).toBe(121);
+    });
+
+    it('长消息只在整句之间分批，未送入模型的内容留给下一盒', () => {
+        const all = messages(3);
+        all[0].content = '长'.repeat(25000);
+        all[1].content = '另一条'.repeat(4000);
+        const { prompt, source } = buildGroupTopicPrompt(group, all, [], '用户');
+        expect(prompt).toContain(all[0].content);
+        expect(prompt).not.toContain('另一条');
+        expect(makeGroupTopicBox(group, source, '首批', '摘要')).toMatchObject({ sourceEndMessageId: 1, messageCount: 1 });
+        expect(buildGroupTopicPrompt(group, all.slice(source.length), [], '用户').source).toEqual(all.slice(1));
     });
 
     it('话题盒上下文只包含共享总结，不展开旧原文', () => {
@@ -73,7 +89,7 @@ describe('群公共话题盒批处理', () => {
             { id: 'a', name: 'A', description: '冷静', systemPrompt: '说话简洁', worldview: '现代', writerPersona: '克制', refinedMemories: { core: '认识B' } },
             { id: 'b', name: 'B', description: '活泼', systemPrompt: '爱开玩笑', memories: [] },
         ];
-        const prompt = buildGroupTopicPrompt(group, messages(2), chars, '用户');
+        const { prompt } = buildGroupTopicPrompt(group, messages(2), chars, '用户');
         expect(prompt).toContain('全体成员资料');
         expect(prompt).toContain('说话简洁');
         expect(prompt).toContain('爱开玩笑');

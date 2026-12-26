@@ -159,7 +159,7 @@ export function FishDrawingArt({ name, drawing, size, silhouette, animated, hall
     const [x, y] = drawing.hat;
     const hat = (halloweenHat || christmasHat) && !silhouette;
     return (
-        <span role="img" aria-label={silhouette ? '尚未发现的鱼影' : name + (hat ? halloweenHat ? ' · 万圣节帽子' : ' · 圣诞帽' : '')}
+        <span role="img" aria-label={silhouette ? '尚未发现的鱼影' : name + (hat ? halloweenHat ? '\u2002万圣节帽子' : '\u2002圣诞帽' : '')}
             className={`fish-art fish-art--vector${silhouette ? ' is-unknown' : ''}${animated ? ' is-swimming' : ''}`}
             style={{ width: size, height: size * .65 }}>
             <svg width="100%" height="100%" viewBox="0 0 200 130" aria-hidden="true">

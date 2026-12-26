@@ -45,7 +45,7 @@ export function NovemberNotice({ noticeKey, title, eyebrow, visitLabel, children
         aria-labelledby={titleId} onCancel={event => { event.preventDefault(); back(); }}>
         <div className="november-notice-layout">
             <header className="november-notice-heading">
-                <p className="november-notice-eyebrow">{eyebrow}{pageCount > 1 && ` · ${page} / ${pageCount}`}</p>
+                <p className="november-notice-eyebrow">{eyebrow}{pageCount > 1 && `\u2002${page} / ${pageCount}`}</p>
                 <h2 id={titleId} aria-live={pageCount > 1 ? 'polite' : undefined}>{pageTitle}</h2>
                 <button type="button" className="november-notice-close" aria-label={`关闭${pageTitle}`} onClick={() => finish(onDone)}><X size={20} /></button>
             </header>

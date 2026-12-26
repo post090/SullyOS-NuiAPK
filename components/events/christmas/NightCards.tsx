@@ -112,7 +112,7 @@ export function NightCardView({path, line, name, onPick, replay}: {
                 onPointerEnter={e=>{if(e.pointerType==='mouse')setHover(i as Side)}} onPointerLeave={()=>setHover(undefined)}
                 onClick={()=>choose(i as Side)}>{i===0?'← ':''}{label}{i===1?' →':''}</button>
         )}</div>
-        <small>{replay !== undefined ? '重温那晚的选择' : path.length===8 ? meterNames[leader(meters,path)]+'主导了这段邮路' : path.length===9 ? '想想那三枚邮戳' : '左右划卡或点选 · 最高的一项决定故事走向'}</small>
+        <small>{replay !== undefined ? '重温那晚的选择' : path.length===8 ? meterNames[leader(meters,path)]+'主导了这段邮路' : path.length===9 ? '想想那三枚邮戳' : '左右划卡或点选\u2002最高的一项决定故事走向'}</small>
     </section>;
 }
 
@@ -125,7 +125,7 @@ export function Postmarks({found, close}: {found: Ending[]; close: () => void}) 
             {clues.map((c,i)=><div key={i}><h3><Stamp kind={i} active={hasClue(found,i)}/>{meterNames[i]}&ensp;{hasClue(found,i) ? c : meterHints[i]+'，找到这枚邮戳'}</h3>
                 {ordinary.slice(2*i,2*i+2).map((ending,j)=>
                     <button type="button" key={ending} disabled={!found.includes(ending)} onClick={()=>setPeek(ending)}>
-                        {found.includes(ending) ? endings[ending][0] : (j?'留给两人':'送给小镇')+' · 未收录'}
+                        {found.includes(ending) ? endings[ending][0] : (j?'留给两人':'送给小镇')+'\u2002未收录'}
                     </button>)}</div>)}
             {found.includes('window') ? <button type="button" onClick={()=>setPeek('window')}>第十二扇窗</button> :
                 <p>集齐三枚不同的邮戳，下一趟还有第十张牌。钟声响完，别急着走。</p>}
@@ -144,7 +144,7 @@ export function NightEnding({run, onNext, onAgain, onBook}: {
     return <section className="xn-end">
         <div className="xn-paper">
             <div className="xn-print"><ArchLight/><WinterPrint art={index<0?'window':(['lamp','cup','bell'] as const)[clue]}/></div>
-            <small>{index<0?'真结局':'雪夜来信  ·  '+(index+1).toString().padStart(2,'0')}</small>
+            <small>{index<0?'真结局':'雪夜来信\u2002'+(index+1).toString().padStart(2,'0')}</small>
             <h2>{title}</h2><p>{story}</p>
             <blockquote>{index < 0 ? '两个人，各自点着一盏灯。' : '邮戳线索 · '+clues[clue]}</blockquote>
         </div>
