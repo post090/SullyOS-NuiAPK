@@ -13,12 +13,12 @@ function pollEndpoint() {
 }
 
 export function windowsDelivery(configured: boolean, remote: AmsgRemotePushSubscription | null): ActiveMsg2PushStatus {
-    const connected = remote?.exists === true && remote.endpoint === pollEndpoint();
+    const connected = configured && remote?.exists === true && remote.endpoint === pollEndpoint();
     const detail = !configured ? '请先连接后台' : !remote ? '暂时无法确认接收设备' :
         connected ? '已开启，退出后在下次打开时补收' : remote.exists ? '已有其他接收设备，未切换' : '等待开启';
     return {
         supported: true, permission: 'granted', hasSubscription: connected, localEndpoint: connected ? remote.endpoint : null,
-        transport: 'desktop-poll', vapidConfigured: configured, detail,
+        transport: 'desktop-poll', vapidConfigured: configured, detail, otherDevice: Boolean(configured && remote?.exists && !connected),
     };
 }
 

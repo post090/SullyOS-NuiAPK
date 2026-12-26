@@ -344,7 +344,7 @@ export const DietModuleCard: React.FC<DietModuleCardProps> = ({
                 <div className="lf-luggage-tag">
                     <span className="lf-luggage-grommet" />
                     <div className="text-[9.5px] font-bold tracking-[0.16em] mb-1" style={{ color: 'var(--lf-rose)' }}>
-                        FAVORITES · 常吃一键复刻
+                        FAVORITES&ensp;常吃一键复刻
                     </div>
                     <div {...presetDragProps} className="lf-drag-strip flex items-center gap-1.5 py-0.5">
                         {presets.map(p => (
@@ -517,7 +517,7 @@ export const DietModuleCard: React.FC<DietModuleCardProps> = ({
                 <OrnateSectionTitle numeral="03" title={`${dateLabel}已记餐食（${records.length}）`} />
                 {records.length === 0 ? (
                     <p className="text-[11px] text-center py-4 italic" style={{ color: 'var(--lf-muted)' }}>
-                        ✦ 尚无记录 · 拍张照片、扫个条码或和角色顺口提一句皆可 ✦
+                        ✦ 尚无记录&ensp;拍张照片、扫个条码或和角色顺口提一句皆可 ✦
                     </p>
                 ) : (
                     <div className="space-y-2">

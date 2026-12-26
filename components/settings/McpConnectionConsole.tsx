@@ -218,7 +218,7 @@ const McpConnectionConsole: React.FC<{
                         连接 MCP，让角色在聊天时使用你接入的工具。支持 Streamable HTTP
                     </p>
                     <p className="mt-0.5 text-xs text-slate-500">
-                        <b className="text-slate-700">{summary.live}</b> 个已启用 · <b className="text-slate-700">{summary.tools}</b> 个工具 · 配置保存在本机
+                        <b className="text-slate-700">{summary.live}</b> 个已启用&ensp;<b className="text-slate-700">{summary.tools}</b> 个工具&ensp;配置保存在本机
                     </p>
                 </div>
                 <button
@@ -335,7 +335,7 @@ const McpConnectionConsole: React.FC<{
 
                                     <div className="flex items-center gap-1.5 border-t border-slate-200 pt-3 text-xs font-bold text-slate-600"><LockKey size={14} /> 鉴权</div>
                                     <div>
-                                        <FieldLabel>Bearer Token · 可选</FieldLabel>
+                                        <FieldLabel>Bearer Token&ensp;可选</FieldLabel>
                                         <ApiSecretInput className={`${inputClass} font-mono text-left`} value={server.token || ''} onApply={next => update(server.id, { token: next.trim() })} placeholder="只保存在本机" />
                                     </div>
                                     {(server.customHeaders || []).map((header, index) => (
@@ -377,12 +377,12 @@ const McpConnectionConsole: React.FC<{
                                     {proxyOpen && (
                                         <div className="space-y-3">
                                             <div>
-                                                <FieldLabel>代理 URL · 留空为直连</FieldLabel>
+                                                <FieldLabel>代理 URL&ensp;留空为直连</FieldLabel>
                                                 <ApiInput className={`${inputClass} font-mono`} value={server.proxyUrl || ''} onChange={event => update(server.id, { proxyUrl: event.target.value.trim() })} placeholder="http://localhost:18061 或你的 Worker" />
                                             </div>
                                             {!!server.proxyUrl?.trim() && (
                                                 <div>
-                                                    <FieldLabel>代理密钥 · 可选</FieldLabel>
+                                                    <FieldLabel>代理密钥&ensp;可选</FieldLabel>
                                                     <ApiSecretInput className={`${inputClass} font-mono text-left`} value={server.proxyKey || ''} onApply={next => update(server.id, { proxyKey: next.trim() })} placeholder="PROXY_KEY" />
                                                 </div>
                                             )}

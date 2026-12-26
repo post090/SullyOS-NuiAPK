@@ -149,7 +149,10 @@ import ChatInputArea from '../components/chat/ChatInputArea';
 import AlbumPhotoPicker from '../components/chat/AlbumPhotoPicker';
 import { useConfirmDialog } from '../hooks/useConfirmDialog';
 import { claimLargeImageRoundNotice, LARGE_IMAGE_ROUND_NOTICE } from '../utils/chatImageBudget';
-import { loadChatInputPreferences, saveGroupChatInputPreferences } from '../utils/chatInputPreferences';
+import { groupOptions } from '../utils/chatSettingsDraft';
+import { editSettings, settingsMatch, SettingsChanged } from '../utils/settingsEdit';
+import { useStoredPreference } from '../hooks/useStoredPreference';
+import { CHAT_INPUT_PREFERENCES_KEY, changedChatInputs, loadChatInputPreferences, saveGroupChatInputPreferences } from '../utils/chatInputPreferences';
 import ChatInputSettings from '../components/chat/ChatInputSettings';
 import ChatSettingsSection from '../components/chat/ChatSettingsSection';
 import TransferAmountInput from '../components/chat/TransferAmountInput';
@@ -211,6 +214,12 @@ let viewingGroupId: string | undefined;
 
 // --- Main Component ---
 
+const contextLimitKey = 'groupchat_context_limit';
+function readContextLimit() {
+    const value = Number(localStorage.getItem(contextLimitKey));
+    return Number.isInteger(value) && value > 0 ? value : 30;
+}
+
 const GroupChat: React.FC = () => {
     const playChatNotificationSound = useChatNotificationSound();
     const { closeApp, groups, createGroup, updateGroup, deleteGroup, characters, updateCharacter, apiConfig, memoryPalaceConfig, addToast, userProfile, characterGroups, theme: osTheme, updateTheme, customThemes, realtimeConfig } = useOS();
@@ -237,8 +246,10 @@ const GroupChat: React.FC = () => {
     const [visibleCount, setVisibleCount] = useState(MESSAGE_PAGE_SIZE);
     const draft = useChatDraft(activeGroup?.id);
     const setInput = draft.set;
-    const [inputPreferences, setInputPreferences] = useState(loadChatInputPreferences);
+    const [inputPreferences, setInputPreferences] = useStoredPreference(CHAT_INPUT_PREFERENCES_KEY, loadChatInputPreferences);
     const [settingsInputPreferences, setSettingsInputPreferences] = useState(loadChatInputPreferences);
+    const [groupBase, setGroupBase] = useState<{ id: string; options: ReturnType<typeof groupOptions>; input: typeof inputPreferences }>();
+    const [savingGroup, setSavingGroup] = useState(false);
     // 「成员正在输入」、进度文字和流式预览都只属于发起那一轮的群，切到别的群不显示（见 groupReplyKey）。
     const isTyping = useSyncExternalStore(subscribeChatReplies, () => !!activeGroup && isChatReplyActive(groupReplyKey(activeGroup.id)), () => false);
     const [mcpStatuses, setMcpStatuses] = useState<SessionKeyedState<string>>({});
@@ -293,14 +304,7 @@ const GroupChat: React.FC = () => {
     const [topicSummaryDraft, setTopicSummaryDraft] = useState('');
     const { requestConfirm, confirmDialog } = useConfirmDialog();
 
-    // Context limit (like Chat app's settingsContextLimit)
-    const [contextLimit, setContextLimit] = useState<number>(() => {
-        // localStorage 值损坏时 parseInt 得 NaN，slice(-NaN) 会把整段历史塞进 prompt
-        try {
-            const v = parseInt(localStorage.getItem('groupchat_context_limit') || '30', 10);
-            return Number.isFinite(v) && v > 0 ? v : 30;
-        } catch { return 30; }
-    });
+    const [contextLimit, setContextLimit] = useStoredPreference(contextLimitKey, readContextLimit);
     
     // Selection Mode
     const [selectionMode, setSelectionMode] = useState(false);
@@ -320,10 +324,6 @@ const GroupChat: React.FC = () => {
     const [emojis, setEmojis] = useState<{name: string, url: string, categoryId?: string}[]>([]);
     const [categories, setCategories] = useState<EmojiCategory[]>([]); // New
 
-    useEffect(() => {
-        setInputPreferences(loadChatInputPreferences());
-    }, [activeGroup?.id]);
-    
     // Create/Edit Group State
     const [tempGroupName, setTempGroupName] = useState('');
     const [tempPrivateContextCap, setTempPrivateContextCap] = useState<number>(80);
@@ -774,28 +774,77 @@ const GroupChat: React.FC = () => {
         addToast(renamed ? `群聊已创建，${renamed} 位重名的群友已自动改名` : '群聊已创建', 'success');
     };
 
+    useEffect(() => {
+        if (!currentGroupId.current) return;
+        const latest = groups.find(group => group.id === currentGroupId.current);
+        if (latest) setActiveGroup(latest);
+        else {
+            setModalType('none');
+            setActiveGroup(null);
+            setView('list');
+        }
+    }, [groups]);
+
+    const groupEdit = modalType === 'settings' && activeGroup && groupBase && groupBase.id === activeGroup.id
+        ? editSettings(groupBase.options, {
+            name: tempGroupName.trim() || groupBase.options.name,
+            privateContextCap: tempPrivateContextCap, memberTimelineCap: tempMemberTimelineCap,
+            replyMode: tempReplyMode, memberBubbleIndependent: tempMemberBubbleIndependent,
+            psycheEnabled: tempPsycheEnabled, translationEnabled: tempTranslationEnabled, voiceEnabled: tempVoiceEnabled,
+            userBubbleThemeId: tempUserBubbleThemeId || undefined, npcs: tempNpcs,
+        }, groupOptions(activeGroup)) : undefined;
+    const closeGroupSettings = async () => {
+        if (savingGroup) return;
+        if (groupEdit && groupBase && (Object.keys(groupEdit.patch).length
+            || changedChatInputs(groupBase.input, settingsInputPreferences).length) && !await requestConfirm({
+            title: '放弃未保存的修改？', message: '已生效的设置会保留。',
+            confirmText: '放弃修改', cancelText: '继续编辑', variant: 'warning',
+        })) return;
+        if (currentGroupId.current === groupBase?.id) setModalType('none');
+    };
+
     const handleUpdateGroupInfo = async () => {
-        if (!activeGroup) return;
-        const finalizedNpcs = finalizeGroupNpcs(tempNpcs, activeGroup.npcs, npcReservedNames(characters.filter(c => activeGroup.members.includes(c.id))));
-        const updates = {
-            name: tempGroupName || activeGroup.name,
-            privateContextCap: tempPrivateContextCap,
-            memberTimelineCap: tempMemberTimelineCap,
-            replyMode: tempReplyMode,
-            memberBubbleIndependent: tempMemberBubbleIndependent,
-            psycheEnabled: tempPsycheEnabled,
-            translationEnabled: tempTranslationEnabled,
-            voiceEnabled: tempVoiceEnabled,
-            // 空串 = 默认紫，存 undefined 保持向后兼容语义
-            userBubbleThemeId: tempUserBubbleThemeId || undefined,
-            npcs: finalizedNpcs.npcs,
-        };
-        // 走 context 的 updateGroup：同步内存 groups + DB，避免退出后读回旧值
-        await updateGroup(activeGroup.id, updates);
-        setInputPreferences(saveGroupChatInputPreferences(settingsInputPreferences));
-        setActiveGroup({ ...activeGroup, ...updates });
-        setModalType('none');
-        addToast(finalizedNpcs.renamed ? `群信息已更新，${finalizedNpcs.renamed} 位重名的群友已自动改名` : '群信息已更新', 'success');
+        if (!activeGroup || !groupEdit || !groupBase || savingGroup) return;
+        setSavingGroup(true);
+        try {
+            const { patch, conflicts } = groupEdit;
+            if (conflicts.length) {
+                const labels = { name: '群名', privateContextCap: '私聊上下文', memberTimelineCap: '成员时间线', replyMode: '回复方式',
+                    memberBubbleIndependent: '气泡', psycheEnabled: '心象', translationEnabled: '翻译', voiceEnabled: '语音',
+                    userBubbleThemeId: '气泡主题', npcs: '群友' };
+                if (!await requestConfirm({
+                    title: '群设置有新修改', message: conflicts.map(key => labels[key]).join('、') + '已变化，保留这次编辑？',
+                    confirmText: '保留本次修改', cancelText: '继续编辑', variant: 'warning',
+                })) return;
+            }
+            if (currentGroupId.current !== activeGroup.id) return;
+            let renamed = 0;
+            const fields = Object.keys(patch) as (keyof typeof patch)[];
+            if (fields.length) {
+                const options = groupOptions(activeGroup);
+                const expected = Object.fromEntries(fields.map(key => [key, options[key]]));
+                const saved = await updateGroup(activeGroup.id, latest => {
+                    if (!settingsMatch(groupOptions(latest), expected)) throw new SettingsChanged('群设置');
+                    if (!patch.npcs) return patch;
+                    const finalized = finalizeGroupNpcs(patch.npcs, latest.npcs, npcReservedNames(characters.filter(c => latest.members.includes(c.id))));
+                    renamed = finalized.renamed;
+                    return { ...patch, npcs: finalized.npcs };
+                });
+                if (!saved || currentGroupId.current !== activeGroup.id) return;
+            }
+            const input = saveGroupChatInputPreferences(settingsInputPreferences, groupBase.input);
+            if (!input) {
+                addToast('输入偏好保存失败，请检查本机存储空间', 'error');
+                return;
+            }
+            setInputPreferences(input);
+            setModalType('none');
+            addToast(renamed ? `群信息已更新，${renamed} 位重名的群友已自动改名` : '群信息已更新', 'success');
+        } catch (error) {
+            addToast(error instanceof SettingsChanged ? error.message : '群设置保存失败，请重试', 'error');
+        } finally {
+            setSavingGroup(false);
+        }
     };
 
     const handleGroupAvatarUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -1190,8 +1239,11 @@ const GroupChat: React.FC = () => {
     };
 
     const openGroupSettings = () => {
-        setSettingsInputPreferences(loadChatInputPreferences());
-        setTempGroupName(activeGroup?.name || '');
+        if (!activeGroup) return;
+        const input = loadChatInputPreferences();
+        setSettingsInputPreferences(input);
+        setGroupBase({ id: activeGroup.id, options: groupOptions(activeGroup), input });
+        setTempGroupName(activeGroup.name);
         setTempPrivateContextCap(activeGroup?.privateContextCap ?? 80);
         setTempMemberTimelineCap(activeGroup?.memberTimelineCap ?? DEFAULT_MEMBER_TIMELINE_CAP);
         setTempReplyMode(activeGroup?.replyMode ?? 'director');
@@ -2086,6 +2138,7 @@ const GroupChat: React.FC = () => {
     useLocalBackHandler(() => { setView('list'); return true; }, 20, view === 'chat');
     useLocalBackHandler(() => {
         if (showForwardModal) setShowForwardModal(false);
+        else if (modalType === 'settings') void closeGroupSettings();
         else if (modalType !== 'none') { setModalType('none'); setSelectedMessage(null); setSelectedPacketId(null); }
         else if (showPanel !== 'none') setShowPanel('none');
         else { setSelectionMode(false); setSelectedMsgIds(new Set()); }
@@ -2103,7 +2156,7 @@ const GroupChat: React.FC = () => {
                         <BackButton onClick={closeApp} className="text-slate-600" />
                     <span className="font-medium text-slate-700 text-lg tracking-wide pl-2">群聊列表</span>
                     <div className="flex-1"></div>
-                    <button onClick={() => { setModalType('create'); setSelectedMembers(new Set()); setTempGroupName(''); setTempNpcs([]); setMemberGroupId(GROUP_FILTER_ALL); trackEvent('打开创建群聊弹窗'); }} className="p-2 -mr-2 text-primary bg-primary/10 hover:bg-primary/15 rounded-full transition-colors">
+                    <button aria-label="新建群聊" onClick={() => { setModalType('create'); setSelectedMembers(new Set()); setTempGroupName(''); setTempNpcs([]); setMemberGroupId(GROUP_FILTER_ALL); trackEvent('打开创建群聊弹窗'); }} className="p-2 -mr-2 text-primary bg-primary/10 hover:bg-primary/15 rounded-full transition-colors">
                         <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="w-6 h-6"><path strokeLinecap="round" strokeLinejoin="round" d="M12 4.5v15m7.5-7.5h-15" /></svg>
                     </button>
                     </div>
@@ -2606,7 +2659,7 @@ const GroupChat: React.FC = () => {
                 }} />}
 
             {/* Group Settings Modal */}
-            <Modal isOpen={modalType === 'settings'} title="群组设置" onClose={() => setModalType('none')} footer={<button onClick={handleUpdateGroupInfo} className={MODAL_PRIMARY_BUTTON_CLASS}>保存设置</button>}>
+            <Modal isOpen={modalType === 'settings'} title="群组设置" onClose={closeGroupSettings} footer={<button disabled={savingGroup} onClick={handleUpdateGroupInfo} className={MODAL_PRIMARY_BUTTON_CLASS}>{savingGroup ? '保存中…' : '保存设置'}</button>}>
                 <div className="space-y-6">
                     {/* Header Info */}
                     <div className="flex justify-center">
@@ -2700,7 +2753,14 @@ const GroupChat: React.FC = () => {
                         <ChatSettingsSection title="上下文" summary="上下文条数、近期群活动与成员时间线">
                             <div>
                                 <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-2 block">AI 上下文条数 ({contextLimit})</label>
-                                <input type="range" min="20" max="5000" step="10" value={contextLimit} onChange={e => { const v = parseInt(e.target.value); setContextLimit(v); localStorage.setItem('groupchat_context_limit', String(v)); }} className="w-full h-2 bg-slate-200 rounded-full appearance-none accent-primary" />
+                                <input type="range" min="20" max="5000" step="10" value={contextLimit} aria-label="群聊上下文条数" onChange={e => {
+                                    try {
+                                        localStorage.setItem(contextLimitKey, e.target.value);
+                                        setContextLimit(e.target.valueAsNumber);
+                                    } catch {
+                                        addToast('上下文条数保存失败，请检查本机存储空间', 'error');
+                                    }
+                                }} className="w-full h-2 bg-slate-200 rounded-full appearance-none accent-primary" />
                                 <div className="flex justify-between text-[10px] text-slate-400 mt-1"><span>20 (省流)</span><span>5000 (超长记忆)</span></div>
                                 <p className="text-[9px] text-slate-400 mt-1 leading-tight">角色每次发言时参考多少条群聊历史。越多越连贯，但越慢、越费 token。</p>
                             </div>
@@ -2722,7 +2782,7 @@ const GroupChat: React.FC = () => {
                         </ChatSettingsSection>
 
                         {/* 公共话题盒：一次总结，全群共享，并在成盒时送达所有成员私聊。 */}
-                        <ChatSettingsSection title="群聊总结 · 公共话题盒" summary={`${activeGroup?.topicBoxes?.length || 0} 个盒子`}>
+                        <ChatSettingsSection title="群聊总结与公共话题盒" summary={`${activeGroup?.topicBoxes?.length || 0} 个盒子`}>
                             <div className="grid grid-cols-2 gap-2 rounded-2xl bg-slate-100 p-1.5">
                                 {([
                                     { id: 'auto' as const, title: '自动整理', desc: '满100条自动成盒' },
@@ -2757,7 +2817,7 @@ const GroupChat: React.FC = () => {
                             <div className="bg-white border border-slate-100 rounded-2xl p-3 flex items-center gap-3">
                                 <div className="w-9 h-9 rounded-xl bg-primary/10 flex items-center justify-center">✦</div>
                                 <div>
-                                    <div className="text-[10px] font-bold text-slate-600">内置 · 群聊共同记忆总结</div>
+                                    <div className="text-[10px] font-bold text-slate-600">内置&ensp;群聊共同记忆总结</div>
                                     <p className="text-[9px] text-slate-400 mt-0.5 leading-4">总结机会读取全体成员的简介、核心设定、世界观、写作人格与核心记忆，不再复用私聊归档风格。</p>
                                 </div>
                             </div>
@@ -2787,7 +2847,7 @@ const GroupChat: React.FC = () => {
                                                         <div className="flex-1 min-w-0">
                                                             <div className="text-xs font-bold text-slate-700">{box.title}</div>
                                                             <GroupTopicDate box={box} />
-                                                            <div className="text-[9px] text-slate-400 mt-0.5">{box.messageCount} 条原文 · 归档于 {new Date(box.createdAt).toLocaleDateString('zh-CN')}</div>
+                                                            <div className="text-[9px] text-slate-400 mt-0.5">{box.messageCount} 条原文&ensp;归档于 {new Date(box.createdAt).toLocaleDateString('zh-CN')}</div>
                                                         </div>
                                                     </div>
                                                     <p className="mt-2.5 text-[11px] leading-5 text-slate-600 whitespace-pre-wrap">{box.summary}</p>
@@ -2938,10 +2998,10 @@ const GroupChat: React.FC = () => {
                                 <div className="text-xs text-slate-400 mt-1">「{meta.note}」</div>
                                 <div className="text-2xl font-black text-orange-500 mt-2">¥{meta.totalAmount}</div>
                                 {meta.packetType === 'lucky' && (
-                                    <div className="text-[10px] text-slate-400 mt-1">共 {meta.shares} 份 · 已领 {meta.claims.length} 份{status === 'expired' ? ' · 已过期' : ''}</div>
+                                    <div className="text-[10px] text-slate-400 mt-1">共 {meta.shares} 份&ensp;已领 {meta.claims.length} 份{status === 'expired' ? ' · 已过期' : ''}</div>
                                 )}
                                 {meta.packetType === 'direct' && (
-                                    <div className="text-[10px] text-slate-400 mt-1">发给 {nameOf(meta.targetId || '')} · {status === 'pending' ? '待领取' : status === 'done' ? '已收下' : status === 'returned' ? '已退回' : '已过期'}</div>
+                                    <div className="text-[10px] text-slate-400 mt-1">发给 {nameOf(meta.targetId || '')}&ensp;{status === 'pending' ? '待领取' : status === 'done' ? '已收下' : status === 'returned' ? '已退回' : '已过期'}</div>
                                 )}
                             </div>
 
@@ -3078,7 +3138,7 @@ const GroupChat: React.FC = () => {
 
             {/* HTML 模式自定义提示词 Modal（瓦片右键/长按进入） */}
             <Modal
-                isOpen={modalType === 'html-prompt'} title="HTML 模式 · 自定义提示词" onClose={() => setModalType('none')}
+                isOpen={modalType === 'html-prompt'} title="HTML 模式&ensp;自定义提示词" onClose={() => setModalType('none')}
                 footer={<button onClick={() => { if (activeGroup) { updateGroup(activeGroup.id, { htmlModeCustomPrompt: tempHtmlPrompt }); setActiveGroup({ ...activeGroup, htmlModeCustomPrompt: tempHtmlPrompt }); } setModalType('none'); addToast('已保存', 'success'); }} className="w-full py-3 bg-fuchsia-500 text-white font-bold rounded-2xl shadow-lg shadow-fuchsia-200">保存</button>}
             >
                 <div className="space-y-3">

@@ -391,7 +391,7 @@ return <div><details className="chat-decoration-layout-group"><summary>内置布
                         <div className="text-[11px] font-bold text-slate-700">显示情绪栏</div>
                         <div className="mt-0.5 text-[10px] text-slate-400">角色名下方的情绪 buff 胶囊；关掉后顶栏更干净（位置/样式也可在「进阶」里用 .sully-chat-buffs 调）。</div>
                     </div>
-                    <button
+                    <button aria-label="显示情绪栏"
                         onClick={() => updateTheme({ chatHideHeaderBuffs: showHeaderBuffs })}
                         className={`chat-layout-switch relative h-6 w-11 shrink-0 rounded-full transition-colors ${showHeaderBuffs ? 'bg-primary' : 'bg-slate-300'}`}
                         aria-pressed={showHeaderBuffs}

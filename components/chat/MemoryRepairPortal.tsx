@@ -563,12 +563,12 @@ const MemoryRepairPortal: React.FC<MemoryRepairPortalProps> = ({
                                     >
                                         <div className="memory-strip-kicker">
                                             <span>{nodeKindLabel(item)}</span>
-                                            <span>·</span>
+                                            <span>&ensp;</span>
                                             <span>{formatRepairMemoryDate(item.node.createdAt)}</span>
-                                            <span>·</span>
+                                            <span>&ensp;</span>
                                             <span>{getRoomLabel(item.node.room, user.name)}</span>
                                             {item.recalled && <span>刚才用到了这条</span>}
-                                            {item.kind === 'archived' && <span>已合入总结 · 刚才没直接读</span>}
+                                            {item.kind === 'archived' && <span>已合入总结&ensp;刚才没直接读</span>}
                                         </div>
                                         <div className="memory-strip-copy">{item.node.content}</div>
                                     </button>
@@ -592,9 +592,9 @@ const MemoryRepairPortal: React.FC<MemoryRepairPortalProps> = ({
                                     >
                                         <div className="memory-strip-kicker">
                                             <span>独立记忆</span>
-                                            <span>·</span>
+                                            <span>&ensp;</span>
                                             <span>{formatRepairMemoryDate(item.node.createdAt)}</span>
-                                            <span>·</span>
+                                            <span>&ensp;</span>
                                             <span>{getRoomLabel(item.node.room, user.name)}</span>
                                             {suspectIds.includes(item.node.id) && <span>可能有关</span>}
                                         </div>
@@ -612,9 +612,9 @@ const MemoryRepairPortal: React.FC<MemoryRepairPortalProps> = ({
                                             onClick={() => setEditorTarget({ type: 'box', id: group.box.id })}
                                         >
                                             <div className="memory-strip-kicker">
-                                                <span>事件盒</span><span>·</span>
-                                                <span>{boxDateLabel(group.nodes)}</span><span>·</span>
-                                                <span>刚才用到了其中 {group.recalledNodeIds.length} 条</span><span>·</span>
+                                                <span>事件盒</span><span>&ensp;</span>
+                                                <span>{boxDateLabel(group.nodes)}</span><span>&ensp;</span>
+                                                <span>刚才用到了其中 {group.recalledNodeIds.length} 条</span><span>&ensp;</span>
                                                 <span>共 {group.nodes.length} 条相关记录</span>
                                             </div>
                                             <div className="memory-strip-copy">「{group.box.name}」</div>
@@ -678,7 +678,7 @@ const MemoryRepairPortal: React.FC<MemoryRepairPortalProps> = ({
                                     </p>
                                 )}
                             </div>
-                            <button className="memory-icon-btn shrink-0" onClick={() => setEditorTarget(null)}>
+                            <button aria-label="关闭编辑" className="memory-icon-btn shrink-0" onClick={() => setEditorTarget(null)}>
                                 <X size={18} />
                             </button>
                         </div>
@@ -718,7 +718,7 @@ const MemoryRepairPortal: React.FC<MemoryRepairPortalProps> = ({
                                                     onClick={() => openSuspect(id)}
                                                     className="px-3 py-2 rounded-full bg-amber-200/10 border border-amber-100/15 text-xs text-amber-50"
                                                 >
-                                                    线索 {index + 1} · 去修改
+                                                    线索 {index + 1}&ensp;去修改
                                                 </button>
                                             ))}
                                         </div>
@@ -731,7 +731,7 @@ const MemoryRepairPortal: React.FC<MemoryRepairPortalProps> = ({
                                         onChange={event => setConcern(event.target.value)}
                                         placeholder="比如：ta 把旅行地点说错了；这件事其实发生在另一个人身上……"
                                     />
-                                    <button
+                                    <button aria-label="发送"
                                         onClick={submitConcern}
                                         disabled={!concern.trim() || diagnosing}
                                         className="absolute right-3 bottom-3 w-10 h-10 rounded-full grid place-items-center bg-violet-200 text-violet-950 disabled:opacity-35"
@@ -807,13 +807,13 @@ const NodeEditor: React.FC<{
             <div className="flex items-center justify-between gap-3 mb-3">
                 <div className="flex items-center gap-2 text-[11px] tracking-[.08em] text-white/45">
                     <span>{nodeKindLabel(item)}</span>
-                    <span>·</span>
+                    <span>&ensp;</span>
                     <span>{formatRepairMemoryDate(item.node.createdAt)}</span>
-                    <span>·</span>
+                    <span>&ensp;</span>
                     <span>{getRoomLabel(item.node.room)}</span>
                     {item.recalled && <span className="text-violet-200/75">刚才用到了这条</span>}
-                    {item.kind === 'archived' && <span className="text-white/35">已合入总结 · 刚才没直接读</span>}
-                    {!item.recalled && item.kind !== 'archived' && <span className="text-white/35">同事件顺带列出 · 刚才没直接读</span>}
+                    {item.kind === 'archived' && <span className="text-white/35">已合入总结&ensp;刚才没直接读</span>}
+                    {!item.recalled && item.kind !== 'archived' && <span className="text-white/35">同事件顺带列出&ensp;刚才没直接读</span>}
                 </div>
                 {!editing && (
                     <button

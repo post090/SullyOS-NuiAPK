@@ -161,10 +161,10 @@ export default function HomeLifePanel({editor,character,user,api,conversationCon
      ...(onDefinition?[{label:'家园设定',tone:'sky',note:'我们的共同空间',Icon:BookOpen,run:()=>{onPanel(null);onDefinition();}}]:[]),
      {label:'家园设置',tone:'peach',note:'配色与画面',Icon:SlidersHorizontal,run:()=>{onPanel(null);editor.openPanel('settings');}},
     ].map(({label,tone,note,Icon,run})=><button key={label} type="button" className="island-menu-card" data-tone={tone} onClick={run} aria-label={label+' '+note}><Icon size={26}/><strong>{label}</strong><small>{note}</small></button>)}
-    <div className="home-autonomy island-autonomy"><Switch aria-label="自主活动与陪伴" checked={home?.autonomy!==false} onChange={checked=>{editor.setAutonomy(checked);refresh(n=>n+1);}}/><div>自主活动与陪伴<small>走动、使用家具、陪伴互动 · 本地运行，不调用 API</small></div></div>
+    <div className="home-autonomy island-autonomy"><Switch aria-label="自主活动与陪伴" checked={home?.autonomy!==false} onChange={checked=>{editor.setAutonomy(checked);refresh(n=>n+1);}}/><div>自主活动与陪伴<small>走动、使用家具、陪伴互动，本地运行，不调用 API</small></div></div>
 
     <div className="home-frequency" role="group" aria-label="本地活动频率">{[['quiet','安静'],['normal','日常'],['lively','活跃']].map(([value,label])=><button key={value} aria-pressed={(home?.activityFrequency||'normal')===value} onClick={()=>{editor.setCompanionPreference('activityFrequency',value);refresh(n=>n+1);}}>{label}</button>)}</div>
-    <div className="home-autonomy island-autonomy"><Switch aria-label="角色自动开口" checked={home?.directSpeech===true} onChange={checked=>{editor.setCompanionPreference('directSpeech',checked);refresh(n=>n+1);}}/><div>角色自动开口<small>你在家园且同处一室时主动聊天 · 调用 API</small></div></div>
+    <div className="home-autonomy island-autonomy"><Switch aria-label="角色自动开口" checked={home?.directSpeech===true} onChange={checked=>{editor.setCompanionPreference('directSpeech',checked);refresh(n=>n+1);}}/><div>角色自动开口<small>你在家园且同处一室时主动聊天&ensp;调用 API</small></div></div>
     <p className="home-auto-note">至少 3 次有效自主行为、90 秒后才可能开口；两次主动开口至少间隔 3 分钟。离开家园或切换 App 后不再自动调用。</p>
     {character&&!isScheduleFeatureOn(character)&&<HomeScheduleTip/>}
    </div>:<>
@@ -173,7 +173,7 @@ export default function HomeLifePanel({editor,character,user,api,conversationCon
      {panel==='journal'&&records.length>limit&&<button className="home-load-more" onClick={()=>setLimit(n=>n+40)}>更早的日常</button>}
      {!entries.length&&<div className="home-life-empty"><ChatCircle size={36}/><p>{panel==='chat'?'聊点什么，让这里有你们的声音。':'一起做过的事，会慢慢留在这里。'}</p></div>}
      {entries.map(e=><article key={e.id} className={`home-record home-record-${e.kind} home-record-${e.actor}`}>
-      <div className="home-record-meta"><span>{e.kind!=='message'&&<span className="home-event-mark" aria-label="行动">◇ </span>}{e.actorName||(e.actor==='user'?user?.name||'你':character?.name||'TA')}{panel==='journal'?` · ${sourceName[e.source]}`:''}{e.editedAt?' · 已编辑':''}</span><time>{new Date(e.at).toLocaleString('zh-CN',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'})} · {e.roomName}</time></div>
+      <div className="home-record-meta"><span>{e.kind!=='message'&&<span className="home-event-mark" aria-label="行动">◇ </span>}{e.actorName||(e.actor==='user'?user?.name||'你':character?.name||'TA')}{panel==='journal'?` · ${sourceName[e.source]}`:''}{e.editedAt?' · 已编辑':''}</span><time>{new Date(e.at).toLocaleString('zh-CN',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'})}&ensp;{e.roomName}</time></div>
       {editing===e.id?<form onSubmit={event=>{event.preventDefault();if(!editText.trim())return;controller.current?.abort(new DOMException('家园记录已修改，取消旧回复','AbortError'));update(editHomeRecord(current(),e.id,editText));setEditing(undefined);}}><textarea aria-label="编辑记录" value={editText} maxLength={8000} onChange={event=>setEditText(event.target.value)}/><div className="home-record-edit-actions"><button type="button" onClick={()=>setEditing(undefined)}>取消</button><button type="submit"><Check/>保存</button></div></form>:<p>{e.text}</p>}
       <details className="home-record-menu" onToggle={event=>{if(!event.currentTarget.open&&confirmingRetryId===e.id)setConfirmingRetryId(null);}}><summary aria-label="记录操作"><DotsThree size={22}/></summary><div>
        <button disabled={busy} onClick={()=>{setConfirmingRetryId(null);setEditing(e.id);setEditText(e.text);}}><PencilSimple/>编辑</button>

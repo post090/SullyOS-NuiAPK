@@ -70,7 +70,7 @@ const IdolCompanionChrome: React.FC<IdolCompanionChromeProps> = ({
       <div className="idol-stage-title" aria-hidden>
         <span>PRIVATE LIVE SESSION</span>
         <strong>{character.name}</strong>
-        <small>STAGE · 08</small>
+        <small>STAGE&ensp;08</small>
       </div>
 
       <aside className="idol-stage-tools pointer-events-auto" aria-label="直播舞台工具">

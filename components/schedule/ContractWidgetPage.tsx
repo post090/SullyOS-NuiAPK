@@ -30,7 +30,7 @@ function CardAppearance({config,onSave}: {config:Readonly<Record<string,string>>
         </div>
         <div className="tc-card-row">
             <span className="tc-card-row-label">双人头像</span>
-            <button type="button" role="switch" aria-checked={showAvatars} className="tc-switch"
+            <button aria-label="显示头像" type="button" role="switch" aria-checked={showAvatars} className="tc-switch"
                 onClick={() => void patch({showAvatars: showAvatars ? '' : '1'})}>
                 <span className="tc-switch-thumb" />
             </button>

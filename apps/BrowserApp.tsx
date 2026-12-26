@@ -515,10 +515,10 @@ Generate realistic results linking to hypothetical URLs.`;
                     </div>
                     
                     <div className="flex items-center gap-2">
-                        <button onClick={() => setShowSettings(true)} className="text-slate-400 hover:text-slate-600 p-1 rounded-full bg-slate-200/50">
+                        <button aria-label="浏览器设置" onClick={() => setShowSettings(true)} className="text-slate-400 hover:text-slate-600 p-1 rounded-full bg-slate-200/50">
                             <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="w-4 h-4"><path strokeLinecap="round" strokeLinejoin="round" d="M10.34 15.84c-.688-.06-1.386-.09-2.09-.09H7.5a4.5 4.5 0 1 1 0-9h.75c.704 0 1.402-.03 2.09-.09m0 9.18c.253.962.584 1.892.985 2.783.247.55.06 1.21-.463 1.511l-.657.38c-.551.318-1.26.117-1.527-.461a20.845 20.845 0 0 1-1.44-4.282m3.102.069a18.03 18.03 0 0 1-.59-4.59c0-1.586.205-3.124.59-4.59m0 9.18a23.848 23.848 0 0 1 8.835 2.535M10.34 6.66a23.847 23.847 0 0 0 8.835-2.535m0 0A23.74 23.74 0 0 0 18.795 3m.38 1.125a23.91 23.91 0 0 1 1.014 5.795 23.92 23.92 0 0 1-1.012 5.795m0-11.589a23.849 23.849 0 0 1-4.92 8.192m4.92-8.192a23.856 23.856 0 0 1 4.92 8.192m0 0a23.856 23.856 0 0 1-4.92 8.192m4.92-8.192a23.91 23.91 0 0 1-1.014 5.795m0-11.589A23.849 23.849 0 0 1 18.795 21M6.75 12h.75" /></svg>
                         </button>
-                        <button onClick={handleRefresh} className={`text-slate-400 hover:text-slate-600 p-1 rounded-full ${isLoading ? 'animate-spin text-blue-500' : ''}`}>
+                        <button aria-label="刷新" onClick={handleRefresh} className={`text-slate-400 hover:text-slate-600 p-1 rounded-full ${isLoading ? 'animate-spin text-blue-500' : ''}`}>
                             <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="w-4 h-4"><path strokeLinecap="round" strokeLinejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0 3.181 3.183a8.25 8.25 0 0 0 13.803-3.7M4.031 9.865a8.25 8.25 0 0 1 13.803-3.7l3.181 3.182m0-4.991v4.99" /></svg>
                         </button>
                     </div>

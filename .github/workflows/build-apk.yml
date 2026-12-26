@@ -29,6 +29,7 @@ jobs:
     outputs:
       draft_id: ${{ steps.draft.outputs.id }}
     env:
+      NODE_OPTIONS: '--max-old-space-size=6144'
       BUNDLED_ANDROID_CHANNELS: '1'
       VITE_NATIVE_TARGET: android
       VITE_HIDE_BUILD_BADGE: '1'

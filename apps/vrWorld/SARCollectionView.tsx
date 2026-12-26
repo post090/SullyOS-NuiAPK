@@ -101,7 +101,7 @@ export function SARCollectionView({ market, owner, actors, onOwnerChange, onClos
 
     return <>
         {replay && npcEnabled && <KanataHolidayDialogue {...replay} userName={actors.find(a => a.id === 'user')?.name || '我'} replay onClose={() => setReplay(null)}/>}
-        <header className="sar-hub-header"><button ref={headerBack} type="button" onClick={() => { if (!goBack()) onClose(); }} aria-label={section==='keepsakes'&&keepsakeTitle?'返回专属纪念':section==='collection'&&selected?'返回分类图鉴':section==='collection'&&category?'返回图鉴总览':'返回随身仓库'}><ArrowLeft size={21}/></button><div><small>SAR · COLLECTION</small><h2>{section==='keepsakes'&&keepsakeTitle?keepsakeTitle:section==='collection'&&selected?selected.title:section==='collection'&&current?`${current.title}图鉴`:'收集图鉴'}</h2></div></header>
+        <header className="sar-hub-header"><button ref={headerBack} type="button" onClick={() => { if (!goBack()) onClose(); }} aria-label={section==='keepsakes'&&keepsakeTitle?'返回专属纪念':section==='collection'&&selected?'返回分类图鉴':section==='collection'&&category?'返回图鉴总览':'返回随身仓库'}><ArrowLeft size={21}/></button><div><small>SAR&ensp;COLLECTION</small><h2>{section==='keepsakes'&&keepsakeTitle?keepsakeTitle:section==='collection'&&selected?selected.title:section==='collection'&&current?`${current.title}图鉴`:'收集图鉴'}</h2></div></header>
         <nav className="sar-collection-sections" aria-label="图鉴页面">
             <button type="button" aria-current={section==='collection'?'page':undefined} onClick={()=>setSection('collection')}><BookOpen size={16} weight={section==='collection'?'fill':'regular'}/>收藏</button>
             {npcEnabled && <><button type="button" aria-current={section==='keepsakes'?'page':undefined} onClick={()=>setSection('keepsakes')}><BookOpen size={16} weight={section==='keepsakes'?'fill':'regular'}/>专属纪念</button>
@@ -113,9 +113,9 @@ export function SARCollectionView({ market, owner, actors, onOwnerChange, onClos
             {selected ? <article className="sar-collection-entry">
                 {selected.photo ? <ChristmasPhotoPrint image={selected.photo} collected/> :
                     <div className={`sar-collection-large-art ${selected.collected ? 'is-collected' : ''}`}><CollectionArt entry={selected} size={100} npcEnabled={npcEnabled}/></div>}
-                <div className="sar-collection-entry-status">{selected.collected ? <Check size={15}/> : <BookOpen size={15}/>}<span>{selected.collected ? '已收录' : '尚未收录'} · {selected.tag}{selected.season && ' · ' + selected.season}</span></div>
+                <div className="sar-collection-entry-status">{selected.collected ? <Check size={15}/> : <BookOpen size={15}/>}<span>{selected.collected ? '已收录' : '尚未收录'}&ensp;{selected.tag}{selected.season && ' · ' + selected.season}</span></div>
                 <p>{selected.description}</p>
-                {(selected.halloweenHat || selected.christmasHat) && <p>现有装扮 · {[selected.halloweenHat && '万圣帽', selected.christmasHat && '圣诞帽'].filter(Boolean).join('、')}</p>}
+                {(selected.halloweenHat || selected.christmasHat) && <p>现有装扮&ensp;{[selected.halloweenHat && '万圣帽', selected.christmasHat && '圣诞帽'].filter(Boolean).join('、')}</p>}
                 <div className="sar-collection-source"><strong>获得方式</strong><p>{selected.source}</p></div>
                 {selected.collected && selected.memory && <button type="button" className="sar-hub-setting-action" onClick={() => setReplay(selected.memory || null)}>重看{current?.title}对话</button>}
                 {selected.collected && !selected.memory && !selected.photo && selected.tag !== '装扮' && <p className="sar-collection-owned">当前持有 {selected.owned} 件{selected.owned === 0 ? ' · 已用掉或转出，收集记录保留' : ''}</p>}
@@ -126,7 +126,7 @@ export function SARCollectionView({ market, owner, actors, onOwnerChange, onClos
                 </button>; })}</div>
                 <p className="sar-hub-muted sar-collection-footnote">同一种物品只点亮一次。用掉或转让后，收录记录仍会留下。</p>
             </> : <>
-                <div className="sar-collection-category-progress"><strong>{current?.collected}<small> / {current?.total} 种已收录</small></strong>{category === 'chip' && <span>变体 {chipProgress('变体芯片')} · 故事 {chipProgress('故事芯片')}</span>}</div>
+                <div className="sar-collection-category-progress"><strong>{current?.collected}<small> / {current?.total} 种已收录</small></strong>{category === 'chip' && <span>变体 {chipProgress('变体芯片')}&ensp;故事 {chipProgress('故事芯片')}</span>}</div>
                 {category === 'chip' && owner.id !== 'user' && <p className="sar-hub-muted">角色短篇演绎使用的临时芯片不计入永久收集。</p>}
                 <div className="sar-collection-controls"><label><MagnifyingGlass size={16}/><input aria-label="搜索图鉴" placeholder={category === 'fish' ? '搜名称、帽子、冬季或稀有度' : '找一找…'} value={query} onChange={event => setQuery(event.target.value)}/></label><select aria-label="图鉴收录状态" value={filter} onChange={event => setFilter(event.target.value as typeof filter)}><option value="all">全部</option><option value="collected">已收录</option><option value="missing">未收录</option></select></div>
                 {shown.length ? <div className="sar-hub-items">{shown.map(entry => <button type="button" key={entry.id} className={`sar-hub-item sar-collection-item ${entry.collected ? 'is-collected' : 'is-missing'}`} onClick={() => setSelectedId(entry.id)} aria-label={`${entry.title} · ${entry.collected ? '已收录' : '尚未收录'}`}>

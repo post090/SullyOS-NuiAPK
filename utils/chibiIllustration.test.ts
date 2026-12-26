@@ -8,7 +8,7 @@ const compile=(material:T.MeshStandardMaterial)=>{
  material.onBeforeCompile(shader as any,{} as T.WebGLRenderer);
  return shader;
 };
-const lighting=()=>({roomShadeTint:{value:new T.Color('#b2b9dd')},roomSunTint:{value:new T.Color('#ffe8cd')},roomBrightness:{value:1},roomSunContrast:{value:0}});
+const lighting=()=>({roomShadeTint:{value:new T.Color('#b2b9dd')},roomSunTint:{value:new T.Color('#ffe8cd')},roomBrightness:{value:1},roomSunContrast:{value:0},roomShadeSoftness:{value:0},roomBounceUp:{value:new T.Color()},roomBounceDown:{value:new T.Color()}});
 describe('character illustration integration',()=>{
  it('switches to the exact previous shader and back without losing room uniforms or stacking garment hooks',()=>{
   const mesh=new T.Mesh(new T.PlaneGeometry(),new T.MeshStandardMaterial());

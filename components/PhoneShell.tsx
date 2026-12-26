@@ -213,7 +213,7 @@ const DisclaimerPopup: React.FC<{ onAccept: () => void }> = ({ onAccept }) => (
       {/* Header */}
       <div className="pt-7 pb-3 px-6 text-center">
         <h2 className="text-lg font-extrabold text-slate-800">使用与授权说明</h2>
-        <p className="text-[11px] text-slate-400 mt-1">SullyOS · 糯米机</p>
+        <p className="text-[11px] text-slate-400 mt-1">SullyOS&ensp;糯米机</p>
       </div>
 
       {/* Content */}
@@ -1258,7 +1258,7 @@ const PhoneShell: React.FC = () => {
               style={{ top: 'calc(var(--chrome-top) - var(--sully-top-banners, 0px))' }}
             >
               <span className="w-2 h-2 rounded-full bg-white animate-ping" />
-              <span>通话中 · {suspendedCall!.charName}</span>
+              <span>通话中&ensp;{suspendedCall!.charName}</span>
               <span className="opacity-70">点击返回</span>
             </button>
           )}
@@ -1268,7 +1268,7 @@ const PhoneShell: React.FC = () => {
               className="absolute left-0 w-full h-7 z-[55] flex items-center justify-center gap-2 bg-rose-400 text-white text-xs font-bold cursor-pointer active:bg-rose-500 transition-colors"
               style={{ top: `calc(var(--chrome-top) - var(--sully-top-banners, 0px)${showCallBanner ? ` + ${TOP_BANNER_REM}rem` : ''})` }}
             >
-              <span>见面中 · {suspendedDate!.charName}</span>
+              <span>见面中&ensp;{suspendedDate!.charName}</span>
               <span className="opacity-70">点击返回</span>
             </button>
           )}

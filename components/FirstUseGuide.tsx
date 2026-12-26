@@ -132,7 +132,7 @@ export default function FirstUseGuide({ blocked = false }: { blocked?: boolean }
             {targetHint.below ? '↑ ' : '↓ '}{targetHint.text}
         </div>, document.body)}
         <div className="flex items-center justify-between gap-3">
-            <strong className="text-sm">{skippedVector && step > 2 ? step : step + 1}/{skippedVector ? 6 : 7} · {step === 6 && skippedVector ? '以后在这里聊天，记忆稍后配置' : titles[step]}</strong>
+            <strong className="text-sm">{skippedVector && step > 2 ? step : step + 1}/{skippedVector ? 6 : 7}&ensp;{step === 6 && skippedVector ? '以后在这里聊天，记忆稍后配置' : titles[step]}</strong>
             <button className="text-xs shrink-0 text-primary" onClick={() => setCollapsed(!collapsed)} aria-expanded={!collapsed}>{collapsed ? '展开引导' : '收起'}</button>
         </div>
         <div className="flex justify-end mt-2">

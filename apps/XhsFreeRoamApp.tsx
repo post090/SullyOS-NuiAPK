@@ -374,7 +374,7 @@ function RoamHistory({selectedCharId, setSelectedCharId}: {selectedCharId:string
                             {a.content.notesViewed.map((n, i) => (
                                 <div key={i} className="bg-white border border-slate-100 rounded-xl p-2.5">
                                     <p className="text-xs font-medium text-slate-700">{n.title}</p>
-                                    <p className="text-[10px] text-slate-400 mt-0.5">by {n.author} · {n.likes} likes</p>
+                                    <p className="text-[10px] text-slate-400 mt-0.5">by {n.author}&ensp;{n.likes} likes</p>
                                     {n.desc && <p className="text-[10px] text-slate-500 mt-1 line-clamp-2">{n.desc}</p>}
                                 </div>
                             ))}
@@ -636,7 +636,7 @@ function RoamHistory({selectedCharId, setSelectedCharId}: {selectedCharId:string
                                 </div>
                                 <div className="pt-3 mt-3 border-t border-slate-50 flex items-center justify-between gap-2">
                                     <span className="text-[10px] text-slate-400">{formatTime(post.publishedAt)}</span>
-                                    <span className="text-[10px] text-slate-400">♡ {post.likes || 0} · ◯ {post.commentCount || 0}</span>
+                                    <span className="text-[10px] text-slate-400">♡ {post.likes || 0}&ensp;◯ {post.commentCount || 0}</span>
                                 </div>
                             </button>
                         ))}

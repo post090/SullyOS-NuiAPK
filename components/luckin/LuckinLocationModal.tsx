@@ -58,7 +58,7 @@ const LuckinLocationModal: React.FC<{
                     <div className="flex items-center gap-2">
                         <span className="text-xl">🦌</span>
                         <div>
-                            <div className="text-[13px] font-bold text-white">瑞一杯 · 你在哪儿？</div>
+                            <div className="text-[13px] font-bold text-white">瑞一杯&ensp;你在哪儿？</div>
                             <div className="text-[9px] text-white/70">瑞幸按位置查门店, 选个城市让 ta 帮你点</div>
                         </div>
                     </div>
@@ -80,7 +80,7 @@ const LuckinLocationModal: React.FC<{
                         return (
                             <div className={`rounded-xl p-2.5 border ${poor ? 'bg-amber-50 border-amber-200' : 'bg-emerald-50 border-emerald-200'}`}>
                                 <div className="text-[11px] font-bold text-slate-700">
-                                    {poor ? '⚠️ 定位精度较低' : '✅ 定位成功'} · 精度 ±{geo.acc >= 1000 ? `${accKm.toFixed(1)}km` : `${Math.round(geo.acc)}m`}
+                                    {poor ? '⚠️ 定位精度较低' : '✅ 定位成功'}&ensp;精度 ±{geo.acc >= 1000 ? `${accKm.toFixed(1)}km` : `${Math.round(geo.acc)}m`}
                                 </div>
                                 <div className="text-[10px] text-slate-500 font-mono mt-0.5">{geo.lat.toFixed(5)}, {geo.lng.toFixed(5)}</div>
                                 {poor && <div className="text-[10px] text-amber-700 mt-1 leading-snug">这多半是 IP 定位 (可能被梯子带偏)。要么开手机精确定位重试, 要么直接选下面城市。</div>}

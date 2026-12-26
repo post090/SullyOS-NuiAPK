@@ -689,7 +689,7 @@ const ApiSettingsPanel: React.FC<{
         </button>
         <div className="min-w-0 flex-1 px-2">
           <h2 className="text-[15px] font-semibold text-slate-800">协同设置</h2>
-          <p className="text-[10px] text-slate-400">界面与聊天感知全局生效；API 按协同模式独立配置 · 自动保存</p>
+          <p className="text-[10px] text-slate-400">界面与聊天感知全局生效；API 按协同模式独立配置&ensp;自动保存</p>
         </div>
         <span className="rounded-full bg-slate-100 px-3 py-1.5 text-[11px] font-medium text-slate-500">
           {autoSaveNote || '自动保存'}
@@ -716,7 +716,7 @@ const ApiSettingsPanel: React.FC<{
           <section className="rounded-2xl border border-slate-200/80 bg-white p-4 space-y-4">
             <div className="flex items-center justify-between gap-3">
               <div>
-                <h3 className="text-xs font-semibold text-slate-700">{MODE_LABELS[mode]} · API 连接</h3>
+                <h3 className="text-xs font-semibold text-slate-700">{MODE_LABELS[mode]}&ensp;API 连接</h3>
                 <p className="mt-0.5 text-[10px] text-slate-400">每个模式只保存自己的选择，不会修改 ChatApp、见面或通用 API 预设</p>
               </div>
               <span className="max-w-[45%] truncate text-[10px] font-medium text-indigo-500">
@@ -1096,7 +1096,7 @@ const CharacterTargetPicker: React.FC<{
         </div>
 
         <footer className="flex shrink-0 items-center justify-between border-t border-slate-200/80 bg-white/80 px-4 pb-[max(.9rem,env(safe-area-inset-bottom))] pt-3 backdrop-blur-xl">
-          <span className="text-[10px] tabular-nums text-slate-400">{filteredCharacters.length} 位角色 · 第 {safePage + 1}/{pageCount} 页</span>
+          <span className="text-[10px] tabular-nums text-slate-400">{filteredCharacters.length} 位角色&ensp;第 {safePage + 1}/{pageCount} 页</span>
           <div className="flex gap-2">
             <button type="button" onClick={() => setPage(value => Math.max(0, value - 1))} disabled={safePage === 0} className="grid h-9 w-9 place-items-center rounded-full bg-slate-100 text-slate-600 disabled:opacity-30" aria-label="上一页"><CaretLeft size={17} /></button>
             <button type="button" onClick={() => setPage(value => Math.min(pageCount - 1, value + 1))} disabled={safePage >= pageCount - 1} className="grid h-9 w-9 place-items-center rounded-full bg-slate-900 text-white disabled:opacity-30" aria-label="下一页"><CaretRight size={17} /></button>
@@ -1155,7 +1155,7 @@ const InstallablePreview: React.FC<{
     <div className="absolute inset-0 z-[80] flex flex-col bg-[#11131a] text-white animate-[collabFade_.18s_ease-out]">
       <header className="collab-safe-header flex h-16 shrink-0 items-center border-b border-white/10 px-3">
         <button type="button" onClick={onClose} className="grid h-10 w-10 place-items-center rounded-full text-white/75 active:bg-white/10" aria-label="关闭预览"><X size={21} /></button>
-        <div className="min-w-0 flex-1 px-2"><p className="text-[9px] uppercase tracking-[.18em] text-white/40">{definition.label} · Preview</p><h2 className="truncate text-sm font-semibold">{artifact.title}</h2></div>
+        <div className="min-w-0 flex-1 px-2"><p className="text-[9px] uppercase tracking-[.18em] text-white/40">{definition.label}&ensp;Preview</p><h2 className="truncate text-sm font-semibold">{artifact.title}</h2></div>
       </header>
       <div className="min-h-0 flex-1 overflow-y-auto bg-[#1a1d26] p-3 sm:p-5">
         {artifact.kind === 'launcher-widget'
@@ -1391,7 +1391,7 @@ const MessageBubble: React.FC<{
           }}
         >
           {!isUser && message.thinkingChain && <CollaborationThinkingBlock chain={message.thinkingChain} />}
-          {isUser && message.requestedFormat && <div className="mb-1.5 text-[9px] font-semibold opacity-65">交付格式 · {OUTPUT_FORMAT_LABELS[message.requestedFormat]}</div>}
+          {isUser && message.requestedFormat && <div className="mb-1.5 text-[9px] font-semibold opacity-65">交付格式&ensp;{OUTPUT_FORMAT_LABELS[message.requestedFormat]}</div>}
           {isUser && message.content && <CollaborationMarkdownView content={message.content} />}
           {!isUser && richOutput?.text && <CollaborationMarkdownView content={richOutput.text} />}
           {!isUser && richOutput?.voice && (
@@ -1464,7 +1464,7 @@ const CollaborationLibraryRow: React.FC<{
       </span>
       <span className="min-w-0 flex-1">
         <span className="block truncate text-[13px] font-semibold text-slate-700">{file.name}</span>
-        <span className="mt-1 block truncate text-[10px] text-slate-400">{file.kind === 'installable' && file.installableKind ? COLLABORATION_MAKER_MAP[file.installableKind]?.label || '可安装作品' : file.sessionTitle} · {collaborationFileSize(file.size)} · {new Date(file.createdAt).toLocaleDateString()}</span>
+        <span className="mt-1 block truncate text-[10px] text-slate-400">{file.kind === 'installable' && file.installableKind ? COLLABORATION_MAKER_MAP[file.installableKind]?.label || '可安装作品' : file.sessionTitle}&ensp;{collaborationFileSize(file.size)}&ensp;{new Date(file.createdAt).toLocaleDateString()}</span>
       </span>
       {file.kind === 'installable' ? <Eye size={18} className="shrink-0 text-slate-300" /> : <DownloadSimple size={18} className="shrink-0 text-slate-300" />}
     </button>
@@ -1501,7 +1501,7 @@ const CollaborationFileLibrary: React.FC<{
         <button type="button" onClick={onClose} className="grid h-10 w-10 place-items-center rounded-full text-slate-600 active:bg-slate-100" aria-label="关闭文件库"><ArrowLeft size={21} /></button>
         <div className="min-w-0 flex-1">
           <h2 className="text-[16px] font-semibold text-slate-800">协同文件与作品</h2>
-          <p className="text-[10px] text-slate-400">{files.length} 份 · 来自全部协同窗口</p>
+          <p className="text-[10px] text-slate-400">{files.length} 份&ensp;来自全部协同窗口</p>
         </div>
       </header>
 
@@ -1520,7 +1520,7 @@ const CollaborationFileLibrary: React.FC<{
           <div>
             {grouped.map(section => (
               <section key={section.group}>
-                <h3 className="border-y border-slate-200/70 bg-slate-50 px-4 py-2 text-[10px] font-semibold tracking-[.12em] text-slate-400">{COLLABORATION_LIBRARY_GROUP_LABELS[section.group]} · {section.files.length}</h3>
+                <h3 className="border-y border-slate-200/70 bg-slate-50 px-4 py-2 text-[10px] font-semibold tracking-[.12em] text-slate-400">{COLLABORATION_LIBRARY_GROUP_LABELS[section.group]}&ensp;{section.files.length}</h3>
                 <div className="bg-white">
                   {section.files.map(file => <CollaborationLibraryRow key={file.assetId} file={file} onOpen={() => onOpen(file)} onLongPress={() => setActionFile(file)} />)}
                 </div>
@@ -1534,7 +1534,7 @@ const CollaborationFileLibrary: React.FC<{
             <p className="mt-1 text-[11px] leading-5 text-slate-400">制作或上传并发送后的文档、美化和角色资料会收在这里。</p>
           </div>
         )}
-        {!loading && files.length > 0 && <p className="px-5 py-4 text-center text-[10px] text-slate-400">点击预览 / 分享 / 导出 · 长按管理文件或作品</p>}
+        {!loading && files.length > 0 && <p className="px-5 py-4 text-center text-[10px] text-slate-400">点击预览 / 分享 / 导出&ensp;长按管理文件或作品</p>}
       </div>
 
       {actionFile && (
@@ -2878,7 +2878,7 @@ const CollaborationWindow: React.FC<CollaborationWindowProps> = ({
                   <div key={item.attachment.id} className="flex max-w-[220px] shrink-0 items-center gap-2 rounded-xl bg-slate-100 px-3 py-2">
                     {/^image\//i.test(item.attachment.mimeType) ? <ImageSquare size={16} className="shrink-0 text-sky-500" /> : <FileText size={16} className="shrink-0 text-indigo-500" />}
                     <span className="truncate text-[10px] text-slate-600">{item.attachment.name}</span>
-                    <button type="button" onClick={() => setPendingAttachments(previous => previous.filter(pending => pending.attachment.id !== item.attachment.id))} className="text-slate-400"><X size={13} /></button>
+                    <button aria-label="移除附件" type="button" onClick={() => setPendingAttachments(previous => previous.filter(pending => pending.attachment.id !== item.attachment.id))} className="text-slate-400"><X size={13} /></button>
                   </div>
                 ))}
                 {uploadStatus && <div className="flex shrink-0 items-center gap-2 rounded-xl bg-slate-100 px-3 py-2 text-[10px] text-slate-500"><SpinnerGap size={14} className="animate-spin" />{uploadStatus}</div>}

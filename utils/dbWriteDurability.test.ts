@@ -174,7 +174,7 @@ describe('其余写函数：事务失败时 reject', () => {
     // 每种写法挑代表：单句 put / delete / clear、一行链式、先读后写、游标连带删、跨表删
     const cases: { name: string; store: string; op: 'put' | 'delete' | 'clear'; run: () => Promise<unknown> }[] = [
         { name: 'saveDiary', store: 'diaries', op: 'put', run: () => DB.saveDiary({ id: 'd-1', charId: 'c-1' } as any) },
-        { name: 'deleteDiary', store: 'diaries', op: 'delete', run: () => DB.deleteDiary('d-1') },
+        { name: 'deleteDiary', store: 'diaries', op: 'delete', run: () => DB.deleteDiary({ id: 'd-1', charId: 'c-1', date: '2026-01-01', userPage: { text: '原文', paperStyle: '', stickers: [] }, timestamp: 1, isArchived: false }) },
         { name: 'saveWorldbook', store: 'worldbooks', op: 'put', run: () => DB.saveWorldbook({ id: 'w-1', title: '书' } as any) },
         { name: 'saveTransaction', store: 'bank_transactions', op: 'put', run: () => DB.saveTransaction({ id: 't-1', amount: 1 } as any) },
         { name: 'saveGroup', store: 'groups', op: 'put', run: () => DB.saveGroup({ id: 'g-1', name: '群' } as any) },

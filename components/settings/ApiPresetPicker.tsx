@@ -7,7 +7,7 @@ import SettingsSelect from './SettingsSelect';
 
 const groupOf = (preset: ApiPreset) => preset.group?.trim() || '未分组';
 
-export default function ApiPresetPicker({ presets, activePresetId, children, onDismiss, label = '当前预设', emptyLabel = '自定义配置 · 选择预设', helpText = '（点选立即引用）（长按进行编辑）' }: {
+export default function ApiPresetPicker({ presets, activePresetId, children, onDismiss, label = '当前预设', emptyLabel = '自定义配置　选择预设', helpText = '点选切换，长按编辑' }: {
   presets: ApiPreset[];
   activePresetId?: string | null;
   label?: string;
@@ -55,7 +55,7 @@ export default function ApiPresetPicker({ presets, activePresetId, children, onD
     {!onDismiss && <button ref={trigger} type="button" className="api-preset-trigger" aria-haspopup="dialog" aria-expanded={open}
       onClick={() => { setQuery(null); setGroup(''); setOpen(true); }}>
       <span className="api-preset-trigger-label">{label}</span>
-      <span className="api-preset-trigger-value">{active ? `${groupOf(active)} · ${active.name}` : emptyLabel}</span>
+      <span className="api-preset-trigger-value">{active ? `${groupOf(active)}　${active.name}` : emptyLabel}</span>
       <svg aria-hidden="true" viewBox="0 0 20 20" fill="none"><path d="m5 8 5 5 5-5" stroke="currentColor" strokeWidth="1.5" /></svg>
     </button>}
     {open && <dialog ref={dialog} tabIndex={-1} autoFocus className="api-preset-dialog api-preset-library" aria-labelledby="api-preset-title"

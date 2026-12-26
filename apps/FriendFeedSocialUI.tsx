@@ -95,7 +95,7 @@ export function SocialPost({theme,post,user,characters,onProfile,onComment,onDel
                 {textCharacters.length>textLimit&&<button className="ff-read-more" onClick={()=>setFullText(v=>!v)}>{fullText?'收起':theme==='weibo'?'展开全文':'显示更多'}</button>}</>}
             {post.source&&!post.synced&&<FriendFeedSourceQuote source={post.source}/>}
             {friendPostMediaCount(post) ? <FriendFeedImages images={friendPostImages(post)} imageCards={post.imageCards} previewLimit={theme==='twitter'?4:9}/> : null}
-            {post.source?.truncated&&<small className="ff-post-excerpt">正文摘录 · 完整内容见原文</small>}
+            {post.source?.truncated&&<small className="ff-post-excerpt">正文摘录</small>}
             {theme==='twitter'&&post.synced&&<span className="ff-real-label">来自真实微博</span>}
         </div>
         <footer className="ff-post-actions">

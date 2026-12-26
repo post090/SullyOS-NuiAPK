@@ -126,7 +126,7 @@ const LuckinCheckoutCard: React.FC<{
             <div className="flex items-center gap-2 px-3 py-2 bg-gradient-to-r from-[#0B1F3A] to-[#1E4D8C]">
                 <span className="text-lg">🦌</span>
                 <div className="flex-1 min-w-0">
-                    <div className="text-[11px] font-bold text-white">瑞幸 · 结账</div>
+                    <div className="text-[11px] font-bold text-white">瑞幸&ensp;结账</div>
                     <div className="text-[9px] text-white/70">{order ? '已下单, 扫码支付' : '确认下单内容, 可改数量'}</div>
                 </div>
             </div>

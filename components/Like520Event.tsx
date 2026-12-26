@@ -2198,7 +2198,7 @@ const WakeUpView: React.FC<{
                         pointerEvents: 'none',
                     }}
                 >
-                    醒 · 来
+                    醒&ensp;来
                 </div>
             )}
 
@@ -2504,7 +2504,7 @@ const LetterView: React.FC<{ text: string; onNext: () => void; onClose: () => vo
                         <span className="lp-tl" />
                         <span className="lp-tr" />
                         <div className="l520-letter-header">
-                            <div className="l520-letter-eyebrow">致 · 我的</div>
+                            <div className="l520-letter-eyebrow">致&ensp;我的</div>
                             <div className="l520-letter-title">{userName}</div>
                             <div className="l520-letter-divider">❦ ⸙ ❦</div>
                         </div>
@@ -2530,7 +2530,7 @@ const LetterView: React.FC<{ text: string; onNext: () => void; onClose: () => vo
                         letterSpacing: 6,
                         color: 'rgba(157,107,120,0.5)',
                     }}>
-                        — 5 · 20 · MMXXVI —
+                        — 5&ensp;20&ensp;MMXXVI —
                     </div>
                 </div>
                 <div style={{ display: 'flex', gap: 10, justifyContent: 'center', marginTop: 16 }}>
@@ -3159,7 +3159,7 @@ const BGMToggle: React.FC = () => {
                             pointerEvents: 'none',
                         }}
                     >
-                        ♪ 这里有音乐 · 嫌吵就点 ↑
+                        ♪ 这里有音乐&ensp;嫌吵就点 ↑
                     </div>
                 </>
             )}
@@ -3481,7 +3481,7 @@ export const Like520Session: React.FC<SessionProps> = ({ charId, onClose }) => {
         <div className="fixed inset-0 z-[9997] overflow-y-auto" style={{ background }}>
             {phase === 'intro' && (
                 <div className="flex flex-col items-center justify-center min-h-full px-8 py-16 max-w-md mx-auto">
-                    <div className="text-[10px] tracking-[8px] text-[#C76182] mb-3">5 · 2 · 0</div>
+                    <div className="text-[10px] tracking-[8px] text-[#C76182] mb-3">5&ensp;2&ensp;0</div>
                     <div className="text-[#C76182] text-xl font-bold mb-1 tracking-widest">特别活动</div>
                     <div className="text-[#5C3A4A] text-lg leading-relaxed text-center my-8">
                         如果<span className="mx-1 text-[#C76182]">{char.name}</span>变得小小的，<br />
@@ -3736,7 +3736,7 @@ export const Like520Controller: React.FC<Like520ControllerProps> = ({ onClose, i
 
                     <div className="pt-8 pb-4 px-6 text-center relative">
                         <div className="text-4xl mb-3">🌸</div>
-                        <div className="text-[10px] tracking-[8px] text-[#C76182] mb-2">5 · 2 · 0</div>
+                        <div className="text-[10px] tracking-[8px] text-[#C76182] mb-2">5&ensp;2&ensp;0</div>
                         <h2 className="text-lg font-extrabold text-slate-800">{popupHeading}</h2>
                         <p className="text-[11px] text-pink-400 mt-1.5 font-medium">2026 May 20 Special</p>
                         <p className="text-[12px] text-slate-500 mt-3 leading-relaxed whitespace-pre-line">{popupBody}</p>

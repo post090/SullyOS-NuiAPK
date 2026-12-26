@@ -377,7 +377,7 @@ const CompanionDialogueContent = ({ text, translation, uiTint, onNext, pending }
           style={{ color: uiTint, visibility: typed.done ? 'visible' : 'hidden' }}
           data-testid="companion-next-cached-reaction"
         >
-          <ArrowClockwise size={11} /> 换一句 · 本地轮播
+          <ArrowClockwise size={11} /> 换一句&ensp;本地轮播
         </button>
       )}
     </>
@@ -2726,7 +2726,7 @@ const CompanionHome: React.FC<{covered?: boolean}> = ({covered=false}) => {
                 </span>
                 <span className="min-w-0">
                   <span className="block truncate text-[13px] font-semibold tracking-wide sm:text-[15px]">{character.name}</span>
-                  <span className="block text-[8px] tracking-[0.14em] text-white/50 sm:text-[9px]">{period.label} · {activeCompanionSource === 'upload' ? '图片 / GIF' : activeCompanionSource === 'date' ? '见面表情同步' : character.videoAvatar ? '动作同步中' : '等待形象'}</span>
+                  <span className="block text-[8px] tracking-[0.14em] text-white/50 sm:text-[9px]">{period.label}&ensp;{activeCompanionSource === 'upload' ? '图片 / GIF' : activeCompanionSource === 'date' ? '见面表情同步' : character.videoAvatar ? '动作同步中' : '等待形象'}</span>
                 </span>
               </button>
               <div className="flex shrink-0 items-center gap-2">
@@ -2864,7 +2864,7 @@ const CompanionHome: React.FC<{covered?: boolean}> = ({covered=false}) => {
                     <span className="border border-white/12 px-1.5 py-0.5 text-[7px] tracking-[0.16em] text-white/45">HOME INTRO</span>
                   </div>
                   <div className="mt-1 flex items-center gap-1.5 text-[9px] text-white/48">
-                    <span>{startupEnabled ? '已开启' : '未开启'} · {startupLine.trim() ? '已填写开场演出' : '点击展开设置'}</span>
+                    <span>{startupEnabled ? '已开启' : '未开启'}&ensp;{startupLine.trim() ? '已填写开场演出' : '点击展开设置'}</span>
                     <CaretDown
                       size={11}
                       className={`shrink-0 transition-transform ${startupSettingsExpanded ? 'rotate-180' : ''}`}
@@ -2872,7 +2872,7 @@ const CompanionHome: React.FC<{covered?: boolean}> = ({covered=false}) => {
                     />
                   </div>
                 </button>
-                <button
+                <button aria-label="开场演出"
                   type="button"
                   role="switch"
                   aria-checked={startupEnabled}
@@ -3024,7 +3024,7 @@ const CompanionHome: React.FC<{covered?: boolean}> = ({covered=false}) => {
                             color: selected ? uiTint : 'rgba(255,255,255,.58)',
                           }}
                         >
-                          <span className="block text-[8px] font-semibold">第 {index + 1} 句 · {Math.round(cue.at * 100)}%</span>
+                          <span className="block text-[8px] font-semibold">第 {index + 1} 句&ensp;{Math.round(cue.at * 100)}%</span>
                           <span className="mt-0.5 block truncate text-[7px] opacity-70">{sentence}</span>
                           <span className="mt-1 block text-[7px] opacity-55">起始 → {cue.holdMs || 900}ms → {cue.endDirection ? '收尾' : '未设收尾'}</span>
                         </button>
@@ -3038,14 +3038,14 @@ const CompanionHome: React.FC<{covered?: boolean}> = ({covered=false}) => {
                       onClick={() => setStartupPerformanceCuePhase('start')}
                       className="border px-2 py-1.5 text-[8px]"
                       style={{ borderColor: startupPerformanceCuePhase === 'start' ? `${uiTint}aa` : 'rgba(255,255,255,.12)', color: startupPerformanceCuePhase === 'start' ? uiTint : 'rgba(255,255,255,.5)' }}
-                    >1 · 起始动作</button>
+                    >1&ensp;起始动作</button>
                     <button
                       type="button"
                       aria-pressed={startupPerformanceCuePhase === 'end'}
                       onClick={() => setStartupPerformanceCuePhase('end')}
                       className="border px-2 py-1.5 text-[8px]"
                       style={{ borderColor: startupPerformanceCuePhase === 'end' ? `${uiTint}aa` : 'rgba(255,255,255,.12)', color: startupPerformanceCuePhase === 'end' ? uiTint : 'rgba(255,255,255,.5)' }}
-                    >2 · 收尾动作</button>
+                    >2&ensp;收尾动作</button>
                   </div>
                   <label className="mt-2 block text-[8px] text-white/46">
                     <span className="flex justify-between"><span>中段保持时长</span><span className="font-mono">{selectedStartupCue?.holdMs || 900}ms</span></span>
@@ -3109,7 +3109,7 @@ const CompanionHome: React.FC<{covered?: boolean}> = ({covered=false}) => {
 
               <details className="mt-3 border-t border-white/10 pt-2" data-testid="companion-startup-precision">
                 <summary className="cursor-pointer select-none text-[9px] font-medium tracking-wide text-white/62">
-                  {startupCuesMatchDraft ? `精调第 ${selectedStartupCueIndex + 1} 句` : '精调默认动作'} · 眼 / 身体 / 过冲回正
+                  {startupCuesMatchDraft ? `精调第 ${selectedStartupCueIndex + 1} 句` : '精调默认动作'}&ensp;眼 / 身体 / 过冲回正
                 </summary>
                 <div className="mt-3 grid grid-cols-2 gap-2">
                   <label className="text-[8px] text-white/46">
@@ -3444,7 +3444,7 @@ const CompanionHome: React.FC<{covered?: boolean}> = ({covered=false}) => {
               style={{ background: `linear-gradient(120deg, ${palette.panelTop}, ${uiTint}c9)`, boxShadow: `0 5px 16px ${palette.shadow}66`, clipPath: 'polygon(0 6px, 7px 0, 100% 0, 100% calc(100% - 6px), calc(100% - 7px) 100%, 0 100%)' }}
             >
               {character.name}
-              {line?.label && <span className="text-[8px] font-normal text-white/60">· {line.label}</span>}
+              {line?.label && <span className="text-[8px] font-normal text-white/60">&ensp;{line.label}</span>}
             </div>
 
             {thinking && !line ? (
@@ -3597,7 +3597,7 @@ const CompanionHome: React.FC<{covered?: boolean}> = ({covered=false}) => {
               className="pointer-events-none absolute left-4 z-40 border-l px-3 py-2 text-left backdrop-blur-md"
               style={{ top: 'max(2.4rem, calc(var(--safe-top, 0px) + .8rem))', right: compositionEditorCollapsed ? '3rem' : 'min(84vw, 22rem)', borderColor: `${uiTint}90`, background: `${palette.panelBottom}a8`, transition: 'right 200ms ease' }}
             >
-              <span className="text-[9px] leading-relaxed text-white/78">拖动角色 · 双指缩放 · 虚线框为可视区</span>
+              <span className="text-[9px] leading-relaxed text-white/78">拖动角色&ensp;双指缩放&ensp;虚线框为可视区</span>
             </div>
           )}
           <div
@@ -3656,7 +3656,7 @@ const CompanionHome: React.FC<{covered?: boolean}> = ({covered=false}) => {
                     <div className="space-y-4 rounded-2xl border border-white/15 p-4" data-testid="companion-portrait-composition">
                       <p className="text-xs text-white/70">{activeCompanionSource === 'upload' ? '图片 / GIF' : '见面立绘'}的位置独立保存，不影响其他模式。</p>
                       {([['scale', '大小', .25, 3, .01], ['x', '左右位置', -100, 100, 1], ['y', '上下位置', -100, 100, 1]] as const).map(([key, label, min, max, step]) => (
-                        <label key={key} className="block text-xs text-white/70">{label} · {portraitConfigDraft[key].toFixed(key === 'scale' ? 2 : 0)}
+                        <label key={key} className="block text-xs text-white/70">{label}&ensp;{portraitConfigDraft[key].toFixed(key === 'scale' ? 2 : 0)}
                           <input aria-label={label} className="mt-2 block w-full" type="range" min={min} max={max} step={step} value={portraitConfigDraft[key]} onChange={event => setPortraitConfigDraft(current => ({ ...current, [key]: Number(event.target.value) }))} />
                         </label>
                       ))}
@@ -3823,9 +3823,9 @@ const CompanionHome: React.FC<{covered?: boolean}> = ({covered=false}) => {
                       <label className="mt-2.5 block">
                         <span className="flex items-center justify-between text-[9px] text-white/58"><span>{compositionFramingMode === 'face' ? '特写大小' : '角色大小'}</span><b className="font-mono text-white/82">{compositionFramingDraft.scale.toFixed(2)}×</b></span>
                         <span className="mt-1.5 flex items-center gap-2">
-                          <button onClick={() => setCompositionFramingDraft(current => ({ ...current, scale: Math.max(framingScaleMin, current.scale - .1) }))} className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-white/12 bg-white/[.04] active:scale-90"><Minus size={11} /></button>
+                          <button aria-label="缩小" onClick={() => setCompositionFramingDraft(current => ({ ...current, scale: Math.max(framingScaleMin, current.scale - .1) }))} className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-white/12 bg-white/[.04] active:scale-90"><Minus size={11} /></button>
                           <input type="range" min={framingScaleMin} max={framingScaleMax} step="0.01" value={compositionFramingDraft.scale} onChange={event => setCompositionFramingDraft(current => ({ ...current, scale: Number(event.target.value) }))} className="h-1.5 min-w-0 flex-1 cursor-pointer accent-fuchsia-300" data-testid={compositionFramingMode === 'face' ? 'companion-face-framing-scale' : 'companion-framing-scale'} />
-                          <button onClick={() => setCompositionFramingDraft(current => ({ ...current, scale: Math.min(framingScaleMax, current.scale + .1) }))} className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-white/12 bg-white/[.04] active:scale-90"><Plus size={11} /></button>
+                          <button aria-label="放大" onClick={() => setCompositionFramingDraft(current => ({ ...current, scale: Math.min(framingScaleMax, current.scale + .1) }))} className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-white/12 bg-white/[.04] active:scale-90"><Plus size={11} /></button>
                         </span>
                       </label>
 

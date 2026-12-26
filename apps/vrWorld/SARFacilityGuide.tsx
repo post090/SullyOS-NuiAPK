@@ -39,7 +39,7 @@ export function SARFacilityGuide({ facility, auto = true, onOpenChange }: { faci
                     if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus(); }
                     else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
                 }}>
-                <header><span>SAR · 玩法指南</span><button type="button" aria-label="关闭玩法引导" onClick={close}><X size={21}/></button></header>
+                <header><span>SAR&ensp;玩法指南</span><button type="button" aria-label="关闭玩法引导" onClick={close}><X size={21}/></button></header>
                 <div className="sar-facility-guide-intro">
                     {npcVisible && <SARNpcChibi who={guide.npc}/>}
                     <div><small>{npcVisible ? guide.npc === 'aiven' ? '艾文' : '凯恩' : '使用说明'}</small><h2>{guide.title}</h2><p>{guide.intro}</p></div>

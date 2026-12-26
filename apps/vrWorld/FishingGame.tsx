@@ -127,7 +127,7 @@ export const FishingGame: React.FC<{
                 onPointerUp={release} onPointerCancel={release} onLostPointerCapture={release}/>
             {phase==='caught'&&!saving&&!error&&pending.current&&<div className="fishing-catch fish-reveal" role="status">
                 <FishArt speciesId={pending.current.speciesId} halloweenHat={pending.current.halloweenHat} christmasHat={pending.current.christmasHat} size={168} animated/>
-                <strong>{speciesById(pending.current.speciesId)?.name}</strong><span>{pending.current.sizeCm} cm · {'✦'.repeat(pending.current.quality)}</span>
+                <strong>{speciesById(pending.current.speciesId)?.name}</strong><span>{pending.current.sizeCm} cm&ensp;{'✦'.repeat(pending.current.quality)}</span>
                 {onOpenCollection&&<button type="button" onClick={onOpenCollection}>查看收藏 →</button>}
             </div>}
             {phase==='idle'&&simple&&<div className="fishing-simple-hint">看到鱼影，点附近抛竿</div>}

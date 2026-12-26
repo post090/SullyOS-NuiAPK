@@ -202,7 +202,7 @@ describe('bankPatisseriePsd & patisserie pack integrity', () => {
             expect(lounge).toContain('MOCHI SHIFT DIARY');
             expect(lounge).toContain('昨日收支与备料单');
             expect(lounge).toContain('翻阅往期值班手记');
-            expect(lounge).toContain('第 1 / 3 页 · 共 12 条');
+            expect(lounge).toContain('第 1 / 3 页，共 12 条');
             expect(lounge.match(/class="cafe-guestbook-item"/g)).toHaveLength(5);
             expect(lounge).not.toContain('二次元整活');
             expect(lounge).not.toContain('围观手记');

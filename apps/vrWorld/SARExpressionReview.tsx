@@ -47,14 +47,14 @@ export function SARExpressionReview({scene,nodeId,lineIndex,sentence,text,speake
         <div className="sar-expression-review-scroll">
             <div className="sar-expression-navigation"><button type="button" onClick={onBack} disabled={!canBack}><ArrowLeft size={15}/>上一句</button><select aria-label="跳转台词" value={hasLine?`${nodeId}:${lineIndex}:${sentence}`:''} onChange={e=>{const value=options.find(o=>o.key===e.target.value);if(value)onJump(value.node,value.line,value.sentence);}}><option value="" disabled>选择台词或分支</option>{options.map((o,i)=><option key={o.key} value={o.key}>{i+1}. {o.label}</option>)}</select></div>
             <p className="sar-expression-current">{text}</p>
-            <small className="sar-expression-address">{scene.id} / {nodeId} · 第 {lineIndex+1} 行，第 {sentence+1} 句</small>
+            <small className="sar-expression-address">{scene.id} / {nodeId}&ensp;第 {lineIndex+1} 行，第 {sentence+1} 句</small>
             <nav aria-label="校对角色">{(['caian','aiven'] as const).map(npc=><button type="button" key={npc} aria-label={`校对${SAR_NPC_NAMES[npc]}`} aria-pressed={target===npc} onClick={()=>setTarget(npc)}>{SAR_NPC_NAMES[npc]}</button>)}</nav>
             {!canEdit&&<small>此时沿用上次发言的表情，请跳到该角色的台词修改。</small>}
             <div className="sar-expression-options">{SAR_EXPRESSIONS[target].map(expression=><button key={expression} type="button" aria-label={`表情：${expression}`} aria-pressed={selected===expression} disabled={!canEdit} onClick={()=>change(expression)}><div><SARPortrait who={target} expression={expression}/></div><span>{LABELS[expression]}</span><small>{expression}</small></button>)}</div>
             <div className="sar-expression-reset"><small>{changed?'这句已修改':'当前：'+LABELS[selected]}</small><button type="button" disabled={!changed} onClick={reset}><ArrowCounterClockwise size={14}/>恢复这句原表情</button></div>
             {!hasLine&&<small>此处只有演出，请跳到一句台词再修改。</small>}
             {error&&<p className="sar-expression-error" role="alert">{error}</p>}
-            {!!choices?.length&&<details className="sar-expression-choices"><summary>选择回应 · {choices.length}</summary><div role="group" aria-label="校对中选择回应">{choices.map((choice,i)=><button type="button" key={i} onClick={choice.onSelect}>{choice.label}</button>)}</div></details>}
+            {!!choices?.length&&<details className="sar-expression-choices"><summary>选择回应&ensp;{choices.length}</summary><div role="group" aria-label="校对中选择回应">{choices.map((choice,i)=><button type="button" key={i} onClick={choice.onSelect}>{choice.label}</button>)}</div></details>}
             <SARExpressionExport edits={edits}/>
             <p className="sar-expression-footnote">自动保存在此浏览器。修改只作用于校对回顾，导出包含两人的全部修改。</p>
         </div>

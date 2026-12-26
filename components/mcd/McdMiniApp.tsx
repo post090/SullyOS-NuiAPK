@@ -98,7 +98,7 @@ const ErrorBox: React.FC<{ msg: string; onRetry?: () => void }> = ({ msg, onRetr
 const ModeStep: React.FC<{ onPick: (t: 1 | 2) => void }> = ({ onPick }) => (
     <div className="px-4 py-6 space-y-3">
         <div className="text-[20px] font-bold text-yellow-900 text-center mb-1">🍟 想怎么吃？</div>
-        <div className="text-[12px] text-yellow-800/70 text-center mb-4">麦当劳官方 MCP · 点完会让 ta 给点意见</div>
+        <div className="text-[12px] text-yellow-800/70 text-center mb-4">麦当劳官方 MCP&ensp;点完会让 ta 给点意见</div>
         <button
             onClick={() => onPick(2)}
             className="w-full p-4 rounded-2xl bg-gradient-to-br from-yellow-300 to-amber-300 border-2 border-yellow-400 active:scale-[0.98] transition-transform text-left"
@@ -534,7 +534,7 @@ const CouponPicker: React.FC<{
                 <div className="flex items-center justify-between gap-2 px-4 py-3 bg-gradient-to-r from-yellow-400 to-amber-400 rounded-t-2xl shrink-0">
                     <div className="min-w-0">
                         <div className="text-[13px] font-bold text-yellow-900">🎟️ 选优惠券</div>
-                        <div className="text-[10px] text-yellow-900/70">{coupons.length} 张可用 · 已选 {selected.size}</div>
+                        <div className="text-[10px] text-yellow-900/70">{coupons.length} 张可用&ensp;已选 {selected.size}</div>
                     </div>
                     <button
                         onClick={handleAutoBind}
@@ -997,7 +997,7 @@ const InAppChat: React.FC<{
                 <div className="flex-1 min-w-0 text-left">
                     {!expanded && lastChar
                         ? <div className="text-[11px] text-slate-700 truncate"><span className="text-yellow-700 font-bold">{charName}: </span>{lastChar.content}</div>
-                        : <div className="text-[11px] font-bold text-yellow-900">跟 {charName} 一起选 · {expanded ? '点这里收起' : '点这里展开聊'}</div>}
+                        : <div className="text-[11px] font-bold text-yellow-900">跟 {charName} 一起选&ensp;{expanded ? '点这里收起' : '点这里展开聊'}</div>}
                 </div>
                 <span className="text-yellow-700 text-xs shrink-0">{expanded ? '▼' : '▲'}</span>
             </button>
@@ -1317,7 +1317,7 @@ const McdMiniApp: React.FC<McdMiniAppProps> = ({ open, onClose, char, userProfil
                         <span className="text-2xl">🍟</span>
                         <div>
                             <div className="text-[13px] font-bold text-yellow-900">麦当劳</div>
-                            <div className="text-[9px] text-yellow-900/70">官方 MCP · 直连下单</div>
+                            <div className="text-[9px] text-yellow-900/70">官方 MCP&ensp;直连下单</div>
                         </div>
                     </div>
                     <button onClick={onClose} className="w-8 h-8 rounded-full bg-white/40 flex items-center justify-center text-yellow-900 active:scale-90">✕</button>

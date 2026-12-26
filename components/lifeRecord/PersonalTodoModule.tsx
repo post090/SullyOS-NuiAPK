@@ -319,7 +319,7 @@ export default function PersonalTodoModule({ allTasks, day, onSelectDay }: { all
                     className="cursor-pointer select-none py-1.5 text-[11px] font-semibold flex items-center justify-between list-none [&::-webkit-details-marker]:hidden"
                     style={{ color: FADE, borderTop: `1px dashed ${RULE}` }}
                 >
-                    <span>已完成 · {done.length}</span>
+                    <span>已完成&ensp;{done.length}</span>
                     <span className="text-[10px] transition-transform group-open:rotate-90" style={{ color: FAINT }}>›</span>
                 </summary>
                 {done.length > 0 ? (

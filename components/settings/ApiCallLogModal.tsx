@@ -310,7 +310,7 @@ const ApiCallLogModal: React.FC<ApiCallLogModalProps> = ({ isOpen, onClose, embe
                                     关键差异（后缀 -c、渠道标签）藏进省略号里 */}
                                 <div className="mt-1 pl-[26px] break-all font-mono text-[11px] leading-4 text-slate-500">
                                     {e.model?.trim() || '—'}
-                                    <span className={swapped ? 'font-semibold text-amber-700' : ''}> · 后端自报 {e.backendModel || '未返回'}{swapped ? ' ⚠️' : ''}</span>
+                                    <span className={swapped ? 'font-semibold text-amber-700' : ''}>&ensp;后端自报 {e.backendModel || '未返回'}{swapped ? ' ⚠️' : ''}</span>
                                 </div>
                                 {/* 自定义 App 写进来的数据连带引出的调用，比如角色接 App 发的哔哔动态 */}
                                 {e.initiatedBy && <div className="mt-1 pl-[26px] text-xs text-slate-500 break-words">来源 {`${e.initiatedBy.appName}（自定义 App）· ${e.initiatedBy.purposeLabel}`}</div>}
@@ -320,10 +320,10 @@ const ApiCallLogModal: React.FC<ApiCallLogModalProps> = ({ isOpen, onClose, embe
                                     {e.superseded && <span className="font-bold text-slate-600">{statusLabel}</span>}
                                     {(e.totalTokens != null || e.promptTokens != null || e.completionTokens != null) && <>
                                         <span>Token <b className="font-bold text-slate-700">{e.totalTokens?.toLocaleString('en-US') ?? '—'}</b></span>
-                                        <span>入 {e.promptTokens?.toLocaleString('en-US') ?? '—'} · 出 {e.completionTokens?.toLocaleString('en-US') ?? '—'}</span>
+                                        <span>入 {e.promptTokens?.toLocaleString('en-US') ?? '—'}&ensp;出 {e.completionTokens?.toLocaleString('en-US') ?? '—'}</span>
                                         {/* 供应商缺报或旧版 Worker 只报末次，不能当作完整账单。 */}
                                         {e.tokensPartial && <span className="text-amber-700">用量不完整</span>}
-                                        {(e.cacheReadTokens != null || e.cacheWriteTokens != null) && <span className="text-emerald-700">缓存读取 {(e.cacheReadTokens ?? 0).toLocaleString('en-US')} · 缓存写入 {(e.cacheWriteTokens ?? 0).toLocaleString('en-US')}</span>}
+                                        {(e.cacheReadTokens != null || e.cacheWriteTokens != null) && <span className="text-emerald-700">缓存读取 {(e.cacheReadTokens ?? 0).toLocaleString('en-US')}&ensp;缓存写入 {(e.cacheWriteTokens ?? 0).toLocaleString('en-US')}</span>}
                                     </>}
                                     {e.durationMs != null && (
                                         <span className="inline-flex items-center gap-0.5" title="耗时">
@@ -337,7 +337,7 @@ const ApiCallLogModal: React.FC<ApiCallLogModalProps> = ({ isOpen, onClose, embe
                                 </div>
                                 {e.outputLimit && <p className="mt-1 pl-[26px] text-xs leading-relaxed text-red-600">达到输出上限（max_tokens），没有写出正文</p>}
                                 {e.outputTruncated && !e.outputLimit && <p className="mt-1 pl-[26px] text-xs leading-relaxed text-amber-700">{outputLimitTruncatedNote()}</p>}
-                                {e.cloudCallIndex != null && <p className="mt-1 pl-[26px] text-[11px] text-slate-500">本轮第 {e.cloudCallIndex} 次模型调用 · 用量仅计本次请求</p>}
+                                {e.cloudCallIndex != null && <p className="mt-1 pl-[26px] text-[11px] text-slate-500">本轮第 {e.cloudCallIndex} 次模型调用&ensp;用量仅计本次请求</p>}
                                 {e.cloudCallIndex != null && e.totalTokens == null && e.promptTokens == null && e.completionTokens == null && <p className="mt-1 pl-[26px] text-[11px] text-slate-500">未收到本次请求的 Token 用量</p>}
                                 {e.cloudUsageAggregated && <p className="mt-1 pl-[26px] text-xs leading-relaxed text-amber-700">旧版 Worker 未提供逐次用量，暂按整轮显示。更新 Worker 后，新对话会逐次显示。</p>}
                             </div>
@@ -346,7 +346,7 @@ const ApiCallLogModal: React.FC<ApiCallLogModalProps> = ({ isOpen, onClose, embe
                 </div>
                 <nav className="api-log-pagination" aria-label="调用记录分页">
                     <button type="button" disabled={currentPage === 0} onClick={() => setPage(currentPage - 1)}>上一页</button>
-                    <span role="status" aria-atomic="true">{currentPage + 1} / {pageCount} 页 · 共 {summary.count} 条</span>
+                    <span role="status" aria-atomic="true">{currentPage + 1} / {pageCount} 页&ensp;共 {summary.count} 条</span>
                     <button type="button" disabled={currentPage + 1 >= pageCount} onClick={() => setPage(currentPage + 1)}>下一页</button>
                 </nav>
                 </>
@@ -373,7 +373,7 @@ function InputBreakdownDialog({ entry, breakdownSort, onClose }: { entry: ApiCal
         <section className="api-log-breakdown-panel">
             <header><h3 id="api-log-breakdown-title">输入构成</h3><button type="button" onClick={onClose}>关闭</button></header>
             <div className="api-log-breakdown-body">
-                <p className="text-xs text-slate-500 break-words">{entry.presetName} · {entry.purpose || '模型调用'}</p>
+                <p className="text-xs text-slate-500 break-words">{entry.presetName}&ensp;{entry.purpose || '模型调用'}</p>
                 <p className="text-xs text-slate-500 mt-2 break-all">请求模型：{entry.model}<br />后端自报：{entry.backendModel || '未返回'}</p>
                 {entry.route === 'cloud-instant-chat' && <p className="text-xs text-slate-500 mt-3 leading-relaxed">这里统计的是本地交给云端的内容；云端发送前可能补充当前时间、天气等信息，实际输入可能更多。</p>}
                 <PromptBreakdownView blocks={entry.promptBreakdown || []} promptTokens={entry.promptTokens} sort={breakdownSort} recalled={entry.recalledMemories} />
@@ -605,7 +605,7 @@ const OneShotCapturePanel: React.FC<{
                                 </div>
                             </div>
                             <div className="mt-2 border-t border-emerald-100/70 pt-2 text-[11px] leading-relaxed text-slate-500">
-                                辅助计数：请求 JSON {fmt(capture.totalChars)} 字符（非 Token） · {capture.messageCount} 条消息 · {capture.sections.length} 个分区
+                                辅助计数：请求 JSON {fmt(capture.totalChars)} 字符（非 Token）&ensp;{capture.messageCount} 条消息&ensp;{capture.sections.length} 个分区
                             </div>
                         </div>
 
@@ -654,7 +654,7 @@ const OneShotCapturePanel: React.FC<{
                             <div className="mt-4 border-t border-slate-200/70 pt-3">
                                 <div className="flex items-baseline justify-between gap-2">
                                     <h4 className="text-xs font-bold text-slate-700">可变化内容组成</h4>
-                                    <span className="text-[11px] text-slate-500">仅比较动态内容 · 非 Token</span>
+                                    <span className="text-[11px] text-slate-500">仅比较动态内容&ensp;非 Token</span>
                                 </div>
                                 <p className="mt-1 text-[11px] leading-relaxed text-slate-500">
                                     这里关注会随聊天变化的历史、记忆和场景；固定基础指令已单独收起，不参与占比。
@@ -667,7 +667,7 @@ const OneShotCapturePanel: React.FC<{
                                                     {CAPTURE_KIND_LABEL[item.kind]}
                                                 </span>
                                                 <span className="shrink-0 font-mono text-[11px] text-slate-500">
-                                                    {fmt(item.chars)} 字符 · {item.pct < 1 ? '<1' : Math.round(item.pct)}%
+                                                    {fmt(item.chars)} 字符&ensp;{item.pct < 1 ? '<1' : Math.round(item.pct)}%
                                                 </span>
                                             </div>
                                             <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-slate-100">
@@ -677,7 +677,7 @@ const OneShotCapturePanel: React.FC<{
                                                 />
                                             </div>
                                             <p className="mt-0.5 break-words text-[11px] leading-relaxed text-slate-500">
-                                                来自：{item.source} · {item.count} 个分区
+                                                来自：{item.source}&ensp;{item.count} 个分区
                                             </p>
                                         </div>
                                     ))}
@@ -850,7 +850,7 @@ const PromptBreakdownView: React.FC<{ blocks: PromptBlockStat[]; promptTokens?: 
     return (
         <div className="mt-2 pt-2 border-t border-slate-100 space-y-1.5" onClick={(ev) => ev.stopPropagation()}>
             <div className="flex items-baseline justify-between">
-                <span className="text-xs font-bold text-slate-600">输入构成 · 共 {fmt(totalChars)} 字符</span>
+                <span className="text-xs font-bold text-slate-600">输入构成&ensp;共 {fmt(totalChars)} 字符</span>
                 {promptTokens != null && (
                     <span className="text-[11px] text-slate-500">token 列为按字符占比折算的估算</span>
                 )}
@@ -949,8 +949,8 @@ const RecalledMemoriesView: React.FC<{ items: RecalledMemorySnapshot[] }> = ({ i
     return (
         <div className="mt-1.5 mb-1 rounded-lg bg-slate-50/70 border border-slate-100 p-2 space-y-1" onClick={(ev) => ev.stopPropagation()}>
             <div className="flex items-baseline justify-between">
-                <span className="text-[10px] font-bold text-slate-400">🏰 向量记忆召回 · 共 {items.length} 条</span>
-                <span className="text-[9px] text-slate-300">按综合得分排序 · 点展全文</span>
+                <span className="text-[10px] font-bold text-slate-400">🏰 向量记忆召回&ensp;共 {items.length} 条</span>
+                <span className="text-[9px] text-slate-300">按综合得分排序&ensp;点展全文</span>
             </div>
             {sorted.map((m, i) => {
                 const roomLabel = ROOM_LABELS[m.room] || m.room;
@@ -970,7 +970,7 @@ const RecalledMemoriesView: React.FC<{ items: RecalledMemorySnapshot[] }> = ({ i
                                 <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded-full shrink-0 ${typeClass}`}>{typeLabel}</span>
                             </div>
                             <span className="text-[9px] font-mono text-slate-400 shrink-0">
-                                {m.isPinned ? '—' : `分 ${m.score}`} · 重要 {m.importance}
+                                {m.isPinned ? '—' : `分 ${m.score}`}&ensp;重要 {m.importance}
                             </span>
                         </div>
                         <p className={`text-[10px] text-slate-600 leading-relaxed whitespace-pre-wrap break-words ${open ? '' : 'line-clamp-2'}`}>{m.preview}</p>

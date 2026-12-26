@@ -182,7 +182,7 @@ const SARModuleDetail: React.FC<{
             <button type="button" className="sarg-detail__close" onClick={onClose} aria-label="关闭模块详情"><X size={16} /></button>
             <div className="sarg-detail__card"><SARModuleCard module={module} quantity={quantity} /></div>
             <div className="sarg-detail__copy">
-                <small>{poolCopy(module.pool).en} · {module.group}</small>
+                <small>{poolCopy(module.pool).en}&ensp;{module.group}</small>
                 <h2>{module.title}</h2>
                 <p>{module.summary}</p>
                 <div className="sarg-detail__memory"><b>关系约束</b><span>{module.memory}</span></div>
@@ -310,7 +310,7 @@ export const SARGachaOverlay: React.FC<{
                 <button type="button" onClick={view === 'collection' ? () => setView('machine') : onClose} aria-label={view === 'collection' ? '返回扭蛋机' : '离开扭蛋机'}>
                     {view === 'collection' ? <CaretLeft size={19} /> : <X size={18} />}
                 </button>
-                <div><small>SAR ACTIVITY SPACE · 01</small><h1>异世界异格扭蛋</h1></div>
+                <div><small>SAR ACTIVITY SPACE&ensp;01</small><h1>异世界异格扭蛋</h1></div>
                 <button type="button" className="sarg-header__archive" onClick={() => setView(view === 'collection' ? 'machine' : 'collection')} disabled={busy} aria-label="打开异世界模块陈列">
                     <span>{collectedUnique}</span><i>藏品</i>
                 </button>
@@ -336,14 +336,14 @@ export const SARGachaOverlay: React.FC<{
                     ) : (
                         <>
                             <div className="sarg-pool-copy">
-                                <small>{poolCopy(pool).en} · {poolCopy(pool).count}</small>
+                                <small>{poolCopy(pool).en}&ensp;{poolCopy(pool).count}</small>
                                 <h2>{poolCopy(pool).prompt}</h2>
                                 <p>{poolCopy(pool).hint}</p>
                             </div>
                             <SARGachaMachine pool={pool} phase={phase} result={result} onOpenCapsule={openCapsule} />
                             <div className="sarg-draw-panel">
                                 {phase === 'capsule' ? (
-                                    <p className="sarg-machine-status">异世界坐标已封入 · 点击扭蛋开启</p>
+                                    <p className="sarg-machine-status">异世界坐标已封入&ensp;点击扭蛋开启</p>
                                 ) : phase === 'opening' ? (
                                     <p className="sarg-machine-status">正在解除封装……</p>
                                 ) : phase === 'drawing' ? (

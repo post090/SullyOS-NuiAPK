@@ -147,7 +147,7 @@ export const HydrationPanel: React.FC<HydrationPanelProps> = ({
                                 <span className="flex items-center gap-1.5" style={{ color: 'var(--lf-ink)' }}>
                                     {LifeIcons.water('var(--lf-slate)')}
                                     <span className="tabular-nums font-semibold">{r.payload?.amountMl || 200}ml</span>
-                                    {r.payload?.drinkType ? <span>· {r.payload.drinkType}</span> : null}
+                                    {r.payload?.drinkType ? <span>&ensp;{r.payload.drinkType}</span> : null}
                                     {r.recordedBy !== 'user' && (
                                         <span className="text-[10px]" style={{ color: 'var(--lf-faint)' }}>
                                             （{r.recordedByName || '角色'}代记）
@@ -331,7 +331,7 @@ export const SleepPanel: React.FC<SleepPanelProps> = ({
                                         </span>
                                         {r.recordedBy !== 'user' && (
                                             <span className="text-[10px]" style={{ color: 'var(--lf-faint)' }}>
-                                                · {r.recordedByName || '角色'}代记
+&ensp;{r.recordedByName || '角色'}代记
                                             </span>
                                         )}
                                     </span>

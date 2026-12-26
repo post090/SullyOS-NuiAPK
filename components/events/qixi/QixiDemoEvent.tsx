@@ -357,7 +357,7 @@ const QixiFlappyLoader = React.forwardRef<QixiFlappyHandle, {
         simRef.current.vy = -315;
     };
 
-    return <main className="q7-loading-game"><ExitButton onClose={onClose} /><section><p className="q7-kicker">MEMORY SORTING · FLAPPY CHAR</p><h2>穿过正在整理的<br />上下文碎片</h2>{notice && <small className="q7-loading-status">{notice}</small>}</section><div className="q7-flappy-shell"><canvas ref={canvasRef} width={360} height={520} onPointerDown={flap} aria-label="点击或触摸让角色上升" />{!ui.alive && !ready && <button type="button" onClick={reset}>再飞一次</button>}{!ui.alive && ready && <div className="q7-flappy-ready"><small>MEMORIES READY</small><b>记忆整理完成。</b><button type="button" data-qixi-action="loading-continue" onClick={onContinue}>落进那条异常消息</button></div>}</div><footer>点击 / 触摸，让 {char.name} 上升</footer></main>;
+    return <main className="q7-loading-game"><ExitButton onClose={onClose} /><section><p className="q7-kicker">MEMORY SORTING&ensp;FLAPPY CHAR</p><h2>穿过正在整理的<br />上下文碎片</h2>{notice && <small className="q7-loading-status">{notice}</small>}</section><div className="q7-flappy-shell"><canvas ref={canvasRef} width={360} height={520} onPointerDown={flap} aria-label="点击或触摸让角色上升" />{!ui.alive && !ready && <button type="button" onClick={reset}>再飞一次</button>}{!ui.alive && ready && <div className="q7-flappy-ready"><small>MEMORIES READY</small><b>记忆整理完成。</b><button type="button" data-qixi-action="loading-continue" onClick={onContinue}>落进那条异常消息</button></div>}</div><footer>点击 / 触摸，让 {char.name} 上升</footer></main>;
 });
 QixiFlappyLoader.displayName = 'QixiFlappyLoader';
 
@@ -1143,7 +1143,7 @@ export const QixiDemoSession: React.FC<QixiDemoSessionProps> = ({ char, user, ap
             <CelestialBackdrop /><ExitButton onClose={onClose} />
             <div className="q7-cover-frame" aria-hidden="true"><i /><i /><i /><i /></div>
             <section>
-                <div className="q7-season"><i>✦</i><span>2026 · 七夕限定梦境</span><i>✦</i></div>
+                <div className="q7-season"><i>✦</i><span>2026&ensp;七夕限定梦境</span><i>✦</i></div>
                 <div className="q7-moons" aria-hidden="true"><i /><i /><i /><i /><i /><i /><i /></div>
                 <h1><small>星月</small>梦境童话</h1>
                 <em>THE TALE BENEATH A MESSAGE</em>
@@ -1156,7 +1156,7 @@ export const QixiDemoSession: React.FC<QixiDemoSessionProps> = ({ char, user, ap
     );
 
     const renderFakeChat = () => (
-        <main className="q7-chat"><ExitButton onClose={onClose} /><header><button>‹</button><i>{char.name.trim().charAt(0)}</i><span><b>{char.name}</b><small>在线</small></span></header><section><time>七夕 · 23:57</time>{activeBundle.openingChat.map((line, index) => <p key={index}><AnimatedText text={line} /></p>)}<em><i /> 输入状态反复消失</em></section><footer><button>＋</button><button type="button" className="q7-glitch-input" data-qixi-action="send-code" onClick={() => setGame(current => ({ ...current, stage: 'distort' }))}><span>点一下异常的输入框</span><i>│</i></button><button>↑</button></footer></main>
+        <main className="q7-chat"><ExitButton onClose={onClose} /><header><span className="q7-mock-back" aria-hidden="true">‹</span><i>{char.name.trim().charAt(0)}</i><span><b>{char.name}</b><small>在线</small></span></header><section><time>七夕 23:57</time>{activeBundle.openingChat.map((line, index) => <p key={index}><AnimatedText text={line} /></p>)}<em><i /> 输入状态反复消失</em></section><footer><span className="q7-mock-icon" aria-hidden="true">＋</span><button type="button" className="q7-glitch-input" data-qixi-action="send-code" onClick={() => setGame(current => ({ ...current, stage: 'distort' }))}><span>点一下异常的输入框</span><i>│</i></button><span className="q7-mock-icon" aria-hidden="true">↑</span></footer></main>
     );
 
     const renderDistort = () => (
@@ -1164,7 +1164,7 @@ export const QixiDemoSession: React.FC<QixiDemoSessionProps> = ({ char, user, ap
     );
 
     const renderEntry = () => (
-        <main className="q7-story q7-entry"><CelestialBackdrop /><ExitButton onClose={onClose} /><div className="q7-entry-fragments" aria-hidden="true">{sceneFragments.slice(0, 5).map((item, index) => <i key={item.id} style={{ '--fragment-index': index } as React.CSSProperties}>{item.label}</i>)}</div><section><p className="q7-kicker">上下文夹层 · 坐标同时丢失</p><h2>你和那条消息<br />一起掉了下来。</h2><p>聊天界面在头顶合拢。半句话、日期、物件名和一块褪色的 [图片] 痕迹还在继续往下落。</p><aside>没有路标。白兔只是从裂缝里长出来的一小块错觉。</aside><button data-qixi-action="entry-explore" onClick={() => enterInterlayer('explore')}>先碰最近的那句话 <i>→</i></button><button data-qixi-action="entry-shout" onClick={() => enterInterlayer('shout')}>对着裂缝喊 {char.name} <i>→</i></button><button data-qixi-action="entry-stay" onClick={() => enterInterlayer('stay')}>不动，等一秒看看 <i>→</i></button></section></main>
+        <main className="q7-story q7-entry"><CelestialBackdrop /><ExitButton onClose={onClose} /><div className="q7-entry-fragments" aria-hidden="true">{sceneFragments.slice(0, 5).map((item, index) => <i key={item.id} style={{ '--fragment-index': index } as React.CSSProperties}>{item.label}</i>)}</div><section><p className="q7-kicker">上下文夹层&ensp;坐标同时丢失</p><h2>你和那条消息<br />一起掉了下来。</h2><p>聊天界面在头顶合拢。半句话、日期、物件名和一块褪色的 [图片] 痕迹还在继续往下落。</p><aside>没有路标。白兔只是从裂缝里长出来的一小块错觉。</aside><button data-qixi-action="entry-explore" onClick={() => enterInterlayer('explore')}>先碰最近的那句话 <i>→</i></button><button data-qixi-action="entry-shout" onClick={() => enterInterlayer('shout')}>对着裂缝喊 {char.name} <i>→</i></button><button data-qixi-action="entry-stay" onClick={() => enterInterlayer('stay')}>不动，等一秒看看 <i>→</i></button></section></main>
     );
 
     const renderSceneTransition = () => {
@@ -1174,7 +1174,7 @@ export const QixiDemoSession: React.FC<QixiDemoSessionProps> = ({ char, user, ap
             <div className="q7-transition-orbit" aria-hidden="true"><i className="is-user" /><i className="is-char" /><span /></div>
             <div className={`q7-transition-emblem is-${currentSceneId}`} aria-hidden="true"><i /><i /><i /><span /><b /></div>
             <section>
-                <small>前往 {String(game.sceneIndex + 1).padStart(2, '0')} · {sceneMeta.title}</small>
+                <small>前往 {String(game.sceneIndex + 1).padStart(2, '0')}&ensp;{sceneMeta.title}</small>
                 <div>{currentSceneMaterialReady
                     ? lines.map((line, index) => <p key={`${line}-${index}`}><AnimatedText text={line} /></p>)
                     : <p><AnimatedText text="这一段还在从另一层赶来。" /></p>}</div>
@@ -1207,13 +1207,13 @@ export const QixiDemoSession: React.FC<QixiDemoSessionProps> = ({ char, user, ap
         <main className={`q7-story q7-scene is-${currentSceneId}`} style={{ '--user-color': sessionUserLayerColor, '--char-color': sessionCharLayerColor } as React.CSSProperties}>
             <CelestialBackdrop /><ExitButton onClose={onClose} />
             <div className="q7-route" aria-label="七夕星路">{QIXI_SCENE_IDS.map((id, index) => <i key={id} className={`${index === game.sceneIndex ? 'is-current' : ''} ${game.completedScenes.includes(id) ? 'is-done' : ''}`}><span>{String(index + 1).padStart(2, '0')}</span></i>)}<b className="bridge-dot">∞</b></div>
-            <header><p className="q7-kicker">{String(game.sceneIndex + 1).padStart(2, '0')} · {sceneMeta.intention}</p><h2>{sceneMeta.title}</h2><em>{sceneMeta.ritual}</em>{game.sceneIndex === 0 && <small>{attitudeLine}</small>}</header>
+            <header><p className="q7-kicker">{String(game.sceneIndex + 1).padStart(2, '0')}&ensp;{sceneMeta.intention}</p><h2>{sceneMeta.title}</h2><em>{sceneMeta.ritual}</em>{game.sceneIndex === 0 && <small>{attitudeLine}</small>}</header>
             <section className="q7-scene-grid">
                 <div className="q7-visual"><SceneObject sceneId={currentSceneId} label={scenePayload.sharedObject} beat={game.sceneBeat} visualQuips={visibleVisualCharQuips} userText={sceneObjectUserText} charText={['lostLayer', 'doubleWish'].includes(currentSceneId) ? qixiCharVisibleText(currentSceneId, scenePayload) : undefined} charMutter={currentSceneId === 'lostLayer' ? qixiCharMutter(scenePayload) : undefined} charReply={currentSceneId === 'lostLayer' ? selectedSceneOption?.charReply : undefined} charContribution={['offerings', 'nightMarket'].includes(currentSceneId) ? scenePayload.charContribution : undefined} topicOptions={currentSceneId === 'lostLayer' ? scenePayload.options : undefined} selectedTopicId={currentSceneId === 'lostLayer' ? sceneDecisions[0] : undefined} onTopicSelect={optionId => { const option = scenePayload.options.find(item => item.id === optionId); if (option) chooseOption(option.id, option.result); }} /><p><AnimatedText text={scenePayload.memoryLine} /></p></div>
                 <div className="q7-interaction">
                     {!sceneCompleted && game.sceneBeat === 'idle' && currentSceneId === 'lostLayer' && <div className="q7-lost-instruction"><small>选择一个想和 ta 聊的话题</small><p>从输入框里挑一句现在想说的话。</p></div>}
                     {!sceneCompleted && game.sceneBeat === 'idle' && !['lostLayer', 'wordCloud'].includes(currentSceneId) && <><small>{sceneChoicePrompt[currentSceneId] || '选一种做法'}</small>{scenePayload.options.map(option => <button key={option.id} type="button" data-qixi-action={`choose-${currentSceneId}-${option.id}`} onClick={() => chooseOption(option.id, option.result)}>{option.label}<i>→</i></button>)}</>}
-                    {!sceneCompleted && game.sceneBeat === 'idle' && currentSceneId === 'wordCloud' && (wordPickTarget > 0 ? <><small>选 {wordPickTarget} 个词：你想到的那个人是什么性格 · {Math.min(sceneDecisions.length, wordPickTarget)} / {wordPickTarget}</small><div className={`q7-words is-turn-taking ${wordTurnWaiting ? 'is-waiting' : ''}`}>{wordArtifacts.map(item => <button key={item.id} type="button" disabled={wordTurnWaiting || sceneDecisions.includes(item.id)} className={`${sceneDecisions.includes(item.id) ? 'is-user' : ''} ${visibleCharWordSelections.includes(item.id) ? 'is-char' : ''}`} data-qixi-action={`word-${item.id}`} onClick={() => toggleWord(item.id)}>{item.label}</button>)}</div><p className={`q7-word-turn-status ${wordTurnWaiting ? 'is-char' : 'is-user'}`}><i />{wordTurnWaiting ? '另一层也正在选一个词……' : game.wordCloudCharRevealed ? '再选一个你想到 ta 时会用的性格词。' : '先选一个最像 ta 的性格词。'}</p></> : <div className="q7-word-cloud-recovery"><small>散落的词没有完全显形</small><button type="button" data-qixi-action="continue-empty-word-cloud" onClick={continueEmptyWordCloud}>继续 <i>→</i></button></div>)}
+                    {!sceneCompleted && game.sceneBeat === 'idle' && currentSceneId === 'wordCloud' && (wordPickTarget > 0 ? <><small>选 {wordPickTarget} 个词：你想到的那个人是什么性格&ensp;{Math.min(sceneDecisions.length, wordPickTarget)} / {wordPickTarget}</small><div className={`q7-words is-turn-taking ${wordTurnWaiting ? 'is-waiting' : ''}`}>{wordArtifacts.map(item => <button key={item.id} type="button" disabled={wordTurnWaiting || sceneDecisions.includes(item.id)} className={`${sceneDecisions.includes(item.id) ? 'is-user' : ''} ${visibleCharWordSelections.includes(item.id) ? 'is-char' : ''}`} data-qixi-action={`word-${item.id}`} onClick={() => toggleWord(item.id)}>{item.label}</button>)}</div><p className={`q7-word-turn-status ${wordTurnWaiting ? 'is-char' : 'is-user'}`}><i />{wordTurnWaiting ? '另一层也正在选一个词……' : game.wordCloudCharRevealed ? '再选一个你想到 ta 时会用的性格词。' : '先选一个最像 ta 的性格词。'}</p></> : <div className="q7-word-cloud-recovery"><small>散落的词没有完全显形</small><button type="button" data-qixi-action="continue-empty-word-cloud" onClick={continueEmptyWordCloud}>继续 <i>→</i></button></div>)}
                     {!sceneCompleted && game.sceneBeat === 'user' && currentSceneId === 'lostLayer' && <div className="q7-beat-prompt is-user is-error-beat"><small>这句话没有送达</small><p>{(game.results[currentSceneId] || [])[0]}</p><button type="button" data-qixi-action="scene-reveal-char" onClick={advanceSceneBeat}>看看另一层的反应 <i>→</i></button></div>}
                     {!sceneCompleted && game.sceneBeat === 'user' && currentSceneId !== 'lostLayer' && <div className="q7-beat-prompt is-user"><small>你碰过以后</small><p>{(game.results[currentSceneId] || [])[0]}</p><button type="button" data-qixi-action="scene-reveal-char" onClick={advanceSceneBeat}>继续 <i>→</i></button></div>}
                     {!sceneCompleted && game.sceneBeat === 'char' && <div className="q7-beat-prompt is-char"><small>{currentSceneId === 'lostLayer' ? '另一层挤了进来' : '另一层传来'}</small><p className="q7-char-stage-direction">{scenePayload.charAction}</p>{currentSceneId === 'wordCloud' && <div className="q7-words is-reveal">{wordArtifacts.map((item, index) => <span key={item.id} style={{ '--word-index': index } as React.CSSProperties} className={`${sceneDecisions.includes(item.id) ? 'is-user' : ''} ${visibleCharWordSelections.includes(item.id) ? 'is-char' : ''}`}>{item.label}</span>)}</div>}<button type="button" data-qixi-action="scene-complete-beat" onClick={advanceSceneBeat}>继续 <i>→</i></button></div>}
@@ -1236,7 +1236,7 @@ export const QixiDemoSession: React.FC<QixiDemoSessionProps> = ({ char, user, ap
         const latest = [...bridge.userMagpies].reverse().find(item => game.bridgePlaced.includes(item.id));
         return <main className={`q7-magpie-bridge is-${game.bridgeFinalState || 'idle'}`}>
             <CelestialBackdrop /><ExitButton onClose={onClose} />
-            <header><small>08 · 星河两岸</small><h2>想起一件事。</h2></header>
+            <header><small>08&ensp;星河两岸</small><h2>想起一件事。</h2></header>
             <div className="q7-river" aria-label="双方从两岸召来记忆鹊，细线正在织成道路">
                 <div className="q7-bank is-user"><i /><span>{user.name}</span></div>
                 <div className="q7-bank is-char"><i /><span>{char.name}</span></div>
@@ -1354,7 +1354,7 @@ export const QixiDemoSession: React.FC<QixiDemoSessionProps> = ({ char, user, ap
             <CelestialBackdrop /><ExitButton onClose={onClose} />
             <section>
                 <header className="q7-color-select-copy">
-                    <p className="q7-kicker">01 · DEFINE YOUR TRACE</p>
+                    <p className="q7-kicker">01&ensp;DEFINE YOUR TRACE</p>
                     <h2><span>先为这一边</span><strong>留下颜色。</strong></h2>
                     <p>进入夹层后，它会标记你碰过的文字与星线。{char.name} 会拥有属于自己的另一种颜色。</p>
                 </header>
@@ -1383,7 +1383,7 @@ export const QixiDemoSession: React.FC<QixiDemoSessionProps> = ({ char, user, ap
             <div className="q7-api-confirm__veil" />
             <section>
                 <div className="q7-api-confirm__orbit" aria-hidden="true"><i /><i /><b>✦</b></div>
-                <small>BEFORE GENERATION · 生成前确认</small>
+                <small>BEFORE GENERATION&ensp;生成前确认</small>
                 <h2 id="q7-api-confirm-title">检查一下 API 配置</h2>
                 <div className="q7-api-confirm__count"><strong>{QIXI_MODEL_API_CALL_COUNT}</strong><span>次模型 API</span></div>
                 <p>本次旅程共会调用 {QIXI_MODEL_API_CALL_COUNT} 次模型 API，请确认当前 API 配置与额度合适。</p>
@@ -1403,7 +1403,7 @@ export const QixiDemoSession: React.FC<QixiDemoSessionProps> = ({ char, user, ap
             {generationError && <div className="q7-generation-error" role="alertdialog" aria-modal="true">
                 <div className="q7-generation-error__veil" />
                 <section>
-                    <small>{generationError.part.toUpperCase()} · GENERATION STOPPED</small>
+                    <small>{generationError.part.toUpperCase()}&ensp;GENERATION STOPPED</small>
                     <h2>这一段没有生成成功</h2>
                     <p>{generationError.message}</p>
                     <p>系统没有自动重试，也没有用固定文案冒充生成结果。</p>

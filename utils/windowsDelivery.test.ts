@@ -12,6 +12,7 @@ afterEach(()=>{vi.unstubAllGlobals();});
 
 it('does not silently claim another device’s push endpoint',()=>{
     const mobile={exists:true,endpoint:'poll:android',updatedAt:11};
+    expect(windowsDelivery(true,mobile).otherDevice).toBe(true);
     for(const other of [mobile,{...mobile,endpoint:null},null]){
         expect(()=>windowsSubscription(other)).toThrow();
         expect(windowsDelivery(true,other).hasSubscription).toBe(false);

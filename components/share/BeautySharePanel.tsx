@@ -44,7 +44,7 @@ function initialMetadata(): BeautyMetadata {
   return { name: '', allowPublicListing:false, credit: typeof saved.credit === 'string' ? saved.credit : '', platforms: Array.isArray(saved.platforms) ? saved.platforms.filter(p => BEAUTY_PLATFORMS.includes(p as any)) : [], contact: saved.contact || '', allowRemix: saved.allowRemix === true, allowRedistribute: saved.allowRedistribute === true, exportVersion: APP_VERSION, bugFeedback: saved.bugFeedback === 'self-fix' ? 'self-fix' : 'welcome', message: saved.message || '' };
 }
 function Terms({ metadata: m }: { metadata: BeautyMetadata }) {
-  return <div className="beauty-share-terms"><strong>{m.name}</strong><p>署名：{m.credit}</p><p>Repo 平台：{m.platforms.join('、')}{m.contact && ` · ${m.contact}`}</p><p>{m.allowRemix ? '允许二改' : '不允许二改'} · {m.allowRedistribute ? '允许二次传播' : '不允许二次传播'}</p><p>导出版本：{m.exportVersion}</p><p>{m.bugFeedback === 'welcome' ? '欢迎反馈 Bug' : 'Bug 请自行修复处理'}</p>{m.message && <p className="beauty-share-message">{m.message}</p>}</div>;
+  return <div className="beauty-share-terms"><strong>{m.name}</strong><p>署名：{m.credit}</p><p>Repo 平台：{m.platforms.join('、')}{m.contact && ` · ${m.contact}`}</p><p>{m.allowRemix ? '允许二改' : '不允许二改'}&ensp;{m.allowRedistribute ? '允许二次传播' : '不允许二次传播'}</p><p>导出版本：{m.exportVersion}</p><p>{m.bugFeedback === 'welcome' ? '欢迎反馈 Bug' : 'Bug 请自行修复处理'}</p>{m.message && <p className="beauty-share-message">{m.message}</p>}</div>;
 }
 
 export default function BeautySharePanel(props: Props) {
@@ -188,7 +188,7 @@ function BeautySharePanelBody({ kind, sources, onReceive, onBusyChange, defaultO
             {unified && source === 'file' && <label>投稿文件类型<select value={fileKind} onChange={e => setFileKind(e.target.value as BeautyKind)}><option value="appearance">桌面主题</option><option value="chat-decoration">聊天 / App 美化</option></select></label>}
             <BeautyPresetPicker kind={submissionKind} sources={sources} source={source} file={file} onPreview={setSubmissionPreview} onFile={setFile} onSource={id=>{setSource(id);setSubmissionPreview(null);const s=sources.find(s=>s.id===id);if(s&&!editing)field('name',s.name);}}/>
             <div className="beauty-submit-next"><p>这一步只确认作品，还不会上传。</p><button className="beauty-submit-primary" disabled={!submissionPreview} onClick={confirmWork}>就是这份，继续 <span aria-hidden="true">→</span></button></div>
-          </>:<div className="beauty-confirmed-work"><div><small>已确认 · {confirmedWork.kind==='appearance'?'桌面主题':'美化作品'}</small><strong>{confirmedWork.name}</strong></div><button onClick={()=>{setConfirmedWork(null);setSubmissionPreview(null);}}>重新选择</button><BeautyShareContents pack={confirmedWork.pack} selection={confirmedWork.selection} onChange={selection=>setConfirmedWork({...confirmedWork,selection})}/><details><summary>再看一眼预览</summary><BeautyPresetPreview data={selectedWork}/></details></div>}
+          </>:<div className="beauty-confirmed-work"><div><small>已确认&ensp;{confirmedWork.kind==='appearance'?'桌面主题':'美化作品'}</small><strong>{confirmedWork.name}</strong></div><button onClick={()=>{setConfirmedWork(null);setSubmissionPreview(null);}}>重新选择</button><BeautyShareContents pack={confirmedWork.pack} selection={confirmedWork.selection} onChange={selection=>setConfirmedWork({...confirmedWork,selection})}/><details><summary>再看一眼预览</summary><BeautyPresetPreview data={selectedWork}/></details></div>}
         </div>}
         {tab === 'receive' ? <>
           {unified && <p>桌面主题、气泡、头像框、白框等美化码都在这里领取，自动识别，无需选择分类。</p>}

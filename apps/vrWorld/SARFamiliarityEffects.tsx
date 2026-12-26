@@ -148,7 +148,7 @@ function MeetingRecord(props: SARFamiliarityEffectsProps) {
     return <div className="sar-document-stage"><article className="srf-fx-meeting sar-artifact-document"><i className="sar-document-clip" aria-hidden="true"/>
         <header><span><SARArtifactSeal/><small>SAR ACTIVITY SPACE<br/>会议档案 / MEETING RECORD</small></span><strong>001</strong></header>
         <div className="sar-document-title"><small>MINUTES OF THE FIRST MEETING</small><h3>第一次正式讨论会</h3><span>{dateLabel(props.draft)}</span></div>
-        <dl><dt><i>01</i>议题</dt><dd className="sar-document-topic">人工人格的沉默是否能够<br className="sar-document-break"/>被视为一种自主选择</dd><dt><i>02</i>参与者</dt><dd>Caian · Aiven<span>（列席）</span> · {props.userName}</dd><dt><i>03</i>结论</dt><dd className="srf-fx-meeting-conclusion">{String(props.flags.meetingConclusion || '未得出结论')}</dd></dl>
+        <dl><dt><i>01</i>议题</dt><dd className="sar-document-topic">人工人格的沉默是否能够<br className="sar-document-break"/>被视为一种自主选择</dd><dt><i>02</i>参与者</dt><dd>Caian&ensp;Aiven<span>（列席）</span>&ensp;{props.userName}</dd><dt><i>03</i>结论</dt><dd className="srf-fx-meeting-conclusion">{String(props.flags.meetingConclusion || '未得出结论')}</dd></dl>
         <div className="sar-document-postscript"><small>记录人备注</small><p>讨论仍然有意义。</p><span>Caian</span></div>
         <footer><span>SAR / MEETING LOG 001</span><span>01 — 01</span></footer>
     </article></div>;

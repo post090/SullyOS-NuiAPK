@@ -946,7 +946,7 @@ export const ValentineSession: React.FC<ValentineSessionProps> = ({ charId, onCl
                 <div className="absolute inset-0 z-[60] flex flex-col bg-black/90 backdrop-blur-sm animate-fade-in" onClick={(e) => e.stopPropagation()}>
                     {/* 顶部工具栏 */}
                     <div className="shrink-0 flex items-center justify-between px-4 pt-12 pb-3">
-                        <button onClick={() => setShowRecord(false)} className="p-2 rounded-full bg-white/10 active:scale-90 transition-transform">
+                        <button aria-label="关闭记录" onClick={() => setShowRecord(false)} className="p-2 rounded-full bg-white/10 active:scale-90 transition-transform">
                             <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="w-5 h-5 text-white/80"><path strokeLinecap="round" strokeLinejoin="round" d="M6 18 18 6M6 6l12 12" /></svg>
                         </button>
                         <div className="flex items-center gap-2">
@@ -1592,7 +1592,7 @@ export const ChristmasReplayChoiceModal: React.FC<{
                     style={{ background: '#e9c27d', color: '#17130d' }}
                 >
                     <span>
-                        <b className="block text-sm font-semibold">去圣诞约会 · 第五分钟</b>
+                        <b className="block text-sm font-semibold">去圣诞约会&ensp;第五分钟</b>
                         <small className="block text-[11px] opacity-80">开始或继续约会，保留旧守夜和邮戳</small>
                     </span>
                     <span aria-hidden="true">↗</span>
@@ -1635,7 +1635,7 @@ export const QixiReplayChoiceModal: React.FC<{
         <div className="qixi-replay-modal__panel">
             <div className="qixi-replay-modal__orbit" /><div className="qixi-replay-modal__glow" />
             <div className="qixi-replay-modal__content">
-                <div className="qixi-replay-modal__eyebrow">QIXI · MEMORY FOUND</div>
+                <div className="qixi-replay-modal__eyebrow">QIXI&ensp;MEMORY FOUND</div>
                 <h3>这场梦已经<br />留下过一次记录。</h3>
                 <p>{charName} 的上一次星线还在。你想沿原来的内容重看，还是重新召回记忆生成新的一次？</p>
                 <div className="qixi-replay-modal__choices">

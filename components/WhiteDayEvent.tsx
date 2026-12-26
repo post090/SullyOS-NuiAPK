@@ -325,7 +325,7 @@ const SpriteDialogBox: React.FC<SpriteDialogBoxProps> = ({
 
             {/* 立绘调整按钮（没立绘时隐藏，避免调整一个看不见的东西） */}
             {onSpriteConfigChange && hasSprite && (
-                <button
+                <button aria-label="设置" aria-expanded={showSettings}
                     className="absolute top-5 right-4 z-30 w-8 h-8 flex items-center justify-center rounded-full bg-white/10 border border-white/20 control-zone"
                     onClick={(e) => { e.stopPropagation(); setShowSettings(s => !s); }}
                 >
@@ -1412,7 +1412,7 @@ ${answerSummary}
                 {/* 顶栏 in-flow 自吃 chrome-top（外壳不加 padding，避免渐变背景被挤出色块） */}
                 <div className="h-16 flex items-center justify-between px-4 border-b border-amber-100 bg-white/80 backdrop-blur-sm shrink-0"
                     style={{ paddingTop: 'var(--chrome-top)', boxSizing: 'content-box' }}>
-                    <button onClick={onClose} className="p-2 -ml-2 rounded-full hover:bg-amber-50">
+                    <button aria-label="关闭" onClick={onClose} className="p-2 -ml-2 rounded-full hover:bg-amber-50">
                         <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="w-6 h-6 text-slate-600">
                             <path strokeLinecap="round" strokeLinejoin="round" d="M15.75 19.5 8.25 12l7.5-7.5" />
                         </svg>
@@ -1467,7 +1467,7 @@ ${answerSummary}
             <div className="fixed inset-0 z-[9997] bg-gradient-to-b from-amber-50 via-white to-orange-50 flex flex-col animate-fade-in">
                 <div className="h-16 flex items-center justify-between px-4 border-b border-amber-100 bg-white/80 backdrop-blur-sm shrink-0"
                     style={{ paddingTop: 'var(--chrome-top)', boxSizing: 'content-box' }}>
-                    <button onClick={onClose} className="p-2 -ml-2 rounded-full hover:bg-amber-50">
+                    <button aria-label="关闭" onClick={onClose} className="p-2 -ml-2 rounded-full hover:bg-amber-50">
                         <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="w-6 h-6 text-slate-600">
                             <path strokeLinecap="round" strokeLinejoin="round" d="M15.75 19.5 8.25 12l7.5-7.5" />
                         </svg>
@@ -1488,7 +1488,7 @@ ${answerSummary}
                     )}
 
                     <p className="text-xs text-amber-400 text-center mb-5">
-                        答对 {QUIZ_PASS_SCORE}/{QUIZ_TOTAL} 题解锁巧克力 DIY · 不够可以重试
+                        答对 {QUIZ_PASS_SCORE}/{QUIZ_TOTAL} 题解锁巧克力 DIY&ensp;不够可以重试
                     </p>
 
                     {quizData?.questions.map((q, qi) => (
@@ -1610,7 +1610,7 @@ ${answerSummary}
                 {/* Header */}
                 <div className="h-14 flex items-center justify-between px-4 border-b border-rose-100 bg-white/80 backdrop-blur-sm shrink-0"
                     style={{ paddingTop: 'var(--chrome-top)', boxSizing: 'content-box' }}>
-                    <button onClick={onClose} className="p-2 -ml-2">
+                    <button aria-label="关闭" onClick={onClose} className="p-2 -ml-2">
                         <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="w-6 h-6 text-slate-500">
                             <path strokeLinecap="round" strokeLinejoin="round" d="M15.75 19.5 8.25 12l7.5-7.5" />
                         </svg>
@@ -1842,7 +1842,7 @@ ${answerSummary}
             <div className="fixed inset-0 z-[9997] bg-gradient-to-b from-amber-50 via-white to-orange-50 flex flex-col animate-fade-in">
                 <div className="h-14 flex items-center justify-between px-4 border-b border-amber-100 bg-white/80 backdrop-blur-sm shrink-0"
                     style={{ paddingTop: 'var(--chrome-top)', boxSizing: 'content-box' }}>
-                    <button onClick={() => setPhase('decorate')} className="p-2 -ml-2">
+                    <button aria-label="返回装饰" onClick={() => setPhase('decorate')} className="p-2 -ml-2">
                         <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="w-6 h-6 text-slate-500">
                             <path strokeLinecap="round" strokeLinejoin="round" d="M15.75 19.5 8.25 12l7.5-7.5" />
                         </svg>
@@ -1976,7 +1976,7 @@ ${answerSummary}
             <div className="fixed inset-0 z-[9997] bg-gradient-to-b from-amber-50 via-white to-orange-50 flex flex-col animate-fade-in">
                 <div className="h-14 flex items-center justify-between px-4 border-b border-amber-100 bg-white/80 backdrop-blur-sm shrink-0"
                     style={{ paddingTop: 'var(--chrome-top)', boxSizing: 'content-box' }}>
-                    <button onClick={onClose} className="p-2 -ml-2">
+                    <button aria-label="关闭" onClick={onClose} className="p-2 -ml-2">
                         <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="w-6 h-6 text-slate-500">
                             <path strokeLinecap="round" strokeLinejoin="round" d="M15.75 19.5 8.25 12l7.5-7.5" />
                         </svg>
@@ -2007,7 +2007,7 @@ ${answerSummary}
                     {/* 测验题目和答案回顾 */}
                     {savedQuizData && savedReviewData && (
                         <div className="w-full max-w-[320px] mx-auto flex flex-col gap-3">
-                            <p className="text-xs font-bold text-amber-700 mb-1">答题回顾 · {savedScore}/{savedQuizData.questions.length} 题</p>
+                            <p className="text-xs font-bold text-amber-700 mb-1">答题回顾&ensp;{savedScore}/{savedQuizData.questions.length} 题</p>
                             {savedQuizData.questions.map((q, i) => {
                                 const review = savedReviewData.reviews[i];
                                 const userIdx = savedAnswers[i] ?? -1;

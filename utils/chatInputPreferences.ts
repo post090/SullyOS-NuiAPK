@@ -85,14 +85,12 @@ export function commitChatInputs(initial: ChatInputPreferences, draft: ChatInput
 }
 
 /** 群聊只能改共用的四项，私聊偏好以保存时的值为准。 */
-export function saveGroupChatInputPreferences(draft: ChatInputPreferences): ChatInputPreferences {
-    const next = {
-        ...loadChatInputPreferences(),
+export function saveGroupChatInputPreferences(draft: ChatInputPreferences, initial = loadChatInputPreferences()) {
+    return commitChatInputs(initial, {
+        ...initial,
         sendButtonGenerates: draft.sendButtonGenerates,
         enterToSend: draft.enterToSend,
         autoReply: draft.autoReply,
         emojiSuggestions: draft.emojiSuggestions,
-    };
-    saveChatInputPreferences(next);
-    return next;
+    });
 }

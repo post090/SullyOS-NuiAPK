@@ -589,7 +589,7 @@ function CompanionCall({ archive, char, returnToPartners, user, api: storedApi, 
             {roleCamera.enabled ? <Camera size={17}/> : <CameraSlash size={17}/>}<span>角色镜头</span></button>
         </div>
         {camera && (observing || !companionVideoReady(videoApi)) && <span className="companion-scene-status">{observing ? '正在看' : '仅实时预览'}</span>}
-        {camera && analysisPaused && <button type="button" className="companion-retry" onClick={retryVideo} aria-label="重试视频理解">镜头已开 · 视频理解已暂停　<strong>重试</strong></button>}
+        {camera && analysisPaused && <button type="button" className="companion-retry" onClick={retryVideo} aria-label="重试视频理解">镜头已开，视频理解已暂停　<strong>重试</strong></button>}
       </div>
       {latest && <CompanionSubtitles key={latest.id} line={latest} clock={subtitleClock} visible={foreground && !overlay}
         original={latest.role === 'assistant' ? stripTtsMarkupForDisplay(latest.text, api) : latest.text}

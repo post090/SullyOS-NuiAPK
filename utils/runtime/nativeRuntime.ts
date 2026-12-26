@@ -81,10 +81,8 @@ export function getNativeRuntimeUserEnabled(): boolean {
 }
 
 export function setNativeRuntimeUserEnabled(enabled: boolean): void {
-  try {
-    if (enabled) localStorage.removeItem(NATIVE_RUNTIME_ENABLED_KEY);
-    else localStorage.setItem(NATIVE_RUNTIME_ENABLED_KEY, '0');
-  } catch { /* ignore */ }
+  if (enabled) localStorage.removeItem(NATIVE_RUNTIME_ENABLED_KEY);
+  else localStorage.setItem(NATIVE_RUNTIME_ENABLED_KEY, '0');
   availability = null;
 }
 
@@ -92,29 +90,13 @@ export function getPersistentNativeRuntimeUserEnabled(): boolean {
   try { return localStorage.getItem(NATIVE_RUNTIME_PERSISTENT_KEY) === '1'; } catch { return false; }
 }
 
-export function setPersistentNativeRuntimeUserEnabled(enabled: boolean): void {
-  try {
-    if (enabled) localStorage.setItem(NATIVE_RUNTIME_PERSISTENT_KEY, '1');
-    else localStorage.removeItem(NATIVE_RUNTIME_PERSISTENT_KEY);
-  } catch { /* ignore */ }
-  // Notify listeners (e.g. OSContext drain loop) so the always-on toggle takes
-  // effect immediately without requiring an app restart.
-  try {
-    if (typeof window !== 'undefined') {
-      window.dispatchEvent(new CustomEvent('sully-persistent-runtime-changed', { detail: { enabled } }));
-    }
-  } catch { /* ignore */ }
-}
-
 export function getNativeChatRuntimeUserEnabled(): boolean {
   try { return localStorage.getItem(NATIVE_RUNTIME_CHAT_KEY) !== '0'; } catch { return true; }
 }
 
 export function setNativeChatRuntimeUserEnabled(enabled: boolean): void {
-  try {
-    if (enabled) localStorage.removeItem(NATIVE_RUNTIME_CHAT_KEY);
-    else localStorage.setItem(NATIVE_RUNTIME_CHAT_KEY, '0');
-  } catch { /* ignore */ }
+  if (enabled) localStorage.removeItem(NATIVE_RUNTIME_CHAT_KEY);
+  else localStorage.setItem(NATIVE_RUNTIME_CHAT_KEY, '0');
 }
 
 export function isNativeRuntimePlatform(): boolean {
@@ -126,9 +108,9 @@ export function isNativeRuntimeEnabled(): boolean {
   return getNativeRuntimeUserEnabled();
 }
 
-export async function isNativeRuntimeAvailable(): Promise<boolean> {
+export async function isNativeRuntimeAvailable(refresh = false): Promise<boolean> {
   if (!isNativeRuntimeEnabled()) return false;
-  if (availability != null) return availability;
+  if (!refresh && availability != null) return availability;
   try {
     const res = await NativeRuntime.ping();
     availability = !!res?.ok;
@@ -149,21 +131,41 @@ export async function stopNativeForegroundTask(id: string = 'sully-runtime'): Pr
 }
 
 /** Keeps the Android foreground service alive while the user enables the always-on mode. */
-export async function startPersistentNativeRuntime(): Promise<void> {
-  if (!(await isNativeRuntimeAvailable())) throw new Error('NativeRuntime unavailable');
-  await NativeRuntime.setPersistentEnabled({ enabled: true });
-  await startNativeForegroundTask({ id: 'sully-runtime', kind: 'generic', title: 'SullyOS 正在运行', text: '', ongoing: true });
+let changingRuntime = false;
+
+function setRuntimeService(enabled: boolean) {
+  return enabled
+    ? startNativeForegroundTask({ id: 'sully-runtime', kind: 'generic', title: 'SullyOS 正在运行', text: '', ongoing: true })
+    : stopNativeForegroundTask('sully-runtime');
 }
 
-export async function stopPersistentNativeRuntime(): Promise<void> {
-  if (await isNativeRuntimeAvailable()) await NativeRuntime.setPersistentEnabled({ enabled: false });
-  await stopNativeForegroundTask('sully-runtime');
-  // Clean up leftover durable timer jobs so they do not leak in the native queue
-  // while always-on is off (they would never be drained again). Best-effort.
+export async function setPersistentNativeRuntimeUserEnabled(enabled: boolean, { startup = false } = {}) {
+  if (changingRuntime) throw new Error('后台运行正在切换，请稍后再试');
+  changingRuntime = true;
   try {
-    const { clearAllNativeTimers } = await import('./nativeScheduler');
-    await clearAllNativeTimers();
-  } catch { /* best-effort cleanup */ }
+    if (!(await isNativeRuntimeAvailable())) throw new Error('暂时无法连接安卓服务');
+    const previous = getPersistentNativeRuntimeUserEnabled();
+    await NativeRuntime.setPersistentEnabled({ enabled });
+    try {
+      await setRuntimeService(enabled);
+      if (startup) return;
+      if (enabled) localStorage.setItem(NATIVE_RUNTIME_PERSISTENT_KEY, '1');
+      else localStorage.removeItem(NATIVE_RUNTIME_PERSISTENT_KEY);
+    } catch (error) {
+      if (previous !== enabled) {
+        await NativeRuntime.setPersistentEnabled({ enabled: previous });
+        await setRuntimeService(previous);
+      }
+      throw error;
+    }
+    window.dispatchEvent(new CustomEvent('sully-persistent-runtime-changed', { detail: { enabled } }));
+    if (!enabled) {
+      const { clearAllNativeTimers } = await import('./nativeScheduler');
+      await clearAllNativeTimers();
+    }
+  } finally {
+    changingRuntime = false;
+  }
 }
 
 export async function getNativeLaunchRoute(): Promise<string | null> {
@@ -199,12 +201,12 @@ export async function requestBatteryOptimizationExemption(): Promise<boolean> {
 
 export async function openNativeNotificationSettings(): Promise<void> {
   if (!isNativeRuntimePlatform()) return;
-  try { await NativeRuntime.openNotificationSettings(); } catch { /* ignore */ }
+  await NativeRuntime.openNotificationSettings();
 }
 
 export async function openBatterySettings(): Promise<void> {
   if (!isNativeRuntimePlatform()) return;
-  try { await NativeRuntime.openBatterySettings(); } catch { /* ignore */ }
+  await NativeRuntime.openBatterySettings();
 }
 
 export async function showNativeRoleEventNotification(input: { title: string; body: string; tag?: string; route?: string }): Promise<void> {

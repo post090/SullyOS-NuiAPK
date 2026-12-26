@@ -1,3 +1,4 @@
+import { IS_WINDOWS_APP, windowsDelivery } from '../../utils/windowsDelivery';
 // 设置页的「推送订阅状态」面板。
 //
 // 主动消息 2.0 最难自己发现的故障是「静默失联」：任务建得成、界面全绿、到点一条
@@ -53,6 +54,8 @@ interface PushSubscriptionPanelProps {
   onOpenSettings?: () => void;
   active?: boolean;
   workspace?: boolean;
+  registrationRevision?: number;
+  onRegistration?: (state: AmsgPushRegistrationState | null) => void;
   /** 接在状态行后面、同一张卡片里的内容（通知页放「常见问题」）。 */
   children?: React.ReactNode;
   testResult?: 'idle' | 'sending' | 'sent' | 'failed';
@@ -94,8 +97,8 @@ const REGISTRATION_TEXT: Record<AmsgPushRegistrationState, { value: string; bad:
   matched: { value: '已登记（就是这台设备）', bad: false },
 };
 
-const PushSubscriptionPanel: React.FC<PushSubscriptionPanelProps> = ({ addToast, onOpenSettings, active = true, workspace = false, testResult, children }) => {
-  const native = detectCapacitorNative();
+const PushSubscriptionPanel: React.FC<PushSubscriptionPanelProps> = ({ addToast, onOpenSettings, active = true, workspace = false, registrationRevision, onRegistration, testResult, children }) => {
+  const native = IS_WINDOWS_APP || detectCapacitorNative();
   const [nativeStatus, setNativeStatus] = useState<ActiveMsg2PushStatus | null>(null);
   const [readError, setReadError] = useState('');
   const requestId = useRef(0);
@@ -127,13 +130,15 @@ const PushSubscriptionPanel: React.FC<PushSubscriptionPanelProps> = ({ addToast,
       // APK 与配置页共用原生通道读数，不能拿 WebView 缺少浏览器接口当作故障。
       // 各项独立失败；原生桥查不到时仍可以查看云端结果，也不伪装成「没订阅」。
       const [local, remoteResult, diagnostic] = await Promise.allSettled([
-        thirdParty ? Promise.resolve(null) : native ? ActiveMsgClient.getPushStatus() : readBrowserPushState(),
+        thirdParty || IS_WINDOWS_APP ? Promise.resolve(null) : native ? ActiveMsgClient.getPushStatus() : readBrowserPushState(),
         workerActive ? ActiveMsgClient.getRemotePushSubscription() : Promise.resolve(null),
         workerActive ? fetchWorkerDiagnostics() : Promise.resolve(null),
       ]);
       if (id !== requestId.current) return;
       setBrowser(!native && local.status === 'fulfilled' ? local.value as BrowserPushState | null : null);
-      setNativeStatus(native && local.status === 'fulfilled' ? local.value as ActiveMsg2PushStatus | null : null);
+      setNativeStatus(IS_WINDOWS_APP && !thirdParty
+        ? windowsDelivery(configured, remoteResult.status === 'fulfilled' ? remoteResult.value : null)
+        : native && local.status === 'fulfilled' ? local.value as ActiveMsg2PushStatus | null : null);
       if (local.status === 'rejected') setReadError('暂时无法读取这台设备的通知状态，请刷新重试。');
       setPushMode(thirdParty ? 'third-party' : 'web-push');
       setThirdPartyConfig(config?.thirdPartyPush ?? null);
@@ -150,7 +155,7 @@ const PushSubscriptionPanel: React.FC<PushSubscriptionPanelProps> = ({ addToast,
     }
   }, [native]);
 
-  useEffect(() => { if (active) void refresh(); return () => { requestId.current += 1; }; }, [refresh, active]);
+  useEffect(() => { if (active) void refresh(); return () => { requestId.current += 1; }; }, [refresh, active, registrationRevision]);
   useEffect(() => {
     const onGlobalCfg = () => { if (active) void refresh(); };
     window.addEventListener(AMSG_GLOBAL_CONFIG_EVENT, onGlobalCfg);
@@ -243,6 +248,9 @@ const PushSubscriptionPanel: React.FC<PushSubscriptionPanelProps> = ({ addToast,
   const registration: AmsgPushRegistrationState = workerConfigured && !globallyPaused
     ? compareRemotePushSubscription(effectiveLocalEndpoint, remote)
     : 'worker-unset';
+  useEffect(() => {
+    if (active) onRegistration?.(refreshing || readError ? null : registration);
+  }, [active, refreshing, readError, registration, onRegistration]);
   const registrationText = globallyPaused
     ? { value: '总开关已暂停（不连接 Worker）', bad: false }
     : REGISTRATION_TEXT[registration];
@@ -332,15 +340,21 @@ const PushSubscriptionPanel: React.FC<PushSubscriptionPanelProps> = ({ addToast,
               </div>
             )}
           </>
+        ) : IS_WINDOWS_APP ? (
+          <>
+            <Row label="运行环境" value="Windows" />
+            <Row label="电脑收信" value={globallyPaused ? '已暂停' : nativeStatus?.detail ?? (refreshing ? '检查中…' : '待确认')} />
+            <Row label="上次投递" value={deliveryText.value} bad={deliveryText.bad} />
+          </>
         ) : native ? (
           <>
-            {nativeStatus && <Row label="系统通知权限" value={nativeStatus.permission === 'granted' ? '已授权' : nativeStatus.permission === 'denied' ? '未允许 · 请到系统设置开启' : nativeStatus.permission === 'unsupported' ? '暂时无法确认' : '尚未授权'} warning={nativeStatus.permission !== 'granted'} />}
+            {nativeStatus && <Row label="系统通知权限" value={nativeStatus.permission === 'granted' ? '已授权' : nativeStatus.permission === 'denied' ? '未允许，请到系统设置开启' : nativeStatus.permission === 'unsupported' ? '暂时无法确认' : '尚未授权'} warning={nativeStatus.permission !== 'granted'} />}
             <Row label="运行环境" value={IS_IOS_PACKAGE ? 'iOS App' : 'Android App'} />
-            <Row label="通知通道" value={unified ? '第三方接收 · UnifiedPush / ntfy' : poll && nativeStatus?.permission !== 'unsupported' ? 'App 内置定时拉取' : nativeStatus?.transport === 'apns' ? '系统推送（苹果 APNs）' : '待确认'} />
+            <Row label="通知通道" value={unified ? '第三方接收（UnifiedPush / ntfy）' : poll && nativeStatus?.permission !== 'unsupported' ? 'App 内置定时拉取' : nativeStatus?.transport === 'apns' ? '系统推送（苹果 APNs）' : '待确认'} />
             {nativeStatus ? <>
-              <Row label="本机通道" value={nativeStatus.hasSubscription ? '已连接' : nativeStatus.permission === 'unsupported' ? '待确认' : poll ? '尚未开启内置拉取' : nativeStatus.needsDistributor ? '等待连接 ntfy' : '尚未连接'} warning={!nativeStatus.hasSubscription} />
+              <Row label="本机通道" value={nativeStatus.hasSubscription ? (poll ? '已开启，约每 15 分钟拉取一次' : '已连接') : nativeStatus.permission === 'unsupported' ? '待确认' : poll ? '尚未开启内置拉取' : nativeStatus.needsDistributor ? '等待连接 ntfy' : '尚未连接'} warning={!nativeStatus.hasSubscription} />
               <Row label="云端登记" value={registrationText.value} warning={registrationText.bad} />
-              {testResult && <Row label="本次通知测试" value={{ idle: '尚未测试', sending: '正在发送…', sent: '已发出 · 请查看通知栏', failed: '发送失败，请重试' }[testResult]} warning={testResult === 'failed'} />}
+              {testResult && <Row label="本次通知测试" value={{ idle: '尚未测试', sending: '正在发送…', sent: '已发出，请查看通知栏', failed: '发送失败，请重试' }[testResult]} warning={testResult === 'failed'} />}
               <Row label="上次投递" value={deliveryText.value} bad={deliveryText.bad} />
               {nativeStatus.detail && <p className={`${PLAIN_ROW_TEXT_CLASS} text-slate-500`}>{nativeStatus.detail}</p>}
               {registration === 'other-endpoint' && <p className={`${PLAIN_ROW_TEXT_CLASS} text-orange-700`}>云端登记的是其他通知通道。若要由这台 App 接收，请在配置里重新开启通知。</p>}
@@ -441,7 +455,7 @@ const PushSubscriptionPanel: React.FC<PushSubscriptionPanelProps> = ({ addToast,
         )}
 
       <div className="space-y-3 border-t border-slate-100 py-4">
-        {native && !isThirdParty ? (
+        {IS_WINDOWS_APP || (native && !isThirdParty) ? (
           onOpenSettings && <button type="button" onClick={onOpenSettings} className={MODAL_SECONDARY_BUTTON_CLASS}>打开配置与通知测试</button>
         ) : <><button
           type="button"

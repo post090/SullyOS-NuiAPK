@@ -34,7 +34,7 @@ export default function DecorationGuide({step,onNext,onSkip}:{step:number;onNext
  return createPortal(<div className="dress-guide-layer">
   {rect&&<div aria-hidden="true" className="dress-guide-focus" style={rect}/>}
   <section role="region" aria-label="聊天装扮使用引导" aria-live="polite" className="dress-guide-note">
-   <header><small>认识聊天装扮 · {step+1}/{steps.length}</small><button onClick={onSkip}>跳过引导</button></header>
+   <header><small>认识聊天装扮&ensp;{step+1}/{steps.length}</small><button onClick={onSkip}>跳过引导</button></header>
    <h3>{item[1]}</h3><p>{item[2]}</p>
    {item[3]?<button className="dress-guide-next" onClick={onNext}>{item[3]} →</button>:<small className="dress-guide-wait">轻点高亮的按钮，继续体验</small>}
   </section>

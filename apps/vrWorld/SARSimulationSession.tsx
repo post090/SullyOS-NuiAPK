@@ -262,7 +262,7 @@ export const SARSimulationSession: React.FC<{
         <main className={`sars-session is-${theme}`}>
             <header className="sars-reader-header" data-statusbar-tone={theme === 'dark' ? 'light' : undefined}>
                 <button type="button" disabled={page==='story'&&sending} aria-label={page==='details'?'返回故事':'返回身份卡'} onClick={page==='details'?()=>setPage('story'):onBack}><ArrowLeft size={21}/></button>
-                <div><h1>{page==='details'?'演绎资料':card.profile.title}</h1><p>{worldline.worldName} · {card.charName}</p></div>
+                <div><h1>{page==='details'?'演绎资料':card.profile.title}</h1><p>{worldline.worldName}&ensp;{card.charName}</p></div>
                 {page==='story'&&<button type="button" aria-label="演绎资料与设置" onClick={()=>setPage('details')}><DotsThree size={25} weight="bold"/></button>}
             </header>
             <div className="sars-reader-body" hidden={page!=='story'}>
@@ -272,7 +272,7 @@ export const SARSimulationSession: React.FC<{
                         <article className="sars-narration"><p>{card.profile.openingScene}</p></article>
                         <article className="sars-message is-assistant"><header>{card.charName}</header><p>{card.profile.openingLine}</p></article>
                         {loading?<div className="sars-loading"><CircleNotch size={17} className="animate-spin"/>正在翻开故事……</div>:messages.map(message=>isSARDeletedReply(message)
-                            ? <div key={message.id} className="sars-deleted-reply"><span>{messageScene(message)} · 回复已删除</span><button type="button" disabled={sending||!char} onClick={()=>void send(message.id)}>生成这一幕</button></div>
+                            ? <div key={message.id} className="sars-deleted-reply"><span>{messageScene(message)}&ensp;回复已删除</span><button type="button" disabled={sending||!char} onClick={()=>void send(message.id)}>生成这一幕</button></div>
                             : <React.Fragment key={message.id}>
                             {message.role==='assistant'&&getSARWorldNarration(message)&&<article className="sars-narration" aria-label="世界旁白"><p>{getSARWorldNarration(message)}</p></article>}
                             <article className={`sars-message is-${message.role}`} data-sar-message-id={message.id}><header>{message.role==='user'?userProfile.name:card.charName}<span>{messageScene(message)}</span>{(message.role==='assistant'||message.role==='user')&&<button type="button" className="sars-reply-menu" aria-label={messageScene(message)+(message.role==='user'?'我的消息操作':'回复操作')} disabled={sending} onClick={()=>setReplyAction({message,mode:'menu'})}>{message.role==='user'?<span>修改</span>:<DotsThree size={19}/>}</button>}</header><p>{message.content}</p></article>
@@ -295,7 +295,7 @@ export const SARSimulationSession: React.FC<{
                     {active||pendingReply?<div className="sars-compose-row">
                         <textarea ref={draftRef} rows={1} aria-label="你说的话或动作" value={draft} maxLength={4000} disabled={sending||!char||!!pendingReply} placeholder={pendingReply?'点击生成，重试已删除的回复':char?'说些什么，或做个动作…（回车换行，点击发送）':'角色资料已不存在，无法继续'} onChange={event=>setDraft(event.target.value)}/>
                         <button type="button" aria-label={pendingReply?'生成':'发送'} disabled={(!draft.trim()&&!pendingReply)||sending||!char} onClick={()=>void send()}>{sending?<CircleNotch size={19} className="animate-spin"/>:<ArrowUp size={21} weight="bold"/>}</button>
-                    </div>:<div className="sars-readonly">已封存 · {run.interactionsUsed} 次互动</div>}
+                    </div>:<div className="sars-readonly">已封存&ensp;{run.interactionsUsed} 次互动</div>}
                 </footer>
             </div>
             {page==='details'&&<section className="sars-details">
@@ -310,7 +310,7 @@ export const SARSimulationSession: React.FC<{
             </section>}
             {replyAction&&<div className="sars-confirm" role="dialog" aria-modal="true" aria-label="回复操作"><section>
                 <button type="button" className="sars-confirm-close" aria-label="关闭回复操作" disabled={sending} onClick={()=>setReplyAction(null)}><X size={18}/></button>
-                <h2>{messageScene(replyAction.message)} · {replyAction.message.role==='user'?(replyAction.mode==='edit'?'修改我的消息':'我的消息操作'):replyAction.mode==='edit'?'修改回复':replyAction.mode==='delete'?'删除回复？':replyAction.mode==='regenerate'?'重新生成回复？':'回复操作'}</h2>
+                <h2>{messageScene(replyAction.message)}&ensp;{replyAction.message.role==='user'?(replyAction.mode==='edit'?'修改我的消息':'我的消息操作'):replyAction.mode==='edit'?'修改回复':replyAction.mode==='delete'?'删除回复？':replyAction.mode==='regenerate'?'重新生成回复？':'回复操作'}</h2>
                 {replyAction.mode==='menu'?<div className="sars-reply-actions">
                     <button type="button" onClick={()=>void copyReply(replyAction.message)}>复制</button>
                     <button type="button" onClick={()=>{setEditText(replyAction.message.content);setEditNarration(getSARWorldNarration(replyAction.message));setReplyAction({...replyAction,mode:'edit'});}}>修改</button>

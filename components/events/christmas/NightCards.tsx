@@ -122,7 +122,7 @@ export function Postmarks({found, close}: {found: Ending[]; close: () => void}) 
         <section className="xmas-vigil__confirm-card xn-album" role="dialog" aria-modal="true" aria-label="邮戳册">
             <h2>雪夜邮戳册 <small>{found.length} / 7</small></h2>
             <p>最高的一项决定邮戳，同分看最后一次升高的项。最后选送给小镇或留给两人，会收到不同的结局。</p>
-            {clues.map((c,i)=><div key={i}><h3><Stamp kind={i} active={hasClue(found,i)}/>{meterNames[i]} · {hasClue(found,i) ? c : meterHints[i]+'，找到这枚邮戳'}</h3>
+            {clues.map((c,i)=><div key={i}><h3><Stamp kind={i} active={hasClue(found,i)}/>{meterNames[i]}&ensp;{hasClue(found,i) ? c : meterHints[i]+'，找到这枚邮戳'}</h3>
                 {ordinary.slice(2*i,2*i+2).map((ending,j)=>
                     <button type="button" key={ending} disabled={!found.includes(ending)} onClick={()=>setPeek(ending)}>
                         {found.includes(ending) ? endings[ending][0] : (j?'留给两人':'送给小镇')+' · 未收录'}
@@ -151,7 +151,7 @@ export function NightEnding({run, onNext, onAgain, onBook}: {
         <button type="button" data-night="finish" className="xmas-vigil__primary-btn" onClick={onNext}>带着信回到窗边</button>
         <div className="xn-actions">
             <button type="button" onClick={onBook}>邮戳册 {run.found.length} / 7</button>
-            {onAgain && <button type="button" data-night="again" onClick={onAgain}>再走一条路 · 离线</button>}
+            {onAgain && <button type="button" data-night="again" onClick={onAgain}>再走一条路&ensp;离线</button>}
         </div>
     </section>;
 }

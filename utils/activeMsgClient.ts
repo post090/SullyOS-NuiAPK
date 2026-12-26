@@ -203,6 +203,7 @@ export interface ActiveMsg2PushStatus {
   distributor?: string | null;
   needsDistributor?: boolean;
   thirdPartyProvider?: ThirdPartyPushProvider;
+  otherDevice?: boolean;
   localEndpoint?: string | null;
 }
 

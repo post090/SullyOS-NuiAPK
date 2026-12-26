@@ -7,7 +7,7 @@ import { useBackGuard } from '../hooks/useBackGuard';
 import { DB } from '../utils/db';
 import { CharacterProfile, DiaryEntry, StickerData, DiaryPage, type JournalAppearance } from '../types';
 import { archiveJournal } from '../utils/journalArchive';
-import { canLeaveJournal, isCurrentJournalEdit, journalPages, startJournalEdit, type JournalEdit } from '../utils/journalEditor';
+import { JournalConflict, canLeaveJournal, isCurrentJournalEdit, journalPages, startJournalEdit, type JournalEdit } from '../utils/journalEditor';
 import { ContextBuilder } from '../utils/context';
 import { processImage } from '../utils/file';
 import Modal from '../components/os/Modal';
@@ -142,6 +142,7 @@ const JournalApp: React.FC = () => {
     const [ready, setReady] = useState(false);
     const [saving, setSaving] = useState(false);
     const savedPages = useRef('');
+    const lastSaved = useRef<DiaryEntry | null>(null);
     const leaveEditor = async (next?: () => void) => {
         const started = edit.current;
         const dirty = currentEntry !== null && journalPages(currentEntry) !== savedPages.current;
@@ -227,6 +228,7 @@ const JournalApp: React.FC = () => {
             autoSync: true,
         };
         edit.current = startJournalEdit(entry);
+        lastSaved.current = existing ?? null;
         savedPages.current = journalPages(entry);
         setCurrentEntry(entry);
         setActiveTab(entry.charPage ? 'char' : 'user');
@@ -241,11 +243,9 @@ const JournalApp: React.FC = () => {
         if (!currentEntry) return;
         const targetPage = side === 'user' ? 'userPage' : 'charPage';
         
-        // If char page doesn't exist yet, init it
-        let pageData = currentEntry[targetPage] || { text: '', paperStyle: 'plain', stickers: [] };
-        
         setCurrentEntry(prev => {
             if (!prev) return null;
+            const pageData = prev[targetPage] || { text: '', paperStyle: 'plain', stickers: [] };
             return {
                 ...prev,
                 [targetPage]: { ...pageData, ...updates }
@@ -343,19 +343,21 @@ const JournalApp: React.FC = () => {
         setSaving(true);
         try {
             const card = currentEntry.chatCardMessageId && currentEntry.charPage
-                ? buildDiaryCardPayload(currentEntry, selectedChar) : undefined;
-            const saved = await DB.saveDiary(currentEntry, card);
+                ? (saved: DiaryEntry) => buildDiaryCardPayload(saved, selectedChar) : undefined;
+            const saved = await DB.saveDiary(currentEntry, card, { base: lastSaved.current });
             if (!isCurrentJournalEdit(edit.current, started, saved)) return;
+            lastSaved.current = saved;
             savedPages.current = journalPages(saved);
-            setCurrentEntry(prev => prev && {
+            setCurrentEntry(prev => prev === currentEntry ? saved : prev && {
                 ...prev, chatCardMessageId: saved.chatCardMessageId, isArchived: prev.isArchived || saved.isArchived,
             });
             await loadDiaries(saved.charId);
             if (!options.silent) addToast('日记已保存', 'success');
             if (!options.silent) trackEvent('保存日记');
+            return saved;
         } catch (error) {
             if (options.silent) throw error;
-            addToast('日记未保存，请重试', 'error');
+            addToast(error instanceof JournalConflict ? error.message : '日记未保存，请重试', 'error');
         } finally { setSaving(false); }
     };
 
@@ -481,7 +483,7 @@ const JournalApp: React.FC = () => {
     // --- AI Interaction ---
 
     const handleExchange = async () => {
-        if (saving || isThinking) return;
+        if (saving || isThinking || archiving) return;
 
         if (!currentEntry || !selectedChar || !apiConfig.apiKey) {
             addToast('配置错误或内容为空', 'error');
@@ -511,8 +513,9 @@ const JournalApp: React.FC = () => {
         try {
             // 生成前仍要把用户页草稿落库，但这是重写流程的内部步骤，不能冒充用户
             // 主动点了“保存”。旧代码在这里直接 saveEntry()，于是循环按钮先弹“日记已保存”。
-            await saveEntry({ silent: true });
-            if (!isCurrent()) return;
+            const base = await saveEntry({ silent: true });
+            if (!base || !isCurrent()) return;
+            if (base.userPage.text !== currentEntry.userPage.text || JSON.stringify(base.charPage) !== JSON.stringify(currentEntry.charPage)) throw new JournalConflict();
             await injectMemoryPalace(selectedChar, undefined, currentEntry.userPage.text);
             const characterContextInput = { char: selectedChar, user: userProfile };
             let systemPrompt = '';
@@ -626,15 +629,17 @@ Structure:
             };
 
             if (!isCurrent()) return;
-            const updatedEntry = { ...currentEntry, charPage };
-            const synced = await DB.saveDiary(updatedEntry, buildDiaryCardPayload(updatedEntry, selectedChar));
+            const synced = await DB.saveDiary({ ...base, charPage },
+                entry => buildDiaryCardPayload(entry, selectedChar), { base, reply: true });
             if (!isCurrent()) return;
-            setCurrentEntry(synced);
+            setCurrentEntry(prev => prev && prev.id === synced.id && prev.userPage !== base.userPage
+                ? { ...synced, userPage: prev.userPage } : synced);
+            lastSaved.current = synced;
             savedPages.current = journalPages(synced);
             await loadDiaries(selectedChar.id);
             if (!isCurrent()) return;
             setActiveTab('char');
-            addToast(isRewrite ? '角色日记已重新写好 · 已同步到聊天' : '对方已回复 · 已同步到聊天', 'success');
+            addToast(isRewrite ? '已重写日记并同步到聊天' : '已回复并同步到聊天', 'success');
 
         } catch (e: any) {
             addToast(`${isRewrite ? '重新写日记' : '交换日记'}失败: ${e.message}`, 'error');
@@ -655,10 +660,6 @@ Structure:
     // 召回链路不看 mood,只是元数据 / UI 徽章,所以两种 mood 都正常进 chat 上下文。
     const handleArchiveDiary = async (diary: DiaryEntry) => {
         if (!selectedChar || diary.isArchived || saving || isThinking || archiving) return;
-        if (journalPages(diary) !== savedPages.current) {
-            addToast('请先保存修改再归档', 'info');
-            return;
-        }
         if (!apiConfig.apiKey) { addToast('请先配置主 API', 'error'); return; }
         if (!diary.userPage.text.trim() && !diary.charPage?.text?.trim()) {
             addToast('日记内容为空,无法归档', 'info');
@@ -728,6 +729,9 @@ ${charPart}
         };
 
         try {
+            const saved = await saveEntry({ silent: true });
+            if (!saved) return;
+            diary = saved;
             const { memory, palace } = await archiveJournal(
                 diary, selectedChar, userProfile.name,
                 resolveMemoryPalaceLlm(memoryPalaceConfig.lightLLM, apiConfig),
@@ -916,7 +920,7 @@ ${charPart}
                     <div className="rounded-2xl border border-emerald-100 bg-emerald-50/70 px-4 py-3 space-y-2">
                         <div className="flex items-center gap-2 flex-wrap">
                             <span className="text-[10px] font-bold tracking-widest uppercase text-emerald-700">● 神经链接</span>
-                            <span className="text-[10px] text-emerald-600/70">写入 1 条 · 日期 {archiveResult.date}</span>
+                            <span className="text-[10px] text-emerald-600/70">写入 1 条&ensp;日期 {archiveResult.date}</span>
                             <span className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-700">mood={archiveResult.summaryOrigin === 'palace_bullets' ? 'diary_palace' : 'diary'}</span>
                         </div>
                         <p className="text-[13px] text-slate-700 leading-relaxed whitespace-pre-wrap" style={{ fontFamily: archiveResult.summaryOrigin === 'palace_bullets' ? 'inherit' : 'ui-serif, Georgia, serif' }}>
@@ -953,7 +957,7 @@ ${charPart}
                                         <div className="flex items-center gap-2 mb-1">
                                             <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-purple-100 text-purple-700">{getRoomLabel(n.room, userName)}</span>
                                             <span className="text-[9px] font-mono text-purple-500/70">重要度 {n.importance}/10</span>
-                                            {n.mood && <span className="text-[9px] text-slate-400">· {n.mood}</span>}
+                                            {n.mood && <span className="text-[9px] text-slate-400">&ensp;{n.mood}</span>}
                                         </div>
                                         <p className="text-[12px] text-slate-700 leading-snug">{n.content}</p>
                                         {n.tags?.length > 0 && (
@@ -1215,7 +1219,7 @@ ${charPart}
                             </button>
                         )}
                         
-                        <button 
+                        <button aria-label="贴纸" aria-expanded={showStickerPanel}
                             onClick={() => { setShowStickerPanel(!showStickerPanel); if (!showStickerPanel) trackEvent('打开贴纸面板'); }}
                             className={`sully-journal-sticker-button w-11 h-11 rounded-full flex items-center justify-center text-xl shadow-lg active:scale-90 transition-transform ${showStickerPanel ? 'bg-white text-black' : 'bg-gradient-to-br from-amber-400 to-orange-500 text-white'}`}
                         >
@@ -1231,12 +1235,12 @@ ${charPart}
                                 +
                             </button>
                             {DEFAULT_STICKERS.map((s, i) => (
-                                <button key={`def-${i}`} onClick={() => addSticker(s)} className="hover:scale-110 transition-transform p-2 bg-white/5 rounded-xl border border-white/5 flex items-center justify-center">
+                                <button aria-label={"添加贴纸" + (i + 1)} key={`def-${i}`} onClick={() => addSticker(s)} className="hover:scale-110 transition-transform p-2 bg-white/5 rounded-xl border border-white/5 flex items-center justify-center">
                                     <img src={s} alt="" className="w-8 h-8 object-contain pointer-events-none" />
                                 </button>
                             ))}
                             {customStickers.map((s, i) => (
-                                <button 
+                                <button aria-label={"添加自定义贴纸" + (i + 1)}
                                     key={`cust-${i}`} 
                                     onClick={() => addSticker(s.url)} 
                                     onTouchStart={() => handleDrawerTouchStart(s)}

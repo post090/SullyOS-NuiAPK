@@ -47,7 +47,7 @@ const CharRecentPage: React.FC<Props> = ({ charId, charName, onBack, onOpenPlaye
           style={{ background: `linear-gradient(135deg, ${C.primary}, ${C.accent})`, boxShadow: `0 3px 18px ${C.glow}30` }}
         >
           <PlayIcon size={14} weight="fill" />
-          播放全部 · {songs.length} 首
+          播放全部&ensp;{songs.length} 首
         </button>
 
         <div className="space-y-1">

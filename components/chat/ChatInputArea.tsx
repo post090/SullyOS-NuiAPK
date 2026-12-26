@@ -827,7 +827,7 @@ const ChatInputArea: React.FC<ChatInputAreaProps> = ({
                 <div ref={suggestionsRef} role="region" aria-label="表情包联想"
                     className={`sully-chat-emoji-suggestions sully-emoji-suggestions shrink-0 relative z-40 border-b px-4 pb-2 pt-2 ${shellClass} ${isDiscordStyle ? 'border-white/10 bg-slate-900 text-slate-300' : isPixelStyle ? 'border-[#8f674a]/20 text-[#8f674a]' : 'border-slate-100 text-slate-500'}`}>
                     <div className="flex items-center justify-between gap-2">
-                        <span className="text-[10px]">表情联想 · 点击发送</span>
+                        <span className="text-[10px]">表情联想&ensp;点击发送</span>
                         <button type="button" aria-label="收起表情联想" onClick={() => setDismissedSuggestionInput(input)}
                             className="-mr-2 flex h-8 w-8 items-center justify-center rounded-full text-base hover:bg-slate-400/10">×</button>
                     </div>
@@ -851,7 +851,7 @@ const ChatInputArea: React.FC<ChatInputAreaProps> = ({
             )}
             {autoReplySeconds !== null && !selectionMode && (
                 <div className={`sully-chat-auto-reply shrink-0 relative z-40 flex min-h-10 items-center justify-center gap-1 px-4 text-xs text-slate-500 ${shellClass}`}>
-                    <span role="status">即将回复 · {autoReplySeconds} 秒</span>
+                    <span role="status">即将回复&ensp;{autoReplySeconds} 秒</span>
                     <button type="button" onClick={onCancelAutoReply} className="min-h-11 px-3 font-bold text-primary" aria-label="取消自动回复">取消</button>
                 </div>
             )}
@@ -991,7 +991,7 @@ const ChatInputArea: React.FC<ChatInputAreaProps> = ({
                                             'bg-slate-900/20 backdrop-blur-[2px]'
                                         }`}
                                     >
-                                        <button
+                                        <button aria-label="退出表情多选"
                                             onClick={(e) => { e.stopPropagation(); setEmojiSelectionMode(false); }}
                                             className={`w-6 h-6 rounded-full flex items-center justify-center transition-colors shadow-sm ${
                                                 isPixelStyle ? 'bg-[#c99872] text-[#fff7ed] hover:bg-[#b07d57]' :
@@ -1073,7 +1073,7 @@ const ChatInputArea: React.FC<ChatInputAreaProps> = ({
                                             ‹
                                         </button>
                                         <span>
-                                            {emojiPage + 1}/{emojiPageCount} 页 · {emojiPageStart + 1}-{Math.min(emojiPageStart + EMOJI_PAGE_SIZE, emojis.length)}/{emojis.length}
+                                            {emojiPage + 1}/{emojiPageCount} 页&ensp;{emojiPageStart + 1}-{Math.min(emojiPageStart + EMOJI_PAGE_SIZE, emojis.length)}/{emojis.length}
                                         </span>
                                         <button
                                             type="button"
@@ -1131,7 +1131,7 @@ const ChatInputArea: React.FC<ChatInputAreaProps> = ({
                                     className="w-full flex items-center justify-between gap-3 px-1 py-1 text-left"
                                 >
                                     <span>
-                                        <span className="block text-xs font-bold text-slate-400 tracking-wider uppercase">气泡样式 · 当前角色</span>
+                                        <span className="block text-xs font-bold text-slate-400 tracking-wider uppercase">气泡样式&ensp;当前角色</span>
                                         <span className="block mt-1 text-[10px] text-slate-400">{isBubbleSectionOpen ? '选择或管理当前角色的气泡' : '已折叠 · 点此展开'}</span>
                                     </span>
                                     <span className={`text-slate-400 transition-transform ${isBubbleSectionOpen ? 'rotate-180' : ''}`} aria-hidden>⌄</span>

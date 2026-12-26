@@ -1,138 +1,83 @@
-/**
- * CharApiHubModal — 角色级 API 配置聚合面板（聊天加号菜单「API 配置」入口）。
- *
- * 三块内容：
- *  1. 聊天主 API：该角色独立的主模型（dialogueApi，主回复/主动消息凭据走它；同时镜像写
- *     chatApiOverride 供旧主动消息路径）。不同角色适合不同模型，这里选了就覆盖全局默认；
- *     选「跟随全局默认」= 清掉覆盖。
- *  2. 热点阅读：READ_NEWS 全文阅读时是否把网页配图喂给 AI（hotNewsImagesToAI），
- *     模型不识图就关着，防止 image 段直接报错。
- *  3. 主动消息 2.0 跟随聊天主 API。
- *  4. 上岸计划对话：该角色在上岸计划 App 内对话用的模型（jobHuntApiOverride），
- *     不设 = 跟随聊天主 API（再往上才是全局默认）。
- *
- * 站点/模型的增删改（模板管理）仍只在 系统设置 → API 配置。
- */
-import React, { useState, useEffect } from 'react';
-import Switch from '../os/Switch';
+import React, { useState } from 'react';
+import { CaretDown } from '@phosphor-icons/react';
+import { useOS } from '../../context/OSContext';
+import type { CharacterProfile } from '../../types';
+import { describeDialogueApi } from '../../utils/characterApi';
+import ApiSlotEditor from '../settings/ApiSlotEditor';
 import Modal from '../os/Modal';
-import ApiConnectionPicker, { ApiTriple } from '../os/ApiConnectionPicker';
-import { CharacterProfile, APIConfig } from '../../types';
+import Switch from '../os/Switch';
 
-interface CharApiHubModalProps {
-    isOpen: boolean;
-    onClose: () => void;
+interface Props {
     char: CharacterProfile;
-    /** 全局主 API（「跟随全局默认」的小字展示用） */
-    apiConfig: APIConfig;
-    onSave: (patch: Partial<CharacterProfile>) => void;
+    onClose: () => void;
 }
 
-const hostOf = (u?: string): string => {
-    try { return u ? new URL(u).hostname : ''; } catch { return u || ''; }
-};
+const slots = [
+    { field: 'dialogueApi', title: '聊天与主动消息 2.0', follow: '跟随全局设置' },
+    { field: 'jobHuntApiOverride', title: '上岸计划对话', follow: '跟随聊天' },
+] as const;
 
-const SectionTitle: React.FC<{ label: string; sub?: string }> = ({ label, sub }) => (
-    <div className="pt-1">
-        <p className="text-xs font-black text-slate-700">{label}</p>
-        {sub && <p className="text-[10px] text-slate-400 mt-0.5 leading-relaxed">{sub}</p>}
-    </div>
-);
+export default function CharApiHubModal({ char, onClose }: Props) {
+    const { apiConfig, apiPresets, updateCharacter, addToast } = useOS();
+    const [expanded, setExpanded] = useState<typeof slots[number]['field']>();
+    const [savingNews, setSavingNews] = useState(false);
 
-const CharApiHubModal: React.FC<CharApiHubModalProps> = ({ isOpen, onClose, char, apiConfig, onSave }) => {
-    // 主 API 覆盖（null = 跟随全局）。dialogueApi 是现行字段；老存档可能只有 chatApiOverride，读出来兜底展示，保存时一并迁移。
-    const legacyMainApi = char.chatApiOverride?.baseUrl ? char.chatApiOverride : null;
-    const [mainApi, setMainApi] = useState<ApiTriple | null>(char.dialogueApi?.baseUrl ? char.dialogueApi : legacyMainApi);
-    // 热点图片喂 AI
-    const [newsImgToAI, setNewsImgToAI] = useState(!!char.hotNewsImagesToAI);
-    const [jobApi, setJobApi] = useState<ApiTriple | null>(char.jobHuntApiOverride?.baseUrl ? char.jobHuntApiOverride : null);
-
-    useEffect(() => {
-        if (!isOpen) return;
-        setMainApi(char.dialogueApi?.baseUrl ? char.dialogueApi : (char.chatApiOverride?.baseUrl ? char.chatApiOverride : null));
-        setNewsImgToAI(!!char.hotNewsImagesToAI);
-
-
-        setJobApi(char.jobHuntApiOverride?.baseUrl ? char.jobHuntApiOverride : null);
-    }, [isOpen, char.id]);
-
-    const followSub = apiConfig.model ? `${apiConfig.model}　${hostOf(apiConfig.baseUrl)}` : hostOf(apiConfig.baseUrl);
-    const mainSub = mainApi?.baseUrl ? `${mainApi.model}　${hostOf(mainApi.baseUrl)}` : followSub;
-
-    const handleSave = () => {
-        const mainSnapshot = mainApi?.baseUrl ? { ...mainApi } : undefined;
-        const patch: Partial<CharacterProfile> = {
-            dialogueApi: mainSnapshot,
-            chatApiOverride: mainSnapshot,
-            hotNewsImagesToAI: newsImgToAI,
-            jobHuntApiOverride: jobApi?.baseUrl ? { ...jobApi } : undefined,
-        };
-        onSave(patch);
-        onClose();
+    const changeNewsImages = async (enabled: boolean) => {
+        setSavingNews(true);
+        try {
+            await updateCharacter(char.id, { hotNewsImagesToAI: enabled }, { hotNewsImagesToAI: char.hotNewsImagesToAI });
+        } catch {
+            addToast('配图设置保存失败，请重试', 'error');
+        } finally {
+            setSavingNews(false);
+        }
     };
 
     return (
-        <Modal
-            isOpen={isOpen}
-            title="API 配置"
-            onClose={onClose}
-            footer={
-                <>
-                    <button onClick={onClose} className="flex-1 py-3 bg-slate-100 text-slate-500 font-bold rounded-2xl active:scale-95 transition-transform">取消</button>
-                    <button onClick={handleSave} className="flex-1 py-3 bg-blue-500 text-white font-bold rounded-2xl active:scale-95 transition-transform">保存</button>
-                </>
-            }
-        >
-            <div className="space-y-4">
-                <p className="text-[10px] text-slate-400 leading-relaxed -mt-1">
-                    只对「{char.name}」生效。站点/模型的添加与编辑在 系统设置 → API 配置。
-                </p>
-
-                {/* 1. 聊天主 API */}
-                <div className="space-y-2">
-                    <SectionTitle label="聊天主 API" />
-                    <ApiConnectionPicker
-                        value={mainApi}
-                        onChange={setMainApi}
-                        followLabel="跟随全局默认"
-                        followSub={followSub}
-                        compact
-                        hint={null}
-                    />
-                </div>
-
-                {/* 2. 热点阅读 */}
-                <div className="space-y-2 pt-1 border-t border-slate-100">
-                    <SectionTitle label="热点全文阅读" />
-                    <div className="flex items-center justify-between gap-3 bg-slate-50 rounded-2xl px-4 py-3">
-                        <span className="text-xs font-bold text-slate-700">同时阅读配图</span>
-                        <Switch checked={newsImgToAI} onChange={setNewsImgToAI} aria-label="同时阅读配图"/>
-                    </div>
-                </div>
-
-                <div className="space-y-2 pt-1 border-t border-slate-100">
-                    <SectionTitle label="主动消息 2.0" />
-                    <div className="rounded-2xl bg-slate-50 px-4 py-3 text-xs text-slate-600">
-                        <div className="font-semibold">跟随聊天主 API</div>
-                        <div className="mt-1 truncate text-slate-500">{mainSub}</div>
-                    </div>
-                </div>
-
-                {/* 4. 上岸计划对话 */}
-                <div className="space-y-2 pt-1 border-t border-slate-100">
-                    <SectionTitle label="上岸计划对话" />
-                    <ApiConnectionPicker
-                        value={jobApi}
-                        onChange={setJobApi}
-                        followLabel="跟随聊天主 API"
-                        followSub={mainSub}
-                        compact
-                        hint={null}
-                    />
+        <Modal isOpen title="角色 API" onClose={onClose}>
+            <div className="space-y-3 text-slate-800">
+                <p className="text-sm font-bold break-words">{char.name}</p>
+                {slots.map(({ field, title, follow }) => {
+                    const open = expanded === field;
+                    const isJob = field === 'jobHuntApiOverride';
+                    const fallback = isJob && char.dialogueApi ? char.dialogueApi : apiConfig;
+                    const api = char[field];
+                    return (
+                        <section key={field} className="rounded-2xl border border-slate-100">
+                            <button type="button" aria-expanded={open}
+                                className="w-full flex items-center gap-3 rounded-2xl px-3 py-3 text-left hover:bg-slate-50 focus-visible:ring-2 focus-visible:ring-primary-text"
+                                onClick={() => setExpanded(open ? undefined : field)}>
+                                <span className="flex-1 min-w-0">
+                                    <span className="block text-sm font-semibold">{title}</span>
+                                    <span className="block mt-1 text-xs text-slate-500 break-all">
+                                        {!api && <span className="mr-2 text-primary-text">{follow}</span>}
+                                        {describeDialogueApi(api ?? fallback, apiPresets)}
+                                    </span>
+                                </span>
+                                <CaretDown size={16} aria-hidden="true" className={`shrink-0 text-slate-500 transition-transform ${open ? 'rotate-180' : ''}`} />
+                            </button>
+                            {open && (
+                                <div className="px-3 pb-3">
+                                    <ApiSlotEditor
+                                        slotName="角色独立"
+                                        value={api}
+                                        onCommit={next => isJob
+                                            ? updateCharacter(char.id, { jobHuntApiOverride: next }, { jobHuntApiOverride: api })
+                                            : updateCharacter(char.id, { dialogueApi: next, chatApiOverride: undefined }, { dialogueApi: api })}
+                                        followButtonLabel={follow}
+                                        followSummary={describeDialogueApi(fallback, apiPresets)}
+                                        meta={{ appId: isJob ? 'jobHunt' : 'message', appName: isJob ? '上岸计划' : '消息', charId: char.id, charName: char.name }}
+                                    />
+                                </div>
+                            )}
+                        </section>
+                    );
+                })}
+                <div className="flex items-center justify-between gap-3 rounded-2xl bg-slate-50 px-3 py-3">
+                    <span className="text-sm font-semibold">阅读热点时同时看配图</span>
+                    <Switch checked={!!char.hotNewsImagesToAI} disabled={savingNews} onChange={changeNewsImages} aria-label="阅读热点时同时看配图" />
                 </div>
             </div>
         </Modal>
     );
-};
-
-export default CharApiHubModal;
+}

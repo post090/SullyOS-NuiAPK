@@ -50,8 +50,8 @@ function CatalogDetail({entry,onClose,onReceive}:{entry:BeautyCatalogEntry;onClo
     <header><button disabled={busy} aria-label="返回装扮库" onClick={onClose}>‹</button><span>装扮预览</span><span className="wardrobe-detail-label">公开作品</span></header>
     <div className="wardrobe-detail-scroll">
       <div className="wardrobe-detail-stage">{pack?<BeautyPresetPreview data={pack}/>:<><img className="catalog-detail-cover" src={BEAUTY_CATALOG_URL+'/'+entry.cover} alt={entry.metadata.name+'封面'}/><button className="catalog-preview-button" disabled={busy} onClick={()=>void run(async()=>setPack(await loadCatalogPreview(entry)))}>交互预览</button></>}</div>
-      <div className="wardrobe-detail-info"><h2>{terms.metadata.name}</h2><p>作者 · {terms.metadata.credit}</p>
-        <p>{terms.metadata.allowRemix?'允许二改':'禁止二改'} · {terms.metadata.allowRedistribute?'允许二次传播':'禁止二次传播'}</p>
+      <div className="wardrobe-detail-info"><h2>{terms.metadata.name}</h2><p>作者&ensp;{terms.metadata.credit}</p>
+        <p>{terms.metadata.allowRemix?'允许二改':'禁止二改'}&ensp;{terms.metadata.allowRedistribute?'允许二次传播':'禁止二次传播'}</p>
         <p className="wardrobe-message">{terms.metadata.message}</p><p>Repo：{terms.metadata.platforms.join('、')}{terms.metadata.contact&&' · '+terms.metadata.contact}</p>
         <p>导出版本：{terms.metadata.exportVersion}</p><p>{terms.metadata.bugFeedback==='welcome'?'欢迎反馈 Bug':'Bug 请自行修复处理'}</p>
         <label className="catalog-accept"><Checkbox className={BEAUTY_CHECKBOX_CLASS} disabled={busy} checked={accepted} onChange={next=>setAccepted(next)}/>我已阅读作者的使用规范</label>

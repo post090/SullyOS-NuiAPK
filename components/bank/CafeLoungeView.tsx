@@ -379,9 +379,9 @@ export default function CafeLoungeView({
                         <h1>{theme.title}</h1>
                         <p className="cafe-showcase-ribbon">
                             <span>✿ {shop.shopName}</span>
-                            <span>·</span>
+                            <span>&ensp;</span>
                             <span>Lv.{rank.level} {rank.title}</span>
-                            <span>·</span>
+                            <span>&ensp;</span>
                             <span>{todayWeather} ✿</span>
                         </p>
                     </header>
@@ -443,7 +443,7 @@ export default function CafeLoungeView({
                                 )}
                             </button>
                             <figcaption className="cafe-bean-badge">
-                                {duty?.name || studio.companionName || '三花团'} · 值班中
+                                {duty?.name || studio.companionName || '三花团'}&ensp;值班中
                             </figcaption>
                         </figure>
                     </div>
@@ -491,7 +491,7 @@ export default function CafeLoungeView({
                             return (
                                 <article key={order.id} className="cafe-order-detail">
                                     <small className="cafe-kicker">
-                                        {order.seatLabel}　·　{order.hintLabel}
+                                        {order.seatLabel}　&ensp;　{order.hintLabel}
                                     </small>
                                     <div className="cafe-row">
                                         <h2>{order.guestName}</h2>
@@ -519,7 +519,7 @@ export default function CafeLoungeView({
                                     </p>
                                     {order.fulfilled ? (
                                         <small>
-                                            {order.servedName} · +{order.rewardAp} 甜点币
+                                            {order.servedName}&ensp;+{order.rewardAp} 甜点币
                                         </small>
                                     ) : (
                                         <>
@@ -587,7 +587,7 @@ export default function CafeLoungeView({
                                 </div>
                                 <div className="cafe-journal-meta">
                                     <span className="cafe-journal-kicker">
-                                        MOCHI SHIFT DIARY · {MOOD_LABELS[shift.mood]}
+                                        MOCHI SHIFT DIARY&ensp;{MOOD_LABELS[shift.mood]}
                                     </span>
                                     <strong>团子值班手记</strong>
                                 </div>
@@ -615,7 +615,7 @@ export default function CafeLoungeView({
                                 <p>
                                     今日值班：<strong>{shiftView.actorA.name}</strong> ＆{' '}
                                     <strong>{shiftView.actorB.name}</strong>
-                                    <span className="cafe-byline-dot">·</span>
+                                    <span className="cafe-byline-dot">&ensp;</span>
                                     <span>{pairRelLabel}</span>
                                 </p>
                             </div>
@@ -694,13 +694,13 @@ export default function CafeLoungeView({
 
                             {pastShifts.length > 0 && (
                                 <details className="cafe-past-shifts">
-                                    <summary>翻阅往期值班手记 · {pastShifts.length} 篇</summary>
+                                    <summary>翻阅往期值班手记&ensp;{pastShifts.length} 篇</summary>
                                     <div className="cafe-past-list">
                                         {pastShifts.map((z) => (
                                             <article key={z.id} className="cafe-past-item">
                                                 <div className="cafe-row">
                                                     <small className="cafe-kicker">
-                                                        {z.dateStr} · {MOOD_LABELS[z.shift!.mood]}
+                                                        {z.dateStr}&ensp;{MOOD_LABELS[z.shift!.mood]}
                                                     </small>
                                                     <div className="cafe-row">
                                                         {onStar && (
@@ -789,7 +789,7 @@ export default function CafeLoungeView({
                                             <div>
                                                 <dt>今日排演剧目档位</dt>
                                                 <dd>
-                                                    {MOOD_LABELS[shift.mood]} · 结余 {prepSurplusPct}%
+                                                    {MOOD_LABELS[shift.mood]}&ensp;结余 {prepSurplusPct}%
                                                 </dd>
                                             </div>
                                         </dl>
@@ -811,7 +811,7 @@ export default function CafeLoungeView({
                     <div className="cafe-guestbook-banner">
                         <div>
                             <small className="cafe-kicker">
-                                💬 门廊留言簿 · 客人情报志
+                                💬 门廊留言簿&ensp;客人情报志
                                 {guestbook.length > 0 ? ` · 共 ${guestbook.length} 条` : ''}
                             </small>
                             <h2>门廊留言簿</h2>
@@ -857,7 +857,7 @@ export default function CafeLoungeView({
                                         ‹ 上一页
                                     </button>
                                     <span>
-                                        第 {safeGbPage + 1} / {totalGbPages} 页 · 共 {guestbook.length} 条
+                                        第 {safeGbPage + 1} / {totalGbPages} 页，共 {guestbook.length} 条
                                     </span>
                                     <button
                                         type="button"

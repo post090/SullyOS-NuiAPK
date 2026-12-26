@@ -2,13 +2,14 @@ import type { APIConfig, Message, StoryTheaterArchive, StoryTheaterEntry } from 
 import type { ApiCallMeta } from './apiCallLog';
 import { getCharNameById } from './charNameRegistry';
 import { DB, openDB } from './db';
+import { editSettings } from './settingsEdit';
 import { getMemoryPalaceHighWaterMark } from './memoryPalace/pipeline';
 import type { VectorBatchCommit } from './memoryPalace/vectorStore';
 import { vecForStorage } from './memoryPalace/db';
 import { notifyStoryVectorsSaved } from './storyTheaterVectorMemory';
 import { extractContent, safeFetchJson } from './safeApi';
 import { isOutputLimitReason, readFinishReason } from './outputLimit';
-import { describeStoryApiError, isStoryTheaterFloor, storyTheaterThreadId, makeStoryTheaterId, selectStoryArchiveBatch } from './storyTheater';
+import { normalizeStoryTheater, describeStoryApiError, isStoryTheaterFloor, storyTheaterThreadId, makeStoryTheaterId, selectStoryArchiveBatch } from './storyTheater';
 import { deleteStoryFloors } from './storyTheaterDeletion';
 import { hasSummaryReasoningLeak } from './summaryReasoning';
 import { storyArchiveRecipientIds, storySummaryBoxes } from './storySummaryBoxes';
@@ -358,7 +359,24 @@ export function describeStoryMessageFloorActions(
  * Saves non-archive fields of a StoryTheaterEntry while preserving the persisted `archives` list
  * if the entry already exists, so form/preset saves never clobber boxes committed in the background.
  */
-export async function saveStoryTheaterPreservingArchives(next: StoryTheaterEntry): Promise<StoryTheaterEntry> {
+function mergeStoryEdits(base: StoryTheaterEntry, draft: StoryTheaterEntry, stored?: StoryTheaterEntry) {
+    if (!stored) throw new Error('这条剧情已被删除，草稿未保存');
+    const current = normalizeStoryTheater(stored);
+    const initial = normalizeStoryTheater(base);
+    if (current.writesToCharacterMemory !== initial.writesToCharacterMemory) {
+        throw new Error('剧情的记忆方式已变化，请重新打开核对');
+    }
+    const { patch, conflicts } = editSettings(initial, normalizeStoryTheater(draft), current);
+    const managed: (keyof StoryTheaterEntry)[] = ['branch', 'archives', 'pendingArchiveReview', 'updatedAt'];
+    if (conflicts.some(key => !managed.includes(key))) throw new Error('同一项剧情设置已在别处修改，请重新打开核对');
+    for (const key of managed) delete patch[key];
+    if ('presetOverride' in patch && !('presetId' in patch) && base.presetId !== current.presetId) {
+        throw new Error('剧情预设已切换，请重新打开核对');
+    }
+    return normalizeStoryTheater({ ...current, ...patch, updatedAt: Math.max(current.updatedAt, draft.updatedAt) });
+}
+
+export async function saveStoryTheaterPreservingArchives(next: StoryTheaterEntry, base?: StoryTheaterEntry): Promise<StoryTheaterEntry> {
     const db = await openDB();
     return new Promise<StoryTheaterEntry>((resolve, reject) => {
         const tx = db.transaction('story_theaters', 'readwrite');
@@ -372,6 +390,7 @@ export async function saveStoryTheaterPreservingArchives(next: StoryTheaterEntry
         readReq.onsuccess = () => {
             try {
                 const existing = readReq.result as StoryTheaterEntry | undefined;
+                if (base) next = mergeStoryEdits(base, next, existing);
                 if ((existing?.branch || next.branch) && next.writesToCharacterMemory) {
                     throw new Error('虚构剧情分支不能改为真实时间陪伴');
                 }
@@ -760,7 +779,7 @@ export async function truncateStoryTheaterFrom(
                 updatedEntry = await saveStoryTheaterPreservingArchives({
                     ...updatedEntry,
                     updatedAt: Date.now(),
-                });
+                }, updatedEntry);
             }
         }
         return {
@@ -774,13 +793,14 @@ export async function truncateStoryTheaterFrom(
 }
 
 /** Manual archiving includes the newest completed reply, with no automatic keep window. */
-export async function archiveStoryManually(draft: StoryTheaterEntry, api: Pick<APIConfig, 'baseUrl' | 'apiKey' | 'model'>): Promise<StoryTheaterEntry> {
+export async function archiveStoryManually(draft: StoryTheaterEntry, api: Pick<APIConfig, 'baseUrl' | 'apiKey' | 'model'>, base?: StoryTheaterEntry): Promise<StoryTheaterEntry> {
     if (draft.writesToCharacterMemory) throw new Error('手动总结只用于虚构剧场');
     const release = acquireArchiveLock(draft.id, `manual:${draft.id}`, '正在总结，请稍候');
     try {
         const threadId = storyTheaterThreadId(draft.id);
         const pendingRows = (rows: Message[]) => storyRows(rows, threadId).filter(row => !row.metadata?.theaterArchived);
         const original = (await DB.getStoryTheaters()).find(item => item.id === draft.id);
+        if (base) draft = mergeStoryEdits(base, draft, original);
         if (!original || original.writesToCharacterMemory) throw new Error('请先保存虚构剧情');
         if (draft.archiveReviewEnabled || original.archiveReviewEnabled || original.pendingArchiveReview) throw new Error('请先生成并确认本剧情的归档草稿');
         const history = storyRows(await DB.getMessagesByCharId(threadId, true), threadId);

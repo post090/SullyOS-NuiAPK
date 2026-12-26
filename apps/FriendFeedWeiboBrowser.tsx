@@ -33,7 +33,7 @@ export default function FriendFeedWeiboBrowser({post,theme,user,onConnect}:{post
         <WeiboPostCard source={post} theme={theme} user={user} onComment={()=>commentSection.current?.scrollIntoView?.({block:'start'})}/>
         <section ref={commentSection} className="ff-detail-discussion ff-original-comments" aria-label="微博原评论"><h2>微博原评论 <small>{comments.length}</small></h2>
             {comments.map(c=><article key={c.id} className="ff-detail-comment"><FriendFeedAvatar name={c.authorName}/><div><button className="ff-setting-link" onClick={()=>openWeiboOriginalProfile(c.authorId)}>{c.authorName}</button>
-                {c.parentId&&<small> · 楼中楼回复</small>}<p>{c.text}</p><time>{new Date(c.createdAt).toLocaleString('zh-CN')}</time></div></article>)}
+                {c.parentId&&<small>&ensp;楼中楼回复</small>}<p>{c.text}</p><time>{new Date(c.createdAt).toLocaleString('zh-CN')}</time></div></article>)}
         </section>
         {busy&&<p role="status">正在读取微博原评论…</p>}{error&&<p role="alert">{error}</p>}
         {loaded&&!comments.length&&<p>微博本次返回 0 条可见评论。</p>}

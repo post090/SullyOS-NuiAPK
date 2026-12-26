@@ -584,14 +584,14 @@ const MemoApp: React.FC = () => {
             <div className="flex items-center px-4 py-2">
                 <div className="flex items-center gap-2 w-full">
                     {mode === 'detail' ? (
-                        <button
+                        <button aria-label="返回"
                             onClick={handleBack}
                             className="p-2 -ml-2 rounded-full hover:bg-black/5 active:scale-90 transition-transform"
                         >
                             <ArrowLeft size={22} weight="bold" className="text-stone-700" />
                         </button>
                     ) : (
-                        <button
+                        <button aria-label="返回"
                             onClick={closeApp}
                             className="p-2 -ml-2 rounded-full hover:bg-black/5 active:scale-90 transition-transform"
                         >

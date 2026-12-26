@@ -58,7 +58,7 @@ export default function MemoryMaintenancePanel({ config, update, char, userName,
         finally { running.delete(char.id); setBusy(false); }
     };
     return <details style={{ marginTop: 24, fontSize: 12, color: '#64748b' }}>
-        <summary style={{ cursor: 'pointer' }}>低频维护 · API 有频率限制时使用</summary>
+        <summary style={{ cursor: 'pointer' }}>低频维护&ensp;API 有频率限制时使用</summary>
         <div style={{ padding: 12, background: '#f8fafc', borderRadius: 12, marginTop: 8 }}>
             <label style={{ display: 'flex', alignItems: 'center', gap: 8 }}><Switch size="sm" checked={config.manualMaintenance === true} disabled={busy}
                 onChange={next => update({ manualMaintenance: next })} />手动分步维护（所有角色）</label>
@@ -71,7 +71,7 @@ export default function MemoryMaintenancePanel({ config, update, char, userName,
         </div>
         {open && char && <div role="dialog" aria-modal="true" aria-label="低频维护" style={{ position: 'fixed', inset: 0, zIndex: 200, background: '#0008', display: 'grid', placeItems: 'center', padding: 24 }}>
             <div style={{ background: 'white', color: '#334155', padding: 24, borderRadius: 20, maxWidth: 360, width: '100%' }}>
-                <h3>{char.name} · {labels[step]}</h3>
+                <h3>{char.name}&ensp;{labels[step]}</h3>
                 <p>提取记忆 → 逐盒压缩 → 整理门牌。每次点击仅推进当前步骤，完成后停下等待。认知消化仍可在原入口单独手动运行。</p>
                 <p role="status" style={{ whiteSpace: 'pre-wrap' }}>{message || '准备好后点击下一步。关闭弹窗会保留步骤。'}</p>
                 <div style={{ display: 'flex', gap: 12 }}>

@@ -165,7 +165,7 @@ const WhiteboxSoundEditor: React.FC<Props> = ({ sound, onChangeSound, showBind =
 
             {/* 内置音效 */}
             <div>
-                <div className="mb-2 text-[11px] font-bold text-slate-500">内置音效 <span className="font-normal text-slate-400">· 点一下试听并选用</span></div>
+                <div className="mb-2 text-[11px] font-bold text-slate-500">内置音效 <span className="font-normal text-slate-400">&ensp;点一下试听并选用</span></div>
                 <div className="flex flex-wrap gap-1.5">
                     {Object.entries(BUILTIN_SOUNDS).map(([key, s]) => (
                         <button key={key} onClick={() => pickBuiltin(key)} className={chipCls(isBuiltin && src === key)}>
@@ -177,7 +177,7 @@ const WhiteboxSoundEditor: React.FC<Props> = ({ sound, onChangeSound, showBind =
 
             {/* 上传 / URL */}
             <div>
-                <div className="mb-2 text-[11px] font-bold text-slate-500">自定义 <span className="font-normal text-slate-400">· 上传音频（≤200KB）或填直链</span></div>
+                <div className="mb-2 text-[11px] font-bold text-slate-500">自定义 <span className="font-normal text-slate-400">&ensp;上传音频（≤200KB）或填直链</span></div>
                 <div className="flex flex-wrap items-center gap-2">
                     <input ref={fileRef} type="file" accept={AUDIO_PICKER_ACCEPT} className="hidden" onChange={handleUpload} />
                     <button
@@ -285,7 +285,7 @@ const WhiteboxSoundEditor: React.FC<Props> = ({ sound, onChangeSound, showBind =
             <div className="flex items-center gap-2">
                 <button onClick={handleShareImport} className="rounded-lg px-2.5 py-1 text-[10px] font-semibold text-slate-400 hover:bg-slate-100 hover:text-slate-600">导入分享码</button>
                 <button onClick={handleShareExport} disabled={!sound} className={`rounded-lg px-2.5 py-1 text-[10px] font-semibold ${sound ? 'text-slate-400 hover:bg-slate-100 hover:text-slate-600' : 'text-slate-300'}`}>导出分享码</button>
-                <span className="ml-auto text-[10px] text-slate-300">SULLYSND1 · 单独分享提示音</span>
+                <span className="ml-auto text-[10px] text-slate-300">SULLYSND1&ensp;单独分享提示音</span>
             </div>
             {importDraft !== null && (
                 <div className="flex items-center gap-1.5">

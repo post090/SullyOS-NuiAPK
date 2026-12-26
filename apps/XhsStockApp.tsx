@@ -267,7 +267,7 @@ const XhsStockApp: React.FC = () => {
                     {view === 'list' && loadState === 'ready' && <span className="text-xs text-slate-400 ml-2 font-mono">{images.length}</span>}
                     <div className="flex-1" />
                     {view === 'list' && (
-                        <button
+                        <button aria-label="添加图片"
                             onClick={() => { setView('add'); trackEvent('打开囤图添加表单'); }}
                             className="w-9 h-9 rounded-full bg-red-500 text-white flex items-center justify-center shadow-md active:scale-90 transition-transform"
                         >

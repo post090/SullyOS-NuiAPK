@@ -103,7 +103,7 @@ export default function StoryReviewPanel({ entry, draft, onClose }: Props) {
         <header className="story-safe-header shrink-0 border-b border-slate-200">
             <div className="h-16 flex items-center gap-3 px-3">
                 <button type="button" disabled={busy} aria-label="保存草稿并返回" className="w-11 h-11 grid place-items-center" onClick={() => void finish('back')}><ArrowLeft size={20} /></button>
-                <div className="min-w-0 flex-1"><h2 className="text-base font-semibold">归档前确认</h2><p className="text-xs text-slate-500 truncate">{entry.branch?.name || entry.title} · {draft.messageCount} 层原文</p></div>
+                <div className="min-w-0 flex-1"><h2 className="text-base font-semibold">归档前确认</h2><p className="text-xs text-slate-500 truncate">{entry.branch?.name || entry.title}&ensp;{draft.messageCount} 层原文</p></div>
                 <button type="button" disabled={busy} onClick={() => void finish('discard')} className="p-2 text-xs text-slate-600">放弃草稿</button>
             </div>
         </header>

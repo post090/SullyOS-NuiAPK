@@ -279,7 +279,7 @@ export default function PostcardView({card,characters:roster,album,preview,notif
     }
     return <article className="pet-postcard" data-card={key}>
         <div ref={host} hidden={flipped}/>{failed&&<p role="status">这张明信片暂时无法绘制</p>}
-        {flipped&&<p className="pet-card-back">{intro}<br/>{note&&<>{note}<br/></>}随信附上 · {spot.souvenir}</p>}
+        {flipped&&<p className="pet-card-back">{intro}<br/>{note&&<>{note}<br/></>}随信附上&ensp;{spot.souvenir}</p>}
         <div className="pet-paper-buttons"><button type="button" onClick={()=>flip(!flipped)}>{flipped?'看正面':'翻面'}</button>
         <button type="button" disabled={!ready||saving} onClick={exportCard}>导出 PNG</button>
 </div>

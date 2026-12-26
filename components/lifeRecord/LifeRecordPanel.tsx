@@ -858,7 +858,7 @@ const LifeRecordPanel: React.FC<LifeRecordPanelProps> = ({
     if (!loaded) {
         return (
             <div className="py-16 text-center text-xs" style={{ color: 'var(--lf-muted)' }}>
-                {loadFailed ? <button type="button" onClick={loadDiary}>生活记录读取失败 · 点此重试</button> : '✦ 正在翻开手账页… ✦'}
+                {loadFailed ? <button type="button" onClick={loadDiary}>生活记录读取失败&ensp;点此重试</button> : '✦ 正在翻开手账页… ✦'}
             </div>
         );
     }
@@ -897,7 +897,7 @@ const LifeRecordPanel: React.FC<LifeRecordPanelProps> = ({
                 className="px-2.5 py-0.5 rounded-full text-[10.5px] font-semibold lf-btn-brass"
                 title="自选首页置顶主卡"
             >
-                置顶 · {effectiveHeroLabel} ▾
+                置顶&ensp;{effectiveHeroLabel} ▾
             </button>
         ) : null;
 
@@ -1152,8 +1152,8 @@ const LifeRecordPanel: React.FC<LifeRecordPanelProps> = ({
                     {futureDay && tab !== 'todo' ? (
                         <div className="space-y-3">
                             {tab === 'overview' && !hiddenModules.includes('todo') && renderCeremonialTodoCard(false)}
-                            {tab === 'med' && duePlans.map(({ plan }) => <div key={plan.id}>{plan.time} · {plan.name}</div>)}
-                            <button type="button" disabled className="w-full rounded-xl py-3 text-xs lf-btn-brass opacity-60">待记录 · 当天可填写</button>
+                            {tab === 'med' && duePlans.map(({ plan }) => <div key={plan.id}>{plan.time}&ensp;{plan.name}</div>)}
+                            <button type="button" disabled className="w-full rounded-xl py-3 text-xs lf-btn-brass opacity-60">待记录&ensp;当天可填写</button>
                         </div>
                     ) : <>
                     {/* ═════════ 分册 0：今日（默认置顶仪式感待办手账，支持用户自选任意置顶主卡，药盒/待办/账本各自独立） ═════════ */}
@@ -1846,7 +1846,7 @@ const LifeRecordPanel: React.FC<LifeRecordPanelProps> = ({
                                         onClick={() => void changePeriod(recordDate, periodStatus.inPeriod ? 'end' : 'start', true)}
                                         className="px-6 py-2.5 text-xs font-bold lf-btn-primary"
                                     >
-                                        {recordDateLabel} · 记录{periodStatus.inPeriod ? '结束' : '开始'}
+                                        {recordDateLabel}&ensp;记录{periodStatus.inPeriod ? '结束' : '开始'}
                                     </button>
                                     <button
                                             type="button"
@@ -1996,7 +1996,7 @@ const LifeRecordPanel: React.FC<LifeRecordPanelProps> = ({
                                 ))}
 
                                 <div className="space-y-2.5 pt-1" ref={planForm}>
-                                    {editingPlan && <div className="text-xs font-bold" style={{ color: 'var(--lf-crimson)' }}>编辑计划 · {editingPlan.name}</div>}
+                                    {editingPlan && <div className="text-xs font-bold" style={{ color: 'var(--lf-crimson)' }}>编辑计划&ensp;{editingPlan.name}</div>}
                                     <div className="flex gap-1.5">
                                         {([['longterm', '长期常服'], ['course', '短期疗程']] as const).map(([k, label]) => (
                                             <button
@@ -2091,7 +2091,7 @@ const LifeRecordPanel: React.FC<LifeRecordPanelProps> = ({
                                 </div>
 
                                 <p className="text-xs" style={{ color: 'var(--lf-muted)' }}>
-                                    当日收入 {currency}{formatMoney(dayIncome)} · 结余 {currency}{formatMoney(dayIncome - dayTotal)} · 与存钱罐实时同步
+                                    当日收入 {currency}{formatMoney(dayIncome)}&ensp;结余 {currency}{formatMoney(dayIncome - dayTotal)}&ensp;与存钱罐实时同步
                                 </p>
 
                                 <div role="radiogroup" aria-label="生活记录收支类型" className="flex items-center gap-1.5 pt-1">
@@ -2184,7 +2184,7 @@ const LifeRecordPanel: React.FC<LifeRecordPanelProps> = ({
                 <div className="flex items-center justify-center gap-2" style={{ color: 'var(--lf-rose)' }}>
                     <BotanicalSprig />
                     <span className="text-[10.5px]" style={{ color: 'var(--lf-muted)' }}>
-                        点便签栏「＋」可自建任意日常页签 · 长按便签可收起
+                        点便签栏「＋」可自建任意日常页签&ensp;长按便签可收起
                     </span>
                     <BotanicalSprig flip />
                 </div>
@@ -2195,7 +2195,7 @@ const LifeRecordPanel: React.FC<LifeRecordPanelProps> = ({
                         className="text-[11px] font-semibold underline underline-offset-2"
                         style={{ color: 'var(--lf-crimson)' }}
                     >
-                        已收起 {hiddenBuiltin.length} 枚便签 · 点击恢复
+                        已收起 {hiddenBuiltin.length} 枚便签&ensp;点击恢复
                     </button>
                 )}
             </footer>
@@ -2221,7 +2221,7 @@ const LifeRecordPanel: React.FC<LifeRecordPanelProps> = ({
                         <span aria-hidden className="lf-washi-tape" />
                         <div>
                             <h3 className="text-sm font-bold" style={{ color: 'var(--lf-ink)' }}>{fmtCN(periodBackfillDay)}</h3>
-                            <p className="text-xs mt-0.5" style={{ color: 'var(--lf-muted)' }}>当前记录 · {editingBoundaries.length ? editingBoundaries.map(r => r.kind === 'start' ? '开始' : '结束').join('、') : '未记录'}</p>
+                            <p className="text-xs mt-0.5" style={{ color: 'var(--lf-muted)' }}>当前记录&ensp;{editingBoundaries.length ? editingBoundaries.map(r => r.kind === 'start' ? '开始' : '结束').join('、') : '未记录'}</p>
                         </div>
                         <label className="block text-xs">要更正的日期 <input type="date" max={today} value={periodBackfillDay}
                             onChange={e => { if (isRecordableLifeDate(e.target.value)) setPeriodBackfillDay(e.target.value); }} /></label>

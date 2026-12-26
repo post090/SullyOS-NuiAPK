@@ -86,7 +86,7 @@ export function BeautyRepoDialog({ share, onClose }: { share: BeautyShare; onClo
     finally { setBusy(false); }
   };
   return createPortal(<dialog ref={dialog} className="beauty-repo-dialog" onCancel={e => { e.preventDefault(); if (!busy) onClose(); }} aria-labelledby="beauty-repo-title">
-    <div className="beauty-repo-paper"><header><span>SULLY · 给作者的小纸条</span><button disabled={busy} onClick={onClose} aria-label="关闭 Repo">×</button></header>
+    <div className="beauty-repo-paper"><header><span>SULLY&ensp;给作者的小纸条</span><button disabled={busy} onClick={onClose} aria-label="关闭 Repo">×</button></header>
       <p className="beauty-repo-eyebrow">{share.metadata.credit} 的作品</p><h2 id="beauty-repo-title">{mode === 'done' ? '心意，已收到。' : mode === 'write' ? '让 Sully 帮你转达' : '喜欢的话，告诉作者吧。'}</h2>
       <p className="beauty-repo-work">{share.metadata.name}</p>
       {mode === 'invitation' && <><p>{repoStatus === 'submitted' ? '管理员已收到你的小纸条，谢谢你愿意把感受告诉作者。' : '喜欢这份美化的话，可以留下一点使用感受。不着急，什么时候想说都可以。'}</p><div className="beauty-repo-choices"><button className="primary" onClick={() => setMode('write')}>{repoStatus ? '再留一点感受 · 请 Sully 转达' : '写一份 Repo · 请 Sully 转达'}</button><button onClick={() => setMode('platform')}>自己去作者的平台 Repo</button></div><button className="quiet" onClick={onClose}>先收好，以后再说</button></>}

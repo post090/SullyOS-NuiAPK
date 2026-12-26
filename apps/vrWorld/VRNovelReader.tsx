@@ -437,7 +437,7 @@ export const VRNovelReader: React.FC<{
 
             {peek && (
                 <div className="px-4 py-1.5 shrink-0 text-[11px] text-center" style={{ background: `${theme.accent}1a`, color: theme.accent }}>
-                    正在查看批注位置 · 不会改动你的书签
+                    正在查看批注位置&ensp;不会改动你的书签
                 </div>
             )}
 
@@ -509,7 +509,7 @@ export const VRNovelReader: React.FC<{
                 <div className="flex items-center justify-center gap-4 px-5 py-2 shrink-0" style={{ background: theme.paper, borderTop: `1px solid ${theme.accent}22`, paddingBottom: vrBottomPad('0.5rem') }}>
                     <button onClick={() => { setWinStart(0); setWinEnd(Math.min(total, 30)); setTopSeg(0); if (scrollRef.current) scrollRef.current.scrollTop = 0; }}
                         className="text-[11px] font-semibold" style={{ color: theme.accent }}>↑ 从头</button>
-                    <span className="text-[10px]" style={{ color: theme.sub }}>滚动阅读 · 自动记录位置</span>
+                    <span className="text-[10px]" style={{ color: theme.sub }}>滚动阅读，自动保存进度</span>
                 </div>
             )}
             {overlays}

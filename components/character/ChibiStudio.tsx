@@ -166,7 +166,7 @@ export const ChibiShelfPanel: React.FC<{ charId: string; onOpen: () => void }> =
                         style={{ top: sp.top, left: sp.left, fontSize: sp.s, animation: `chibistudio-twinkle 2.6s ease-in-out ${sp.d} infinite` }}>✦</span>
                 ))}
                 <div className="relative px-4 pt-4 pb-1 flex items-baseline gap-2">
-                    <span className="font-serif text-[15px] font-bold text-white tracking-wide">QQ捏人 · 手办柜</span>
+                    <span className="font-serif text-[15px] font-bold text-white tracking-wide">QQ捏人&ensp;手办柜</span>
                     <span className="text-[11px] tracking-[3px] text-indigo-300/60 font-medium">FIGURE STUDIO</span>
                     <span className="ml-auto text-[11px] text-indigo-200/50">{dressed}/3 已上架</span>
                 </div>
@@ -376,7 +376,7 @@ const ChibiStudio: React.FC<{ charId: string; onClose: () => void }> = ({ charId
             <div className="fixed inset-0 z-[70] flex flex-col bg-black" data-statusbar-tone="light">
                 <div className="flex items-center gap-2 px-4 pb-2 shrink-0 text-white"
                     style={{ background: 'linear-gradient(180deg,#241b3f 0%,#120d24 100%)', paddingTop: STUDIO_TOP }}>
-                    <button onClick={() => setEditing(null)} className="p-1.5 -ml-1.5 rounded-full active:bg-white/10"><CaretLeft size={20} weight="bold" /></button>
+                    <button aria-label="返回" onClick={() => setEditing(null)} className="p-1.5 -ml-1.5 rounded-full active:bg-white/10"><CaretLeft size={20} weight="bold" /></button>
                     <span className="text-[14px] font-bold">捏 {char.name} 的{slotMeta.label}形象</span>
                 </div>
                 <div className="flex-1 min-h-0">
@@ -403,9 +403,9 @@ const ChibiStudio: React.FC<{ charId: string; onClose: () => void }> = ({ charId
             {/* 顶栏 */}
             <div className="shrink-0 px-5 pb-3" style={{ paddingTop: STUDIO_TOP }}>
                 <div className="flex items-center gap-2 pt-2">
-                    <button onClick={onClose} className="p-2 -ml-2 rounded-full text-indigo-100 active:bg-white/10"><CaretLeft size={20} weight="bold" /></button>
+                    <button aria-label="返回" onClick={onClose} className="p-2 -ml-2 rounded-full text-indigo-100 active:bg-white/10"><CaretLeft size={20} weight="bold" /></button>
                     <div>
-                        <h2 className="font-serif text-lg font-bold text-white tracking-wide leading-tight">QQ捏人 · 手办柜</h2>
+                        <h2 className="font-serif text-lg font-bold text-white tracking-wide leading-tight">QQ捏人&ensp;手办柜</h2>
                         <p className="text-[11px] tracking-[3px] text-indigo-300/60">FIGURE STUDIO</p>
                     </div>
                     <div className="ml-auto flex items-center gap-2 rounded-full pl-1 pr-3 py-1 border border-white/15 bg-white/5">
@@ -453,7 +453,7 @@ const ChibiStudio: React.FC<{ charId: string; onClose: () => void }> = ({ charId
                             onClick={e => e.stopPropagation()}>
                             <div className="flex items-center mb-2">
                                 <span className="text-[14px] font-bold text-white">以「{meta.label}」这只为准？</span>
-                                <button onClick={() => !syncing && setSyncConfirm(null)} className="ml-auto p-1 text-indigo-300/60"><X size={18} /></button>
+                                <button aria-label="取消同步" onClick={() => !syncing && setSyncConfirm(null)} className="ml-auto p-1 text-indigo-300/60"><X size={18} /></button>
                             </div>
                             <p className="text-[11px] text-indigo-200/60 leading-relaxed mb-4">
                                 小小窝、彼方、特别时光三处会全部换成这套造型，另外两处现在的手办会被替换掉。

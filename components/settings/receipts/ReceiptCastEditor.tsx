@@ -95,6 +95,6 @@ export function ReceiptCastEditor({ owners, cast, step, setStep, onApply }: {
             </section>)}
         </>}
     </div><footer>{step === 'members'
-        ? <button className="feeding-primary" disabled={!selected.length} onClick={() => setStep('looks')}>选好了，挑形象 · {selected.length}/5</button>
+        ? <button className="feeding-primary" disabled={!selected.length} onClick={() => setStep('looks')}>选好了，挑形象&ensp;{selected.length}/5</button>
         : <button className="feeding-primary" disabled={!!missing.length || !selected.length} onClick={() => onApply(selected.map(p => ({ id:p.id, name:p.name, look:chosen(p)! })))}>加入小票合影</button>}</footer></>;
 }

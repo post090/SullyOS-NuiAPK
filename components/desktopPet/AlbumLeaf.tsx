@@ -162,7 +162,7 @@ export default function AlbumLeaf({
             <span aria-live="polite">{page+1} <i>/</i> {total}</span>
             <button type="button" aria-label="下一张" onClick={()=>step(1)}><CaretRight weight="bold"/></button>
         </div>}
-        {editable&&writing&&<button type="button" className="ta-narrate" onClick={cancel}>正在写信 · 停止</button>}
+        {editable&&writing&&<button type="button" className="ta-narrate" onClick={cancel}>正在写信&ensp;停止</button>}
         {editable&&!writing&&missing&&<button type="button" className="ta-narrate" onClick={()=>compose(missing)}>
             <EnvelopeSimple weight="duotone" size={19}/>{missing==='both'?'补写寄语和见闻':missing==='note'?'补写寄语':'补写见闻'}
         </button>}

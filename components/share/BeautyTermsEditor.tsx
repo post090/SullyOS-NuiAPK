@@ -30,7 +30,7 @@ export default function BeautyTermsEditor({items,session,onClose,onDone}:{items:
         {editMessage&&<textarea aria-label="作者留言与补充约定" rows={4} maxLength={2000} value={message} onChange={e=>setMessage(e.target.value)}/>}
       </fieldset>
       <p>公开展示授权保持各作品原设置。已领取的用户需要检查更新并确认新协议，本机旧副本不会被远程改写。</p>
-      <ul>{items.map(item=><li key={item.id}>{item.metadata.name}{results[item.id]&&<span role="status"> · {results[item.id].message}</span>}</li>)}</ul>
+      <ul>{items.map(item=><li key={item.id}>{item.metadata.name}{results[item.id]&&<span role="status">&ensp;{results[item.id].message}</span>}</li>)}</ul>
       {error&&<p role="alert">{error}</p>}
     </div>
     <footer><button disabled={busy} onClick={onClose}>{completed?'完成':'关闭'}</button><button disabled={busy||completed} onClick={async()=>{

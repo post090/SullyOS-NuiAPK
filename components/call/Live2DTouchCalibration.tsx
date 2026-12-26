@@ -175,7 +175,7 @@ export function Live2DTouchCalibrationPanel({ calibration: c }: { calibration: C
         <label className="live2d-calibration__field">要圈的部位<select aria-label="要圈的部位" value={c.drawPart} onChange={e => c.setDrawPart(e.target.value as AvatarTouchPart)}>{partOptions}</select></label>
         <p className="live2d-calibration__hint">在模型上拖出一个椭圆。手画区域优先，重叠时取较小的圈。</p>
         {c.regions.map((region, index) => <div className="live2d-calibration__region" key={region.id}>
-          <span>{index + 1} · {avatarTouchPartLabel(region.part ?? partForTouchZone(region.zone))}</span>
+          <span>{index + 1}&ensp;{avatarTouchPartLabel(region.part ?? partForTouchZone(region.zone))}</span>
           <button type="button" onClick={() => {
             if (confirmRemove !== region.id) { setConfirmRemove(region.id); return; }
             c.removeRegion(region.id); setConfirmRemove('');

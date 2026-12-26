@@ -358,7 +358,7 @@ const ColorPicker: React.FC<{
   return (
     <div className="flex gap-1.5 flex-wrap items-center">
       {colors.map(c => (
-        <button key={c} onClick={() => onSelect(c)}
+        <button aria-label={"选择颜色" + c} aria-pressed={selected.toLowerCase() === c.toLowerCase()} key={c} onClick={() => onSelect(c)}
           className={`w-6 h-6 rounded-lg border-2 transition-all active:scale-90 ${
             selected.toLowerCase() === c.toLowerCase() ? 'border-white scale-110' : 'border-transparent'
           }`}

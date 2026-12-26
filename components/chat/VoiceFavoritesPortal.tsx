@@ -331,7 +331,7 @@ const FavoritesPortal: React.FC<FavoritesPortalProps> = ({ onClose, onJumpToMess
                     <details className="group min-w-0 flex-1">
                         <summary className="cursor-pointer text-sm text-slate-800">
                             <span className="font-bold">{item.charName}</span>
-                            <span className="ml-2 text-xs text-violet-700">{item.groupId ? '群聊' : '对话'} · {item.conversation.length} 条</span>
+                            <span className="ml-2 text-xs text-violet-700">{item.groupId ? '群聊' : '对话'}&ensp;{item.conversation.length} 条</span>
                             <time className="block mt-1 text-[10px] text-slate-500">{formatTime(item.sourceTimestamp)}</time>
                             <p className="mt-2 whitespace-pre-wrap break-words line-clamp-3 group-open:hidden">{plainChatText(item.snapshot?.content)}</p>
                             <span className="block mt-2 text-xs text-violet-600 group-open:hidden">展开查看对话</span>
@@ -339,7 +339,7 @@ const FavoritesPortal: React.FC<FavoritesPortalProps> = ({ onClose, onJumpToMess
                         </summary>
                         <ol className="mt-3 space-y-3">
                             {item.conversation.map(entry => <li key={entry.messageId} className={`rounded-xl p-3 ${entry.role === 'user' ? 'ml-4 bg-violet-50' : 'mr-4 bg-slate-100'}`}>
-                                <div className="text-[10px] text-slate-500">{entry.senderName} · {formatTime(entry.timestamp)}</div>
+                                <div className="text-[10px] text-slate-500">{entry.senderName}&ensp;{formatTime(entry.timestamp)}</div>
                                 {entry.type === 'image' ? (entry.content ? <TokenImg value={entry.content} alt="收藏对话中的图片" className="mt-2 max-w-full max-h-80 object-contain rounded-lg" /> : <p className="mt-2 text-xs text-slate-400">图片未包含在这份备份中</p>)
                                     : <p className="mt-1 text-sm whitespace-pre-wrap break-words">{plainChatText(entry.content) || '（无文字内容）'}</p>}
                             </li>)}
@@ -372,7 +372,7 @@ const FavoritesPortal: React.FC<FavoritesPortalProps> = ({ onClose, onJumpToMess
                     ) : (
                         <p className="mt-2 text-[12px] text-slate-400">正在读取原消息…</p>
                     )}
-                    {resolved && message && !sourceAvailable && <p className="mt-2 text-[10px] font-bold text-amber-700">原消息已删除 · 内容由收藏保留</p>}
+                    {resolved && message && !sourceAvailable && <p className="mt-2 text-[10px] font-bold text-amber-700">原消息已删除&ensp;内容由收藏保留</p>}
                     {sourceAvailable && onJumpToMessage && <p className="mt-2 text-[10px] font-bold text-violet-600">点按跳回原聊天</p>}
                 </button>
                 <button type="button" onClick={() => void removeContent(item)} className="self-start shrink-0 w-9 h-9 grid place-items-center rounded-full text-slate-400 active:bg-rose-50 active:text-rose-500" aria-label="取消收藏">
@@ -453,7 +453,7 @@ const FavoritesPortal: React.FC<FavoritesPortalProps> = ({ onClose, onJumpToMess
                         </button>
                         <div className="p-2.5 pr-10">
                             <div className="truncate text-[11px] font-bold text-slate-700">{item.charName}</div>
-                            <div className="mt-0.5 text-[9px] text-slate-400">{formatTime(item.sourceTimestamp)} · {reference?.source === 'gallery' ? '相册引用' : reference?.source === 'chat' ? '聊天引用' : '收藏保留'}</div>
+                            <div className="mt-0.5 text-[9px] text-slate-400">{formatTime(item.sourceTimestamp)}&ensp;{reference?.source === 'gallery' ? '相册引用' : reference?.source === 'chat' ? '聊天引用' : '收藏保留'}</div>
                             {reference?.source === 'chat' && onJumpToMessage && (
                                 <button type="button" onClick={() => onJumpToMessage(reference.charId, reference.messageId, reference.groupId)} className="mt-1.5 text-[10px] font-bold text-violet-600">查看原聊天</button>
                             )}
@@ -589,7 +589,7 @@ const FavoritesPortal: React.FC<FavoritesPortalProps> = ({ onClose, onJumpToMess
                 {audioError && <div className="shrink-0 py-2 text-center text-[11px] text-rose-600">{audioError}</div>}
                 <footer className="shrink-0 min-h-[62px] pb-[max(12px,env(safe-area-inset-bottom))] pt-2 border-t border-slate-900/10 flex items-center justify-between">
                     <button type="button" disabled={page === 0} onClick={() => setPage(value => Math.max(0, value - 1))} className="w-10 h-10 grid place-items-center rounded-full text-slate-600 disabled:opacity-20 active:bg-black/5" aria-label="上一页"><CaretLeft size={18} weight="bold" /></button>
-                    <span className="text-[11px] tabular-nums text-slate-500">第 {page + 1} / {pageCount} 页 · {searchActive ? `共 ${activeItems.length} 条` : `每页 ${PAGE_SIZE} 条`}</span>
+                    <span className="text-[11px] tabular-nums text-slate-500">第 {page + 1} / {pageCount} 页&ensp;{searchActive ? `共 ${activeItems.length} 条` : `每页 ${PAGE_SIZE} 条`}</span>
                     <button type="button" disabled={page >= pageCount - 1} onClick={() => setPage(value => Math.min(pageCount - 1, value + 1))} className="w-10 h-10 grid place-items-center rounded-full text-slate-600 disabled:opacity-20 active:bg-black/5" aria-label="下一页"><CaretRight size={18} weight="bold" /></button>
                 </footer>
             </div>

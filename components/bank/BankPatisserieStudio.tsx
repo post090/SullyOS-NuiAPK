@@ -607,7 +607,7 @@ export const BankPatisserieStudio: React.FC<BankPatisserieStudioProps> = ({
                 </div>
             </div>
 
-            {orderLabel && <div className="atelier-order-note">点单制作中 · {orderLabel}</div>}
+            {orderLabel && <div className="atelier-order-note">点单制作中&ensp;{orderLabel}</div>}
             {/* 2. Maximized Center Hero Stage */}
             <div className="atelier-stage">
                 <svg className="atelier-sparkles" viewBox="0 0 320 260" aria-hidden="true">
@@ -1007,7 +1007,7 @@ export const BankPatisserieStudio: React.FC<BankPatisserieStudioProps> = ({
                                                     })
                                                 }
                                             >
-                                                拉花·{art.label}
+                                                拉花&ensp;{art.label}
                                             </button>
                                         ))}
                                 </div>
@@ -1108,13 +1108,13 @@ export const BankPatisserieStudio: React.FC<BankPatisserieStudioProps> = ({
 
                                 <details className="text-xs pt-2">
                                     <summary className="cursor-pointer font-semibold py-1">
-                                        名品邮票册 · {studioState?.discoveredStamps?.length || 0}/24
+                                        名品邮票册&ensp;{studioState?.discoveredStamps?.length || 0}/24
                                     </summary>
                                     <div className="space-y-1 pt-2 opacity-85">
                                         {stamps.map((stamp) => (
                                             <p key={stamp.id}>
                                                 {studioState?.discoveredStamps?.includes(stamp.id) ? '◆' : '◇'}{' '}
-                                                {stamp.name} ·{' '}
+                                                {stamp.name}&ensp;{' '}
                                                 {stamp.parts
                                                     .map(
                                                         (id) =>

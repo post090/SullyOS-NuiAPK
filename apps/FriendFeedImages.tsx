@@ -62,7 +62,7 @@ export default function FriendFeedImages({images, imageCards, previewLimit = 9, 
             onClick={() => setOpened(i)}><Photo image={image} alt={`动态配图 ${i + 1}`}/>
             {i === limit-1 && safe.length > limit && <span className="ff-photo-extra">+{safe.length - limit}</span>}</button>)}
     </div>{carousel && safe.length > 1 && <div className="ff-carousel-controls"><button type="button" aria-label="轮播上一张" disabled={slide === 0}
-        onClick={() => strip.current?.scrollTo({left: (slide - 1) * strip.current.clientWidth})}><CaretLeft size={16}/></button><span>{slide + 1} / {safe.length} · 左右滑动</span>
+        onClick={() => strip.current?.scrollTo({left: (slide - 1) * strip.current.clientWidth})}><CaretLeft size={16}/></button><span>{slide + 1} / {safe.length}&ensp;左右滑动</span>
         <button type="button" aria-label="轮播下一张" disabled={slide >= safe.length - 1} onClick={() => strip.current?.scrollTo({left: (slide + 1) * strip.current.clientWidth})}><CaretRight size={16}/></button></div>}
     {opened !== null && <Viewer images={safe} initial={Math.min(opened,safe.length-1)} onClose={() => setOpened(null)}/>}<FriendFeedImageCards cards={imageCards}/></>;
 }

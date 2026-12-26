@@ -99,7 +99,7 @@ export function Works({draft,onDraft,onBoundary,onComplete,privateCut=false,seco
             <Block title="使用说明"><p>{w.guide}</p></Block>
             <Block title="注意事项" kind="ww-warning">
                 <p>{d.complaint?<del>{warning}</del>:warning}</p>
-                {d.complaint?<div ref={fix} className="ww-erratum" role="status"><b>投诉成立　·　已更正</b><p>{correction}</p></div>:
+                {d.complaint?<div ref={fix} className="ww-erratum" role="status"><b>投诉成立　&ensp;　已更正</b><p>{correction}</p></div>:
                     <button data-stall-action="bell-now" className="ww-inline" onClick={()=>set({complaint:2})}>按铜铃，让撰稿人改这一条</button>}
             </Block>
             <Block title="常见故障与排查"><p>{w.problem}</p></Block>
@@ -108,7 +108,7 @@ export function Works({draft,onDraft,onBoundary,onComplete,privateCut=false,seco
             <Audience {...w} labels={['★☆☆☆☆　匿名买家','商家回复 · '+name,'买家于今晚追加评价']}/>
             <Block title="不适用人群"><p>已经穿好外套并且发誓「这就走」的人。请先脱下外套，重新评估。</p></Block>
             <Block title="售后须知"><p>不合心意，点下方「改一改」即可当场退货。陪同人员仍然负责拎袋子。</p></Block>
-            <Block title="买过这件的人还看了"><p>{first?.place==='cinema'?'可以反悔的双人画框':'雪夜影院座位券'}　·　凭双人票入场</p></Block>
+            <Block title="买过这件的人还看了"><p>{first?.place==='cinema'?'可以反悔的双人画框':'雪夜影院座位券'}　&ensp;　凭双人票入场</p></Block>
         </>;
     }
     function movie(){
@@ -208,7 +208,7 @@ export function Works({draft,onDraft,onBoundary,onComplete,privateCut=false,seco
             <p className="ww-intro">{text.scene}</p>
             <p className="ww-hint">{labels[place]}</p>
             <div className="ww-sheet">
-                <header><span>{placeNames[place]}　·　{peek}</span>
+                <header><span>{placeNames[place]}　&ensp;　{peek}</span>
                     <h2>{place==='awards'?'平安夜特别奖':text.title}</h2>
                     <span>{name}　为　{user}</span>
                 </header>

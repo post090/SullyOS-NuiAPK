@@ -34,7 +34,7 @@ describe('第五分钟 · 送回私聊的双人票', () => {
         expect(parsed.summary).toContain('圣诞百货、人类观察研究所、雪夜电影院、广场颁奖台、街头木偶剧场');
         const markup = renderToStaticMarkup(createElement(ChristmasEventCard, {card: parsed}));
         expect(markup).toContain('data-edition="fifth-minute"');
-        expect(markup).toContain('平安夜　·　23:55 → 00:00');
+        expect(markup).toContain('平安夜　23:55 → 00:00');
         expect(markup).not.toMatch(/商场|活动说明|市集时间/);
         expect(markup).toContain('圣诞夜市');
         expect(markup).toContain('零点烟花');

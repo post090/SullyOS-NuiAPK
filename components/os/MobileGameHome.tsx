@@ -443,7 +443,7 @@ const MobileGameHome: React.FC = () => {
                     {/* 日期 pill */}
                     <div className="absolute top-3 left-1/2 -translate-x-1/2 px-3 py-1 rounded-full text-[10px] font-bold whitespace-nowrap"
                         style={{ background: 'var(--mg-pill)', color: PAL.grape, letterSpacing: '0.16em', border: '1px solid rgba(255,255,255,0.35)' }}>
-                        {dayName} · {dateNum} {monthName}
+                        {dayName}&ensp;{dateNum} {monthName}
                     </div>
 
                     {/* 大时钟 */}

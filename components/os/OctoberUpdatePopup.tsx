@@ -49,7 +49,7 @@ export default function OctoberUpdatePopup({ onDone, preview = false }: {
     useLocalBackHandler(() => { if (page > 0) turnPage(page - 1); else finish(); return true; }, 100);
 
     return <dialog ref={dialog} className={'october-release october-theme-' + page} aria-labelledby="october-release-title" onCancel={e => { e.preventDefault(); finish(); }}>
-        <header className="october-release-top"><span>SullyOS <i>糯米机</i></span><span>v3.15 · 十月更新</span><button type="button" aria-label="关闭十月更新介绍" onClick={() => finish()}><X size={19}/></button></header>
+        <header className="october-release-top"><span>SullyOS <i>糯米机</i></span><span>v3.15&ensp;十月更新</span><button type="button" aria-label="关闭十月更新介绍" onClick={() => finish()}><X size={19}/></button></header>
         <div ref={scroll} className="october-release-scroll">
             <div key={page} className="october-release-page">
                 {page === 0 ? <>
@@ -106,7 +106,7 @@ export default function OctoberUpdatePopup({ onDone, preview = false }: {
             </div>
         </div>
         <footer className="october-release-footer">
-            <div className="october-release-progress"><span role="status">{page + 1} / 3 · {pages[page]}</span><span className="october-release-steps" aria-hidden="true">{pages.map((name, i) => <i key={name} className={page === i ? 'active' : ''}/>)}</span></div>
+            <div className="october-release-progress"><span role="status">{page + 1} / 3&ensp;{pages[page]}</span><span className="october-release-steps" aria-hidden="true">{pages.map((name, i) => <i key={name} className={page === i ? 'active' : ''}/>)}</span></div>
             <div className="october-release-actions"><button type="button" disabled={page === 0} onClick={() => turnPage(page - 1)}><ArrowLeft size={16}/> 上一页</button><button type="button" className="october-release-primary" autoFocus onClick={() => page < 2 ? turnPage(page + 1) : finish(true)}>{page < 2 ? <>下一页 <ArrowRight size={18}/></> : '知道啦'}</button></div>
         </footer>
     </dialog>;

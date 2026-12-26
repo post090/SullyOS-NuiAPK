@@ -658,7 +658,7 @@ export default function DesktopPetApp() {
 
                             <section className="tide-care-food">
                                 <fieldset>
-                                    <legend className="tide-care-title">点心铺 <small>点按投喂 · 元气 +{SNACK_ENERGY}</small></legend>
+                                    <legend className="tide-care-title">点心铺 <small>点按投喂&ensp;元气 +{SNACK_ENERGY}</small></legend>
                                     <div className="pet-snacks">
                                         {snacks.map((s, i) => (
                                             <button

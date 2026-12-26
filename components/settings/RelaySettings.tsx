@@ -70,7 +70,7 @@ export const RelayConsentDialog: React.FC<{ isOpen: boolean; onConfirm: () => vo
 };
 
 const usageText = (usage: RelayUsageWindow) =>
-  `上传 ${formatBytes(usage.up) || '0 B'} · 下载 ${formatBytes(usage.down) || '0 B'} · ${usage.requests} 次请求`;
+  `上传 ${formatBytes(usage.up) || '0 B'}　下载 ${formatBytes(usage.down) || '0 B'}　${usage.requests} 次请求`;
 
 /** 令牌输入框和近 30 天用量。打开面板、令牌变了各查一次，不轮询。 */
 export const RelayTokenField: React.FC<{

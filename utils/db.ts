@@ -6,6 +6,7 @@ import { saveCompanionCustomAction, type CompanionCustomAction } from './compani
 import { syncContractNote, appointmentIndex, readContractRecords, writeCalendarRecord } from './contractCalendarStore';
 import { stripContractSlots } from './contractAppointments';
 import { assertCurrentSchedule, ScheduleChangedError } from './scheduleVersion';
+import { JournalConflict, mergeJournalEntry } from './journalEditor';
 import { prepareScheduleWrite, readScheduleCover } from './scheduleCover';
 import { notifyDailyScheduleSaved } from './scheduleEvents';
 import { isPlayableCacheBlob, putMessageVoice, readMessageVoice, deleteMessageVoice, type TtsAudioSource, type StoredMessageVoice } from './messageVoiceStorage';
@@ -408,6 +409,26 @@ const transactionDone = (tx: IDBTransaction, label: string) => new Promise<void>
     tx.onerror = (event) => reject(tx.error || (event.target as IDBRequest | null)?.error || new Error(`${label} failed`));
     tx.onabort = () => reject(tx.error || new Error(`${label} aborted`));
 });
+
+const updateStoredRow = async <T,>(storeName: string, id: string, update: (current: T) => T | null, label: string): Promise<T | null> => {
+    const db = await openDB();
+    const tx = db.transaction(storeName, 'readwrite');
+    const store = tx.objectStore(storeName);
+    const request = store.get(id);
+    let updated: T | null = null;
+    let failure: unknown;
+    request.onsuccess = () => {
+        try {
+            updated = request.result ? update(request.result) : null;
+            if (updated) store.put(updated);
+        } catch (error) {
+            failure = error;
+            tx.abort();
+        }
+    };
+    await transactionDone(tx, label).catch(error => { throw failure ?? error; });
+    return updated;
+};
 
 /** watchLoss：只有本页所在空间的主库参与「被清空重建」的识别，跨空间打开别人的库不算。 */
 function makeSpaceOpener(DB_NAME: string, watchLoss: boolean) {
@@ -1902,7 +1923,7 @@ export const DB = {
     await DB.deleteMessages([id]);
   },
 
-  deleteMessages: async (ids: number[], diary?: DiaryEntry, matches?: (message: Message) => boolean): Promise<void> => {
+  deleteMessages: async (ids: number[], diary?: DiaryEntry, matches?: (message: Message) => boolean, replacement?: {id: number; charId: string}): Promise<void> => {
       if (!ids.length && !diary) return;
       const { preserveContentFavoritesBeforeMessageDeletion } = await import('./contentFavorites');
       if (ids.length) await preserveContentFavoritesBeforeMessageDeletion({ ids });
@@ -1924,6 +1945,16 @@ export const DB = {
           let effects: ReturnType<typeof applyLibraryCardDeletionsInTx> | null = null;
           let remaining = uniqueIds.length;
           let changed = false;
+          if (replacement) {
+              const confirm = store.get(replacement.id);
+              confirm.onsuccess = () => {
+                  const next = confirm.result as Message | undefined;
+                  if (next?.charId !== replacement.charId || next.groupId || next.role !== 'assistant' || uniqueIds.includes(next.id)) {
+                      changed = true;
+                      transaction.abort();
+                  }
+              };
+          }
           if (diary) {
               const entries = transaction.objectStore(STORE_DIARIES);
               const current = entries.get(diary.id);
@@ -2031,6 +2062,10 @@ export const DB = {
       transaction.objectStore(STORE_GROUPS).put(group);
       return transactionDone(transaction, 'saveGroup');
   },
+
+  /** 在同一事务里读最新的群资料再合并；群已解散时不写，返回 undefined。 */
+  updateGroup: async (id: string, updates: Partial<GroupProfile> | ((latest: GroupProfile) => Partial<GroupProfile>)): Promise<GroupProfile | undefined> =>
+      (await updateStoredRow<GroupProfile>(STORE_GROUPS, id, latest => ({ ...latest, ...(typeof updates === 'function' ? updates(latest) : updates), id }), 'updateGroup')) ?? undefined,
 
   deleteGroup: async (id: string): Promise<void> => {
       const db = await openDB();
@@ -3169,18 +3204,35 @@ export const DB = {
       });
   },
 
-  saveDiary: async (diary: DiaryEntry, card?: Record<string, unknown>): Promise<DiaryEntry> => {
+  saveDiary: async (
+      diary: DiaryEntry,
+      makeCard?: Record<string, unknown> | ((saved: DiaryEntry) => Record<string, unknown>),
+      edit?: { base: DiaryEntry | null; reply?: boolean },
+  ): Promise<DiaryEntry> => {
       const db = await openDB();
-      const tx = db.transaction(card ? [STORE_DIARIES, STORE_MESSAGES, STORE_ASSETS] : STORE_DIARIES, 'readwrite');
+      const stores = makeCard ? [STORE_DIARIES, STORE_MESSAGES, STORE_ASSETS] : [STORE_DIARIES];
+      if (edit) stores.push(STORE_CHARACTERS);
+      const tx = db.transaction(stores, 'readwrite');
       const entries = tx.objectStore(STORE_DIARIES);
       let saved = diary;
+      let conflict: JournalConflict | undefined;
+      const owner = edit && tx.objectStore(STORE_CHARACTERS).getKey(diary.charId);
       const current = entries.get(diary.id);
       current.onsuccess = () => {
           const entry: DiaryEntry | undefined = current.result;
-          // 编辑页可能在归档提交前就已打开，普通保存不能撤销已完成的归档。
-          if (entry?.isArchived && entry.charId === diary.charId && entry.date === diary.date) {
+          if (edit) {
+              try {
+                  if (!owner?.result) throw new JournalConflict();
+                  saved = mergeJournalEntry(edit.base, diary, entry, edit.reply);
+              } catch (error) {
+                  if (!(error instanceof JournalConflict)) throw error;
+                  conflict = error;
+                  return;
+              }
+          } else if (entry?.isArchived && entry.charId === diary.charId && entry.date === diary.date) {
               saved = { ...diary, isArchived: true };
           }
+          const card = typeof makeCard === 'function' ? makeCard(saved) : makeCard;
           if (!card) {
               entries.put(saved);
               return;
@@ -3209,6 +3261,7 @@ export const DB = {
           };
       };
       await transactionDone(tx, '保存交换日记');
+      if (conflict) throw conflict;
       return saved;
   },
 
@@ -3338,7 +3391,9 @@ export const DB = {
 
   deleteWalletProfile: async (charId: string): Promise<void> => {
       const db = await openDB();
-      db.transaction(STORE_CHAR_WALLETS, 'readwrite').objectStore(STORE_CHAR_WALLETS).delete(charId);
+      const tx = db.transaction(STORE_CHAR_WALLETS, 'readwrite');
+      tx.objectStore(STORE_CHAR_WALLETS).delete(charId);
+      await transactionDone(tx, '删除钱包档案');
   },
 
   /** 按 charId 取流水（含用户侧 '__user__'），时间倒序 */
@@ -3355,16 +3410,20 @@ export const DB = {
 
   saveWalletTransaction: async (tx: WalletTransaction): Promise<void> => {
       const db = await openDB();
-      db.transaction(STORE_WALLET_TX, 'readwrite').objectStore(STORE_WALLET_TX).put(tx);
+      const transaction = db.transaction(STORE_WALLET_TX, 'readwrite');
+      transaction.objectStore(STORE_WALLET_TX).put(tx);
+      await transactionDone(transaction, '保存钱包流水');
   },
 
   /** 重Roll 时清空该角色历史流水（用户侧不清） */
   deleteWalletTransactionsByChar: async (charId: string): Promise<void> => {
       const db = await openDB();
       if (!db.objectStoreNames.contains(STORE_WALLET_TX)) return;
-      const store = db.transaction(STORE_WALLET_TX, 'readwrite').objectStore(STORE_WALLET_TX);
+      const tx = db.transaction(STORE_WALLET_TX, 'readwrite');
+      const store = tx.objectStore(STORE_WALLET_TX);
       const req = store.index('charId').getAllKeys(charId);
       req.onsuccess = () => { for (const key of (req.result || [])) store.delete(key); };
+      await transactionDone(tx, '清空角色流水');
   },
 
   getHomeProfile: async (charId: string): Promise<CharHomeProfile | null> => {

@@ -35,12 +35,15 @@ describe('story theater billing safety wiring', () => {
     it('does not silently issue a second physical chat completion request', () => {
         const interceptorSource = sliceBetween(osContextSource, 'const patchedFetch = async', 'window.fetch = patchedFetch;');
 
-        expect(interceptorSource.match(/await originalFetch\(/g) || []).toHaveLength(3);
         expect(interceptorSource.match(/await fetchLlm\(/g) || []).toHaveLength(1);
         expect(interceptorSource).toContain('await fetchLlm(sendArgs[0], sendArgs[1], modelTransport, true)');
-        expect(interceptorSource).toContain('? androidModelHttp : originalFetch;');
-        expect(interceptorSource).toContain('await originalFetch(...sendArgs)');
-        // fork 有采样参数自愈 + stream 升级回退，这些是有日志的显式重试，不是 billing safety 问题
+        expect(interceptorSource).toContain('? androidModelHttp : proxyRelayFetch;');
+        expect(interceptorSource).not.toContain('nativeFetch(');
+        expect(interceptorSource).not.toContain('bodyBeforeStreamUpgrade');
+        expect(interceptorSource.match(/await originalFetch\(/g) || []).toHaveLength(1);
+        const readRetry = sliceBetween(interceptorSource, 'if (isNetworkErr0', '} catch (retryErr)');
+        expect(readRetry).toContain("(method === 'GET' || method === 'HEAD') && !isChatCompletion");
+        expect(readRetry).toContain('await originalFetch(...sendArgs)');
     });
 
     it('labels story requests and wires same-endpoint evidence into CORS diagnostics', () => {

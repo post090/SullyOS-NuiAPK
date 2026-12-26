@@ -56,17 +56,17 @@ export function renderChatDecorationSample(value:unknown,sceneId:string,thumbnai
   const style=meetingAppearance(p.date||p.story);
   const markup=renderToStaticMarkup(p.story ? <main className="meeting-reading flex flex-col" data-reading-preset={style.id} style={{height:thumbnailPart?360:600}}>
     <header className="meeting-story-header border-b"><div className="meeting-story-summary flex flex-col px-5 py-3">
-      <strong className="meeting-story-label">你 · 角色：林遥</strong>
-      <span className="meeting-story-meta">虚构剧场 · 共 1 层 · 1 层未归档</span>
+      <strong className="meeting-story-label">你&ensp;角色：林遥</strong>
+      <span className="meeting-story-meta">虚构剧场&ensp;共 1 层&ensp;1 层未归档</span>
     </div></header>
     <div className="meeting-reading-page flex-1 min-h-0 overflow-hidden px-5 py-4"><div className="meeting-prose"><p>窗边的灯亮了，书页上留下了一小片暖色。</p><p>“今天读到哪里了？”</p></div></div>
     <footer className="meeting-story-footer border-t px-4 py-3">
-      <div className="meeting-story-note mb-2 rounded-2xl border px-3 py-2"><strong className="meeting-story-label block">这轮关系备注 · 可选</strong><span className="meeting-story-meta">先选择角色，再分别填写你对 TA 的变化</span></div>
+      <div className="meeting-story-note mb-2 rounded-2xl border px-3 py-2"><strong className="meeting-story-label block">这轮关系备注&ensp;可选</strong><span className="meeting-story-meta">先选择角色，再分别填写你对 TA 的变化</span></div>
       <div className="meeting-story-composer flex items-end gap-2 rounded-2xl border p-2"><button type="button">继续</button><textarea className="meeting-story-input min-w-0 flex-1 bg-transparent" rows={2} readOnly placeholder="写下动作、对白……"/><button type="button" aria-label="推进">➤</button></div>
     </footer>
   </main> : <main className="meeting-reading" data-reading-preset={style.id}>
     <div className="meeting-reading-page" style={{height:thumbnailPart?360:600,padding:'28px 24px',overflow:'hidden'}}>
-      <header style={{fontSize:11,opacity:.55,letterSpacing:3,marginBottom:32}}>见面 · {style.name}</header>
+      <header style={{fontSize:11,opacity:.55,letterSpacing:3,marginBottom:32}}>见面&ensp;{style.name}</header>
       <div className="meeting-prose"><p>窗边的灯亮了，书页上留下了一小片暖色。</p><p>“今天读到哪里了？”</p><p>他把书签夹好，往旁边挪了挪杯子。窗外的雨渐渐停了，只有屋檐还偶尔落下一滴水。</p><p>“刚好到这里。你呢？”</p></div>
     </div>
   </main>);

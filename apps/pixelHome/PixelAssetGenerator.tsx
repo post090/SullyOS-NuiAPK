@@ -478,7 +478,7 @@ const PixelAssetGenerator: React.FC<Props> = ({ onGenerated }) => {
 
         <div className="flex items-center justify-between">
           <span className="text-xs text-slate-300">自动去除背景</span>
-          <button onClick={toggleRemoveBg}
+          <button aria-label="自动去除背景" role="switch" aria-checked={removeBg} onClick={toggleRemoveBg}
             className={`w-10 h-5 rounded-full transition-colors ${removeBg ? 'bg-amber-500' : 'bg-slate-600'}`}>
             <div className={`w-4 h-4 rounded-full bg-white shadow transition-transform ${removeBg ? 'translate-x-5' : 'translate-x-0.5'}`} />
           </button>

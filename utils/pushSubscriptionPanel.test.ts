@@ -4,9 +4,13 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mock = vi.hoisted(() => ({
-  native: true,
+  native: true, windows: false,
   config: vi.fn(), status: vi.fn(), browser: vi.fn(), remote: vi.fn(), diagnostics: vi.fn(),
   compare: vi.fn(), reset: vi.fn(), catchUp: vi.fn(),
+}));
+vi.mock('./windowsDelivery', async importOriginal => ({
+  ...await importOriginal<typeof import('./windowsDelivery')>(),
+  get IS_WINDOWS_APP() { return mock.windows; },
 }));
 vi.mock('./activeMsgClient', () => ({
   ActiveMsgClient: { getGlobalConfig: mock.config, getPushStatus: mock.status, getRemotePushSubscription: mock.remote, resetPushSubscription: mock.reset },
@@ -27,6 +31,7 @@ beforeEach(() => {
   (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
   vi.clearAllMocks();
   mock.native = true;
+  mock.windows = false;
   mock.config.mockResolvedValue({ workerUrl: 'https://worker.example.test' });
   mock.status.mockResolvedValue(nativeReady);
   mock.remote.mockResolvedValue({ exists: true, endpoint: nativeReady.localEndpoint, updatedAt: 1 });
@@ -42,6 +47,19 @@ const click = async (text: string) => {
 };
 
 describe('通知状态按实际通道展示', () => {
+  it('电脑只读当前接收设备，不探测浏览器订阅或覆盖手机通道', async () => {
+    mock.native = false;
+    mock.windows = true;
+    mock.remote.mockResolvedValue({ exists: true, endpoint: 'poll:android', updatedAt: 3 });
+    await render();
+    expect(host.textContent).toContain('Windows');
+    expect(host.textContent).toContain('已有其他接收设备，未切换');
+    expect(host.textContent).not.toMatch(/浏览器支持|Android App|Service Worker|重置推送/);
+    expect(mock.browser).not.toHaveBeenCalled();
+    expect(mock.status).not.toHaveBeenCalled();
+    expect(mock.remote).toHaveBeenCalledOnce();
+    expect(mock.reset).not.toHaveBeenCalled();
+  });
   it('总开关暂停后打开原生设备状态不发起云端检查', async () => {
     mock.config.mockResolvedValue({ workerUrl: 'https://worker.example.test', enabled: false });
     await render();

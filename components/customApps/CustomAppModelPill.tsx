@@ -47,7 +47,7 @@ const CustomAppModelPill: React.FC = () => {
         <div className="pointer-events-auto flex max-w-full items-center gap-2 rounded-full bg-white px-3 py-2 shadow-[0_8px_30px_rgba(0,0,0,0.25)] border border-slate-100 animate-fade-in">
           <CustomAppIcon name={rejectedWrite.app.name} icon={rejectedWrite.app.icon} className="w-5 h-5 rounded-md text-[10px]" />
           <span className="min-w-0 truncate text-xs font-semibold text-slate-800">{rejectedWrite.app.name}</span>
-          <span className="shrink-0 text-xs text-slate-500">已拒绝 ·</span>
+          <span className="shrink-0 text-xs text-slate-500">已拒绝&ensp;</span>
           <button onClick={() => openCustomAppWriteReport(rejectedWrite)} className="shrink-0 text-xs font-bold text-primary active:opacity-60">举报</button>
         </div>
       )}

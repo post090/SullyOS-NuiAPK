@@ -1046,7 +1046,7 @@ const LifeSimApp: React.FC = () => {
                                 {participantChars.length}
                             </span>
                         </button>
-                        <button
+                        <button aria-label="重置城市"
                             onClick={() => setShowResetDialog(true)}
                             className="flex items-center justify-center"
                             style={{

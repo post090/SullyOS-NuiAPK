@@ -678,7 +678,7 @@ const MemoryDiveMode: React.FC<Props> = ({
           <div className="text-3xl">✨</div>
           <h2 className="text-lg font-bold text-slate-100">记忆潜行结束</h2>
           <div className="text-xs text-slate-400">
-            探索了 {showResult.visitedRooms.length} 个房间 · {showResult.totalDialogues} 段对话
+            探索了 {showResult.visitedRooms.length} 个房间&ensp;{showResult.totalDialogues} 段对话
           </div>
           {showResult.buffs.length > 0 && (
             <div className="space-y-2">

@@ -209,7 +209,7 @@ const DateSettings: React.FC<DateSettingsProps> = ({ char, onBack, experience, o
             </button>
             {/* Live Preview Area */}
             {previewOpen && <div className="h-64 bg-black relative overflow-hidden shrink-0 border-b border-slate-200">
-                {readingAppearance.id!=='none'&&!char.dateAvatarOnly&&<div className="absolute inset-0 z-10 px-8 py-6 font-serif leading-8" style={{background:readingAppearance.background,color:readingAppearance.ink}}><small className="text-xs opacity-50">{readingAppearance.name} · 阅读预览</small><p className="mt-4">窗边的灯亮了，书页上留下了一小片暖色。</p><p>“今天读到哪里了？”</p><p>他把书签夹好，慢慢合上书。</p></div>}
+                {readingAppearance.id!=='none'&&!char.dateAvatarOnly&&<div className="absolute inset-0 z-10 px-8 py-6 font-serif leading-8" style={{background:readingAppearance.background,color:readingAppearance.ink}}><small className="text-xs opacity-50">{readingAppearance.name}&ensp;阅读预览</small><p className="mt-4">窗边的灯亮了，书页上留下了一小片暖色。</p><p>“今天读到哪里了？”</p><p>他把书签夹好，慢慢合上书。</p></div>}
                     <div className="absolute inset-0 bg-cover bg-center opacity-60" style={{ backgroundImage: dateBackgroundUrl ? `url("${dateBackgroundUrl}")` : 'none' }}></div>
                     <div className="absolute inset-0 flex items-end justify-center pointer-events-none">
                         {previewImage && <TokenImg
@@ -278,12 +278,12 @@ const DateSettings: React.FC<DateSettingsProps> = ({ char, onBack, experience, o
                             onReset={onExperienceChange ? () => onExperienceChange(dateSessionOptions(char.dateStyleConfig)) : undefined}
                             onSaveDefault={onExperienceChange ? () => updateCharacter(char.id, previous => ({ dateStyleConfig: { ...previous.dateStyleConfig, ...dateSessionOptions(styleConfig) } })) : undefined}>
                     <section className="date-writing__group" aria-label="叙事人称">
-                        <h4 className="date-writing__heading">叙述视角 · 用谁的口吻</h4>
+                        <h4 className="date-writing__heading">叙述视角&ensp;用谁的口吻</h4>
                         <div className="date-writing__choices">{POV_OPTIONS.map(opt => <button type="button" key={opt.id || 'default'} className="date-writing__choice" aria-pressed={(styleConfig.pov || '') === (opt.id || '')} onClick={() => patchStyleConfig({ pov: opt.id })}><span>{opt.label}</span><small>{opt.example}</small></button>)}</div>
                         <p className="date-writing__hint">人称随角色保存，不随本场文风或预设改变。</p>
                     </section>
                     <section className="date-writing__group">
-                    <h4 className="date-writing__heading">补充要求 · 还有什么偏好</h4>
+                    <h4 className="date-writing__heading">补充要求&ensp;还有什么偏好</h4>
                     <div className="mb-4 flex items-center justify-between">
                         <div className="pr-4">
                             <label className="text-[11px] text-slate-500 font-bold block">细节深挖引导</label>
@@ -295,7 +295,7 @@ const DateSettings: React.FC<DateSettingsProps> = ({ char, onBack, experience, o
                     <DateSupplementField key={char.id} char={char} expandable
                         className="w-full h-28 px-4 pt-3 pb-11 bg-slate-100 text-slate-800 placeholder:text-slate-400 rounded-xl text-sm resize-none focus:ring-1 focus:ring-primary/30 outline-none transition-all leading-relaxed" />
                     </section>
-                    <details className="py-4"><summary className="cursor-pointer text-xs text-slate-500 mb-3">我的预设 · 保存与管理</summary>
+                    <details className="py-4"><summary className="cursor-pointer text-xs text-slate-500 mb-3">我的预设&ensp;保存与管理</summary>
                         <DateExtraPresets key={char.id} presets={char.dateExtraPresets || []} value={styleConfig.extra || ''}
                             experience={snapshotDateExperience(styleConfig)}
                             onApply={(content, preset) => {

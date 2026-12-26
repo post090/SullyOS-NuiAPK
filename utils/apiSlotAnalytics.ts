@@ -45,11 +45,11 @@ const ALLOWED_DISCARD_REASONS = new Set<string>(['缺地址', '地址不合法',
 export function trackApiSlotCommit(params: {
   slot: ApiSlotAnalyticsName;
   mode: ApiSlotCommitMode;
-  result: '已生效' | '未填完丢弃';
+  result: '已生效' | '未填完丢弃' | '保存失败';
   discardReason?: ApiSlotDiscardReason;
 }): void {
   if (!ALLOWED_SLOTS.has(params.slot) || !ALLOWED_MODES.has(params.mode)) return;
-  if (params.result !== '已生效' && params.result !== '未填完丢弃') return;
+  if (params.result !== '已生效' && params.result !== '未填完丢弃' && params.result !== '保存失败') return;
   const payload: Record<string, string> = {
     槽位: params.slot,
     方式: params.mode,

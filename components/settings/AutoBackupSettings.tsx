@@ -46,7 +46,7 @@ const AutoBackupSettings: React.FC = () => {
                 {!running && lastFailed && (
                     <div className="flex items-baseline justify-between gap-2 text-xs">
                         <span className="font-bold text-slate-600 shrink-0">上次尝试</span>
-                        <span className="text-amber-700 tabular-nums">{formatAutoBackupTime(state.lastAttemptAt)} · {state.lastResult}</span>
+                        <span className="text-amber-700 tabular-nums">{formatAutoBackupTime(state.lastAttemptAt)}&ensp;{state.lastResult}</span>
                     </div>
                 )}
             </div>

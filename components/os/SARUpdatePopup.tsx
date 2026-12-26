@@ -52,7 +52,7 @@ export function SARUpdatePopup({ onDone, onVisit, onGuide }: {
                             <p className="sar-release-kicker">01 / 一扇新门，为你留着</p>
                             <h2 id="sar-release-title">去彼方，<br/>一起虚度时光。</h2>
                             <p>凯恩与艾文，正在 SAR 活动室等你。<br/>从一句日常问候开始，把陌生聊成熟悉。</p>
-                            <div className="sar-release-features"><span>交谈 · 星级故事</span><span>钓鱼 · 恐龙花园</span><span>芯片 · 推演 · 模块</span></div>
+                            <div className="sar-release-features"><span>交谈&ensp;星级故事</span><span>钓鱼&ensp;恐龙花园</span><span>芯片&ensp;推演&ensp;模块</span></div>
                             <p className="sar-release-note">慢慢收集，慢慢相熟。走过的故事和收下的纪念，都留在收藏册里。</p>
                         </div>
                     </> : page === 1 ? <>
@@ -68,9 +68,9 @@ export function SARUpdatePopup({ onDone, onVisit, onGuide }: {
                             <div className="sar-release-demo-input"><span>准备好，叫 TA 回复</span><Lightning size={22} weight="fill"/></div>
                         </div>
                         <div className="sar-release-options">
-                            <p><span>○</span><strong>发送按钮代替生成按钮</strong><small>默认关闭 · 输入时发文字，点聊天空白处后变成闪电</small></p>
-                            <p><span>✓</span><strong>回车发送文字</strong><small>默认开启 · 键盘上的回车键直接发文字；关闭后用来换行</small></p>
-                            <p><span>○</span><strong>发完后自动生成回复</strong><small>默认关闭 · 发完后点聊天空白处，草稿为空、加号面板收起，再等 2 秒让 TA 回复</small></p>
+                            <p><span>○</span><strong>发送按钮代替生成按钮</strong><small>默认关闭，输入时发文字，点聊天空白处后变成闪电</small></p>
+                            <p><span>✓</span><strong>回车发送文字</strong><small>默认开启&ensp;键盘上的回车键直接发文字；关闭后用来换行</small></p>
+                            <p><span>○</span><strong>发完后自动生成回复</strong><small>默认关闭，发完后点聊天空白处，草稿为空、加号面板收起，再等 2 秒让 TA 回复</small></p>
                         </div>
                     </> : <>
                         <div className="sar-release-copy sar-release-copy-top">
@@ -80,7 +80,7 @@ export function SARUpdatePopup({ onDone, onVisit, onGuide }: {
                         </div>
                         <div className="sar-release-share-art" aria-hidden="true">
                             <div className="sar-release-share-shadow"/>
-                            <div className="sar-release-share-card"><span>SullyOS·糯米机 / SHARE COLLECTION</span><img src={roomArt} alt=""/><strong>把喜欢的世界<br/>送到你手里。</strong><small>一张图片 · 一份完整心意</small><b>PNG ↗</b></div>
+                            <div className="sar-release-share-card"><span>SullyOS·糯米机 / SHARE COLLECTION</span><img src={roomArt} alt=""/><strong>把喜欢的世界<br/>送到你手里。</strong><small>一张图片&ensp;一份完整心意</small><b>PNG ↗</b></div>
                         </div>
                         <p className="sar-release-share-note">发送 <strong>PNG 原文件</strong>，对方在对应入口导入。<br/>截图、压缩或转成其他格式，会丢掉里面的内容。<br/><span>原格式导出也保留着，照旧可用。</span></p>
                     </>}

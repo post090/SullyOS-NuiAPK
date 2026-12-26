@@ -160,7 +160,7 @@ export default function ContractEditor({ entry, characters, groups, activeCharac
             {withAppointment && <div className="tc-appointment-fields">
                 {!isTask && <label>约定角色<select value={partner} onChange={e => setPartner(e.target.value)}>
                     <option value="">请选择</option>{characters.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label>}
-                <label>约定时间 · {tzShortLabel(zone)}<input type="time" aria-label="约定时间" value={time} onChange={e => setTime(e.target.value)} /></label>
+                <label>约定时间&ensp;{tzShortLabel(zone)}<input type="time" aria-label="约定时间" value={time} onChange={e => setTime(e.target.value)} /></label>
                 <label>约定活动<input value={activity} onChange={e => setActivity(e.target.value)} placeholder="例如，一起去散步" /></label>
                 {preview && <p className="tc-preview">{partnerProfile?.name} 当地时间 <strong>{preview.date} {preview.time}</strong>{preview.date !== previewDate && '（跨日）'}</p>}
             </div>}

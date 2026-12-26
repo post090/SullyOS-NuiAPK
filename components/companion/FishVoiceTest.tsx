@@ -19,7 +19,7 @@ export function FishVoiceTest({ api, characters, begin = () => {} }: {
     {characters.length > 1 && <label>试听角色<select aria-label="鱼声试听角色" value={char?.id || ''} onChange={event => setSelectedId(event.target.value)}>
       {characters.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
     </select></label>}
-    <p>鱼声模型：{model} · 音色：{reference || '尚未配置 Reference ID'}</p>
+    <p>鱼声模型：{model}&ensp;音色：{reference || '尚未配置 Reference ID'}</p>
     <CompanionApiTest label="测试鱼声并试听" config={{ apiKey: api.fishAudioApiKey, model, reference, charId: char?.id, speed: char?.voiceProfile?.speed }}
       description="使用当前填写的鱼声 Key 和角色音色，发送固定短句并播放；不读旧音频缓存、不保存配置或切换引擎，可能产生少量语音用量。"
       disabled={!char || !canSynthesizeSpeech(char, fishApi)} begin={begin}

@@ -52,7 +52,7 @@ export function FriendFeedGroupedList<T extends DirectoryItem>({items, groups = 
         </React.Fragment>)}</div>
         <div className="ff-directory-pagination">
             <button type="button" aria-label={`${label}上一页`} disabled={disabled||current===0} onClick={()=>changePage(current-1)}>上一页</button>
-            <span role="status">{current+1} / {pages} 页 · {filtered.length} 项</span>
+            <span role="status">{current+1} / {pages} 页&ensp;{filtered.length} 项</span>
             <button type="button" aria-label={`${label}下一页`} disabled={disabled||current>=pages-1} onClick={()=>changePage(current+1)}>下一页</button>
         </div>
     </div>;

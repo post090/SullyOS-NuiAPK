@@ -19,7 +19,7 @@ const CharacterRow = React.memo(function CharacterRow({ id, name, scheduleEnable
 }) {
   return <button type="button" aria-label={`配置 ${name} 的主动消息`} aria-describedby={descriptionId} disabled={!onConfigure} onClick={() => onConfigure?.(id)} data-amsg-character-row="" className={`${ROW_CLASS} disabled:opacity-50`}>
     <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-primary-light text-base font-semibold text-primary-text" aria-hidden="true">{Array.from(name)[0] || '·'}</span>
-    <span className="min-w-0 flex-1"><span className={`${ROW_TITLE_CLASS} [overflow-wrap:anywhere]`}>{name}</span><span id={descriptionId} className={`${ROW_SUB_CLASS} flex flex-wrap gap-x-1.5`}><span>主动消息：{scheduleEnabled ? '已启用' : '未启用'}<span aria-hidden="true"> ·</span></span><span>即时对话：{instantDisabled ? '单独关闭' : '跟随全局'}</span></span></span>
+    <span className="min-w-0 flex-1"><span className={`${ROW_TITLE_CLASS} [overflow-wrap:anywhere]`}>{name}</span><span id={descriptionId} className={`${ROW_SUB_CLASS} flex flex-wrap gap-x-1.5`}><span>主动消息：{scheduleEnabled ? '已启用' : '未启用'}<span aria-hidden="true">&ensp;</span></span><span>即时对话：{instantDisabled ? '单独关闭' : '跟随全局'}</span></span></span>
     <CaretRight size={16} aria-hidden="true" className="shrink-0 text-slate-400" />
   </button>;
 });

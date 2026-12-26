@@ -30,7 +30,7 @@ function DownloadDialog({pack,update,onClose}:{pack:ResourcePack;update:boolean;
  const title=pack.id.startsWith('halloween-')?'万圣节资源包':pack.name;
  return <dialog ref={dialog} className="home-resource-dialog" aria-label={'下载'+title} onCancel={event=>{event.preventDefault();cancel();}}>
   <h2>是否{update?'更新':'下载'}{title}？</h2>
-  <p>{title===pack.name?pack.description:pack.name} · {(pack.bytes/1_000_000).toFixed(2)} MB</p>
+  <p>{title===pack.name?pack.description:pack.name}&ensp;{(pack.bytes/1_000_000).toFixed(2)} MB</p>
   <p>下载后即可使用，刷新后无需重新下载。</p>
   {downloading&&<><progress aria-label="下载进度" value={progress[pack.id]} max={pack.bytes}/><p role="status">正在下载 {Math.floor(progress[pack.id]/pack.bytes*100)}%</p></>}
   {error&&<p role="alert">{error}</p>}

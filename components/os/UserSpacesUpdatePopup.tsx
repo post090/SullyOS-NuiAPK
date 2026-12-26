@@ -24,7 +24,7 @@ export default function UserSpacesUpdatePopup({ onDone, onVisit }: { onDone: () 
         onCancel={event => { event.preventDefault(); finish(onDone); }}>
         <button type="button" className="navigation-ball-notice-close" aria-label="关闭多用户空间介绍" onClick={() => finish(onDone)}><X size={20} /></button>
         <div className="navigation-ball-notice-symbol" aria-hidden="true"><Users size={30} color="white" /></div>
-        <p className="navigation-ball-notice-eyebrow">糯米机 · 本次更新</p>
+        <p className="navigation-ball-notice-eyebrow">糯米机&ensp;本次更新</p>
         <h2 id={titleId}>多用户空间来了</h2>
         <p>不同的身份，各有自己的生活。<br />在「档案 → 用户空间」新建或切换。</p>
         <ul>

@@ -66,7 +66,7 @@ const LifeSimSettingsPanel: React.FC<{
                     <span className="flex items-center gap-1">
                         <Gear size={11} weight="bold" /> lifesim.settings
                     </span>
-                    <button
+                    <button aria-label="关闭设置"
                         onClick={onClose}
                         style={{
                             display: 'inline-flex',

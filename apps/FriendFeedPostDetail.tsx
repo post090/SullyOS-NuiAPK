@@ -58,7 +58,7 @@ export default function FriendFeedPostDetail({post,characters,user,onComment,onP
             <p data-pet-public-excerpt={post.authorKind==='external' ? '' : undefined}>{post.text}</p>
             {post.source&&!post.synced&&post.source.text!==post.text&&<blockquote><strong>{post.source.author}</strong><p>{post.source.text}</p></blockquote>}
             {!!friendPostMediaCount(post)&&<FriendFeedImages images={friendPostImages(post)} imageCards={post.imageCards}/>}
-            {post.source&&<a href={post.source.url} target="_blank" rel="noopener noreferrer">来自真实{sourceLabel(post.source)} · 查看原帖 ↗</a>}
+            {post.source&&<a href={post.source.url} target="_blank" rel="noopener noreferrer">来自真实{sourceLabel(post.source)}&ensp;查看原帖 ↗</a>}
             {onShare&&<button className="ff-share-post" onClick={onShare}><ShareNetwork size={17}/>分享给角色</button>}
         </article>
         <section className="ff-detail-discussion" aria-label="动态评论区"><header><h2>{post.source?'本地讨论':'评论'} <small>{post.comments.length}</small></h2>

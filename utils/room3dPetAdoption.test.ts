@@ -3,7 +3,6 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { Group, Scene } from 'three';
 import catalog from '../public/room3d/catalog.json';
 import { createHome, type HomeAsset } from '../apps/room3d/model.js';
-// @ts-expect-error Runtime JS module.
 import { mountPetSystem } from '../apps/room3d/petSystem.js';
 
 vi.mock('../apps/room3d/petPortraits.js', () => ({

@@ -190,7 +190,7 @@ function ShortcutPicker({selection, close}: {selection: Selection; close: () => 
     onPointerDown={e => { backdrop.current = e.target === e.currentTarget; }}
     onClick={e => { if (!saving && backdrop.current && e.target === e.currentTarget) close(); }}>
     <header>
-      <div><h2>更换常用应用</h2><p>当前位置 · {app.name}</p></div>
+      <div><h2>更换常用应用</h2><p>当前位置&ensp;{app.name}</p></div>
       <button type="button" aria-label="关闭" disabled={saving} onClick={close}><X size={20}/></button>
     </header>
     <label>
@@ -209,7 +209,7 @@ function ShortcutPicker({selection, close}: {selection: Selection; close: () => 
       {!items.length && <p role="status">没有找到这个应用</p>}
     </div>
     <footer><button type="button" disabled={saving || app.id === fallback.id} onClick={() => void choose(fallback.id)}>
-      <ArrowCounterClockwise size={17}/>恢复默认 · {fallback.name}
+      <ArrowCounterClockwise size={17}/>恢复默认&ensp;{fallback.name}
     </button></footer>
   </dialog>;
 }

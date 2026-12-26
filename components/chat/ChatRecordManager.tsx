@@ -26,7 +26,7 @@ export default function ChatRecordManager({ owner, name, senderNameOf, onClose, 
     }, [view, page, owner.id, owner.group, revision]);
     return <>{confirmDialog}<Modal isOpen title={view ? '查看聊天记录' : '聊天记录管理'} onClose={() => { if (!busy) onClose(); }}>
         <div className="space-y-4 text-slate-800 [color-scheme:light]">
-            <p className="text-sm">{name} · 共 {total === null ? '…' : total} 条</p>
+            <p className="text-sm">{name}&ensp;共 {total === null ? '…' : total} 条</p>
             {status && <p role="status" className="text-sm text-primary">{status}</p>}
             {!view ? <div className="flex flex-col gap-3">
                 <button disabled={busy} onClick={() => fileInput.current?.click()} className="p-3 rounded-xl bg-slate-100">导入聊天记录</button>
@@ -53,9 +53,9 @@ export default function ChatRecordManager({ owner, name, senderNameOf, onClose, 
                     } catch (e) { setStatus(e instanceof Error ? e.message : '导入失败'); trackEvent('导入聊天记录失败'); } finally { setBusy(false); }
                 }} />
             </div> : <>
-                <div className="flex items-center gap-3 text-sm"><button disabled={loading || page === 0} onClick={() => setPage(p => p - 1)}>上一页</button><span>第 {page + 1} 页 · 每页 50 条</span><button disabled={loading || !more} onClick={() => { setBounds(b => [...b.slice(0, page + 1), rows[0].id]); setPage(p => p + 1); }}>下一页</button><button onClick={() => setView(false)}>返回管理</button></div>
+                <div className="flex items-center gap-3 text-sm"><button disabled={loading || page === 0} onClick={() => setPage(p => p - 1)}>上一页</button><span>第 {page + 1} 页&ensp;每页 50 条</span><button disabled={loading || !more} onClick={() => { setBounds(b => [...b.slice(0, page + 1), rows[0].id]); setPage(p => p + 1); }}>下一页</button><button onClick={() => setView(false)}>返回管理</button></div>
                 <div className="max-h-[55vh] overflow-y-auto space-y-3" key={page}>
-                    {loading ? <p>正在读取…</p> : !rows.length ? <p>暂无记录</p> : rows.map(m => <article key={m.id} className="rounded-xl bg-slate-50 p-3"><p className="text-xs text-slate-500">{m.role === 'user' ? '我' : m.role === 'assistant' ? (senderNameOf?.(m) || name) : '系统'} · {new Date(m.timestamp).toLocaleString()}</p><p className="whitespace-pre-wrap break-words text-sm mt-2">{m.content.slice(0, 2000)}</p>{m.content.length > 2000 && <details><summary>展开余下正文</summary><p className="whitespace-pre-wrap break-words text-sm">{m.content.slice(2000)}</p></details>}</article>)}
+                    {loading ? <p>正在读取…</p> : !rows.length ? <p>暂无记录</p> : rows.map(m => <article key={m.id} className="rounded-xl bg-slate-50 p-3"><p className="text-xs text-slate-500">{m.role === 'user' ? '我' : m.role === 'assistant' ? (senderNameOf?.(m) || name) : '系统'}&ensp;{new Date(m.timestamp).toLocaleString()}</p><p className="whitespace-pre-wrap break-words text-sm mt-2">{m.content.slice(0, 2000)}</p>{m.content.length > 2000 && <details><summary>展开余下正文</summary><p className="whitespace-pre-wrap break-words text-sm">{m.content.slice(2000)}</p></details>}</article>)}
                 </div>
             </>}
         </div>

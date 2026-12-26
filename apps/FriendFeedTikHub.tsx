@@ -29,7 +29,7 @@ export function FriendFeedTikHubSettings() {
 
 export function FriendFeedSourceQuote({source}: {source: FriendFeedSource}) {
     return <aside className="friend-feed-source">
-        <div><strong>{source.author}</strong><span>{sourceLabel(source)} · 真实帖子</span></div>
+        <div><strong>{source.author}</strong><span>{sourceLabel(source)}&ensp;真实帖子</span></div>
         <details><summary>{source.text.slice(0, 180)}{source.text.length > 180 ? '… 展开原帖' : ' · 展开'}</summary><p>{source.text}</p></details>
         {source.truncated && <small>正文为摘录，完整内容请查看原文。</small>}
         <a href={source.url} target="_blank" rel="noopener noreferrer">查看原文 ↗</a>

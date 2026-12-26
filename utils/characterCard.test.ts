@@ -1,5 +1,13 @@
+import { readFileSync } from 'node:fs';
 import { describe, it, expect } from 'vitest';
 import { stripSensitiveCardFields, CARD_STRIPPED_FIELDS } from './characterCard';
+
+it('角色卡检测工具的敏感字段清单与导出一致', () => {
+  const html = readFileSync('tools/card-inspector.html', 'utf8');
+  const lists = html.slice(html.indexOf('const CREDENTIAL_CARRIERS'), html.indexOf('const SECRET_KEY_NAME'));
+  const fields = [...lists.matchAll(/'(\w+)'[,\]]|^\s+(\w+):/gm)].map(match => match[1] ?? match[2]);
+  expect(fields.sort()).toEqual([...CARD_STRIPPED_FIELDS].sort());
+});
 
 describe('stripSensitiveCardFields', () => {
   it('剥离所有内嵌 API 密钥（导出绝不泄漏凭据）', () => {
@@ -22,6 +30,16 @@ describe('stripSensitiveCardFields', () => {
     expect(out).not.toHaveProperty('embeddingConfig');
     expect(out).not.toHaveProperty('proactiveConfig');
     expect(out).not.toHaveProperty('activeMsg2Config');
+  });
+
+  it('导入和分享不携带求职授权、模型、配图授权和私人歌单', () => {
+    const card = {
+      name: '角色', jobHuntApiOverride: { apiKey: 'example', model: 'model', presetId: 'one' },
+      jobHuntEnabled: true, hotNewsImagesToAI: true,
+      listenSongConfig: { enabled: true, sources: ['user:queue'] },
+    };
+    expect(stripSensitiveCardFields(card)).toEqual({ name: '角色' });
+    expect(card.jobHuntApiOverride.apiKey).toBe('example');
   });
 
   it('剥离美化 / 语言 / 运行时状态，保留角色本身', () => {

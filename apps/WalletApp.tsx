@@ -236,7 +236,7 @@ const WalletApp: React.FC = () => {
                                 我
                             </div>
                             <div className="text-sm font-black text-white/95 truncate mt-3">我的钱包</div>
-                            <div className="text-[10px] text-violet-300 truncate mt-1">零钱 · 转账流水</div>
+                            <div className="text-[10px] text-violet-300 truncate mt-1">零钱&ensp;转账流水</div>
                         </button>
                         {characters.map(c => (
                             <button key={c.id} onClick={() => setSelId(c.id)} className="rounded-3xl p-4 text-left active:scale-[0.97] transition-transform" style={GLASS_CARD}>
@@ -336,7 +336,7 @@ const WalletApp: React.FC = () => {
                         {/* 房产车辆（租赁/贷款状态展开） */}
                         {!summaryOnly && !isUser && profile.properties.length > 0 && (
                             <div>
-                                <div className="text-[10px] font-bold uppercase tracking-[0.2em] text-white/35 px-1 mb-2">房产 · 车辆</div>
+                                <div className="text-[10px] font-bold uppercase tracking-[0.2em] text-white/35 px-1 mb-2">房产&ensp;车辆</div>
                                 <div className="space-y-2">{profile.properties.map(renderProperty)}</div>
                             </div>
                         )}

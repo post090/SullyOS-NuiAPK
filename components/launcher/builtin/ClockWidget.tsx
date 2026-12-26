@@ -34,7 +34,7 @@ export const ClockWidget = React.memo(({ size }: LauncherWidgetProps) => {
         return <div className="board-clock">
             <span>{greeting}</span>
             <strong style={{fontFamily:clockFont}}>{hh}:{mm}</strong>
-            <small>{monthName} {dateNum} · {dayName.slice(0,3)}</small>
+            <small>{monthName} {dateNum}&ensp;{dayName.slice(0,3)}</small>
         </div>;
     }
 
@@ -52,7 +52,7 @@ export const ClockWidget = React.memo(({ size }: LauncherWidgetProps) => {
                         {hh}<span className="animate-pulse" style={{ color: '#cfcab2' }}>:</span>{mm}
                     </div>
                     <div className="text-[13px] font-bold mt-1 truncate" style={{ color: '#725C4E' }}>
-                        {weekdayTitle.slice(0, 3)} · {monthTitle} {Number(dateNum)}
+                        {weekdayTitle.slice(0, 3)}&ensp;{monthTitle} {Number(dateNum)}
                     </div>
                 </div>
             );
@@ -66,7 +66,7 @@ export const ClockWidget = React.memo(({ size }: LauncherWidgetProps) => {
                     {hh}<span className="animate-pulse" style={{ color: '#cfcab2' }}>:</span>{mm}
                 </div>
                 <div className="text-[15px] font-bold mt-1.5" style={{ color: '#725C4E' }}>
-                    {weekdayTitle} · {monthTitle} {Number(dateNum)}
+                    {weekdayTitle}&ensp;{monthTitle} {Number(dateNum)}
                 </div>
             </div>
         );

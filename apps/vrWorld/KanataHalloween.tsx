@@ -45,7 +45,7 @@ export function HalloweenActions({ actorId, name }: { actorId: string; name: str
         <div><button disabled={busy} onClick={() => void run('change')}>更换万圣节装扮</button>
             {state.costumes[actorId] && <button disabled={busy} onClick={() => void run('remove')}>去除万圣节装扮</button>}</div>
         {actorId !== 'user' && <button className="kanata-trick-or-treat" disabled={busy} onClick={() => void run('candy')}>不给糖就捣蛋！！</button>}
-        {reward && <div className="kanata-candy-reward" role="status"><HalloweenCandyArt id={reward}/><span>{name}递给你一颗<strong>{HALLOWEEN_CANDIES.find(c => c.id === reward)?.name}</strong><small>已收入收藏册 · 万圣节</small></span><button onClick={() => setReward(null)} aria-label="收好糖果">收好</button></div>}
+        {reward && <div className="kanata-candy-reward" role="status"><HalloweenCandyArt id={reward}/><span>{name}递给你一颗<strong>{HALLOWEEN_CANDIES.find(c => c.id === reward)?.name}</strong><small>已收入收藏册&ensp;万圣节</small></span><button onClick={() => setReward(null)} aria-label="收好糖果">收好</button></div>}
         {error && <p role="alert">{error}</p>}
     </section>;
 }

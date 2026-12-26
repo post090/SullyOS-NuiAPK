@@ -51,7 +51,7 @@ const VRoidBetaWarning: React.FC<VRoidBetaWarningProps> = ({
               {projectFile ? <WarningCircle size={23} weight="fill" /> : <Flask size={22} weight="fill" />}
             </div>
             <div className="min-w-0 flex-1">
-              <span className="text-[10px] font-semibold tracking-[0.24em] text-violet-200/65">VRoid / VRM · TEST BUILD</span>
+              <span className="text-[10px] font-semibold tracking-[0.24em] text-violet-200/65">VRoid / VRM&ensp;TEST BUILD</span>
               <h2 id="vroid-beta-title" className="mt-1.5 text-[19px] font-semibold leading-tight text-white">
                 {projectFile ? '这是 VRoid 工程文件' : '导入功能仍在测试中'}
               </h2>

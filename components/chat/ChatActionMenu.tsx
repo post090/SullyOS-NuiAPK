@@ -1,5 +1,6 @@
 import React, { useRef, useState } from 'react';
 import { actions, actionGroups, defaultActions, swapActions, type ActionLayout } from '../../utils/chatActionLayout';
+import { editSettings } from '../../utils/settingsEdit';
 import {trackEvent} from '../../utils/analytics';
 import { useLocalBackHandler } from '../../hooks/useLocalBackHandler';
 
@@ -7,7 +8,7 @@ const PAGE_SIZE = 8;
 
 export interface MenuBinding {
     layout?: ActionLayout;
-    save: (layout: ActionLayout) => void;
+    save: (layout: ActionLayout) => boolean | void;
 }
 
 export default function ChatActionMenu({tiles, charId, binding, dark, acnh}: {
@@ -23,6 +24,9 @@ export default function ChatActionMenu({tiles, charId, binding, dark, acnh}: {
     const [query, setQuery] = useState('');
     const [specific, setSpecific] = useState(false);
     const [draft, setDraft] = useState(layout);
+    const initial = useRef(layout);
+    const fields = (source: ActionLayout) => ({shared: source.shared, own: source.personal[charId]});
+    const {patch, conflicts} = editSettings(fields(initial.current), fields(draft), fields(layout));
     const [history, setHistory] = useState<{draft: ActionLayout; specific: boolean; page: number}[]>([]);
     const [selection, setSelection] = useState<string | null>(null);
     const slots = useRef<HTMLDivElement>(null);
@@ -35,7 +39,7 @@ export default function ChatActionMenu({tiles, charId, binding, dark, acnh}: {
     const list = editing ? (specific && draft.personal[charId]) || draft.shared : layout.personal[charId] ?? layout.shared;
     const visible = list.filter(id => byKey.has(id));
     const pageCount = Math.max(1, Math.ceil(visible.length / PAGE_SIZE));
-    const page = Math.min(editing ? editPage : commonPage, pageCount - 1);
+    const page = Math.max(0, Math.min(editing ? editPage : commonPage, pageCount - 1));
     const items = visible.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE);
     const pick = selection && byKey.has(selection) ? selection : null;
     const change = (next: string[] | null, nextPage = page) => {
@@ -52,7 +56,7 @@ export default function ChatActionMenu({tiles, charId, binding, dark, acnh}: {
     };
     const toggle = (id: string) => {
         const index = visible.indexOf(id);
-        if (index >= 0) change(list.filter(k => k !== id), Math.floor(Math.min(index, visible.length - 2) / PAGE_SIZE));
+        if (index >= 0) change(list.filter(k => k !== id), Math.max(0, Math.floor(Math.min(index, visible.length - 2) / PAGE_SIZE)));
         else if (pick) change(list.map(v => v === pick ? id : v), Math.floor(visible.indexOf(pick) / PAGE_SIZE));
         else change([...list, id], Math.floor(visible.length / PAGE_SIZE));
     };
@@ -77,28 +81,36 @@ export default function ChatActionMenu({tiles, charId, binding, dark, acnh}: {
         ))}
     </div>;
     return <div className={'flex min-h-0 flex-col ' + (mode === 'common' ? 'max-h-72 ' : '') + (dark ? 'text-slate-200' : acnh ? 'text-[#725d42]' : 'text-slate-600')}>
-        <div className="flex shrink-0 items-center gap-1 px-3 pt-2">
+        <div className="flex shrink-0 flex-wrap items-center gap-1 px-3 pt-2">
             {editing ? <>
                 <button className={button} onClick={() => close(previousSearch)}>取消</button>
                 {[false,true].map(role => <button key={String(role)} aria-pressed={role === specific}
                     className={button + (specific === role ? ' ' + selected : '')}
                     onClick={() => { setSpecific(role); setSelection(null); setEditPage(0); }}>{role ? '此角色' : '通用'}</button>)}
-                <button className={button + ' ml-auto bg-primary text-white'} disabled={!visible.length}
+                <button className={button + ' ml-auto bg-primary-fill text-on-primary'} disabled={!visible.length || !draft.shared.length || draft.personal[charId]?.length === 0}
                     onClick={() => {
-                        binding.save(draft);
-                        setCommonPage(!specific && draft.personal[charId] ? commonPage : page);
+                        const personal = {...layout.personal};
+                        if ('own' in patch) {
+                            if (patch.own) personal[charId] = patch.own;
+                            else delete personal[charId];
+                        }
+                        if (Object.keys(patch).length && binding.save({shared: patch.shared ?? layout.shared, personal}) === false) return;
+                        setCommonPage(!specific && personal[charId] ? commonPage : page);
                         close(null);
-                    }}>完成</button>
+                    }}>{conflicts.length ? '覆盖' : '完成'}</button>
             </> : <>
                 <button className={button + (mode === 'common' ? ' ' + selected : '')} onClick={() => close(null)}>常用</button>
                 <button className={button + (mode === 'all' ? ' ' + selected : '')} onClick={() => setMode('all')}>全部</button>
                 {mode === 'common' && pages}
                 <button className={button + ' ml-auto'} onClick={() => {
                     setPreviousSearch(mode === 'all' ? query : null); setEditPage(page);
-                    trackEvent('打开常用编辑'); setMode('edit'); setQuery(''); setDraft(layout); setHistory([]); setSpecific(!!layout.personal[charId]);
+                    trackEvent('打开常用编辑'); setMode('edit'); setQuery(''); initial.current = layout; setDraft(layout); setHistory([]); setSpecific(!!layout.personal[charId]);
                 }}>编辑</button>
             </>}
         </div>
+        {editing && conflicts.length > 0 && <div role="alert" className="mx-3 mb-1 rounded-xl bg-amber-50 px-3 py-2 text-xs text-amber-900">
+            {conflicts.map(key => key === 'shared' ? '通用' : '此角色').join('、')}布局已更改，取消可保留新布局
+        </div>}
         {mode === 'common' ? <div role="group" aria-label={`常用功能第 ${page + 1} 页`}
             className={grid + ' overflow-y-auto no-scrollbar touch-pan-y' + (pageCount > 1 ? ' grid-rows-2' : '')}
             onPointerDownCapture={() => { moved.current = false; }}

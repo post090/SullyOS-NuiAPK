@@ -161,7 +161,7 @@ export default function StoryTimelinePanel({ entry, entries, initialFloorId, onB
                     className="flex min-h-12 w-full items-center gap-2 text-left">
                     <GitBranch className="shrink-0 text-violet-600" size={18} />
                     <span className="min-w-0 flex-1"><strong className="block text-sm break-words">{item.branch?.name || '主线'}</strong>
-                        {item.branch && <span className="text-xs text-slate-500">从{parent ? parent.branch?.name || '主线' : '已删除的分支'} · {item.branch.forkFloor ? '第 ' + item.branch.forkFloor + ' 层后' : '开场前'}分出</span>}</span>
+                        {item.branch && <span className="text-xs text-slate-500">从{parent ? parent.branch?.name || '主线' : '已删除的分支'}&ensp;{item.branch.forkFloor ? '第 ' + item.branch.forkFloor + ' 层后' : '开场前'}分出</span>}</span>
                     <span className="shrink-0 text-xs text-violet-700">{item.id === entry.id ? '当前' : '切换'}</span>
                 </button>)}
             </section>

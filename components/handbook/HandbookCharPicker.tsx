@@ -104,7 +104,7 @@ const HandbookCharPicker: React.FC<PickerProps> = ({
                         className="text-[11px] mt-3"
                         style={{ ...CUTE_STACK, color: PAPER_TONES.inkSoft }}
                     >
-                        默认全部入册 · 想跳过的勾掉就好
+                        默认全部入册&ensp;想跳过的勾掉就好
                     </div>
                 </div>
 
@@ -116,7 +116,7 @@ const HandbookCharPicker: React.FC<PickerProps> = ({
                             className="text-[11px] tracking-[0.3em] font-bold"
                             style={{ ...CUTE_STACK, color: PAPER_TONES.inkSoft }}
                         >
-                            我 的 一 天 · 取 材 自
+                            我 的 一 天&ensp;取 材 自
                         </span>
                         <div style={{ flex: 1, height: 1, background: PAPER_TONES.accentRose, opacity: 0.4 }} />
                     </div>
@@ -161,7 +161,7 @@ const HandbookCharPicker: React.FC<PickerProps> = ({
                             className="text-[10px] tracking-widest mb-2"
                             style={{ ...CUTE_STACK, color: PAPER_TONES.inkSoft }}
                         >
-                            ◆ 深度档位 · 想看 ta 怎样的一天
+                            ◆ 深度档位&ensp;想看 ta 怎样的一天
                         </div>
                         <div className="flex gap-1.5">
                             {([

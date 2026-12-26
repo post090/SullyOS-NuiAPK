@@ -149,7 +149,7 @@ export default function UserLocationSettings({ value, onChange, onSave, page, on
             <p>定位失败时只告诉角色「位置未知」，不会拿上次的位置代替。关着页面时不会继续定位。</p>
             <a href="https://www.bigdatacloud.com/docs/article/why-is-reverse-geocoding-api-free" target="_blank" rel="noreferrer" className="inline-block py-2 text-primary-text underline">免费服务的说明 ↗</a>
         </div>}
-        {page === 'regions' && <div className="space-y-3"><h3 className="text-xs font-bold text-slate-700">不想发送的地点 · {value.regions.length}/{MAX_PRIVACY_REGIONS}</h3>
+        {page === 'regions' && <div className="space-y-3"><h3 className="text-xs font-bold text-slate-700">不想发送的地点&ensp;{value.regions.length}/{MAX_PRIVACY_REGIONS}</h3>
             <p className="text-[11px] leading-5 text-slate-500">比如把家周围 3 公里设为隐藏，这个范围里都只会发送「在家附近」。名字写「家」「公司」就行，别写真实地址。这里的位置只存你的设备，不进备份；换手机后重新设置。修改后请保存。</p>
             {value.regions.map((region, index) => <div key={region.id} className="space-y-2 border-t border-slate-100 pt-3">
                 <div className="flex gap-2"><label className="flex-1 min-w-0"><span className={FIELD_LABEL_CLASS}>叫它什么</span><input aria-label={`隐私区域 ${index + 1} 名称`} maxLength={30} value={region.name} disabled={busy} onChange={event => updateRegion(region.id, { name: event.target.value })} className={FIELD_CLASS} /></label><label className="w-24"><span className={FIELD_LABEL_CLASS}>隐藏几公里</span><input aria-label={`隐私区域 ${index + 1} 半径`} type="number" min="0.1" max="100" step="0.1" value={Number.isFinite(region.radiusKm) ? region.radiusKm : ''} disabled={busy} onChange={event => updateRegion(region.id, { radiusKm: event.target.valueAsNumber })} className={FIELD_CLASS} /></label></div>

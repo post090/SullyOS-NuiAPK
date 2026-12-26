@@ -49,7 +49,7 @@ const CardbookCompanionChrome: React.FC<CardbookCompanionChromeProps> = ({
       <header className="cardbook-header pointer-events-auto">
         <div className="cardbook-series"><span>LUMINA CARD ARCHIVE</span><i /><em>VOL. 08</em></div>
         <button type="button" onClick={() => openApp(AppID.Character)}>
-          <small>COLLECTOR · {date}</small>
+          <small>COLLECTOR&ensp;{date}</small>
           <strong>{character.name}</strong>
           <span>星愿收藏册</span>
         </button>
@@ -78,7 +78,7 @@ const CardbookCompanionChrome: React.FC<CardbookCompanionChromeProps> = ({
       </div>
 
       <button type="button" className="cardbook-route pointer-events-auto" onClick={openCharacterSchedule}>
-        <span>今日卡面 · CURRENT ROUTE</span>
+        <span>今日卡面&ensp;CURRENT ROUTE</span>
         <strong>{currentScheduleSlot?.activity || '尚未安排行程'}</strong>
         <small>{currentScheduleSlot ? `${currentScheduleSlot.startTime}${currentScheduleSlot.location ? ` · ${currentScheduleSlot.location}` : ''}` : '翻开角色今天的事件流'}</small>
         <Sparkle weight="fill" />

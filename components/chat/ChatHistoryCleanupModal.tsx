@@ -111,7 +111,7 @@ export default function ChatHistoryCleanupModal({ character, onClose, onDeleted,
     };
 
     const summary = plan && <div className='rounded-2xl border border-red-200 bg-red-50 p-4 space-y-2 text-xs text-red-900'>
-        <p className='font-bold text-sm'>{group ? '群聊' : '角色'}：{character.name} · 永久删除 {plan.ids.length.toLocaleString()} 条</p>
+        <p className='font-bold text-sm'>{group ? '群聊' : '角色'}：{character.name}&ensp;永久删除 {plan.ids.length.toLocaleString()} 条</p>
         <p>起点：{formatRangeTimestamp(plan.firstTimestamp)}</p>
         <p>终点：{formatRangeTimestamp(plan.lastTimestamp)}</p>
         <p>包含起点、终点及中间全部记录。搜索只用于定位，删除不限于搜索匹配项。</p>
@@ -151,7 +151,7 @@ export default function ChatHistoryCleanupModal({ character, onClose, onDeleted,
                         <button type='button' disabled={preparing || loading || !hasNewer || !rows.length} onClick={() => setCursor({ afterId: rows.at(-1)!.id })} className='rounded-lg border px-3 py-2 disabled:opacity-30'>更新</button>
                     </div>
                     {!loading && rows.map(message => <div key={message.id} className={`rounded-xl border p-3 space-y-2 ${start && end && message.id >= Math.min(start.id, end.id) && message.id <= Math.max(start.id, end.id) ? 'border-red-200 bg-red-50' : 'border-slate-200'}`}>
-                        <div className='text-[10px] text-slate-400'>{message.role === 'user' ? '你' : message.role === 'assistant' ? (group ? group.nameOf(message.charId) : character.name) : '系统'} · {sourceLabel(message)} · {formatRangeTimestamp(message.timestamp)}</div>
+                        <div className='text-[10px] text-slate-400'>{message.role === 'user' ? '你' : message.role === 'assistant' ? (group ? group.nameOf(message.charId) : character.name) : '系统'}&ensp;{sourceLabel(message)}&ensp;{formatRangeTimestamp(message.timestamp)}</div>
                         {message.type === 'secret_note' ? <SecretNote text={message.content}/> : <p className='whitespace-pre-wrap break-normal [overflow-wrap:anywhere] leading-relaxed'>{plainChatText(message.content)}</p>}
                         <div className='flex gap-4 text-violet-700'>
                             <button type='button' disabled={preparing} onClick={() => setStart(message)}>{start?.id === message.id ? '已设为起点' : '设为起点'}</button>

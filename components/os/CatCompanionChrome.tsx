@@ -78,7 +78,7 @@ const CatCompanionChrome: React.FC<CatCompanionChromeProps> = ({
       <button type="button" className="cat-current-route pointer-events-auto" onClick={openCharacterSchedule} data-testid="companion-cat-current-trip">
         <span className="cat-route-paw" aria-hidden><PawPrint weight="fill" /></span>
         <span className="cat-route-copy">
-          <small>CURRENT ROUTE · 当前行程</small>
+          <small>CURRENT ROUTE&ensp;当前行程</small>
           <strong>{currentScheduleSlot?.activity || '尚未安排行程'}</strong>
           <em>{currentScheduleSlot ? `${currentScheduleSlot.startTime}${currentScheduleSlot.location ? ` · ${currentScheduleSlot.location}` : ''}` : '查看今天的事件流'}</em>
         </span>

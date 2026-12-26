@@ -251,7 +251,7 @@ export const SongRow: React.FC<{
           )}
           <span className="truncate font-normal">{name}</span>
         </div>
-        <div className="text-[11px] truncate mt-0.5" style={{ color: C.muted }}>{artists} · {album}</div>
+        <div className="text-[11px] truncate mt-0.5" style={{ color: C.muted }}>{artists}&ensp;{album}</div>
       </div>
       <div className="text-[10px] shrink-0 tabular-nums" style={{ color: C.faint }}>{duration}</div>
     </button>
@@ -472,7 +472,7 @@ export const MiniPlayer: React.FC<{
         <div className="text-xs font-normal truncate" style={{ color: C.text }}>{name}</div>
         {regenStatus ? (
           <div className="flex items-center gap-1 text-[10px] truncate" style={{ color: C.primary, fontFamily: 'monospace' }}>
-            <span>● 重录中 ·</span>
+            <span>● 重录中&ensp;</span>
             <span className="truncate" style={{ color: C.muted }}>{regenStatus}</span>
           </div>
         ) : (
@@ -480,13 +480,13 @@ export const MiniPlayer: React.FC<{
         )}
       </div>
       <div className="flex items-center gap-1">
-        <button onClick={(e) => { e.stopPropagation(); onPrev(); }} className="p-1.5 rounded-full transition-colors" style={{ color: C.muted }}><SkipBack size={14} weight="fill" /></button>
+        <button aria-label="上一首" onClick={(e) => { e.stopPropagation(); onPrev(); }} className="p-1.5 rounded-full transition-colors" style={{ color: C.muted }}><SkipBack size={14} weight="fill" /></button>
         <button onClick={(e) => { e.stopPropagation(); onToggle(); }}
           className="p-2 rounded-full transition-all"
           style={{ background: `linear-gradient(135deg, ${C.primary}, ${C.accent})`, boxShadow: `0 2px 10px ${C.primary}30` }}>
           {playing ? <Pause size={14} weight="fill" color="white" /> : <Play size={14} weight="fill" color="white" />}
         </button>
-        <button onClick={(e) => { e.stopPropagation(); onNext(); }} className="p-1.5 rounded-full transition-colors" style={{ color: C.muted }}><SkipForward size={14} weight="fill" /></button>
+        <button aria-label="下一首" onClick={(e) => { e.stopPropagation(); onNext(); }} className="p-1.5 rounded-full transition-colors" style={{ color: C.muted }}><SkipForward size={14} weight="fill" /></button>
       </div>
     </div>
     {/* 同款歌单提示 */}
@@ -828,7 +828,7 @@ export const PlayControls: React.FC<{
   onNext: () => void;
 }> = ({ playing, loading, onPrev, onToggle, onNext }) => (
   <div className="flex items-center justify-center gap-8 mt-3 mb-1">
-    <button onClick={onPrev} className="p-2 rounded-full transition-all"
+    <button aria-label="上一首" onClick={onPrev} className="p-2 rounded-full transition-all"
       style={{ color: C.muted }}>
       <SkipBack size={22} weight="fill" />
     </button>
@@ -852,7 +852,7 @@ export const PlayControls: React.FC<{
       <div className="absolute inset-[-3px] rounded-full pointer-events-none"
         style={{ border: `1px solid rgba(255,255,255,0.2)` }} />
     </button>
-    <button onClick={onNext} className="p-2 rounded-full transition-all"
+    <button aria-label="下一首" onClick={onNext} className="p-2 rounded-full transition-all"
       style={{ color: C.muted }}>
       <SkipForward size={22} weight="fill" />
     </button>

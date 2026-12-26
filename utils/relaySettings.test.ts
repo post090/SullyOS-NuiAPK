@@ -68,7 +68,7 @@ it('已经为 2.0 开着中转的人只有 2.0 那项是开的，再开别的要
   expect([...host.querySelectorAll('[role="switch"][aria-checked="true"]')].map(item => item.getAttribute('aria-label'))).toEqual(['主动消息 2.0']);
   await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
   expect(host.textContent).toContain('3 次请求');
-  expect(host.textContent).toContain('其他功能：上传 4.0 KB · 下载 8.0 KB · 7 次请求');
+  expect(host.textContent).toContain('其他功能：上传 4.0 KB　下载 8.0 KB　7 次请求');
   await flip('瑞幸、麦当劳点单');
   expect(store.config.relayFeatures).toBeUndefined();
   await confirm();

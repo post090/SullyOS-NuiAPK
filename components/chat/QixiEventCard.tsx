@@ -13,7 +13,7 @@ const QixiEventCardView: React.FC<{
         <div className="qixi-chat-card" {...interactionProps}>
             <div className="qixi-chat-card__orbit" /><div className="qixi-chat-card__moon"><i /></div>
             <div className="qixi-chat-card__body">
-                <div className="qixi-chat-card__eyebrow">SPECIAL MOMENT · QIXI 2026</div>
+                <div className="qixi-chat-card__eyebrow">SPECIAL MOMENT&ensp;QIXI 2026</div>
                 <div className="qixi-chat-card__title">{card.title || '星月梦境童话'}</div>
                 <div className="qixi-chat-card__en">THE CONTEXT BETWEEN TWO WORLDS</div>
                 <div className="qixi-chat-card__summary">

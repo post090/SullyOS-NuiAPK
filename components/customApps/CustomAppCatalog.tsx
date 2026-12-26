@@ -82,7 +82,7 @@ const CatalogDetail: React.FC<{ entry: CustomAppCatalogEntry; installed: CustomA
           <CatalogIcon entry={entry} className="w-14 h-14 rounded-2xl text-2xl" />
           <div className="min-w-0 flex-1">
             <p className="truncate text-base font-semibold text-slate-800">{entry.name}</p>
-            <p className="mt-0.5 truncate text-xs text-slate-500">{entry.author} · v{entry.version}</p>
+            <p className="mt-0.5 truncate text-xs text-slate-500">{entry.author}&ensp;v{entry.version}</p>
             <p className="mt-0.5 text-xs text-slate-400">{formatBytes(entry.zipBytes) || '0 B'}</p>
             <CustomAppFlagBadges flags={entry.contentFlags} />
           </div>

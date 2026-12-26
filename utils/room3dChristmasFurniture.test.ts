@@ -1,8 +1,10 @@
 import {describe,it,expect} from 'vitest';
 import {readFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
-import {MeshStandardMaterial,ShaderChunk,ShaderLib,Texture} from 'three';
-import catalog from '../public/room3d/catalog.json';
+import {Mesh,Group,type BufferGeometry,MeshStandardMaterial,ShaderChunk,ShaderLib,Texture} from 'three';
+import catalogJson from '../public/room3d/catalog.json';
+import type {HomeAsset} from '../apps/room3d/model.js';
+const catalog = catalogJson as HomeAsset[];
 import {createHome,moveFurniture,placementError,validateHome} from '../apps/room3d/model.js';
 import {addShowroom,applyShowroomStyle} from '../apps/room3d/showrooms.js';
 import {createRoomFinishes} from '../apps/room3d/finishMeshes.js';
@@ -31,17 +33,17 @@ describe('Christmas furniture',()=>{
  it('batches the two trim colors within each wall segment without bridging the door',()=>{
   const home=createHome(catalog),room=addShowroom(home,'christmas',catalog);
   const finishes=createRoomFinishes(),root=finishes.add(room,home,catalog,'flat');
-  const panels=root.children.filter(o=>o.isGroup);
+  const panels=root.children.filter(o=>o instanceof Group);
   expect(panels.filter(o=>o.userData.boundaryEdge==='front')).toHaveLength(2);
   for(const panel of panels){
    expect(panel.visible).toBe(['left','back'].includes(panel.userData.boundaryEdge));
    expect(panel.children).toHaveLength(1);
-   const beam=panel.children[0];
+   const beam=panel.children[0] as Mesh<BufferGeometry,MeshStandardMaterial>;
    expect(beam.material.vertexColors).toBe(true);
    expect(beam.geometry.userData.owned).toBe(true);
    expect(beam.userData.roomId).toBe(room.id);
   }
-  root.traverse(o=>o.geometry?.dispose());finishes.dispose();
+  root.traverse(o=>{if(o instanceof Mesh)o.geometry.dispose();});finishes.dispose();
  });
  it('ships ten paintable models and transparent catalog images within the mobile budget',()=>{
   const assets=catalog.filter(a=>a.id.startsWith('christmas_'));
@@ -51,8 +53,8 @@ describe('Christmas furniture',()=>{
    const bytes=readFileSync('public/room3d/'+asset.url);
    expect(createHash('sha256').update(bytes).digest('hex').slice(0,12)).toBe(asset.revision);
    const gltf=JSON.parse(bytes.subarray(20,20+bytes.readUInt32LE(12)).toString());
-   const materials=gltf.materials.map(m=>m.name);
-   for(const part of asset.colorParts)expect(materials,asset.id).toContain(part.material);
+   const materials=gltf.materials.map((m:{name:string})=>m.name);
+   for(const part of asset.colorParts!)expect(materials,asset.id).toContain(part.material);
    let triangles=0;
    for(const mesh of gltf.meshes)for(const p of mesh.primitives)triangles+=gltf.accessors[p.indices??p.attributes.POSITION].count/3;
    expect(triangles,asset.id).toBe(asset.triangles);
@@ -67,12 +69,12 @@ describe('Christmas furniture',()=>{
  it('round-trips the fixed palette, wall mounts, three gift colors and both supported props',()=>{
   const home=createHome(catalog),room=addShowroom(home,'christmas',catalog);
   expect(room.items).toHaveLength(14);
-  expect(new Set(room.items.filter(i=>i.assetId==='christmas_gifts').map(i=>i.materialColors.holly)).size).toBe(3);
+  expect(new Set(room.items.filter(i=>i.assetId==='christmas_gifts').map(i=>i.materialColors!.holly)).size).toBe(3);
   for(const i of room.items)expect(placementError(i,room,catalog),i.assetId).toBe('');
   const original=structuredClone(room);
   applyRoomPalette(room,'blush',catalog);applyShowroomStyle(room,'bedroom');
   expect(room).toEqual(original);
-  const item=id=>room.items.find(i=>i.assetId===id);
+  const item=(id:string)=>room.items.find(i=>i.assetId===id)!;
   expect(item('christmas_window').rotation).toBe(0);
   expect(item('christmas_wreath').rotation).toBe(90);
   expect(item('bedroom_table_lamp').supportId).toBe(item('christmas_fireplace').id);
@@ -90,7 +92,7 @@ describe('Christmas furniture',()=>{
   for(const seat of seats){
    const entry=seatEntry(seatTransform(room,catalog,seat,true),map,[dx,dz]);
    expect(entry,seat.label).toBeTruthy();
-   expect(findWalkPath(map,[dx+entry[0],dz+entry[2]],doorTarget(home,room,'front')),seat.label).toBeTruthy();
+   expect(findWalkPath(map,[dx+entry![0],dz+entry![2]],doorTarget(home,room,'front')),seat.label).toBeTruthy();
   }
  });
 });

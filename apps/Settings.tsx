@@ -1,5 +1,4 @@
 import {useApiStations} from '../hooks/useApiStations';
-import {slotFromPreset} from '../utils/apiSlots';
 import BackupProgressDialog from '../components/settings/BackupProgressDialog';
 import DatabaseRescue from '../components/DatabaseRescue';
 import { isLargeValueReadError } from '../utils/indexedDbRead';
@@ -26,12 +25,11 @@ import VoicePromptEditor from '../components/settings/VoicePromptEditor';
 import DialogueApiFields from '../components/settings/DialogueApiFields';
 import DemoModelRow from '../components/settings/DemoModelRow';
 import { pickDialogueApi } from '../utils/characterApi';
-import { describeImageWithVisionApi, isVisionApiReady, VISION_API_TEST_IMAGE_DATA_URL, visionApiConfigFromPreset } from '../utils/visionApi';
+import { describeImageWithVisionApi, isVisionApiReady, VISION_API_TEST_IMAGE_DATA_URL } from '../utils/visionApi';
 import { llmApiType, normalizeLlmBaseUrl, type LlmApiType } from '../utils/llmEndpoint';
 import { fetchLlm } from '../utils/anthropicApi';
 import DialogueApiStatus from '../components/settings/DialogueApiStatus';
 import ModelPicker from '../components/settings/ModelPicker';
-import { buildModelPickerView } from '../utils/modelPickerView';
 
 import { useFirstUseGuideStep } from '../utils/firstUseGuide';
 import React, { useState, useRef, useEffect, useMemo, useCallback, useSyncExternalStore } from 'react';
@@ -39,8 +37,7 @@ import { useOS } from '../context/OSContext';
 import { useOSStatus } from '../context/osStatus';
 import { Capacitor } from '@capacitor/core';
 import { extractContent, safeResponseJson } from '../utils/safeApi';
-import { nativeFetch } from '../utils/nativeFetch';
-import { extractModelIds, normalizeModelIds } from '../utils/modelList';
+import { extractModelIds } from '../utils/modelList';
 import { formatBackupTimestamp } from '../utils/format';
 import { shareOrDownloadBlob } from '../utils/shareExport';
 import { releaseBackupBlob, retainBrowserBackupDownload } from '../utils/backupArchive';
@@ -64,7 +61,7 @@ import { useLocalBackHandler } from '../hooks/useLocalBackHandler';
 import { ActiveMsgSettingsEntry, ActiveMsgSettingsPages, type AmsgSettingsPage } from '../components/settings/ActiveMsgSettings';
 import { loadUserLocationConfig, type UserLocationConfig } from '../utils/userLocationPrivacy';
 import { saveUserLocationConfig } from '../utils/userLocation';
-import { defaultNewsPlatforms, locationSettingsChanged, realtimeSettingsChanged } from '../utils/realtimeSettingsDraft';
+import { defaultNewsPlatforms, locationSettingsChanged, prepareRssEdit, realtimeSettingsChanged } from '../utils/realtimeSettingsDraft';
 import { consumeHolidaySettings, hasHolidaySettingsRequest, type UserHolidayConfig } from '../utils/userHolidays';
 import { NotionManager, FeishuManager, RealtimeContextManager } from '../utils/realtimeContext';
 import { normalizeFreeWeatherSource } from '../utils/realtimeWorldCore';
@@ -119,12 +116,12 @@ import WebCacheControl from '../components/settings/WebCacheControl';
 import McpConnectionConsole from '../components/settings/McpConnectionConsole';
 import { DB } from '../utils/db';
 import { getBackupReminderState, markBackupDone, setBackupReminderIntervalDays, subscribeToBackupDone, daysSinceLastBackup, BACKUP_REMINDER_MIN_DAYS, BACKUP_REMINDER_MAX_DAYS } from '../utils/backupReminder';
-import { deriveStations, findActiveStation, stationKey, presetNameFor, renameStationInMeta, loadStationMeta, saveStationMeta, isStationViewConfirmed, markStationViewConfirmed, type Station } from '../utils/apiStations';
+import { stationKey, presetNameFor, type Station } from '../utils/apiStations';
 
 // 自动云备份间隔档位（小时）：滑条按下标选档
  const AUTO_BACKUP_STEPS = [6, 12, 24, 48, 72, 168];
  const autoBackupLabel = (h: number) => h < 24 ? `${h} 小时` : `${Math.round(h / 24)} 天`;
-import { getNativeChatRuntimeUserEnabled, setNativeChatRuntimeUserEnabled, getNativeRuntimeUserEnabled, setNativeRuntimeUserEnabled, getPersistentNativeRuntimeUserEnabled, setPersistentNativeRuntimeUserEnabled, startPersistentNativeRuntime, stopPersistentNativeRuntime, requestNativeNotificationPermission, getNativeSystemStatus, requestBatteryOptimizationExemption, openNativeNotificationSettings, openBatterySettings, isNativeRuntimeAvailable, type NativeSystemStatus } from '../utils/runtime/nativeRuntime';
+import AndroidRuntimeSettings from '../components/settings/AndroidRuntimeSettings';
 import {
     createAvatarModelBackup,
     getAvatarModelBackupInventory,
@@ -133,7 +130,6 @@ import {
     type AvatarModelBackupProgress,
 } from '../utils/avatarModelBackup';
 import { normalizeApiBaseUrl, normalizeApiCredential, normalizeApiModel, normalizeVisionImageQuality } from '../utils/apiConfigNormalize';
-import { configFromPreset, findActivePresetId, presetDiffersFromConfig, type PresetSwitchPatch } from '../utils/apiPresetSwitch';
 import type { APIConfig, CharacterProfile, AudioApiConfig, AudioApiSongQuality, TtsProvider, SttProvider } from '../types';
 import { AppID } from '../types';
 import { appShortcutLaunch } from '../utils/appShortcutLaunch';
@@ -186,15 +182,6 @@ const SHOW_PROACTIVE_PUSH_ACCEL_UI = false;
 // Firecrawl「方舟计划」：实现、额度检测和抓取降级链全部保留，默认不向用户展示配置入口。
 // 需要重新启用时只改为 true。
 const SHOW_FIRECRAWL_ARK_UI = false;
-const VISION_MODEL_LIST_STORAGE_KEY = 'os_vision_available_models';
-
-const readStoredVisionModels = (): string[] => {
-    try {
-        return normalizeModelIds(JSON.parse(localStorage.getItem(VISION_MODEL_LIST_STORAGE_KEY) || '[]'));
-    } catch {
-        return [];
-    }
-};
 
 const DiagRow: React.FC<{ label: string; value: string; bad?: boolean }> = ({ label, value, bad }) => (
     <div className="flex items-start justify-between gap-3">
@@ -371,10 +358,10 @@ const Settings: React.FC = () => {
   const entry = floating?.entry;
   const section = entry && settingsShortcutSection(entry);
   const {
-      apiConfig, updateApiConfig, closeApp, availableModels, setAvailableModels,
+      apiConfig, updateApiConfig, closeApp,
       theme, commitTheme, resetAppearance,
       exportSystem, importSystem, addToast, showError, resetSystem, updateCharacter,
-      apiPresets, addApiPreset, updateApiPreset, removeApiPreset, savePresets,
+      apiPresets, addApiPreset, savePresets,
       realtimeConfig, updateRealtimeConfig, // 实时感知配置
       // 改工具凭据时要连云端提示词一起刷（见 syncAmsgToolConfigAndPrompts）
       characters, characterGroups, groups, userProfile,
@@ -385,32 +372,8 @@ const Settings: React.FC = () => {
   const sysOperation = useOSStatus(s => s.sysOperation);
   const { requestConfirm, confirmDialog } = useConfirmDialog();
   
-  const [localKey, setLocalKey] = useState(apiConfig.apiKey);
-  const [localUrl, setLocalUrl] = useState(apiConfig.baseUrl);
-  const [localApiType, setLocalApiType] = useState<LlmApiType>(llmApiType(apiConfig));
-  const [localModel, setLocalModel] = useState(String(apiConfig.model || ''));
-  const [localStream, setLocalStream] = useState<boolean>(apiConfig.stream === true);
-  const [localMaxTokens, setLocalMaxTokens] = useState(apiConfig.maxTokens ?? 8000);
-  const [localTemperature, setLocalTemperature] = useState<number>(
-    typeof apiConfig.temperature === 'number' ? apiConfig.temperature : 0.85
-  );
   const isNativeApk = Capacitor.isNativePlatform();
-  const [nativeRuntimeEnabled, setNativeRuntimeEnabledState] = useState<boolean>(() => getNativeRuntimeUserEnabled());
-  const [persistentRuntimeEnabled, setPersistentRuntimeEnabledState] = useState<boolean>(() => getPersistentNativeRuntimeUserEnabled());
-  const [nativeChatEnabled, setNativeChatEnabledState] = useState<boolean>(() => getNativeChatRuntimeUserEnabled());
-  const [nativeSystemStatus, setNativeSystemStatus] = useState<NativeSystemStatus | null>(null);
-  const [nativeStatusLoading, setNativeStatusLoading] = useState(false);
-  // 原生插件可用性（ping SullyNativeRuntime）：null=未检测 / true=已连接 / false=未生效（回落 WebView）
-  const [nativePluginAvailable, setNativePluginAvailable] = useState<boolean | null>(null);
   const [localVisionEnabled, setLocalVisionEnabled] = useState(apiConfig.visionApi?.enabled === true);
-  const [localVisionUrl, setLocalVisionUrl] = useState(apiConfig.visionApi?.baseUrl || '');
-  const [localVisionKey, setLocalVisionKey] = useState(apiConfig.visionApi?.apiKey || '');
-  const [localVisionModel, setLocalVisionModel] = useState(apiConfig.visionApi?.model || '');
-  const [availableVisionModels, setAvailableVisionModels] = useState<string[]>(readStoredVisionModels);
-  const [selectedVisionPresetId, setSelectedVisionPresetId] = useState<string | null>(null);
-  const [visionStatusMsg, setVisionStatusMsg] = useState('');
-  const [testingVisionApi, setTestingVisionApi] = useState(false);
-  const [visionTestResult, setVisionTestResult] = useState<string | null>(null);
   const [localAudioEnabled, setLocalAudioEnabled] = useState(apiConfig.audioApi?.enabled === true);
   const [localAudioUrl, setLocalAudioUrl] = useState(apiConfig.audioApi?.baseUrl || '');
   const [localAudioKey, setLocalAudioKey] = useState(apiConfig.audioApi?.apiKey || '');
@@ -461,24 +424,6 @@ const Settings: React.FC = () => {
   // STT 模型预置下拉选了「自定义」时展开手填框
   const [sttModelCustom, setSttModelCustom] = useState(false);
   const [otherStatusMsg, setOtherStatusMsg] = useState('');
-  const [isLoadingModels, setIsLoadingModels] = useState(false);
-  const [isLoadingVisionModels, setIsLoadingVisionModels] = useState(false);
-  const [newPresetName, setNewPresetName] = useState('');
-  const [newPresetGroup, setNewPresetGroup] = useState('');
-  const [editPresetGroup, setEditPresetGroup] = useState('');
-  // 就地编辑某条预设：只改预设本身；改的正好是当前生效那条时，生效配置一并跟着走
-  const [editingPresetId, setEditingPresetId] = useState<string | null>(null);
-  // 保存前在用某条预设、保存后跟它对不上了：记下是哪条和刚存的配置，弹窗问要不要存回去
-  const [editPresetName, setEditPresetName] = useState('');
-  const [editPresetUrl, setEditPresetUrl] = useState('');
-  const [editPresetApiType, setEditPresetApiType] = useState<LlmApiType>('openai');
-  const [editPresetKey, setEditPresetKey] = useState('');
-  const [editPresetModel, setEditPresetModel] = useState('');
-  const [editPresetStream, setEditPresetStream] = useState(false);
-  const [editPresetTemperature, setEditPresetTemperature] = useState(0.85);
-  const [editPresetMaxTokens, setEditPresetMaxTokens] = useState(8000);
-  const [copyingPreset, setCopyingPreset] = useState(false);
-  
   // UI States
   const [showSupport, setShowSupport] = useState(false);
   const [supportLanding, setSupportLanding] = useState<'report' | 'payment' | undefined>();
@@ -511,11 +456,6 @@ const Settings: React.FC = () => {
       appShortcutLaunch.request({ appId: AppID.Appearance, entryId: 'fonts' });
       openApp(AppID.Appearance);
   };
-  const [showModelModal, setShowModelModal] = useState(false);
-  // 打开模型弹窗那一刻的模型名：点 × 关掉时退回它，只有「确定」/点选列表才算数。
-  const modelBeforePickerRef = useRef('');
-  const [showVisionModelModal, setShowVisionModelModal] = useState(false);
-  const [visionModelFilter, setVisionModelFilter] = useState('');
   const [showExportModal, setShowExportModal] = useState(false); // Used for completion now
   // 网页先开弹窗再拉分享面板；面板里取消后弹窗改成未保存的样子，只留手动下载链接补救。
   const [exportSaveCancelled, setExportSaveCancelled] = useState(false);
@@ -526,20 +466,26 @@ const Settings: React.FC = () => {
   const [resetting, setResetting] = useState(false);
   /** 云端没清干净时停在这里：本地还一个字节都没动，等用户决定重试还是照样重置。 */
   const [resetCloudFailure, setResetCloudFailure] = useState<{ workerUrl: string; detail: string } | null>(null);
-  const [showPresetModal, setShowPresetModal] = useState(false);
-  const [showApiCallLog, setShowApiCallLog] = useState(false);
   // ─── 站点视图（新版 API 管理）状态 ───
-  const [showMergeModal, setShowMergeModal] = useState(false);
-  const [mergeDraft, setMergeDraft] = useState<Station[]>([]);
-  const mergeDismissedRef = useRef(false); // 本次会话「稍后再说」后不再重弹
-  const [stationEdit, setStationEdit] = useState<{ key: string; name: string; baseUrl: string; apiKey: string } | null>(null);
+  const [showStationNames, setShowStationNames] = useState(false);
+  const [stationNames, setStationNames] = useState<(Station & { originalName: string })[]>([]);
+  const [stationEdit, setStationEdit] = useState<Pick<Station, 'key' | 'name' | 'baseUrl' | 'apiKey'> & { original: Station } | null>(null);
   const [showNewStation, setShowNewStation] = useState(false);
-  const [newStation, setNewStation] = useState({ name: '', baseUrl: '', apiKey: '', model: '', label: '' });
+  const [newStation, setNewStation] = useState({ name: '', baseUrl: '', apiKey: '', model: '', label: '', apiType: 'openai' as LlmApiType });
   const [modelManageKey, setModelManageKey] = useState<string | null>(null);
   const [newModel, setNewModel] = useState({ model: '', label: '' });
   const [stationModelList, setStationModelList] = useState<string[]>([]);
   const [modelSearch, setModelSearch] = useState(''); // 管理模型面板的搜索框（模型一多好找）
   const [stationModelLoading, setStationModelLoading] = useState(false);
+  const stationRequest = useRef(0);
+  const closeModels = () => {
+      stationRequest.current++;
+      setModelManageKey(null);
+      setStationModelList([]);
+      setStationModelLoading(false);
+      setModelSearch('');
+      setNewModel({ model: '', label: '' });
+  };
   const [holidaySettingsFocus] = useState(hasHolidaySettingsRequest);
   useEffect(() => { if (holidaySettingsFocus) consumeHolidaySettings(); }, [holidaySettingsFocus]);
   const [showRealtimeModal, setShowRealtimeModal] = useState(holidaySettingsFocus || entry === 'location');
@@ -639,6 +585,13 @@ const Settings: React.FC = () => {
   );
   const [ghShowAdvanced, setGhShowAdvanced] = useState(false);
   const [ghTesting, setGhTesting] = useState(false);
+  const ghRequest = useRef(0);
+  useEffect(() => () => { ghRequest.current++; }, []);
+  const endGithubTest = () => {
+      ++ghRequest.current;
+      setGhTesting(false);
+      setGhTestResult('');
+  };
   const [ghRelayAsk, setGhRelayAsk] = useState(false);
   const [ghTestResult, setGhTestResult] = useState<string>('');
 
@@ -748,9 +701,7 @@ const Settings: React.FC = () => {
           setRtUserLocationPage(getUserLocationParentPage(rtUserLocationPage));
           return;
       }
-      const editing = rtRssEditingIdx === null ? null : rtRssCustom[rtRssEditingIdx];
-      const changed = rtRssCustomName.trim() || rtRssCustomUrl.trim()
-          || (editing && (rtRssEditName !== editing.name || rtRssEditUrl !== editing.url))
+      const changed = rssDirty
           || locationSettingsChanged(savedLocation.current, rtUserLocation)
           || realtimeSettingsChanged(savedRealtime.current, getRealtimeUpdates(), XHS_LITE_URL);
       if (changed && !await requestConfirm({
@@ -775,8 +726,25 @@ const Settings: React.FC = () => {
   const [rtRssCustomName, setRtRssCustomName] = useState('');
   const [rtRssCustomUrl, setRtRssCustomUrl] = useState('');
   const [rtRssEditingIdx, setRtRssEditingIdx] = useState<number | null>(null);
-  const [rtRssEditName, setRtRssEditName] = useState('');
-  const [rtRssEditUrl, setRtRssEditUrl] = useState('');
+  const rssEditing = rtRssEditingIdx === null ? undefined : rtRssCustom[rtRssEditingIdx];
+  const rssDirty = rtRssCustomName.trim() !== (rssEditing?.name ?? '') || rtRssCustomUrl.trim() !== (rssEditing?.url ?? '');
+  const rssField = useRef<HTMLInputElement>(null);
+  const rssChange = rssDirty ? prepareRssEdit(rtRssCustom, RealtimeContextManager.RSS_BUILTIN_SOURCES, rtRssEditingIdx, rtRssCustomName, rtRssCustomUrl) : null;
+  const leaveRssEdit = () => {
+      setRtRssEditingIdx(null);
+      setRtRssCustomName('');
+      setRtRssCustomUrl('');
+  };
+  const applyRssEdit = () => {
+      if (!rssChange || 'error' in rssChange) return;
+      setRtRssCustom(rssChange.sources);
+      leaveRssEdit();
+  };
+  const onRssKey = (event: React.KeyboardEvent<HTMLInputElement>) => {
+      if (event.key !== 'Enter' || event.nativeEvent.isComposing) return;
+      event.preventDefault();
+      applyRssEdit();
+  };
   const [rtNotionEnabled, setRtNotionEnabled] = useState(realtimeConfig.notionEnabled);
   const [rtNotionKey, setRtNotionKey] = useState(realtimeConfig.notionApiKey);
   const [rtNotionDbId, setRtNotionDbId] = useState(realtimeConfig.notionDatabaseId);
@@ -962,10 +930,6 @@ const Settings: React.FC = () => {
   const [exportApiKeys, setExportApiKeys] = useState(() => readBackupPreferences().includeApiKeys);
 
   // 模型选择 Modal 的过滤 + 公共前缀（memo 掉，避免每次 Settings 重渲染都重算）
-  const visionModelPickerView = useMemo(
-      () => buildModelPickerView(availableVisionModels, visionModelFilter),
-      [visionModelFilter, availableVisionModels],
-  );
 
   const refreshPpDiag = useCallback(async () => {
       try { setPpDiag(await getPushDiagnostics()); } catch { /* ignore */ }
@@ -1109,25 +1073,9 @@ const Settings: React.FC = () => {
       await refreshPpDiag();
   };
 
-  // Refresh diagnostics whenever the panel is mounted or the toggle changes.
   useEffect(() => {
-      void refreshPpDiag();
-  }, [refreshPpDiag, ppEnabled]);
-
-  // Always-on native system status (notifications / battery)
-  useEffect(() => {
-      if (!isNativeApk) return;
-      void (async () => {
-          setNativeStatusLoading(true);
-          try {
-              const s = await getNativeSystemStatus();
-              if (s) setNativeSystemStatus(s);
-              // 进面板自动探测一次原生插件可用性，不用手点刷新
-              try { setNativePluginAvailable(await isNativeRuntimeAvailable()); } catch { setNativePluginAvailable(false); }
-          } catch { /* ignore */ }
-          finally { setNativeStatusLoading(false); }
-      })();
-  }, [isNativeApk]);
+      if (SHOW_PROACTIVE_PUSH_ACCEL_UI && !floating && ppAvailable) void refreshPpDiag();
+  }, [refreshPpDiag, ppEnabled, ppAvailable, floating]);
 
   // For web download link
   const [downloadUrl, setDownloadUrl] = useState<string>('');
@@ -1147,7 +1095,6 @@ const Settings: React.FC = () => {
       if (downloadUrlRef.current) URL.revokeObjectURL(downloadUrlRef.current);
   }, []);
 
-  const [statusMsg, setStatusMsg] = useState('');
   const importInputRef = useRef<HTMLInputElement>(null);
   const independentImportInputRef = useRef<HTMLInputElement>(null);
   const [rescueGuideOpen, setRescueGuideOpen] = useState(false);
@@ -1164,27 +1111,9 @@ const Settings: React.FC = () => {
 
   // 把已保存的配置同步进上面这些输入框。
   //
-  // 三个区块（主 API / 识图 / 其他）各同步各的，依赖写到具体字段值上——**不能**整个
-  // apiConfig 当依赖：updateApiConfig 每次都返回新对象，那样在识图区点一下保存，
-  // 主 API 这边还没保存的输入就被悄悄冲回旧值了，而且界面上完全看不出来。
-  useEffect(() => {
-      setLocalUrl(apiConfig.baseUrl);
-      setLocalApiType(llmApiType(apiConfig));
-      setLocalKey(apiConfig.apiKey);
-      setLocalModel(String(apiConfig.model || ''));
-      setLocalStream(apiConfig.stream === true);
-      setLocalMaxTokens(apiConfig.maxTokens ?? 8000);
-      setLocalTemperature(typeof apiConfig.temperature === 'number' ? apiConfig.temperature : 0.85);
-  }, [apiConfig.baseUrl, apiConfig.apiKey, apiConfig.model, apiConfig.stream, apiConfig.temperature, apiConfig.maxTokens, apiConfig.apiType]);
-
   useEffect(() => {
       setLocalVisionEnabled(apiConfig.visionApi?.enabled === true);
   }, [apiConfig.visionApi?.enabled]);
-  useEffect(() => {
-      setLocalVisionUrl(apiConfig.visionApi?.baseUrl || '');
-      setLocalVisionKey(apiConfig.visionApi?.apiKey || '');
-      setLocalVisionModel(apiConfig.visionApi?.model || '');
-  }, [apiConfig.visionApi?.baseUrl || '', apiConfig.visionApi?.apiKey || '', apiConfig.visionApi?.model || '']);
 
   useEffect(() => {
       setLocalMiniMaxKey(apiConfig.minimaxApiKey || '');
@@ -1223,165 +1152,42 @@ const Settings: React.FC = () => {
       apiConfig.voicePrompts?.elevenlabs, apiConfig.voicePrompts?.dateVoice,
   ]);
 
-  // 当前生效的是哪条预设 —— 按已保存的配置反查，不额外记状态。
-  // 这样刷新、手改 URL、导入备份之后，界面上的「使用中」永远等于请求真的会发去哪。
-  const activePresetId = useMemo(
-      () => findActivePresetId(apiPresets, apiConfig),
-      [apiPresets, apiConfig.baseUrl, apiConfig.apiKey, apiConfig.model],
-  );
-
-  /**
-   * 把一份配置真正切过去。保存按钮和点预设走的是同一条路——除了写进全局配置，
-   * 还要把已排程的主动消息凭据一起换掉，否则聊天换了、后台任务还拿旧 Key 打请求。
-   */
   const commitApiConfig = useCommitApiConfig();
 
-  /**
-   * 点预设 = 直接切过去并生效，没有「载入了但还没保存」的中间状态。
-   * 上面的输入框由 apiConfig 同步 effect 自己跟上，不在这里手动塞。
-   * MiniMax / AceStep 那些不归预设管：一个人通常只有一个语音账号，换 LLM 不该动它。
-   */
-  const applyPreset = (preset: typeof apiPresets[0]) => {
-      // 已经在用这条也照切：「使用中」只看 URL/Key/Model 三件套，温度、流式可能被手调过，
-      // 再点一下的语义就是「整套回到这条预设存的样子」。
-      commitApiConfig(configFromPreset(preset));
-      addToast(`已切换到「${preset.name}」，立即生效`, 'success');
-  };
-
-  const openEditPreset = (preset: typeof apiPresets[0]) => {
-      setCopyingPreset(false);
-      const isActive = activePresetId === preset.id;
-      setEditingPresetId(preset.id);
-      setEditPresetName(preset.name);
-      setEditPresetGroup(preset.group || '');
-      setEditPresetUrl(preset.config.baseUrl || '');
-      setEditPresetApiType(llmApiType(preset.config));
-      setEditPresetKey(preset.config.apiKey || '');
-      setEditPresetModel(preset.config.model || '');
-      setEditPresetMaxTokens(isActive ? localMaxTokens : (preset.config.maxTokens ?? localMaxTokens));
-      // 当前正在使用的预设要接住主表单里刚改的高级设置：用户点铅笔再点保存即可写回，
-      // 不必猜还要额外按一次「用当前配置填入」。非当前/老预设则读取自身，缺字段才回退。
-      setEditPresetStream(
-          isActive ? localStream : (typeof preset.config.stream === 'boolean' ? preset.config.stream : localStream),
-      );
-      setEditPresetTemperature(
-          isActive
-              ? localTemperature
-              : (typeof preset.config.temperature === 'number' ? preset.config.temperature : localTemperature),
-      );
-  };
-
-  const handleUpdatePreset = () => {
-      const preset = apiPresets.find(item => item.id === editingPresetId);
-      if (!preset) return;
-      const name = editPresetName.trim();
-      if (!name) {
-          addToast('预设名称不能为空', 'error');
-          return;
-      }
-      const nextConfig = {
-          ...preset.config,
-          baseUrl: normalizeLlmBaseUrl(normalizeApiBaseUrl(editPresetUrl), editPresetApiType),
-          apiType: editPresetApiType,
-          apiKey: normalizeApiCredential(editPresetKey),
-          model: normalizeApiModel(editPresetModel),
-          stream: editPresetStream,
-          temperature: editPresetTemperature,
-          maxTokens: editPresetMaxTokens,
-      };
-      if (copyingPreset) {
-          addApiPreset(name, nextConfig, { group: editPresetGroup });
-          trackEvent('保存 API 预设副本');
-          setEditingPresetId(null);
-          addToast(`已保存副本「${name}」`, 'success');
-          return;
-      }
-      // 「正在用的就是这条」要在改之前问，改完值就对不上了
-      const wasActive = activePresetId === preset.id;
-      updateApiPreset(preset.id, name, nextConfig, { group: editPresetGroup });
-      // 改的正好是当前生效那条 → 生效配置跟着走，否则界面写着新 Key、请求还在用旧的
-      if (wasActive) commitApiConfig(configFromPreset({ ...preset, name, config: nextConfig }));
-      setEditingPresetId(null);
-      addToast(wasActive ? `「${name}」已更新，当前配置同步生效` : `「${name}」已更新`, 'success');
-  };
-
-  const copyEditedPreset = () => {
-      const base = (editPresetName.trim() || 'API 预设') + ' 副本';
-      const names = new Set(apiPresets.map(preset => preset.name));
-      let name = base;
-      for (let n = 2; names.has(name); n++) name = `${base} ${n}`;
-      setEditPresetName(name);
-      setCopyingPreset(true);
-  };
-
-  const deleteEditedPreset = async () => {
-      const preset = apiPresets.find(item => item.id === editingPresetId);
-      if (!preset) return;
-      const ok = await requestConfirm({
-          title: `确定删除预设「${preset.name}」？`,
-          message: '删除后需要重新填写配置才能加回。',
-          confirmText: '确认删除',
-      });
-      if (!ok) return;
-      removeApiPreset(preset.id);
-      trackEvent('删除 API 预设');
-      setEditingPresetId(null);
-      addToast(`已删除预设「${preset.name}」`, 'success');
-  };
-
-  const handleSavePreset = () => {
-      if (!newPresetName.trim()) {
-          addToast('请输入预设名称', 'error');
-          return;
-      }
-      addApiPreset(newPresetName, {
-        baseUrl: normalizeLlmBaseUrl(normalizeApiBaseUrl(localUrl), localApiType),
-        apiType: localApiType,
-        apiKey: normalizeApiCredential(localKey),
-        model: normalizeApiModel(localModel),
-        stream: localStream,
-        temperature: localTemperature,
-        maxTokens: localMaxTokens,
-      }, { group: newPresetGroup });
-      setNewPresetName('');
-      setNewPresetGroup('');
-      setShowPresetModal(false);
-      addToast('预设已保存', 'success');
-  };
-
-  // ─── 站点视图：官方预设的派生分组（底层数据不动，界面换个活法）───
   const {stations,activeStation,activeModel,applyStation}=useApiStations();
   const presetsOfStation = (key: string) => apiPresets.filter(p => stationKey(p.config.baseUrl, p.config.apiKey) === key);
 
-  // 首次归并确认：老用户有预设且没确认过 → 弹清单让用户过目；新用户直接标记确认
-  useEffect(() => {
-      if (isStationViewConfirmed() || mergeDismissedRef.current) return;
-      if (apiPresets.length === 0) { markStationViewConfirmed(); return; }
-      setMergeDraft(deriveStations(apiPresets));
-      setShowMergeModal(true);
-  }, [apiPresets]);
-
-  const saveStationEdit = () => {
+  const saveStationEdit = async () => {
       if (!stationEdit) return;
-      const { key, name, baseUrl, apiKey } = stationEdit;
-      if (!name.trim() || !baseUrl.trim() || !apiKey.trim()) { addToast('站名 / URL / KEY 都不能空', 'error'); return; }
-      const newKey = stationKey(baseUrl, apiKey);
-      // URL / KEY 变了 → 批量改写该站名下所有官方预设的 config（预设名不动）
-      const edited=apiPresets.map(p =>
-          stationKey(p.config.baseUrl, p.config.apiKey) === key
-              ? { ...p, config: { ...p.config, baseUrl: baseUrl.trim(), apiKey: apiKey.trim() } }
-              : p
-      );
-      savePresets(edited);
-      // meta 键迁移 + 站名落地
-      const meta = loadStationMeta();
-      if (newKey !== key) delete meta[key];
-      meta[newKey] = { ...meta[newKey], name: name.trim() };
-      saveStationMeta(meta);
-      // 正在用的连接就是这个站 → apiConfig 跟着走
-      if (stationKey(apiConfig.baseUrl, apiConfig.apiKey) === key) {
-          const bound=edited.find(p=>p.id===apiConfig.presetId);
-          updateApiConfig(bound ? slotFromPreset(bound) : { baseUrl: baseUrl.trim(), apiKey: apiKey.trim() });
+      const { key, original } = stationEdit;
+      const name = stationEdit.name.trim();
+      const baseUrl = normalizeApiBaseUrl(stationEdit.baseUrl);
+      const apiKey = normalizeApiCredential(stationEdit.apiKey);
+      if (!name || !baseUrl || !apiKey) return addToast('请填写站名、地址和密钥', 'error');
+      const current = stations.find(st => st.key === key);
+      if (!current || current.name !== original.name || current.models.length !== original.models.length || current.models.some(m => !original.models.some(old => old.presetId === m.presetId))) {
+          return addToast('站点已变化，请重新打开', 'error');
+      }
+      const changed = stationKey(baseUrl, apiKey) !== key;
+      const merging = stations.find(st => st.key !== key && st.key === stationKey(baseUrl, apiKey));
+      if (changed && !await requestConfirm({
+          title: merging ? '合并到已有站点' : '更新站点连接',
+          message: merging ? `将「${current.name}」的模型加入「${merging.name}」，保留双方预设。`
+              : `此站的 ${current.models.length} 个预设和使用它们的角色将改用新连接。`,
+          confirmText: merging ? '合并' : '更新',
+      })) return;
+      const edited = apiPresets.map(p => {
+          if (stationKey(p.config.baseUrl, p.config.apiKey) !== key) return p;
+          return {
+              ...p, stationName: merging?.name ?? name,
+              config: changed ? { ...p.config, baseUrl, apiKey } : p.config,
+          };
+      });
+      const direct = changed && !apiConfig.presetId && activeStation?.key === key;
+      try {
+          savePresets(edited, { previous: apiPresets, connection: direct ? { baseUrl, apiKey } : undefined });
+      } catch {
+          return addToast('站点未保存，请检查预设变化和存储空间', 'error');
       }
       setStationEdit(null);
       addToast('站点已更新', 'success');
@@ -1389,241 +1195,117 @@ const Settings: React.FC = () => {
 
   const deleteStation = async (key: string) => {
       const group = presetsOfStation(key);
-      if (!await requestConfirm({title:'删除站点',message:`同时删除 ${group.length} 个模型预设，当前连接保留。`,confirmText:'删除',variant:'danger'})) return;
-      savePresets(apiPresets.filter(p => stationKey(p.config.baseUrl, p.config.apiKey) !== key));
-      const meta = loadStationMeta();
-      delete meta[key];
-      saveStationMeta(meta);
+      if (!group.length) return addToast('站点已变化，请重新打开', 'error');
+      if (!await requestConfirm({ title: '删除站点', message: `同时删除 ${group.length} 个模型预设，当前连接保留。`, confirmText: '删除', variant: 'danger' })) return;
+      try {
+          savePresets(apiPresets.filter(p => !group.includes(p)), { previous: apiPresets });
+      } catch {
+          return addToast('站点未删除，请重新打开后重试', 'error');
+      }
       setStationEdit(null);
       addToast('站点已删除', 'success');
   };
 
   const createStation = () => {
-      const { name, baseUrl, apiKey, model, label } = newStation;
-      if (!name.trim() || !baseUrl.trim() || !apiKey.trim() || !model.trim()) { addToast('站名 / URL / KEY / 模型都要填', 'error'); return; }
-      const lbl = label.trim() || model.trim();
-      // 底层就是一条官方预设：「站名（模型标签）」，跟老命名习惯完全一致
-      // label 同时独立存一份，别名含括号也不会被 splitPresetName 截断
-      const created=addApiPreset(presetNameFor(name.trim(), lbl), {
-          baseUrl: baseUrl.trim(), apiKey: apiKey.trim(), model: model.trim(),
-          stream: apiConfig.stream === true,
-          temperature: typeof apiConfig.temperature === 'number' ? apiConfig.temperature : 0.85,
-      }, { label: lbl });
-      renameStationInMeta(stationKey(baseUrl, apiKey), name.trim());
-      updateApiConfig({...slotFromPreset(created),maxTokens:created.config.maxTokens});
+      const { label, apiType } = newStation;
+      const name = newStation.name.trim();
+      const baseUrl = normalizeLlmBaseUrl(normalizeApiBaseUrl(newStation.baseUrl), apiType);
+      const apiKey = normalizeApiCredential(newStation.apiKey);
+      const model = normalizeApiModel(newStation.model);
+      if (!name || !baseUrl || !apiKey || !model) return addToast('请填写站名、地址、密钥和模型', 'error');
+      const existing = stations.find(st => st.key === stationKey(baseUrl, apiKey));
+      if (existing) return addToast(`连接已存在，请在「${existing.name}」管理模型`, 'error');
+      const modelLabel = label.trim() || model;
+      const temperature = apiConfig.temperature ?? 0.85;
+      try {
+          addApiPreset(presetNameFor(name, modelLabel), {
+              baseUrl, apiKey, apiType, model, stream: apiConfig.stream === true,
+              temperature: apiType === 'anthropic' ? Math.min(1, temperature) : temperature,
+          }, { label: modelLabel, stationName: name, activate: true });
+      } catch {
+          return addToast('站点未创建，请检查存储空间', 'error');
+      }
       setShowNewStation(false);
-      setNewStation({ name: '', baseUrl: '', apiKey: '', model: '', label: '' });
-      addToast(`站点「${name.trim()}」已创建并启用`, 'success');
+      setNewStation({ name: '', baseUrl: '', apiKey: '', model: '', label: '', apiType: 'openai' });
+      addToast(`已启用「${name}」`, 'success');
   };
 
   const addModelToStation = () => {
-      if (!modelManageKey) return;
       const st = stations.find(s => s.key === modelManageKey);
       if (!st) return;
-      const { model, label } = newModel;
-      if (!model.trim()) { addToast('模型 id 不能空', 'error'); return; }
-      if (st.models.some(m => m.model === model.trim())) { addToast('这个模型已经在站里了', 'error'); return; }
+      const model = normalizeApiModel(newModel.model);
+      if (!model) return addToast('请填写模型名称', 'error');
+      if (st.models.some(m => m.model === model)) return addToast('此站已有该模型', 'error');
       const first = st.models[0];
-      const lbl = label.trim() || model.trim();
-      addApiPreset(presetNameFor(st.name, lbl), {
-          baseUrl: st.baseUrl, apiKey: st.apiKey, model: model.trim(),
-          apiType:apiPresets.find(p=>p.id===first.presetId)?.config.apiType,
-          stream: first ? first.stream : false, // 继承站内既有模型的流式/温度习惯
-          temperature: first ? first.temperature : 0.85,
-      }, { label: lbl });
+      const label = newModel.label.trim() || model;
+      try {
+          addApiPreset(presetNameFor(st.name, label), {
+              baseUrl: st.baseUrl, apiKey: st.apiKey, model,
+              apiType: apiPresets.find(p => p.id === first.presetId)!.config.apiType,
+              stream: first.stream, temperature: first.temperature,
+          }, { label, stationName: st.name });
+      } catch {
+          return addToast('模型未添加，请检查存储空间', 'error');
+      }
       setNewModel({ model: '', label: '' });
-      addToast('模型已加入站点', 'success');
+      addToast('已添加模型', 'success');
   };
 
   const fetchStationModels = async (st: Station) => {
+      const version = ++stationRequest.current;
       setStationModelLoading(true);
+      const first = apiPresets.find(p => p.id === st.models[0].presetId)!;
+      const url = normalizeLlmBaseUrl(st.baseUrl, llmApiType(first.config));
       try {
-          const res = await nativeFetch(`${st.baseUrl.trim().replace(/\/+$/, '')}/models`, {
-              headers: { 'Authorization': `Bearer ${st.apiKey}` },
+          const res = await fetchLlm(`${url}/models`, {
+              __sullySettingsModelBase: url,
+              headers: { Authorization: `Bearer ${st.apiKey}` },
           });
-          const data = await safeResponseJson(res);
-          const ids: string[] = (data.data || data.models || []).map((m: any) => m.id || m.name).filter(Boolean);
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          const ids = extractModelIds(await safeResponseJson(res));
+          if (version !== stationRequest.current) return;
           setStationModelList(ids);
-          if (!ids.length) addToast('接口没返回模型列表', 'info');
-      } catch (e: any) {
-          addToast(`拉取失败: ${e.message}`, 'error');
+          if (!ids.length) addToast('列表为空，可手动填写', 'info');
+      } catch (e) {
+          if (version === stationRequest.current) addToast(e instanceof Error && /^HTTP [0-9]{3}$/.test(e.message) ? `获取模型失败，${e.message}` : '获取模型失败，请检查地址和密钥', 'error');
       } finally {
-          setStationModelLoading(false);
+          if (version === stationRequest.current) setStationModelLoading(false);
       }
   };
 
-  const confirmMerge = () => {
-      const meta = loadStationMeta();
-      for (const st of mergeDraft) {
-          if (st.name.trim()) meta[st.key] = { ...meta[st.key], name: st.name.trim() };
+  const saveStationNames = () => {
+      if (stationNames.some(st => !st.name.trim())) return addToast('请填写站名', 'error');
+      const renamed = new Map<string, string>();
+      for (const st of stationNames) {
+          const name = st.name.trim();
+          if (name === st.originalName) continue;
+          const latest = stations.find(item => item.key === st.key);
+          if (!latest || (latest.name !== st.originalName && latest.name !== name)) {
+              return addToast('「' + st.originalName + '」已更改，请核对后再改名', 'error');
+          }
+          if (latest.name !== name) renamed.set(st.key, name);
       }
-      saveStationMeta(meta);
-      markStationViewConfirmed();
-      setShowMergeModal(false);
-      addToast(`已归并成 ${mergeDraft.length} 个站点`, 'success');
-  };
-
-  // 悬浮球配置：写 localStorage + 广播事件（球挂在 PhoneShell，跨组件同步）
-
-  /**
-   * 保存下面这份表单 = 改「当前生效的配置」，**不会**顺手覆盖任何一条预设。
-   * 想把改动存回预设，走预设那排的铅笔（弹窗里可一键填入当前配置）。
-   *
-   * modelOverride：模型弹窗里刚选定的模型。setLocalModel 要到下一次渲染才生效，
-   * 选完立刻保存时得把它直接递进来，不然存进去的还是选之前那个。
-   */
-  const handleSaveApi = (modelOverride?: string) => {
-    const nextConfig = {
-      apiKey: normalizeApiCredential(localKey),
-      baseUrl: normalizeLlmBaseUrl(normalizeApiBaseUrl(localUrl), localApiType),
-      apiType: localApiType,
-      model: normalizeApiModel(modelOverride ?? localModel),
-      stream: localStream,
-      temperature: localTemperature,
-      maxTokens: localMaxTokens,
-    };
-    // 「是不是来自某条预设」要在保存之前问，存完值就对不上了
-    const sourcePreset = apiPresets.find(preset => preset.id === activePresetId);
-    setLocalKey(nextConfig.apiKey);
-    setLocalUrl(nextConfig.baseUrl);
-    setLocalModel(nextConfig.model);
-    commitApiConfig(nextConfig);
-    setStatusMsg('配置已保存');
-    setTimeout(() => setStatusMsg(''), 2000);
-  };
-
-  // 模型弹窗：选定即保存生效（连同表单里的 URL / Key 一起，跟「保存配置」同一条路），
-  // 不留「弹窗里点了确定、其实还没保存」的中间状态。× 关掉 = 放弃这次挑选。
-  const openModelPicker = () => {
-    modelBeforePickerRef.current = localModel;
-    setShowModelModal(true);
-  };
-
-  const cancelModelPicker = () => {
-    setLocalModel(modelBeforePickerRef.current);
-    setShowModelModal(false);
-  };
-
-  const confirmModelPicker = (model: string) => {
-    setLocalModel(model);
-    setShowModelModal(false);
-    handleSaveApi(model);
-  };
-
-  const handleSaveVisionApi = (enabled = localVisionEnabled) => {
-    const nextVisionApi = {
-      enabled,
-      baseUrl: normalizeApiBaseUrl(localVisionUrl),
-      apiKey: normalizeApiCredential(localVisionKey),
-      model: normalizeApiModel(localVisionModel),
-      imageQuality: normalizeVisionImageQuality(apiConfig.visionApi?.imageQuality),
-    };
-    if (nextVisionApi.enabled && (!nextVisionApi.baseUrl || !nextVisionApi.apiKey || !nextVisionApi.model)) {
-      addToast('开启识图 API 前，请填写完整的 URL、Key 和 Model', 'error');
-      return;
-    }
-    setLocalVisionUrl(nextVisionApi.baseUrl);
-    setLocalVisionKey(nextVisionApi.apiKey);
-    setLocalVisionModel(nextVisionApi.model);
-    updateApiConfig({ visionApi: nextVisionApi });
-    setVisionStatusMsg(nextVisionApi.enabled ? '识图 API 已接入' : '已关闭，沿用原有识图方式');
-    setTimeout(() => setVisionStatusMsg(''), 2200);
+      if (!renamed.size) return setShowStationNames(false);
+      try {
+          savePresets(apiPresets.map(p => {
+              const name = renamed.get(stationKey(p.config.baseUrl, p.config.apiKey));
+              return name ? { ...p, stationName: name } : p;
+          }), { previous: apiPresets });
+      } catch {
+          return addToast('站名未保存，请重试', 'error');
+      }
+      setShowStationNames(false);
+      addToast('站名已保存', 'success');
   };
 
   const handleToggleVisionApi = () => {
     const enabled = !localVisionEnabled;
-    setLocalVisionEnabled(enabled);
-    if (!enabled) {
-      updateApiConfig({ visionApi: {
-        baseUrl: '', apiKey: '', model: '', ...apiConfig.visionApi, enabled: false,
-      } });
-      setVisionStatusMsg('已关闭，沿用原有识图方式');
-      setTimeout(() => setVisionStatusMsg(''), 2200);
-    } else if (apiConfig.visionApi?.baseUrl && apiConfig.visionApi?.model) {
-      updateApiConfig({ visionApi: { ...apiConfig.visionApi, enabled: true } });
-      setVisionStatusMsg('识图 API 已接入');
-      setTimeout(() => setVisionStatusMsg(''), 2200);
-    } else {
-      setVisionStatusMsg('请选择预设或填写完整的识图 API，自动保存后接入');
-      setTimeout(() => setVisionStatusMsg(''), 2600);
-    }
-  };
-
-  const loadVisionApiPreset = (preset: typeof apiPresets[0]) => {
-    const next = visionApiConfigFromPreset(preset);
-    setSelectedVisionPresetId(preset.id);
-    setLocalVisionEnabled(true);
-    setLocalVisionUrl(next.baseUrl);
-    setLocalVisionKey(next.apiKey);
-    setLocalVisionModel(next.model);
-    setVisionTestResult(null);
-    setVisionStatusMsg(`已载入预设：${preset.name}`);
-    setTimeout(() => setVisionStatusMsg(''), 2200);
-    addToast(`已把「${preset.name}」填入识图 API；保存后生效`, 'info');
-  };
-
-  const fetchVisionModels = async () => {
-    const baseUrl = normalizeApiBaseUrl(localVisionUrl);
-    const apiKey = normalizeApiCredential(localVisionKey);
-    if (!baseUrl) { setVisionStatusMsg('请先填写识图 URL'); return; }
-    setIsLoadingVisionModels(true);
-    setVisionStatusMsg('正在拉取识图模型...');
-    setVisionTestResult(null);
+    const visionApi = { baseUrl: '', apiKey: '', model: '', ...apiConfig.visionApi, enabled };
     try {
-      const response = await fetch(`${baseUrl}/models`, {
-        method: 'GET',
-        headers: { 'Authorization': `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
-      });
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      const models = extractModelIds(await safeResponseJson(response));
-      if (models.length === 0) {
-        setVisionStatusMsg('模型列表为空或格式不兼容');
-        return;
-      }
-      setAvailableVisionModels(models);
-      try { localStorage.setItem(VISION_MODEL_LIST_STORAGE_KEY, JSON.stringify(models)); } catch { /* ignore */ }
-      if (!models.includes(normalizeApiModel(localVisionModel))) {
-        setLocalVisionModel(models[0]);
-        setSelectedVisionPresetId(null);
-      }
-      setVisionStatusMsg(`获取到 ${models.length} 个识图模型`);
-      setVisionModelFilter('');
-      setShowVisionModelModal(true);
-    } catch (error: any) {
-      console.error('Fetch Vision Models Error', error);
-      setVisionStatusMsg(`拉取失败${error?.message ? `：${error.message}` : ''}`);
-    } finally {
-      setIsLoadingVisionModels(false);
-    }
-  };
-
-  const handleTestVisionApi = async () => {
-    const config = {
-      enabled: true,
-      baseUrl: normalizeApiBaseUrl(localVisionUrl),
-      apiKey: normalizeApiCredential(localVisionKey),
-      model: normalizeApiModel(localVisionModel),
-    };
-    if (!config.baseUrl || !config.apiKey || !config.model) {
-      setVisionTestResult('❌ 请先填写完整的 URL、Key 和 Model');
-      return;
-    }
-    setTestingVisionApi(true);
-    setVisionTestResult(null);
-    try {
-      const description = await describeImageWithVisionApi(VISION_API_TEST_IMAGE_DATA_URL, config, {
-        appId: 'settings',
-        appName: '设置',
-        purpose: '测试连接',
-      });
-      setVisionTestResult(`✅ 识图成功 — ${description.slice(0, 80)}`);
-      trackEvent('测试识图 API', { result: '成功' });
-    } catch (error: any) {
-      console.error('Test Vision API Error', error);
-      setVisionTestResult(`❌ 识图失败：${error?.message || '未知错误'}`);
-      trackEvent('测试识图 API', { result: '失败' });
-    } finally {
-      setTestingVisionApi(false);
+      if (!enabled || isVisionApiReady(visionApi)) updateApiConfig({ visionApi });
+      setLocalVisionEnabled(enabled);
+    } catch {
+      addToast('识图设置未保存，请重试', 'error');
     }
   };
 
@@ -1816,40 +1498,6 @@ const Settings: React.FC = () => {
   const selectElevenLabsModel = (model: string) => {
     setLocalElevenLabsModel(model);
     updateApiConfig(buildOtherApiConfig({ elevenLabsModel: model }));
-  };
-
-  const fetchModels = async () => {
-    const baseUrl = normalizeLlmBaseUrl(normalizeApiBaseUrl(localUrl), localApiType);
-    const apiKey = normalizeApiCredential(localKey);
-    if (!baseUrl) { setStatusMsg('请先填写 URL'); return; }
-    setIsLoadingModels(true);
-    setStatusMsg('正在连接...');
-    try {
-        // fetchLlm 处理 Anthropic 端点的请求头改写；nativeFetch 作为传输层，
-        // 原生环境走 CapacitorHttp 绕 CORS（见 utils/nativeFetch.ts 注释）。
-        const response = await fetchLlm(`${baseUrl}/models`, {
-            __sullySettingsModelBase: baseUrl,
-            method: 'GET',
-            headers: { 'Authorization': `Bearer ${apiKey}`, 'Content-Type': 'application/json' }
-        }, nativeFetch);
-        if (!response.ok) throw new Error(`HTTP ${response.status}`);
-        const data = await safeResponseJson(response);
-        // Support common OpenAI-compatible and nested gateway response formats.
-        const models = extractModelIds(data);
-        if (models.length > 0) {
-            setAvailableModels(models);
-            openModelPicker();
-            // 还没填过模型才顺手预选第一个；手填的名字不在列表里也照样保留
-            //（不少中转的 /models 列不全），换不换由用户在弹窗里定。
-            if (!localModel.trim()) setLocalModel(models[0]);
-            setStatusMsg(`获取到 ${models.length} 个模型`);
-        } else { setStatusMsg('模型列表为空或格式不兼容'); }
-    } catch (error: any) {
-        console.error(error);
-        setStatusMsg(`连接失败${error?.message ? `：${error.message}` : ''}`);
-    } finally {
-        setIsLoadingModels(false);
-    }
   };
 
   // 一键清理「幽灵表情包」残留：先 dryRun 扫描，弹确认后才真正删。
@@ -2182,13 +1830,17 @@ const Settings: React.FC = () => {
       setCloudTesting(false);
   };
 
+  const saveBackupPreferences = (changes: Parameters<typeof updateCloudBackupConfig>[0]) => {
+      try { updateCloudBackupConfig(changes); return true; }
+      catch { addToast('备份设置未保存，请检查本机存储空间', 'error'); return false; }
+  };
   const handleSaveCloudConfig = () => {
-      updateCloudBackupConfig({
+      if (!saveBackupPreferences({
           enabled: true,
           provider: 'webdav',
           webdavUrl: cbUrl, username: cbUsername, password: cbPassword,
           remotePath: cbPath,
-      });
+      })) return;
       addToast('云端备份配置已保存', 'success');
       setShowCloudModal(false);
   };
@@ -2322,8 +1974,7 @@ const Settings: React.FC = () => {
 
   const acceptGithubRelay = () => {
       setGhRelayAsk(false);
-      handleGithubProxyToggle(true);
-      void connectGithub(true);
+      if (handleGithubProxyToggle(true)) void connectGithub(true);
   };
 
   const declineGithubRelay = () => {
@@ -2333,10 +1984,12 @@ const Settings: React.FC = () => {
   };
 
   const connectGithub = async (useProxy: boolean) => {
+      const request = ++ghRequest.current;
       setGhTesting(true);
       setGhTestResult('');
       try {
           const { testConnection } = await import('../utils/githubClient');
+          if (ghRequest.current !== request) return;
           const result = await testConnection({
               ...cloudBackupConfig,
               githubToken: ghToken.trim(),
@@ -2344,13 +1997,14 @@ const Settings: React.FC = () => {
               githubUseProxy: useProxy,
               githubProxyConsentVersion: useProxy ? 1 : undefined,
           });
+          if (ghRequest.current !== request) return;
           setGhTestResult(result.ok ? `✓ ${result.message}` : `✗ ${result.message}`);
           // 失败时只报卡在哪一步：token 校验没过 → 没有 login，仓库准备没过 → 有 login
           trackEvent('测试并连接 GitHub', result.ok
               ? { result: '成功' }
               : { result: '失败', failure_stage: result.login ? 'ensure_repo' : 'verify_token' });
           if (result.ok && result.login) {
-              updateCloudBackupConfig({
+              if (!saveBackupPreferences({
                   enabled: true,
                   provider: 'github',
                   githubToken: ghToken.trim(),
@@ -2358,9 +2012,10 @@ const Settings: React.FC = () => {
                   githubRepo: ghRepo.trim() || 'sully-backup',
                   githubUseProxy: useProxy,
                   githubProxyConsentVersion: useProxy ? 1 : undefined,
-              });
+              })) setGhTestResult('已连接，备份设置未保存');
           }
       } catch (e: any) {
+          if (ghRequest.current !== request) return;
           trackEvent('测试并连接 GitHub', { result: '失败', failure_stage: 'exception' });
           setGhTestResult(`✗ ${e?.message || '连接失败'}`);
       }
@@ -2368,13 +2023,13 @@ const Settings: React.FC = () => {
   };
 
   const handleGithubProxyToggle = (enabled: boolean) => {
-      setGhUseProxy(enabled);
       // 勾选本身就是用户对中转的明确同意，立即持久化。旧行为只有再次完成
       // “测试并连接”才保存，用户可能勾完直接关闭，实际上传仍在走直连。
-      updateCloudBackupConfig({
+      if (!saveBackupPreferences({
           githubUseProxy: enabled,
           githubProxyConsentVersion: enabled ? 1 : undefined,
-      });
+      })) return false;
+      setGhUseProxy(enabled);
       trackEvent('切换 GitHub 备份线路', { route: enabled ? 'cloudflare_worker' : 'direct' });
       addToast(
           enabled ? '已改用应用内 Cloudflare 中转，下次备份立即生效'
@@ -2382,11 +2037,13 @@ const Settings: React.FC = () => {
               : '已关闭中转。网页里 GitHub 备份将无法运行，重新勾选即可恢复',
           'info',
       );
+      return true;
   };
 
   const handleDisableCloud = () => {
+      if (!saveBackupPreferences({ enabled: false })) return;
       trackEvent('关闭云端备份', { provider: cloudBackupConfig.provider === 'github' ? 'github' : 'webdav' });
-      updateCloudBackupConfig({ enabled: false });
+      endGithubTest();
       setShowCloudModal(false);
       setShowGithubModal(false);
       addToast('云端备份已关闭', 'info');
@@ -2400,7 +2057,7 @@ const Settings: React.FC = () => {
   const switchToGithub = () => {
       trackEvent('切换云端备份服务商', { to: 'github' });
       if (cloudBackupConfig.githubToken && cloudBackupConfig.githubOwner) {
-          updateCloudBackupConfig({ provider: 'github' });
+          if (!saveBackupPreferences({ provider: 'github' })) return;
           addToast(`已切换到 GitHub @${cloudBackupConfig.githubOwner}`, 'success');
       } else {
           setShowGithubModal(true);
@@ -2409,7 +2066,7 @@ const Settings: React.FC = () => {
   const switchToWebDAV = () => {
       trackEvent('切换云端备份服务商', { to: 'webdav' });
       if (cloudBackupConfig.webdavUrl && cloudBackupConfig.username) {
-          updateCloudBackupConfig({ provider: 'webdav' });
+          if (!saveBackupPreferences({ provider: 'webdav' })) return;
           addToast('已切换回 WebDAV，旧备份依旧在', 'success');
       } else {
           setShowCloudModal(true);
@@ -2491,8 +2148,14 @@ const Settings: React.FC = () => {
   });
   const handleSaveRealtimeConfig = () => {
       if (rtUserHolidays.enabled && !rtUserHolidays.countryCode) { addToast('请选择生活所在的国家／地区，或关闭节假日感知', 'error'); return; }
+      if (rssChange && 'error' in rssChange) {
+          addToast(rssChange.error, 'error');
+          rssField.current?.scrollIntoView({ block: 'center' });
+          return;
+      }
       if (!handleSaveUserLocation()) return;
       const updates = getRealtimeUpdates();
+      if (rssChange) updates.rssCustom = rssChange.sources;
       try {
           updateRealtimeConfig(updates);
       } catch {
@@ -2502,6 +2165,8 @@ const Settings: React.FC = () => {
       RealtimeContextManager.clearCache();
       const nextRealtimeConfig = { ...realtimeConfig, ...updates };
       savedRealtime.current = nextRealtimeConfig;
+      if (rssChange) setRtRssCustom(rssChange.sources);
+      leaveRssEdit();
       // 云端凭据 + 按配置裁剪过的提示词一起刷，否则角色到点会照着旧提示词调已关掉的工具。
       syncAmsgToolConfigAndPrompts(nextRealtimeConfig, { characters, userProfile, groups });
       addToast('实时感知配置已保存', 'success');
@@ -2868,7 +2533,7 @@ const Settings: React.FC = () => {
             <div data-testid="avatar-model-backup-section" className="mb-5 border-y border-slate-100 py-4">
                 <div className="mb-2 flex items-center justify-between gap-3">
                     <div>
-                        <h3 className="text-xs font-bold text-slate-700">视频模型 · 单独备份</h3>
+                        <h3 className="text-xs font-bold text-slate-700">视频模型&ensp;单独备份</h3>
                         <p className="mt-0.5 text-xs text-slate-500">{listUserSpaces().length > 1 ? '也可单独备份当前用户的 VRM / Live2D' : 'VRM / Live2D 不再混进普通数据包'}</p>
                     </div>
                     <span className="shrink-0 rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-bold text-slate-500">
@@ -2884,7 +2549,7 @@ const Settings: React.FC = () => {
                             <div key={model.characterId} className="flex items-center justify-between gap-3 py-2">
                                 <div className="min-w-0">
                                     <p className="truncate text-[11px] font-semibold text-slate-600">{model.characterName}</p>
-                                    <p className="truncate text-[11px] uppercase tracking-wide text-slate-500">{model.format} · {model.fileName}</p>
+                                    <p className="truncate text-[11px] uppercase tracking-wide text-slate-500">{model.format}&ensp;{model.fileName}</p>
                                 </div>
                                 <span className={`shrink-0 text-xs ${model.available ? 'font-medium text-slate-500' : 'font-bold text-red-600'}`}>
                                     {model.available ? formatBackupBytes(model.byteLength) : '文件缺失'}
@@ -2972,7 +2637,7 @@ const Settings: React.FC = () => {
                         >
                             <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="w-5 h-5"><path strokeLinecap="round" strokeLinejoin="round" d="M2.25 15a4.5 4.5 0 004.5 4.5H18a3.75 3.75 0 001.332-7.257 3 3 0 00-3.758-3.848 5.25 5.25 0 00-10.233 2.33A4.502 4.502 0 002.25 15z" /></svg>
                             <span>WebDAV</span>
-                            <span className="text-[11px] text-slate-500 font-normal">日本/NAS · 需梯子</span>
+                            <span className="text-[11px] text-slate-500 font-normal">日本/NAS&ensp;需梯子</span>
                         </button>
                     </div>
                 </div>
@@ -2982,7 +2647,7 @@ const Settings: React.FC = () => {
                         <div className="flex items-center gap-2">
                             <div className="w-2 h-2 bg-green-400 rounded-full animate-pulse" />
                             <span className="text-[11px] text-slate-600 font-medium">
-                                已连接 · {cloudBackupConfig.provider === 'github'
+                                已连接&ensp;{cloudBackupConfig.provider === 'github'
                                     ? `GitHub${cloudBackupConfig.githubOwner ? ` (@${cloudBackupConfig.githubOwner})` : ''}`
                                     : 'WebDAV'}
                             </span>
@@ -3046,15 +2711,10 @@ const Settings: React.FC = () => {
                         <div className="flex items-center justify-between">
                             <div>
                                 <span className="text-[11px] font-bold text-slate-600">自动备份（全量）</span>
-                                <p className="text-[9px] text-slate-400 mt-0.5">App 打开着才会跑；错过时间点就下次打开时补</p>
+                                <p className="text-[9px] text-slate-400 mt-0.5">错过的备份会在下次打开时补上</p>
                             </div>
-                            <button
-                                type="button"
-                                onClick={() => updateCloudBackupConfig({ autoBackupEnabled: !cloudBackupConfig.autoBackupEnabled })}
-                                className={`relative inline-flex h-5 w-9 items-center rounded-full transition-colors shrink-0 ${cloudBackupConfig.autoBackupEnabled ? 'bg-primary' : 'bg-slate-200'}`}
-                            >
-                                <span className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform ${cloudBackupConfig.autoBackupEnabled ? 'translate-x-4' : 'translate-x-0.5'}`} />
-                            </button>
+                            <Switch size="sm" aria-label="自动全量备份" checked={!!cloudBackupConfig.autoBackupEnabled}
+                                onChange={autoBackupEnabled => saveBackupPreferences({ autoBackupEnabled })} />
                         </div>
                         {cloudBackupConfig.autoBackupEnabled && (
                             <div>
@@ -3068,7 +2728,7 @@ const Settings: React.FC = () => {
                                     max={AUTO_BACKUP_STEPS.length - 1}
                                     step="1"
                                     value={Math.max(0, AUTO_BACKUP_STEPS.indexOf(cloudBackupConfig.autoBackupIntervalHours || 24))}
-                                    onChange={e => updateCloudBackupConfig({ autoBackupIntervalHours: AUTO_BACKUP_STEPS[parseInt(e.target.value, 10)] })}
+                                    onChange={e => saveBackupPreferences({ autoBackupIntervalHours: AUTO_BACKUP_STEPS[parseInt(e.target.value, 10)] })}
                                     className="w-full h-2 bg-primary/10 rounded-full appearance-none accent-primary"
                                 />
                                 <div className="flex justify-between text-[8px] text-slate-300 px-0.5">
@@ -3162,194 +2822,15 @@ const Settings: React.FC = () => {
             </button>
         </SettingsSection>}
 
-        {isNativeApk && (
+        {!floating && isNativeApk && Capacitor.getPlatform() === 'android' && (
             <SettingsSection
                 title="持续运行"
-                icon={
-                    <div className="p-2 bg-emerald-100/50 rounded-xl text-emerald-600">
-                        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="w-4 h-4"><path strokeLinecap="round" strokeLinejoin="round" d="M12 6v6l4 2m6-2a10 10 0 11-20 0 10 10 0 0120 0z" /></svg>
-                    </div>
-                }
+                icon={<div className="rounded-xl bg-primary-light p-2 text-primary-text">
+                    <svg aria-hidden="true" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="h-4 w-4"><path strokeLinecap="round" strokeLinejoin="round" d="M12 6v6l4 2m6-2a10 10 0 11-20 0 10 10 0 0120 0z" /></svg>
+                </div>}
             >
-                <div className="space-y-3">
-                    <div className="rounded-xl bg-emerald-50/60 border border-emerald-100 px-3 py-2 space-y-2">
-                        <div className="flex items-center justify-between gap-3">
-                            <div>
-                                <span className="text-[10px] text-emerald-700 font-semibold">持续运行</span>
-                                <p className="text-[9px] text-emerald-700/60 mt-0.5">让角色主动消息、彼方活动和后台回复继续运行</p>
-                            </div>
-                            <button
-                                type="button"
-                                onClick={async () => {
-                                    const next = !persistentRuntimeEnabled;
-                                    setPersistentNativeRuntimeUserEnabled(next);
-                                    setPersistentRuntimeEnabledState(next);
-                                    try {
-                                        if (next) {
-                                            const granted = await requestNativeNotificationPermission();
-                                            if (!granted) {
-                                                addToast('通知权限未授予，已打开系统设置，授权后通知才会显示', 'info');
-                                            }
-                                            await startPersistentNativeRuntime();
-                                            // Refresh system status after enabling + auto prompt battery optimization
-                                            try {
-                                                const s = await getNativeSystemStatus();
-                                                if (s) {
-                                                    setNativeSystemStatus(s);
-                                                    if (!s.batteryOptimizationIgnored) {
-                                                        setTimeout(async () => {
-                                                            const ok = await requestBatteryOptimizationExemption();
-                                                            if (ok) addToast('已请求忽略电池优化，请在系统弹窗中允许', 'info');
-                                                        }, 800);
-                                                    }
-                                                }
-                                            } catch {}
-                                        }
-                                        else await stopPersistentNativeRuntime();
-                                        addToast(next ? 'SullyOS 正在运行' : '已停止后台运行', 'info');
-                                    } catch (err) {
-                                        console.warn('[Settings] persistent toggle failed', err);
-                                        setPersistentNativeRuntimeUserEnabled(!next);
-                                        setPersistentRuntimeEnabledState(!next);
-                                        addToast('后台运行未能启动: ' + String((err as any)?.message || err), 'error');
-                                    }
-                                }}
-                                className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors ${persistentRuntimeEnabled ? 'bg-emerald-500' : 'bg-slate-200'}`}
-                            >
-                                <span className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition-transform ${persistentRuntimeEnabled ? 'translate-x-[22px]' : 'translate-x-0.5'}`} />
-                            </button>
-                        </div>
-                        <div className="flex items-center justify-between gap-3">
-                            <div>
-                                <span className="text-[10px] text-emerald-700/80">主聊天原生请求</span>
-                                <p className="text-[9px] text-emerald-700/50 mt-0.5">回复由系统级通道接收，锁屏、切走也不容易断线；遇到异常可关闭回到普通模式</p>
-                            </div>
-                            <button
-                                type="button"
-                                onClick={() => {
-                                    const next = !nativeChatEnabled;
-                                    setNativeChatRuntimeUserEnabled(next);
-                                    setNativeChatEnabledState(next);
-                                    addToast(next ? '主聊天将使用原生请求' : '主聊天已切回旧请求链路', 'info');
-                                }}
-                                className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors ${nativeChatEnabled ? 'bg-emerald-500' : 'bg-slate-200'}`}
-                            >
-                                <span className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition-transform ${nativeChatEnabled ? 'translate-x-[22px]' : 'translate-x-0.5'}`} />
-                            </button>
-                        </div>
-                    </div>
-
-                    {/* 系统状态自检 - 通知/省电/重启 */}
-                    <div className="rounded-xl bg-white border border-emerald-100 px-3 py-3 space-y-2">
-                        <div className="flex items-center justify-between">
-                            <span className="text-[10px] font-bold text-slate-600">实机自检</span>
-                            <button
-                                disabled={nativeStatusLoading}
-                                onClick={async () => {
-                                    setNativeStatusLoading(true);
-                                    try {
-                                        const s = await getNativeSystemStatus();
-                                        setNativeSystemStatus(s);
-                                        // 同时探测原生插件是否真的接得上（ping），区分“打包带了插件”与“回落 WebView”
-                                        try { setNativePluginAvailable(await isNativeRuntimeAvailable()); } catch { setNativePluginAvailable(false); }
-                                        addToast(s ? '已刷新状态' : '无法获取系统状态', s ? 'success' : 'error');
-                                    } catch (e) {
-                                        addToast('刷新失败: ' + String((e as any)?.message || e), 'error');
-                                    } finally {
-                                        setNativeStatusLoading(false);
-                                    }
-                                }}
-                                className="text-[10px] px-2 py-1 rounded-full bg-emerald-50 text-emerald-600 border border-emerald-100 active:scale-95 disabled:opacity-50"
-                            >
-                                {nativeStatusLoading ? '刷新中...' : '刷新'}
-                            </button>
-                        </div>
-
-                        <div className="space-y-1.5 text-[11px]">
-                            <div className="flex items-center justify-between">
-                                <span className="text-slate-500">原生通道（无感收消息的地基）</span>
-                                <span className={`font-bold ${nativePluginAvailable == null ? 'text-slate-400' : (nativePluginAvailable ? 'text-emerald-600' : 'text-rose-600')}`}>
-                                    {nativePluginAvailable == null ? '未检测 (点刷新)' : (nativePluginAvailable ? '已连接' : '未生效 (回落WebView)')}
-                                </span>
-                            </div>
-                            <div className="flex items-center justify-between">
-                                <span className="text-slate-500">通知总开关</span>
-                                <span className={`font-bold ${nativeSystemStatus ? (nativeSystemStatus.notificationsEnabled ? 'text-emerald-600' : 'text-rose-600') : 'text-slate-400'}`}>
-                                    {nativeSystemStatus ? (nativeSystemStatus.notificationsEnabled ? '已开启' : '已关闭') : '未知 (点刷新)'}
-                                </span>
-                            </div>
-                            <div className="flex items-center justify-between">
-                                <span className="text-slate-500">通知权限</span>
-                                <span className={`font-bold ${nativeSystemStatus ? (nativeSystemStatus.postNotificationGranted ? 'text-emerald-600' : 'text-rose-600') : 'text-slate-400'}`}>
-                                    {nativeSystemStatus ? (nativeSystemStatus.postNotificationGranted ? '已授权' : '未授权') : '未知'}
-                                </span>
-                            </div>
-                            <div className="flex items-center justify-between">
-                                <span className="text-slate-500">忽略电池优化</span>
-                                <span className={`font-bold ${nativeSystemStatus ? (nativeSystemStatus.batteryOptimizationIgnored ? 'text-emerald-600' : 'text-amber-600') : 'text-slate-400'}`}>
-                                    {nativeSystemStatus ? (nativeSystemStatus.batteryOptimizationIgnored ? '已忽略 (推荐)' : '未忽略') : '未知'}
-                                </span>
-                            </div>
-                            <div className="flex items-center justify-between">
-                                <span className="text-slate-500">重启后自动恢复</span>
-                                <span className="font-bold text-slate-600">已支持</span>
-                            </div>
-                        </div>
-
-                        <div className="grid grid-cols-2 gap-2 pt-1">
-                            <button
-                                onClick={async () => {
-                                    try { await openNativeNotificationSettings(); addToast('已打开通知设置', 'info'); } catch (e) { addToast('打开失败', 'error'); }
-                                }}
-                                className="py-2 rounded-xl text-[11px] font-bold bg-white border border-slate-200 text-slate-600 active:scale-95"
-                            >
-                                打开通知设置
-                            </button>
-                            <button
-                                onClick={async () => {
-                                    try {
-                                        const ok = await requestBatteryOptimizationExemption();
-                                        addToast(ok ? '已请求忽略电池优化' : '未能自动打开，请手动设置', ok ? 'success' : 'info');
-                                        // Refresh after a short delay (user may grant in settings)
-                                        setTimeout(async () => {
-                                            try { const s = await getNativeSystemStatus(); if (s) setNativeSystemStatus(s); } catch {}
-                                        }, 1500);
-                                    } catch (e) {
-                                        addToast('请求失败', 'error');
-                                    }
-                                }}
-                                className="py-2 rounded-xl text-[11px] font-bold bg-amber-50 border border-amber-200 text-amber-700 active:scale-95"
-                            >
-                                忽略电池优化
-                            </button>
-                            <button
-                                onClick={async () => {
-                                    try { await openBatterySettings(); addToast('已打开电池优化设置', 'info'); } catch { addToast('打开失败', 'error'); }
-                                }}
-                                className="col-span-2 py-2 rounded-xl text-[11px] font-bold bg-slate-50 border border-slate-200 text-slate-500 active:scale-95"
-                            >
-                                打开电池优化列表
-                            </button>
-                        </div>
-
-                        <p className="text-[10px] text-slate-400 leading-relaxed pt-1">
-                            • 通知被关闭时，“正在运行”通知无法显示，系统也更容易把后台服务清理掉。<br/>
-                            • 未忽略电池优化时，锁屏或切走后角色消息可能延迟、不响；部分手机还需在“自启动 / 后台高耗电”里允许 SullyOS。<br/>
-                            • 若“忽略电池优化”按钮没反应，可点“打开电池优化列表”，找到 SullyOS 手动设为“不优化”。<br/>
-                            • 手机重启后会自动恢复后台运行，不用手动重新打开。
-                        </p>
-                    </div>
-
-                    {/* 调试信息 - 原生任务队列 */}
-                    <div className="rounded-xl bg-slate-50 border border-slate-200 px-3 py-2">
-                        <p className="text-[10px] font-bold text-slate-500 mb-1">原生任务队列 (调试)</p>
-                        <p className="text-[10px] text-slate-400 leading-relaxed">
-                            主聊天、主动消息、彼方、家园的下次触发都记在系统级任务队列里，即使应用被系统回收，重启或回到前台后也会自动补发。
-                            若看到“正在运行”通知消失，说明后台服务被清理了，请检查上方的电池优化和通知权限。
-                        </p>
-                    </div>
-                </div>
-        </SettingsSection>
+                <AndroidRuntimeSettings addToast={addToast} />
+            </SettingsSection>
         )}
 
         {/* AI 连接设置区域 */}
@@ -3374,53 +2855,44 @@ const Settings: React.FC = () => {
                 tabs={[{ id: 'chat', label: '对话' }, { id: 'vision', label: '识图' }, { id: 'audio', label: '音频' }, { id: 'video', label: '视频' }, { id: 'decision', label: '决策模型' }, { id: 'logs', label: '调用记录' }]}>
             {apiTab === 'chat' ? (
               <div className="api-connection-compact">
-            {/* ─── 站点视图（新版）：站点 + 模型双下拉，即选即生效 ─── */}
-            <div className="space-y-3 mb-4">
-                <div>
-                    <div className="flex justify-between items-center mb-1.5 pl-1">
-                        <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">API 站点</label>
-                        {activeStation && (
-                            <button
-                                onClick={() => setStationEdit({ key: activeStation.key, name: activeStation.name, baseUrl: activeStation.baseUrl, apiKey: activeStation.apiKey })}
-                                className="text-[10px] text-primary font-bold"
-                            >
-                                编辑站点
-                            </button>
-                        )}
+                {stations.length > 0 && (
+                  <details className="group rounded-2xl border border-slate-200 bg-white/60">
+                    <summary className="flex cursor-pointer list-none items-center gap-2 rounded-2xl px-3 py-3 text-xs font-bold text-slate-700 hover:bg-slate-50 focus-visible:outline-primary [&::-webkit-details-marker]:hidden">
+                      <span className="shrink-0">站点与模型</span>
+                      <span className="ml-auto truncate font-medium text-slate-500">
+                        {activeStation ? [activeStation.name, activeModel?.label].filter(Boolean).join(' / ') : `${stations.length} 个站点`}
+                      </span>
+                      <span aria-hidden className="text-base leading-none text-primary transition-transform group-open:rotate-90">›</span>
+                    </summary>
+                    <div className="space-y-2 px-3 pb-3">
+                      <div className="flex items-center justify-between text-xs font-bold">
+                        <span className="text-slate-500">站点</span>
+                        <div className="flex items-center gap-1 text-primary">
+                          <button type="button" className="rounded-xl px-2 py-2 hover:bg-primary/10 focus-visible:outline-primary" onClick={() => { setStationNames(stations.map(st => ({ ...st, originalName: st.name }))); setShowStationNames(true); }}>批量改名</button>
+                          {activeStation && <button type="button" className="rounded-xl px-2 py-2 hover:bg-primary/10 focus-visible:outline-primary" onClick={() => setStationEdit({ ...activeStation, original: activeStation })}>编辑站点</button>}
+                        </div>
+                      </div>
+                      <GlassSelect
+                        value={activeStation?.models[0].presetId || ''}
+                        placeholder="选择站点"
+                        options={stations.map(s => ({ value: s.models[0].presetId, label: s.name, sub: `${s.models.length} 个模型` }))}
+                        onChange={id => { const st = stations.find(s => s.models[0].presetId === id); if (st) applyStation(st); }}
+                      />
+                      {activeStation && <>
+                        <div className="flex items-center justify-between text-xs font-bold">
+                          <span className="text-slate-500">主模型</span>
+                          <button type="button" onClick={() => setModelManageKey(activeStation.key)} className="rounded-xl px-2 py-2 text-primary hover:bg-primary/10 focus-visible:outline-primary">管理模型</button>
+                        </div>
+                        <GlassSelect
+                          value={activeModel?.presetId || ''}
+                          placeholder={apiConfig.model || '选择模型'}
+                          options={activeStation.models.map(m => ({ value: m.presetId, label: m.label, sub: m.label !== m.model ? m.model : undefined }))}
+                          onChange={id => { if (id) applyStation(activeStation, id); }}
+                        />
+                      </>}
                     </div>
-                    <GlassSelect
-                        value={activeStation?.key || ''}
-                        placeholder={stations.length ? '当前连接不在任何站点里…' : '还没有站点，点右上角＋新站点'}
-                        options={stations.map(s => ({ value: s.key, label: s.name, sub: `${s.models.length} 个模型` }))}
-                        onChange={v => { const st = stations.find(s => s.key === v); if (st) applyStation(st); }}
-                    />
-                </div>
-                <div>
-                    <div className="flex justify-between items-center mb-1.5 pl-1">
-                        <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">主模型</label>
-                        {activeStation && (
-                            <button
-                                onClick={() => { setModelManageKey(activeStation.key); setStationModelList([]); setNewModel({ model: '', label: '' }); }}
-                                className="text-[10px] text-primary font-bold"
-                            >
-                                管理模型
-                            </button>
-                        )}
-                    </div>
-                    <GlassSelect
-                        value={activeModel?.presetId || ''}
-                        disabled={!activeStation}
-                        placeholder={activeStation ? `当前: ${apiConfig.model}（不在站内）` : '先选一个站点'}
-                        options={(activeStation?.models || []).map(m => ({ value: m.presetId, label: m.label, sub: m.label !== m.model ? m.model : undefined }))}
-                        onChange={v => { if (activeStation && v) applyStation(activeStation, v); }}
-                    />
-                </div>
-                <p className="text-[10px] text-slate-300 leading-relaxed pl-1">
-                    选完即生效，不用再点保存。底层仍是官方预设格式，备份导回官方版零障碍。
-                </p>
-            </div>
-
-
+                  </details>
+                )}
                 <ApiSlotEditor
                   slotName="主对话"
                   allowFollow={false}
@@ -3435,13 +2907,16 @@ const Settings: React.FC = () => {
                       presetFp: next.presetFp,
                     });
                   }}
-                  helperText="选择预设立即生效；修改预设会同时更新所有使用它的位置。"
+                  helperText="修改预设会同步更新所有使用位置"
                   meta={{ appId: 'settings', appName: '设置' }}
                 />
                 <DemoModelRow />
-                <p className="text-xs text-slate-500 leading-relaxed break-words pl-1">
-                  当前使用独立模型的角色为：{characters.filter(c => c.dialogueApi).map(c => c.name).join('、') || '暂无'}
-                </p>
+                {characters.some(c => c.dialogueApi) && (
+                  <details className="rounded-xl bg-slate-50 px-3 text-xs text-slate-600">
+                    <summary className="cursor-pointer rounded-xl py-2 font-medium hover:text-primary focus-visible:outline-primary">使用独立模型的角色（{characters.filter(c => c.dialogueApi).length}）</summary>
+                    <div className="break-words pb-2 leading-relaxed">{characters.filter(c => c.dialogueApi).map(c => c.name).join('、')}</div>
+                  </details>
+                )}
               </div>
             ) : apiTab === 'audio' ? (
             <div className="space-y-4">
@@ -3549,7 +3024,7 @@ const Settings: React.FC = () => {
                     <div>
                       <div className="text-sm font-medium text-slate-700">接入独立识图 API
                         {/* 接入状态放面板里，不进页签名：页签栏一行放不下会把右边的页签挤出屏幕 */}
-                        <span className={`ml-2 text-xs font-normal ${isVisionApiReady(apiConfig.visionApi) ? 'text-emerald-700' : 'text-slate-500'}`}>{isVisionApiReady(apiConfig.visionApi) ? '已接入' : '未接入'}</span>
+                        <span className={`ml-2 text-xs font-normal ${isVisionApiReady(apiConfig.visionApi) ? 'text-emerald-700' : 'text-slate-500'}`}>{isVisionApiReady(apiConfig.visionApi) ? '已接入' : localVisionEnabled ? '待配置' : '已关闭'}</span>
                       </div>
                       <p className="text-xs text-slate-500 mt-0.5 leading-relaxed">
                         适合 DeepSeek 等不能直接看图的主模型。
@@ -3558,13 +3033,11 @@ const Settings: React.FC = () => {
                     <Switch aria-label="接入独立识图 API" checked={localVisionEnabled} onChange={() => handleToggleVisionApi()} />
                 </div>
 
-                <p className="text-xs text-slate-500 leading-relaxed border-t border-slate-100 pt-2.5">
-                  开启后，每张聊天图片只会先交给这里的视觉模型识别一次，并把结果写成
-                  <span className="font-semibold text-slate-600"> [图片：模型看到的内容] </span>
-                  再发给主 API；之后聊天和重 roll 都直接复用，不会重复识图扣费。关闭时完全沿用原来的图片发送逻辑。
+                <p className="text-xs leading-relaxed text-slate-500">
+                  {localVisionEnabled ? '聊天图片先交给识图模型，主模型收到文字描述。' : '可提前保存配置，开启后用于聊天图片。'}
                 </p>
 
-                <div className={localVisionEnabled ? 'opacity-100' : 'opacity-60'}>
+                <div>
                   <ApiSlotEditor
                     slotName="独立识图"
                     allowFollow={false}
@@ -3572,11 +3045,9 @@ const Settings: React.FC = () => {
                     value={apiConfig.visionApi ? pickDialogueApi(apiConfig.visionApi) : { baseUrl: '', apiKey: '', model: '' }}
                     onCommit={(next) => {
                       if (!next) return;
-                      setLocalVisionEnabled(true);
-                      updateApiConfig({
-                        visionApi: {
+                      const slot = {
                           ...apiConfig.visionApi,
-                          enabled: true,
+                          enabled: localVisionEnabled,
                           apiType: next.apiType,
                           baseUrl: next.baseUrl,
                           apiKey: next.apiKey,
@@ -3584,10 +3055,8 @@ const Settings: React.FC = () => {
                           stream: next.stream,
                           presetId: next.presetId,
                           presetFp: next.presetFp,
-                        },
-                      });
-                      setVisionStatusMsg('识图 API 已自动保存并接入');
-                      setTimeout(() => setVisionStatusMsg(''), 2200);
+                      };
+                      updateApiConfig({ visionApi: { ...slot, enabled: isVisionApiReady(slot) } });
                     }}
                     customTestRunner={async (slot) => {
                       const description = await describeImageWithVisionApi(
@@ -3610,9 +3079,6 @@ const Settings: React.FC = () => {
                   />
                 </div>
                 </div>
-                {visionStatusMsg && (
-                  <div className="text-[11px] text-center text-primary-text bg-primary/10 px-3 py-2 rounded-xl">{visionStatusMsg}</div>
-                )}
               </div>
             )}
             </SettingsTabs>
@@ -3738,7 +3204,7 @@ const Settings: React.FC = () => {
                         <span>
                             <span className="text-xs font-bold text-slate-700 block">MiniMax 账号</span>
                             <span className="text-[11px] text-slate-400 mt-0.5 block">
-                                {localMiniMaxRegion === 'overseas' ? '海外站' : '国服'} · {localMiniMaxKey ? '独立 Key 已配' : '沿用主 Key'}{localMiniMaxGroupId ? ' · Group ID 已填' : ''}
+                                {localMiniMaxRegion === 'overseas' ? '海外站' : '国服'}&ensp;{localMiniMaxKey ? '独立 Key 已配' : '沿用主 Key'}{localMiniMaxGroupId ? ' · Group ID 已填' : ''}
                             </span>
                         </span>
                         <span className={`shrink-0 ml-2 text-slate-400 transition-transform ${expandedOtherCard === 'minimax' ? 'rotate-180' : ''}`}>▾</span>
@@ -3930,7 +3396,7 @@ const Settings: React.FC = () => {
                 {/* 通话语音转文字（你开口说话 → 转文字）—— 可与角色发声平台自由搭配，填了 Key 才能选对应平台。
                     排法与上面的角色语音引擎一致：一行一家；豆包的 Key 单独填，所以只有它那行带「配置」。 */}
                 <div className="border-t border-slate-100 pt-4">
-                    <div data-stt-settings className={SECTION_HEADING_CLASS}>语音转文字 · 通话麦克风</div>
+                    <div data-stt-settings className={SECTION_HEADING_CLASS}>语音转文字&ensp;通话麦克风</div>
                     <p className="mt-1 mb-1 text-xs leading-relaxed text-slate-500">
                         MiniMax、鱼声、ElevenLabs 沿用上方同一平台的 Key，豆包在下面单独配置。通话麦克风和角色发声可以各用一家。
                     </p>
@@ -4039,7 +3505,7 @@ const Settings: React.FC = () => {
                 </> : <>
                 <div className="group">
                     <div className="flex items-end justify-between">
-                        <label className={FIELD_LABEL_CLASS}>写歌 · Replicate Token (可选)</label>
+                        <label className={FIELD_LABEL_CLASS}>写歌&ensp;Replicate Token (可选)</label>
                         <button
                             type="button"
                             onClick={() => setShowAceStepGuide(v => !v)}
@@ -4165,7 +3631,7 @@ const Settings: React.FC = () => {
                 const toolCount = on.reduce((n, s) => n + (s.tools?.length || 0), 0);
                 return (
                     <p className="text-xs text-slate-500 mt-2">
-                        已配置 {list.length} 个服务器 · {on.length} 个启用中{toolCount ? ` · 共 ${toolCount} 个工具` : ''}
+                        已配置 {list.length} 个服务器&ensp;{on.length} 个启用中{toolCount ? ` · 共 ${toolCount} 个工具` : ''}
                     </p>
                 );
             })()}
@@ -4216,9 +3682,7 @@ const Settings: React.FC = () => {
                     <p className="text-[11px] text-slate-600 font-medium">启用 Push 加速</p>
                     <p className="text-[10px] text-slate-400">关闭则退回纯本地计时器</p>
                 </div>
-                <button
-                    disabled={ppBusy}
-                    onClick={() => {
+                <Switch size="sm" checked={ppEnabled} aria-label="推送加速" disabled={ppBusy} onChange={() => {
                         if (ppBusy) return;
                         trackEvent('切换主动消息Push加速', { action: ppEnabled ? 'disable' : 'enable' });
                         if (ppEnabled) {
@@ -4226,11 +3690,7 @@ const Settings: React.FC = () => {
                         } else {
                             setShowPpConfirm(true);
                         }
-                    }}
-                    className={`w-10 h-5 rounded-full transition-colors ${ppEnabled ? 'bg-teal-500' : 'bg-slate-300'} ${ppBusy ? 'opacity-60' : ''}`}
-                >
-                    <div className={`w-4 h-4 bg-white rounded-full shadow-sm transition-transform ${ppEnabled ? 'translate-x-5' : 'translate-x-0.5'}`} />
-                </button>
+                    }} />
             </div>
 
             {/* ───── 诊断面板 ───── */}
@@ -4345,7 +3805,7 @@ const Settings: React.FC = () => {
                             <button
                                 disabled={ppTestBusy || resetBusy || !ppDiag?.endpoint || ppDiag?.endpointDead || ppDiag?.capacitorNative}
                                 onClick={() => void doSendTestPush()}
-                                className={`py-2 rounded-xl text-xs font-bold ${ppTestBusy || resetBusy || !ppDiag?.endpoint || ppDiag?.endpointDead || ppDiag?.capacitorNative ? 'bg-slate-200 text-slate-400' : 'bg-teal-500 text-white hover:bg-teal-600'}`}
+                                className={`py-2 rounded-xl text-xs font-bold ${ppTestBusy || resetBusy || !ppDiag?.endpoint || ppDiag?.endpointDead || ppDiag?.capacitorNative ? 'bg-slate-200 text-slate-400' : 'bg-primary-fill text-on-primary hover:bg-primary-fill-focus focus-visible:ring-2 focus-visible:ring-primary-text'}`}
                             >
                                 {ppTestBusy ? '测试中…' : '发一条测试推送'}
                             </button>
@@ -4393,7 +3853,7 @@ const Settings: React.FC = () => {
                 onClick={() => setShowProxyConfig(true)}
                 className="w-full text-center text-[11px] text-slate-400 hover:text-slate-500 py-1 transition-colors"
             >
-                · 自定义网络代理 ·
+&ensp;自定义网络代理&ensp;
             </button>
         ) : (
             <section ref={proxyConfigSectionRef} className="scroll-mt-4 bg-white/60 rounded-2xl p-4 border border-slate-100">
@@ -4553,7 +4013,7 @@ const Settings: React.FC = () => {
                           setShowPpConfirm(false);
                           void doEnablePushAccelerator();
                       }}
-                      className="flex-1 py-3 bg-teal-500 text-white font-bold rounded-2xl shadow-lg shadow-teal-200"
+                      className="flex-1 py-3 bg-primary-fill text-on-primary font-bold rounded-2xl shadow-sm hover:bg-primary-fill-focus focus-visible:ring-2 focus-visible:ring-primary-text"
                   >
                       我知道了，启用
                   </button>
@@ -4647,7 +4107,7 @@ const Settings: React.FC = () => {
                   <p className={`text-[11px] text-center font-medium ${cloudTestResult.startsWith('✓') ? 'text-emerald-700' : 'text-red-600'}`}>{cloudTestResult}</p>
               )}
               {cloudBackupConfig.enabled && (
-                  <button onClick={() => { trackEvent('关闭云端备份', { provider: cloudBackupConfig.provider === 'github' ? 'github' : 'webdav' }); updateCloudBackupConfig({ enabled: false }); setShowCloudModal(false); addToast('云端备份已关闭', 'info'); }} className="w-full py-2 text-xs text-red-600 font-medium">关闭云端备份</button>
+                  <button onClick={handleDisableCloud} className="w-full py-2 text-xs text-red-600 font-medium">关闭云端备份</button>
               )}
           </div>
       </Modal>
@@ -4655,7 +4115,7 @@ const Settings: React.FC = () => {
       {/* GitHub Backup Modal — minimum-input flow: paste a token, we figure
           out owner via /user and auto-create a private 'sully-backup' repo. */}
       {/* 底栏只留一个「关闭」出口；已连接时旁边放断开 */}
-      <Modal isOpen={showGithubModal} title="GitHub 备份" onClose={() => setShowGithubModal(false)} footer={cloudBackupConfig.enabled && cloudBackupConfig.provider === 'github' ? (
+      <Modal isOpen={showGithubModal} title="GitHub 备份" onClose={() => { endGithubTest(); setShowGithubModal(false); }} footer={cloudBackupConfig.enabled && cloudBackupConfig.provider === 'github' ? (
           <button onClick={handleDisableCloud} className={MODAL_DANGER_BUTTON_CLASS}>断开 GitHub</button>
       ) : undefined}>
           <div className="space-y-4 p-1">
@@ -4698,7 +4158,7 @@ const Settings: React.FC = () => {
                   <label className={FIELD_LABEL_CLASS}>② Personal Access Token</label>
                   <ApiSecretInput
                       value={ghToken}
-                      onApply={next => setGhToken(next)}
+                      onApply={next => { endGithubTest(); setGhToken(next); }}
                       placeholder="ghp_xxxxxxxxxxxxxxxxxxxx"
                       className={`${FIELD_CLASS} font-mono`}
                   />
@@ -4751,7 +4211,7 @@ const Settings: React.FC = () => {
                           <ApiInput
                               type="text"
                               value={ghRepo}
-                              onChange={(e) => setGhRepo(e.target.value)}
+                              onChange={e => { endGithubTest(); setGhRepo(e.target.value); }}
                               placeholder="sully-backup"
                               className={`${FIELD_CLASS} font-mono`}
                           />
@@ -4759,7 +4219,7 @@ const Settings: React.FC = () => {
                       </div>
                       <div className="flex items-center justify-between gap-3 text-[11px] text-slate-600">
                           <span>应用内 Cloudflare 中转（与手机 / 电脑的梯子是两回事）</span>
-                          <Switch size="sm" aria-label="应用内 Cloudflare 中转" checked={ghUseProxy} onChange={next => handleGithubProxyToggle(next)} />
+                          <Switch size="sm" aria-label="应用内 Cloudflare 中转" checked={ghUseProxy} onChange={next => { endGithubTest(); handleGithubProxyToggle(next); }} />
                       </div>
                       <p className="text-xs text-slate-500 leading-relaxed">
                           <b>{`当前线路：${IS_IOS_PACKAGE ? 'App' : '浏览器'} → ${ghUseProxy ? 'Cloudflare Worker → GitHub。' : 'GitHub 直连。'}`}</b>
@@ -4842,141 +4302,23 @@ const Settings: React.FC = () => {
           </div>
       </Modal>
 
-      {/* API 调用记录页面 */}
-      <ApiCallLogModal isOpen={showApiCallLog} onClose={() => setShowApiCallLog(false)} />
-
-      {/* Preset Name Modal */}
-      <Modal isOpen={showPresetModal} title="新建预设" onClose={() => setShowPresetModal(false)} footer={<button onClick={handleSavePreset} className="w-full py-3 bg-primary text-white font-bold rounded-2xl">新建</button>}>
-          <div className="space-y-2">
-              <label className="text-[10px] font-bold text-slate-400 uppercase">预设名称 (例如: DeepSeek)</label>
-              <input value={newPresetName} onChange={e => setNewPresetName(e.target.value)} className="w-full bg-slate-100 rounded-xl px-4 py-3 text-sm focus:outline-primary" autoFocus placeholder="Name..." />
-              <label className="text-[10px] font-bold text-slate-400 block">API 预设分组（选填）</label>
-              <input aria-label="API 预设分组" value={newPresetGroup} onChange={e => setNewPresetGroup(e.target.value)} list="newPresetGroup-options" placeholder="例如：日常聊天 / 写作" className="w-full bg-slate-100 rounded-xl px-4 py-2.5 text-sm focus:outline-primary" />
-              <datalist id="newPresetGroup-options">{[...new Set(apiPresets.map(p => p.group).filter(Boolean))].map(group => <option key={group} value={group} />)}</datalist>
-              <p className="text-[10px] text-slate-400 leading-relaxed pt-1">会保存上面表单里的 URL / Key / Model，以及高级设置中的流式与温度。</p>
-          </div>
-      </Modal>
-
-      {/* 编辑预设：只改这条预设本身；正在用它的话，当前配置一并跟着走 */}
       <Modal
-          isOpen={!!editingPresetId}
-          title={copyingPreset ? '编辑预设副本' : '编辑预设'}
-          onClose={() => setEditingPresetId(null)}
-          footer={<>
-              <button type="button" onClick={() => setEditingPresetId(null)} className="px-5 py-3 bg-slate-100 text-slate-600 rounded-2xl">取消</button>
-              <button type="button" onClick={handleUpdatePreset} className="flex-1 py-3 bg-primary text-white font-bold rounded-2xl">{copyingPreset ? '保存副本' : '保存'}</button>
-          </>}
+          isOpen={showStationNames}
+          title="批量修改站名"
+          onClose={() => setShowStationNames(false)}
+          footer={<button onClick={saveStationNames} className="w-full rounded-2xl bg-primary-fill py-3 font-bold text-on-primary hover:bg-primary-fill-focus focus-visible:outline-primary-text">保存</button>}
       >
           <div className="space-y-3">
-              {!copyingPreset && <div className="flex items-center justify-between">
-                  <button type="button" onClick={copyEditedPreset} className="rounded-xl bg-slate-100 px-4 py-2 text-sm font-medium text-slate-700">复制预设</button>
-                  <button type="button" onClick={deleteEditedPreset} className="rounded-xl px-3 py-2 text-sm text-red-600">删除预设</button>
-              </div>}
-              <div className="space-y-1.5">
-                  <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">名称</label>
-                  <input value={editPresetName} onChange={e => setEditPresetName(e.target.value)} placeholder="预设名称" className="w-full bg-slate-100 rounded-xl px-4 py-2.5 text-sm focus:outline-primary" />
-                  <label className="text-[10px] font-bold text-slate-400 block">API 预设分组（选填）</label>
-              <input aria-label="API 预设分组" value={editPresetGroup} onChange={e => setEditPresetGroup(e.target.value)} list="editPresetGroup-options" placeholder="例如：日常聊天 / 写作" className="w-full bg-slate-100 rounded-xl px-4 py-2.5 text-sm focus:outline-primary" />
-              <datalist id="editPresetGroup-options">{[...new Set(apiPresets.map(p => p.group).filter(Boolean))].map(group => <option key={group} value={group} />)}</datalist>
-              </div>
-              <div className="space-y-1.5">
-                  <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">URL</label>
-                  <select aria-label="预设接口类型" value={editPresetApiType} onChange={e => setEditPresetApiType(e.target.value as LlmApiType)} className="w-full bg-slate-100 rounded-xl px-4 py-2.5 text-sm"><option value="openai">OpenAI 兼容</option><option value="anthropic">Anthropic 原生 Messages</option></select>
-                  <input value={editPresetUrl} onChange={e => setEditPresetUrl(e.target.value)} placeholder="https://..." className="w-full bg-slate-100 rounded-xl px-4 py-2.5 text-sm font-mono focus:outline-primary" />
-              </div>
-              <div className="space-y-1.5">
-                  <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Key</label>
-                  <input type="password" value={editPresetKey} onChange={e => setEditPresetKey(e.target.value)} placeholder="sk-..." className="w-full bg-slate-100 rounded-xl px-4 py-2.5 text-sm font-mono focus:outline-primary" />
-              </div>
-              <div className="space-y-1.5">
-                  <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Model</label>
-                  <input value={editPresetModel} onChange={e => setEditPresetModel(e.target.value)} placeholder="模型名称" className="w-full bg-slate-100 rounded-xl px-4 py-2.5 text-sm font-mono focus:outline-primary" />
-              </div>
-              <div className="rounded-xl border border-slate-100 bg-slate-50/70 px-3 py-3 space-y-3">
-                  <div className="flex items-center justify-between gap-3">
-                      <div>
-                          <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">流式输出 (Stream)</p>
-                          <p className="text-[9px] text-slate-300 mt-0.5">随这条预设独立保存</p>
-                      </div>
-                      <button
-                          type="button"
-                          aria-label="预设流式输出"
-                          aria-pressed={editPresetStream}
-                          onClick={() => setEditPresetStream(value => !value)}
-                          className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors ${editPresetStream ? 'bg-primary' : 'bg-slate-200'}`}
-                      >
-                          <span className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform ${editPresetStream ? 'translate-x-4' : 'translate-x-0.5'}`} />
-                      </button>
-                  </div>
-                  <div>
-                      <div className="flex items-center justify-between">
-                          <label htmlFor="edit-preset-temperature" className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">温度 (Temperature)</label>
-                          <span className="text-[10px] font-mono text-slate-400">{editPresetTemperature.toFixed(2)}</span>
-                      </div>
-                      <input
-                          id="edit-preset-temperature"
-                          type="range"
-                          min="0"
-                          max="2"
-                          step="0.05"
-                          value={editPresetTemperature}
-                          onChange={event => setEditPresetTemperature(parseFloat(event.target.value))}
-                          className="w-full accent-primary mt-1"
-                      />
-                  </div>
-                  <label className="block text-[10px] text-slate-400">私聊最大生成 Token
-                      <input type="number" min={1} step={1} value={editPresetMaxTokens} aria-label="预设最大生成 Token"
-                          onChange={event => { const n = Number(event.target.value); if (Number.isSafeInteger(n) && n > 0) setEditPresetMaxTokens(n); }}
-                          className="mt-1 w-full bg-white rounded-xl px-3 py-2 text-sm" />
-                  </label>
-              </div>
-              <button
-                  type="button"
-                  onClick={() => {
-                      setEditPresetUrl(localUrl);
-                      setEditPresetApiType(localApiType);
-                      setEditPresetKey(localKey);
-                      setEditPresetModel(localModel);
-                      setEditPresetStream(localStream);
-                      setEditPresetTemperature(localTemperature);
-                      setEditPresetMaxTokens(localMaxTokens);
-                      addToast('已填入当前配置', 'info');
-                  }}
-                  className="w-full py-2 bg-slate-100 text-slate-500 text-xs font-bold rounded-xl active:scale-95 transition-transform"
-              >
-                  用当前完整配置填入
-              </button>
-              <p className="text-[10px] text-slate-400 leading-relaxed">
-                  {copyingPreset ? '保存后可在「我的预设」中点名称切换到副本。' : editingPresetId && activePresetId === editingPresetId
-                      ? '这条正在使用中，保存后当前配置会一起换成新的值。'
-                      : '只改这条预设，当前生效的配置不受影响。'}
-              </p>
-          </div>
-      </Modal>
-
-      {/* ─── 站点视图：首次归并确认 ─── */}
-      <Modal
-          isOpen={showMergeModal}
-          title="预设归并成站点"
-          onClose={() => { mergeDismissedRef.current = true; setShowMergeModal(false); }}
-          footer={
-              <div className="flex gap-2 w-full">
-                  <button onClick={() => { mergeDismissedRef.current = true; setShowMergeModal(false); }} className="flex-1 py-3 bg-slate-100 text-slate-600 font-bold rounded-2xl">稍后再说</button>
-                  <button onClick={confirmMerge} className="flex-[2] py-3 bg-primary text-white font-bold rounded-2xl">确认归并</button>
-              </div>
-          }
-      >
-          <div className="space-y-3">
-              <p className="text-xs text-slate-500 leading-relaxed">
-                  检测到你有 {apiPresets.length} 个老预设，按 URL+KEY 自动归并成下面 {mergeDraft.length} 个站点。
-                  站名可以直接改；<b>底层预设数据一个字节都不会动</b>，随时能导回官方版。
-              </p>
               <div className="max-h-[45vh] overflow-y-auto no-scrollbar space-y-2">
-                  {mergeDraft.map((st, i) => (
+                  {stationNames.map((st, i) => (
                       <div key={st.key} className="bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-1.5">
                           <input
+                              aria-label={`站名 ${i + 1}`}
                               value={st.name}
-                              onChange={e => setMergeDraft(d => d.map((x, j) => j === i ? { ...x, name: e.target.value } : x))}
+                              onChange={e => {
+                                  const name = e.target.value;
+                                  setStationNames(d => d.map((x, j) => j === i ? { ...x, name } : x));
+                              }}
                               className="w-full bg-white border border-slate-200 rounded-lg px-3 py-2 text-sm font-bold text-slate-700 focus:outline-primary"
                           />
                           <p className="text-[10px] font-mono text-slate-400 break-all">{st.baseUrl}</p>
@@ -5002,24 +4344,24 @@ const Settings: React.FC = () => {
               <div className="space-y-3">
                   <div>
                       <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1 block">站名</label>
-                      <input value={stationEdit.name} onChange={e => setStationEdit(s => s && { ...s, name: e.target.value })} className="w-full bg-slate-100 rounded-xl px-4 py-3 text-sm focus:outline-primary" />
+                      <input aria-label="站名" value={stationEdit.name} onChange={e => setStationEdit(s => s && { ...s, name: e.target.value })} className="w-full bg-slate-100 rounded-xl px-4 py-3 text-sm focus:outline-primary" />
                   </div>
                   <div>
                       <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1 block">URL</label>
-                      <input value={stationEdit.baseUrl} onChange={e => setStationEdit(s => s && { ...s, baseUrl: e.target.value })} className="w-full bg-slate-100 rounded-xl px-4 py-3 text-sm font-mono focus:outline-primary" placeholder="https://..." />
+                      <input aria-label="站点地址" value={stationEdit.baseUrl} onChange={e => setStationEdit(s => s && { ...s, baseUrl: e.target.value })} className="w-full bg-slate-100 rounded-xl px-4 py-3 text-sm font-mono focus:outline-primary" placeholder="https://..." />
                   </div>
                   <div>
                       <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1 block">Key</label>
-                      <input type="password" value={stationEdit.apiKey} onChange={e => setStationEdit(s => s && { ...s, apiKey: e.target.value })} className="w-full bg-slate-100 rounded-xl px-4 py-3 text-sm font-mono focus:outline-primary" placeholder="sk-..." />
+                      <input type="password" aria-label="站点密钥" value={stationEdit.apiKey} onChange={e => setStationEdit(s => s && { ...s, apiKey: e.target.value })} className="w-full bg-slate-100 rounded-xl px-4 py-3 text-sm font-mono focus:outline-primary" placeholder="sk-..." />
                   </div>
                   <p className="text-[10px] text-slate-400 leading-relaxed">
-                      改 URL / KEY 会同步更新该站名下所有模型预设；如果当前正在用这个站，连接也会跟着切过去。
+                      此站共 {stationEdit.original.models.length} 个模型预设
                   </p>
                   <button
                       onClick={() => deleteStation(stationEdit.key)}
                       className="w-full py-2.5 rounded-2xl font-bold text-sm border border-red-200 text-red-500 bg-red-50 active:scale-95 transition-all"
                   >
-                      删除这个站点
+                      删除站点
                   </button>
               </div>
           )}
@@ -5035,29 +4377,31 @@ const Settings: React.FC = () => {
           <div className="space-y-3">
               <div>
                   <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1 block">站名</label>
-                  <input value={newStation.name} onChange={e => setNewStation(s => ({ ...s, name: e.target.value }))} className="w-full bg-slate-100 rounded-xl px-4 py-3 text-sm focus:outline-primary" autoFocus placeholder="给这个站点起个名字" />
+                  <input aria-label="站名" value={newStation.name} onChange={e => setNewStation(s => ({ ...s, name: e.target.value }))} className="w-full bg-slate-100 rounded-xl px-4 py-3 text-sm focus:outline-primary" autoFocus placeholder="给这个站点起个名字" />
+              </div>
+              <div className="api-field-row">
+                  <span>接口类型</span>
+                  <SettingsSelect label="站点接口类型" value={newStation.apiType} onChange={type => setNewStation(s => ({ ...s, apiType: type as LlmApiType }))}
+                    options={[{ value: 'openai', label: 'OpenAI 兼容' }, { value: 'anthropic', label: 'Anthropic 原生' }]} />
               </div>
               <div>
                   <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1 block">URL</label>
-                  <input value={newStation.baseUrl} onChange={e => setNewStation(s => ({ ...s, baseUrl: e.target.value }))} className="w-full bg-slate-100 rounded-xl px-4 py-3 text-sm font-mono focus:outline-primary" placeholder="https://.../v1" />
+                  <input aria-label="站点地址" value={newStation.baseUrl} onChange={e => setNewStation(s => ({ ...s, baseUrl: e.target.value }))} className="w-full bg-slate-100 rounded-xl px-4 py-3 text-sm font-mono focus:outline-primary" placeholder="https://.../v1" />
               </div>
               <div>
                   <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1 block">Key</label>
-                  <input type="password" value={newStation.apiKey} onChange={e => setNewStation(s => ({ ...s, apiKey: e.target.value }))} className="w-full bg-slate-100 rounded-xl px-4 py-3 text-sm font-mono focus:outline-primary" placeholder="sk-..." />
+                  <input type="password" aria-label="站点密钥" value={newStation.apiKey} onChange={e => setNewStation(s => ({ ...s, apiKey: e.target.value }))} className="w-full bg-slate-100 rounded-xl px-4 py-3 text-sm font-mono focus:outline-primary" placeholder="sk-..." />
               </div>
               <div className="grid grid-cols-2 gap-2">
                   <div>
-                      <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1 block">首个模型 id</label>
-                      <input value={newStation.model} onChange={e => setNewStation(s => ({ ...s, model: e.target.value }))} className="w-full bg-slate-100 rounded-xl px-3 py-3 text-xs font-mono focus:outline-primary" placeholder="gpt-4o" />
+                      <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1 block">首个模型</label>
+                      <input aria-label="模型名称" value={newStation.model} onChange={e => setNewStation(s => ({ ...s, model: e.target.value }))} className="w-full bg-slate-100 rounded-xl px-3 py-3 text-xs font-mono focus:outline-primary" placeholder="gpt-4o" />
                   </div>
                   <div>
-                      <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1 block">别名（可空）</label>
-                      <input value={newStation.label} onChange={e => setNewStation(s => ({ ...s, label: e.target.value }))} className="w-full bg-slate-100 rounded-xl px-3 py-3 text-xs focus:outline-primary" placeholder="例如：4o" />
+                      <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1 block">别名（选填）</label>
+                      <input aria-label="模型别名" value={newStation.label} onChange={e => setNewStation(s => ({ ...s, label: e.target.value }))} className="w-full bg-slate-100 rounded-xl px-3 py-3 text-xs focus:outline-primary" placeholder="例如：4o" />
                   </div>
               </div>
-              <p className="text-[10px] text-slate-400 leading-relaxed">
-                  建好后可在「管理模型」里继续加模型。底层会生成一条官方格式预设「站名（别名）」。
-              </p>
           </div>
       </Modal>
 
@@ -5065,12 +4409,12 @@ const Settings: React.FC = () => {
       {/* ─── 站点视图：管理模型 ─── */}
       <Modal
           isOpen={!!modelManageKey}
-          title={`管理模型 — ${stations.find(s => s.key === modelManageKey)?.name || ''}`}
-          onClose={() => { setModelManageKey(null); setStationModelList([]); setModelSearch(''); }}
+          title={`管理模型　${stations.find(s => s.key === modelManageKey)?.name || ''}`}
+          onClose={closeModels}
       >
           {(() => {
               const st = stations.find(s => s.key === modelManageKey);
-              if (!st) return <p className="text-xs text-slate-400 text-center py-6">站点不存在（可能刚被删除）</p>;
+              if (!st) return <p className="text-xs text-slate-400 text-center py-6">站点已变更，请重新选择</p>;
               const kw = modelSearch.trim().toLowerCase();
               const matchKw = (...strs: string[]) => kw === '' || strs.some(s => s.toLowerCase().includes(kw));
               const filteredModels = st.models.filter(m => matchKw(m.label, m.model));
@@ -5093,15 +4437,25 @@ const Settings: React.FC = () => {
                           {filteredModels.map(m => (
                               <div key={m.presetId} className="flex items-center bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 gap-2">
                                   <div className="flex-1 min-w-0">
-                                      <p className="text-sm font-bold text-slate-600">{m.label}</p>
+                                      <p className="text-sm font-bold text-slate-600 break-all">{m.label}</p>
                                       {m.label !== m.model && <p className="text-[10px] font-mono text-slate-400 break-all">{m.model}</p>}
                                   </div>
                                   {m.presetId === activeModel?.presetId && (
                                       <span className="text-[9px] bg-primary/10 text-primary px-2 py-0.5 rounded-full font-bold shrink-0">使用中</span>
                                   )}
                                   <button
-                                      onClick={async () => { if (await requestConfirm({title:"删除模型", message:`删除「${m.label}」？`, confirmText:"删除",variant:"danger"})) removeApiPreset(m.presetId); }}
-                                      className="p-1.5 rounded-full text-slate-300 hover:bg-red-50 hover:text-red-400 transition-colors shrink-0"
+                                      type="button"
+                                      aria-label={`删除模型 ${m.label}`}
+                                      onClick={async () => {
+                                          if (!await requestConfirm({ title: '删除模型', message: st.models.length === 1 ? '这是最后一个模型，删除后将移除此站点，当前连接保留。' : `删除「${m.label}」的预设？`, confirmText: '删除', variant: 'danger' })) return;
+                                          try {
+                                              savePresets(apiPresets.filter(p => p.id !== m.presetId), { previous: apiPresets });
+                                              if (st.models.length === 1) closeModels();
+                                          } catch {
+                                              addToast('模型未删除，请重新打开后重试', 'error');
+                                          }
+                                      }}
+                                      className="rounded-full p-2.5 text-slate-500 hover:bg-red-50 hover:text-red-500 focus-visible:outline-primary transition-colors shrink-0"
                                   >
                                       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" className="w-3.5 h-3.5"><path d="M6.28 5.22a.75.75 0 0 0-1.06 1.06L8.94 10l-3.72 3.72a.75.75 0 1 0 1.06 1.06L10 11.06l3.72 3.72a.75.75 0 1 0 1.06-1.06L11.06 10l3.72-3.72a.75.75 0 0 0-1.06-1.06L10 8.94 6.28 5.22Z" /></svg>
                                   </button>
@@ -5112,12 +4466,12 @@ const Settings: React.FC = () => {
                       </div>
                       <div className="border-t border-slate-100 pt-3 space-y-2">
                           <div className="grid grid-cols-2 gap-2">
-                              <input value={newModel.model} onChange={e => setNewModel(s => ({ ...s, model: e.target.value }))} className="bg-slate-100 rounded-xl px-3 py-2.5 text-xs font-mono focus:outline-primary" placeholder="模型 id" />
-                              <input value={newModel.label} onChange={e => setNewModel(s => ({ ...s, label: e.target.value }))} className="bg-slate-100 rounded-xl px-3 py-2.5 text-xs focus:outline-primary" placeholder="别名（可空）" />
+                              <input aria-label="模型名称" value={newModel.model} onChange={e => setNewModel(s => ({ ...s, model: e.target.value }))} className="bg-slate-100 rounded-xl px-3 py-2.5 text-xs font-mono focus:outline-primary" placeholder="模型名称" />
+                              <input aria-label="模型别名" value={newModel.label} onChange={e => setNewModel(s => ({ ...s, label: e.target.value }))} className="bg-slate-100 rounded-xl px-3 py-2.5 text-xs focus:outline-primary" placeholder="别名（选填）" />
                           </div>
                           <div className="flex gap-2">
                               <button onClick={addModelToStation} className="flex-1 py-2.5 bg-primary text-white text-xs font-bold rounded-xl active:scale-95 transition-transform">添加模型</button>
-                              <button onClick={() => fetchStationModels(st)} disabled={stationModelLoading} className="flex-1 py-2.5 bg-slate-100 text-slate-600 text-xs font-bold rounded-xl active:scale-95 transition-transform">
+                              <button onClick={() => fetchStationModels(st)} disabled={stationModelLoading} className="flex-1 py-2.5 bg-slate-100 text-slate-600 text-xs font-bold rounded-xl hover:bg-slate-200 focus-visible:outline-primary disabled:opacity-60 active:scale-95 transition-transform" aria-busy={stationModelLoading}>
                                   {stationModelLoading ? '拉取中...' : '拉取模型列表'}
                               </button>
                           </div>
@@ -5256,7 +4610,7 @@ const Settings: React.FC = () => {
                           <div className="border-t border-slate-200/50 pt-2 mt-1">
                               <button type="button" aria-expanded={rtBraveOpen} onClick={() => setRtBraveOpen(open => !open)} className="w-full text-left text-xs font-bold text-slate-500 select-none flex items-center gap-1.5">
                                   <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2.5} stroke="currentColor" aria-hidden="true" className={`w-3 h-3 text-slate-400 shrink-0 transition-transform ${rtBraveOpen ? 'rotate-180' : ''}`}><path strokeLinecap="round" strokeLinejoin="round" d="m19.5 8.25-7.5 7.5-7.5-7.5" /></svg>
-                                  Brave Search（回落源 · <span className="text-red-600">不建议配置</span>）
+                                  Brave Search（回落源&ensp;<span className="text-red-600">不建议配置</span>）
                               </button>
                               {rtBraveOpen && <div className="mt-2 space-y-1.5">
                                   <p className="text-xs text-slate-500 leading-relaxed">
@@ -5272,17 +4626,13 @@ const Settings: React.FC = () => {
                               <div className="flex items-center justify-between">
                                   <p className="text-[11px] font-bold text-slate-700/90">RSS 订阅源</p>
                                   <span className="text-[9px] text-slate-400">
-                                      内置 {rtRssUrls.length}{rtRssCustom.length > 0 ? ` · 自定义 ${rtRssCustom.length}` : ''}
+                                      内置 {rtRssUrls.length}　自定义 {rtRssCustom.filter(source => source.enabled !== false).length}
                                   </span>
                               </div>
-                              <p className="text-[10px] text-slate-400/90 leading-relaxed">
-                                  勾选的 RSS 源会跟 orz.ai 热榜混合，一起存进分时段快照（每 4 小时刷新一次）。
-                                  AI 上下文随机抽 5 条注入，「热点」App 里也会跟 orz.ai 平台并列展示。所有 RSS 都走 worker 代理抓取，绕过 CORS。
-                              </p>
-                              <p className="text-[10px] text-slate-600 leading-relaxed bg-primary/5 rounded-lg px-2 py-1.5">
-                                  💡 这里勾选的是<b>全局池子</b>。每个角色在「神经链接 → 地区与热点」里要从池子里挑哪些源、各占多少权重，
-                                  由角色级订阅决定——<b>不在订阅池里选的源该角色不会看到</b>。
-                              </p>
+                              <details className="text-xs leading-relaxed text-slate-500">
+                                  <summary className="cursor-pointer rounded-lg py-1 font-semibold text-primary-text hover:underline focus-visible:ring-2 focus-visible:ring-primary-text">订阅源如何给角色使用？</summary>
+                                  开启的订阅由后台代理抓取，汇入热点。可在「神经链接 → 地区与热点」为每个角色挑选来源和权重。
+                              </details>
                               <div className="flex flex-wrap gap-1.5">
                                   {RealtimeContextManager.RSS_BUILTIN_SOURCES.map(s => {
                                       const active = rtRssUrls.includes(s.url);
@@ -5290,8 +4640,9 @@ const Settings: React.FC = () => {
                                           <button
                                               key={s.url}
                                               type="button"
+                                              aria-pressed={active}
                                               onClick={() => setRtRssUrls(prev => prev.includes(s.url) ? prev.filter(u => u !== s.url) : [...prev, s.url])}
-                                              className={`text-[11px] px-2.5 py-1 rounded-full font-bold transition-colors active:scale-95 ${active ? 'bg-primary/50 text-white shadow-sm' : 'bg-white/80 text-slate-500 border border-primary/25'}`}
+                                              className={`text-[11px] px-2.5 py-1 rounded-full font-bold transition-colors active:scale-95 ${active ? 'bg-primary-fill text-on-primary' : 'bg-white/80 text-slate-500 border border-primary/25'}`}
                                           >
                                               {s.label}
                                           </button>
@@ -5299,161 +4650,45 @@ const Settings: React.FC = () => {
                                   })}
                                   {/* 自定义源直接拼到内置源后面，点 chip 切换启用/禁用，点铅笔进编辑面板才能删（避免误触） */}
                                   {rtRssCustom.map((c, i) => {
-                                      const active = c.enabled !== false; // undefined 视为启用（向后兼容）
-                                      return (
-                                      <span key={c.url + i} className={`inline-flex items-center gap-1 text-[11px] px-2.5 py-1 rounded-full font-bold transition-colors active:scale-95 ${active ? 'bg-amber-100 text-amber-700 border border-amber-300' : 'bg-white/60 text-slate-400 border border-slate-200 line-through'}`}>
-                                          <button
-                                              type="button"
-                                              onClick={() => setRtRssCustom(prev => prev.map((cc, idx) => idx === i ? { ...cc, enabled: !active } : cc))}
-                                              title={active ? '点击禁用' : '点击启用'}
-                                          >
-                                              {c.name}
-                                          </button>
-                                          <button
-                                              type="button"
-                                              onClick={() => {
-                                                  setRtRssEditingIdx(i);
-                                                  setRtRssEditName(c.name);
-                                                  setRtRssEditUrl(c.url);
-                                              }}
-                                              className="text-amber-500 hover:text-amber-700 font-bold"
-                                              title="编辑"
-                                          >✎</button>
-                                      </span>
-                                      );
-                                  })}
+                                  const active = c.enabled !== false;
+                                  return <span key={c.url} className={`inline-flex max-w-full items-center rounded-xl border text-xs font-semibold ${active ? 'bg-primary-light text-primary-text border-primary/30' : 'bg-white text-slate-500 border-slate-200'}`}>
+                                      <button type="button" aria-pressed={active}
+                                          onClick={() => setRtRssCustom(prev => prev.map((item, index) => index === i ? { ...item, enabled: !active } : item))}
+                                          className={`min-w-0 truncate rounded-lg py-2 pl-3 pr-1 hover:underline focus-visible:ring-2 focus-visible:ring-primary-text ${active ? '' : 'line-through'}`}>
+                                          {c.name}
+                                      </button>
+                                      <button type="button" aria-label={'编辑订阅源' + c.name} onClick={async () => {
+                                          if (i === rtRssEditingIdx) { rssField.current?.focus(); return; }
+                                          if (rssDirty && !await requestConfirm({ title: '放弃当前订阅源的修改？', message: '切换后未应用的内容会丢失。', confirmText: '放弃修改', cancelText: '继续编辑', variant: 'danger' })) return;
+                                          setRtRssEditingIdx(i);
+                                          setRtRssCustomName(c.name);
+                                          setRtRssCustomUrl(c.url);
+                                          rssField.current?.focus();
+                                      }} className="shrink-0 rounded-lg px-2 py-2 text-primary-text hover:underline focus-visible:ring-2 focus-visible:ring-primary-text">编辑</button>
+                                  </span>;
+                              })}
                               </div>
-
-                              {/* 编辑中的源：展开成两个输入框 + 保存/取消 */}
-                              {rtRssEditingIdx !== null && (
-                                  <div className="space-y-1.5 bg-amber-50 border border-amber-200 rounded-xl p-2">
-                                      <p className="text-[10px] font-bold text-amber-700">编辑自定义源</p>
-                                      <div className="flex flex-col gap-1.5">
-                                          <input
-                                              type="text"
-                                              value={rtRssEditName}
-                                              onChange={e => setRtRssEditName(e.target.value)}
-                                              className="w-full bg-white/90 border border-amber-200 rounded-lg px-2.5 py-1.5 text-[11px] text-slate-700"
-                                              placeholder="源名称"
-                                          />
-                                          <input
-                                              type="url"
-                                              value={rtRssEditUrl}
-                                              onChange={e => setRtRssEditUrl(e.target.value)}
-                                              className="w-full bg-white/90 border border-amber-200 rounded-lg px-2.5 py-1.5 text-[11px] font-mono text-slate-600"
-                                              placeholder="https://... 或 /rss/xxx"
-                                          />
-                                      </div>
-                                      <div className="flex gap-1.5 justify-between">
-                                          <button
-                                              type="button"
-                                              onClick={() => {
-                                                  if (rtRssEditingIdx === null) return;
-                                                  setRtRssCustom(prev => prev.filter((_, idx) => idx !== rtRssEditingIdx));
-                                                  setRtRssEditingIdx(null);
-                                                  setRtRssEditName('');
-                                                  setRtRssEditUrl('');
-                                              }}
-                                              className="px-3 py-1 bg-rose-50 text-rose-500 text-[11px] font-bold rounded-lg border border-rose-200 active:scale-95 transition-transform"
-                                          >删除</button>
-                                          <div className="flex gap-1.5">
-                                              <button
-                                                  type="button"
-                                                  onClick={() => {
-                                                      setRtRssEditingIdx(null);
-                                                      setRtRssEditName('');
-                                                      setRtRssEditUrl('');
-                                                  }}
-                                                  className="px-3 py-1 bg-white text-slate-500 text-[11px] font-bold rounded-lg border border-slate-200"
-                                              >取消</button>
-                                          <button
-                                              type="button"
-                                              onClick={() => {
-                                                  const name = rtRssEditName.trim();
-                                                  const url = rtRssEditUrl.trim();
-                                                  if (!name || !url) return;
-                                                  // 跟其他自定义源 / 内置源 URL 不能重复
-                                                  const dupCustom = rtRssCustom.some((_, idx) => idx !== rtRssEditingIdx && rtRssCustom[idx].url === url);
-                                                  const dupBuiltin = RealtimeContextManager.RSS_BUILTIN_SOURCES.some(s => s.url === url);
-                                                  if (dupCustom || dupBuiltin) {
-                                                      return;
-                                                  }
-                                                  setRtRssCustom(prev => prev.map((c, idx) => idx === rtRssEditingIdx ? { name, url } : c));
-                                                  setRtRssEditingIdx(null);
-                                                  setRtRssEditName('');
-                                                  setRtRssEditUrl('');
-                                              }}
-                                              className="px-3 py-1 bg-amber-500 text-white text-[11px] font-bold rounded-lg active:scale-95 transition-transform"
-                                          >保存</button>
-                                          </div>
-                                      </div>
+                              <div className="space-y-2 rounded-xl border border-slate-200 bg-white p-3">
+                                  <p className="text-xs font-semibold text-slate-700">{rssEditing ? '编辑订阅源' : '添加订阅源'}</p>
+                                  <input ref={rssField} value={rtRssCustomName} onChange={e => setRtRssCustomName(e.target.value)}
+                                      aria-label="订阅源名称" placeholder="源名称" onKeyDown={onRssKey}
+                                      className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-700 focus-visible:ring-2 focus-visible:ring-primary-text" />
+                                  <input inputMode="url" value={rtRssCustomUrl} onChange={e => setRtRssCustomUrl(e.target.value)}
+                                      aria-label="订阅地址" placeholder="https://… 或 /rss/…" onKeyDown={onRssKey}
+                                      className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-700 focus-visible:ring-2 focus-visible:ring-primary-text" />
+                                  {rssChange && 'error' in rssChange && <p role="status" className="text-xs text-rose-600">{rssChange.error}</p>}
+                                  <div className="flex flex-wrap items-center justify-end gap-2 text-xs font-bold">
+                                      {rssEditing && <button type="button" onClick={async () => {
+                                          if (!await requestConfirm({ title: '删除订阅源？', message: rssEditing.name, confirmText: '删除', variant: 'danger' })) return;
+                                          setRtRssCustom(list => list.filter(item => item.url !== rssEditing.url));
+                                          leaveRssEdit();
+                                      }} className="mr-auto rounded-lg bg-red-50 px-3 py-2 text-red-600 hover:bg-red-100 focus-visible:ring-2 focus-visible:ring-red-600">删除</button>}
+                                      {(rssEditing || rssDirty) && <button type="button" onClick={leaveRssEdit}
+                                          className="rounded-lg bg-slate-100 px-3 py-2 text-slate-600 hover:bg-slate-200 focus-visible:ring-2 focus-visible:ring-primary-text">取消</button>}
+                                      <button type="button" onClick={applyRssEdit} disabled={!rssChange || 'error' in rssChange}
+                                          className="rounded-lg bg-primary-fill px-3 py-2 text-on-primary enabled:hover:bg-primary-fill-focus focus-visible:ring-2 focus-visible:ring-primary-text disabled:opacity-45">{rssEditing ? '应用' : '添加'}</button>
                                   </div>
-                              )}
-
-                              {/* 添加新自定义源：名字 + URL 两行 + 添加按钮 */}
-                              {rtRssEditingIdx === null && (
-                                  <>
-                                  <div className="flex flex-col gap-1.5">
-                                      <input
-                                          type="text"
-                                          value={rtRssCustomName}
-                                          onChange={e => setRtRssCustomName(e.target.value)}
-                                          onKeyDown={e => {
-                                              if (e.key === 'Enter') {
-                                                  e.preventDefault();
-                                                  const name = rtRssCustomName.trim();
-                                                  const url = rtRssCustomUrl.trim();
-                                                  if (name && url && (/^https?:\/\//i.test(url) || /^\/rss\//i.test(url)) && !rtRssCustom.some(c => c.url === url) && !RealtimeContextManager.RSS_BUILTIN_SOURCES.some(s => s.url === url)) {
-                                                      setRtRssCustom(prev => [...prev, { name, url }]);
-                                                      setRtRssCustomName('');
-                                                      setRtRssCustomUrl('');
-                                                  }
-                                              }
-                                          }}
-                                          className="w-full bg-white/80 border border-primary/25 rounded-xl px-3 py-1.5 text-[11px] text-slate-600"
-                                          placeholder="源名称"
-                                      />
-                                      <input
-                                          type="url"
-                                          value={rtRssCustomUrl}
-                                          onChange={e => setRtRssCustomUrl(e.target.value)}
-                                          onKeyDown={e => {
-                                              if (e.key === 'Enter') {
-                                                  e.preventDefault();
-                                                  const name = rtRssCustomName.trim();
-                                                  const url = rtRssCustomUrl.trim();
-                                                  if (name && url && (/^https?:\/\//i.test(url) || /^\/rss\//i.test(url)) && !rtRssCustom.some(c => c.url === url) && !RealtimeContextManager.RSS_BUILTIN_SOURCES.some(s => s.url === url)) {
-                                                      setRtRssCustom(prev => [...prev, { name, url }]);
-                                                      setRtRssCustomName('');
-                                                      setRtRssCustomUrl('');
-                                                  }
-                                              }
-                                          }}
-                                          className="w-full bg-white/80 border border-primary/25 rounded-xl px-3 py-1.5 text-[11px] font-mono text-slate-600"
-                                          placeholder="https://example.com/feed.xml"
-                                      />
-                                      <button
-                                          type="button"
-                                          onClick={() => {
-                                              const name = rtRssCustomName.trim();
-                                              const url = rtRssCustomUrl.trim();
-                                              if (name && url && (/^https?:\/\//i.test(url) || /^\/rss\//i.test(url)) && !rtRssCustom.some(c => c.url === url) && !RealtimeContextManager.RSS_BUILTIN_SOURCES.some(s => s.url === url)) {
-                                                  setRtRssCustom(prev => [...prev, { name, url }]);
-                                                  setRtRssCustomName('');
-                                                  setRtRssCustomUrl('');
-                                              }
-                                          }}
-                                          className="self-end px-3 py-1.5 bg-primary/50 text-white text-[11px] font-bold rounded-xl active:scale-95 transition-transform shrink-0"
-                                      >添加</button>
-                                  </div>
-                                      {rtRssCustomUrl && !/^https?:\/\//i.test(rtRssCustomUrl) && !/^\/rss\//i.test(rtRssCustomUrl) && (
-                                          <p className="text-[10px] text-rose-400">URL 必须以 http(s):// 或 /rss/ 开头（/rss/ 是 Worker 内置包装器，如 /rss/bunkyo）</p>
-                                      )}
-                                      {(rtRssCustomName.trim() && !rtRssCustomUrl.trim()) && (
-                                          <p className="text-[10px] text-slate-400">填了名字还得填 URL（回车或点「添加」生效）</p>
-                                      )}
-                                  </>
-                              )}
+                              </div>
                           </div>
                       </div>
                   )}
@@ -5467,7 +4702,7 @@ const Settings: React.FC = () => {
                           <PlugsConnected size={20} weight="fill" className="text-amber-600 shrink-0" />
                           <div className="min-w-0">
                               <span className="text-sm font-bold text-amber-800">Firecrawl 网页读取</span>
-                              <p className="text-xs text-amber-700">网页分享抓取增强 · 可选</p>
+                              <p className="text-xs text-amber-700">网页分享抓取增强&ensp;可选</p>
                           </div>
                       </div>
                       <a
@@ -5526,7 +4761,7 @@ const Settings: React.FC = () => {
                       <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-800 leading-relaxed">
                           <b>剩余 {firecrawlUsage.remainingCredits.toLocaleString()} / {firecrawlUsage.planCredits.toLocaleString()} credits</b>
                           {firecrawlUsage.billingPeriodEnd && (
-                              <span> · {new Date(firecrawlUsage.billingPeriodEnd).toLocaleDateString('zh-CN')} 刷新</span>
+                              <span>&ensp;{new Date(firecrawlUsage.billingPeriodEnd).toLocaleDateString('zh-CN')} 刷新</span>
                           )}
                       </div>
                   )}
@@ -5724,7 +4959,7 @@ const Settings: React.FC = () => {
                   <div className="flex items-center justify-between">
                       <div className="flex items-center gap-2">
                           <Book size={20} weight="fill" />
-                          <span className="text-sm font-bold text-slate-700">旧版本地接入 · MCP / Skills</span>
+                          <span className="text-sm font-bold text-slate-700">旧版本地接入&ensp;MCP / Skills</span>
                       </div>
                       <Switch aria-label="启用旧版本地服务" checked={rtXhsMcpEnabled && rtXhsMode === 'local'} onChange={next => { if (next) { setRtXhsMcpEnabled(true); setRtXhsEnabled(true); setRtXhsMode('local'); } else { setRtXhsMcpEnabled(false); setRtXhsEnabled(false); } }} />
                   </div>

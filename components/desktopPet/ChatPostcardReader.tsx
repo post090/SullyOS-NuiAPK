@@ -83,7 +83,7 @@ export default function ChatPostcardReader(props: ReaderProps) {
                 <p className="pet-reader-intro">{intro}</p>
                 {note && <p className="pet-reader-note">{note}</p>}
                 <div className="pet-reader-signature">{names}<time>{date}</time></div>
-                <p className="pet-reader-souvenir">随信附上 · {souvenir}</p>
+                <p className="pet-reader-souvenir">随信附上&ensp;{souvenir}</p>
             </article> :
                 <button type="button" className="pet-reader-picture" aria-pressed={zoom}
                     aria-label={zoom ? '缩小明信片' : '放大明信片'} onClick={toggleZoom}>

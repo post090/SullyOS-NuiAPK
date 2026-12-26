@@ -104,7 +104,7 @@ export default function BankGameMenu({
                                     )}
                                 </div>
                                 <p>
-                                    {staffOwnerLabel(s, characters)} ·{' '}
+                                    {staffOwnerLabel(s, characters)}&ensp;{' '}
                                     精力 {Math.max(0, s.maxFatigue - s.fatigue)}/{s.maxFatigue}
                                 </p>
                                 <div className="cafe-row">
@@ -113,7 +113,7 @@ export default function BankGameMenu({
                                         disabled={shop.actionPoints < 20}
                                         onClick={() => void onFeed(s.id)}
                                     >
-                                        投喂 · 20 币
+                                        投喂&ensp;20 币
                                     </button>
                                     <button onClick={() => void onFire(s.id)}>解雇</button>
                                 </div>
@@ -124,7 +124,7 @@ export default function BankGameMenu({
                     {shop.staff.flatMap((a, i) =>
                         shop.staff.slice(i + 1).map((b) => (
                             <small key={relationKey(a.id, b.id)}>
-                                {a.name} × {b.name} ·{' '}
+                                {a.name} × {b.name}&ensp;{' '}
                                 {relationName(studio.petRelations?.[relationKey(a.id, b.id)] || 0)}
                             </small>
                         )),
@@ -240,7 +240,7 @@ export default function BankGameMenu({
                                             重看翻牌
                                         </button>
                                         <span className="cafe-gacha-ribbon">
-                                            {candidate.rarity} · {candidate.title}
+                                            {candidate.rarity}&ensp;{candidate.title}
                                         </span>
                                         <div className="cafe-gacha-halo">
                                             <BankMochiPetSvg
@@ -304,7 +304,7 @@ export default function BankGameMenu({
                     )}
                     {roomTab === 'create' && (!Number.isFinite(hirePrice(state)) ? <p>岗位已满，可先到在职团子页调整排班。</p> : (
                         <div>
-                            <strong>签入排班表 · {hirePrice(state)} 币</strong>
+                            <strong>签入排班表&ensp;{hirePrice(state)} 币</strong>
                             <div className="cafe-flow">
                                 <label>
                                     店员名字
@@ -479,9 +479,9 @@ export default function BankGameMenu({
                 </section>
                 <button className="cafe-sheet cafe-roster-entry" onClick={() => { setRoomTab('staff'); onRoom(true); }}>
                     {duty && <StaffPortrait staff={duty} />}
-                    <span><strong>今日当班 · {duty ? duty.name + ' · ' + staffOwnerLabel(duty, characters) : '暂无店员'}</strong>
+                    <span><strong>今日当班&ensp;{duty ? duty.name + ' · ' + staffOwnerLabel(duty, characters) : '暂无店员'}</strong>
                     <span className="cafe-mini-roster">{shop.staff.map(s => <StaffPortrait key={s.id} staff={s} />)}</span>
-                    进入团子休息室 · 管理与抽卡 →</span>
+                    进入团子休息室&ensp;管理与抽卡 →</span>
                 </button>
                 <section className="cafe-sheet cafe-flow">
                     <div className="cafe-row">
@@ -503,7 +503,7 @@ export default function BankGameMenu({
                                         <b>{g.name}</b>
                                         <p>
                                             {state.config.currencySymbol}
-                                            {g.currentAmount} / {g.targetAmount} · {percent}%
+                                            {g.currentAmount} / {g.targetAmount}&ensp;{percent}%
                                         </p>
                                     </div>
                                 </div>
@@ -551,7 +551,7 @@ export default function BankGameMenu({
                         <article key={id}>
                             <b>{characters.find((c) => c.id === id)?.name || '旧日熟客'}</b>
                             <p>
-                                {f.count} 次上餐 · {f.lastDishName}
+                                {f.count} 次上餐&ensp;{f.lastDishName}
                                 {f.chefSpecial ? ' · 主厨特批「' + f.chefSpecial + '」' : ''}
                             </p>
                             <p>「{f.lastQuote}」</p>
@@ -573,7 +573,7 @@ export default function BankGameMenu({
                     )}
                     {!!shop.guestbook?.length && (
                         <details>
-                            <summary>门廊留言簿存档 · {shop.guestbook.length}（可在「茶席」续写与管理）</summary>
+                            <summary>门廊留言簿存档&ensp;{shop.guestbook.length}（可在「茶席」续写与管理）</summary>
                             {shop.guestbook.map((g) => (
                                 <p key={g.id}>
                                     <b>{g.authorName}</b>　{g.content}

@@ -115,7 +115,7 @@ const StoryAttachments: React.FC<{
                     >
                         <div className="retro-titlebar">
                             <span style={{ minWidth: 0, overflowWrap: 'anywhere' }}>{active.title}</span>
-                            <button
+                            <button aria-label="关闭附件"
                                 onClick={() => setActive(null)}
                                 style={{
                                     display: 'inline-flex',
@@ -149,7 +149,7 @@ const StoryAttachments: React.FC<{
                             )}
 
                             <div style={{ fontSize: 10, color: '#6e6780', fontWeight: 700, marginBottom: 4 }}>
-                                {KIND_META[active.kind].label} · {(active.rarity || 'common').toUpperCase()}
+                                {KIND_META[active.kind].label}&ensp;{(active.rarity || 'common').toUpperCase()}
                             </div>
 
                             {(active.kind === 'fanfic' || active.kind === 'evidence') && active.detail ? (

@@ -250,10 +250,10 @@ const FeedPoolEditor: React.FC<{
                     <div className="text-[10px] text-slate-400 mt-2 mb-2 leading-relaxed space-y-0.5">
                         <p>长按拖动源到不同档位。只有选了的源才会注入热点；全拖回未选 = 该角色不看热点。</p>
                         <p className="text-slate-400/70">
-                            <span className="text-rose-400">必看</span>×4 占比最高 ·
-                            <span className="text-orange-400"> 偏爱</span>×3 ·
-                            <span className="text-amber-400"> 关注</span>×2 ·
-                            <span className="text-emerald-400"> 浏览</span>×1 占比最低 ·
+                            <span className="text-rose-400">必看</span>×4 占比最高&ensp;
+                            <span className="text-orange-400"> 偏爱</span>×3&ensp;
+                            <span className="text-amber-400"> 关注</span>×2&ensp;
+                            <span className="text-emerald-400"> 浏览</span>×1 占比最低&ensp;
                             档位越高，该源被抽进 prompt 的概率越大
                         </p>
                     </div>
@@ -344,7 +344,7 @@ const CharacterCard: React.FC<{
                 </p>
             </div>
         </div>
-        <button
+        <button aria-label={"删除角色" + char.name}
             onClick={onDelete}
             className="absolute top-1/2 -translate-y-1/2 right-4 w-7 h-7 flex items-center justify-center rounded-full bg-slate-50 border border-slate-100 text-slate-400 hover:text-primary-text hover:border-primary/30 active:scale-90 transition-colors"
         >
@@ -1570,12 +1570,12 @@ ${isInitialGeneration ? `
                                <CharacterLinkActions onCreate={handleAddCharacter} />
                                {totalPages > 1 && (
                                    <div className="flex items-center justify-center gap-3 pt-2 shrink-0">
-                                       <button onClick={() => setCharPage(Math.max(0, page - 1))} disabled={page === 0}
+                                       <button aria-label="上一页" onClick={() => setCharPage(Math.max(0, page - 1))} disabled={page === 0}
                                            className="w-9 h-9 rounded-full bg-white/70 border border-primary/20 shadow-sm flex items-center justify-center text-primary-text disabled:opacity-30 active:scale-90 transition-all">
                                            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="w-4 h-4"><path strokeLinecap="round" strokeLinejoin="round" d="M15.75 19.5 8.25 12l7.5-7.5" /></svg>
                                        </button>
                                        <span className="text-sm text-primary-text font-medium tabular-nums min-w-[40px] text-center">{page + 1}/{totalPages}</span>
-                                       <button onClick={() => setCharPage(Math.min(totalPages - 1, page + 1))} disabled={page >= totalPages - 1}
+                                       <button aria-label="下一页" onClick={() => setCharPage(Math.min(totalPages - 1, page + 1))} disabled={page >= totalPages - 1}
                                            className="w-9 h-9 rounded-full bg-white/70 border border-primary/20 shadow-sm flex items-center justify-center text-primary-text disabled:opacity-30 active:scale-90 transition-all">
                                            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="w-4 h-4"><path strokeLinecap="round" strokeLinejoin="round" d="m8.25 4.5 7.5 7.5-7.5 7.5" /></svg>
                                        </button>
@@ -1730,11 +1730,11 @@ ${isInitialGeneration ? `
                                <div className="border-t border-slate-100 pt-3">
                                    <div className="flex items-center justify-between gap-3">
                                        <div className="min-w-0">
-                                           <p className="text-xs font-bold text-slate-700">聊天 · 时间感知强化</p>
+                                           <p className="text-xs font-bold text-slate-700">聊天时间感知强化</p>
                                            <p className="text-xs text-slate-500 mt-0.5 leading-relaxed">默认开。开启后角色会知道现实时间和你们多久没聊；关掉后不再提供现实时间与消息时间戳，更适合架空剧情。</p>
                                        </div>
                                        <Switch
-                                           aria-label="聊天 · 时间感知强化"
+                                           aria-label="聊天时间感知强化"
                                            checked={formData.timeAwarenessEnabled !== false}
                                            onChange={handleToggleChatTimeAwareness}
                                        />
@@ -2355,7 +2355,7 @@ ${isInitialGeneration ? `
                                                    <span className={bookDisabled ? 'text-slate-400' : 'text-slate-700'}>{category}</span>
                                                    {group && <span className="text-[11px] font-semibold px-1.5 py-0.5 rounded bg-primary/5 text-primary-text">{group}</span>}
                                                    {bookDisabled && <span className="text-[11px] font-semibold px-1.5 py-0.5 rounded bg-amber-50 text-amber-700">世界书已停用</span>}
-                                                   <span className="font-normal text-slate-500">· {books.length} 条</span>
+                                                   <span className="font-normal text-slate-500">&ensp;{books.length} 条</span>
                                                    {/* 只解除本角色的挂载、可再挂回，放在标题行不加二次确认；阻止冒泡以免顺带展开收起 */}
                                                    <button type="button" onClick={event => {
                                                        event.preventDefault(); event.stopPropagation();
@@ -2690,7 +2690,7 @@ ${isInitialGeneration ? `
                                 <div key={section.key} className="rounded-2xl border border-primary/15 bg-white p-2.5 space-y-2">
                                     <div className="flex items-center justify-between gap-2 px-1">
                                         <span className="text-xs font-bold text-primary-text truncate">
-                                            {section.name} <span className="font-normal text-slate-500">· {section.packages.length} 本</span>
+                                            {section.name} <span className="font-normal text-slate-500">&ensp;{section.packages.length} 本</span>
                                         </span>
                                         {!section.isUngrouped && (
                                             <button
@@ -2739,7 +2739,7 @@ ${isInitialGeneration ? `
                                     className="flex-1 min-w-0 bg-transparent text-sm text-slate-700 outline-none border-b border-transparent focus:border-slate-300 py-0.5"
                                 />
                                 <span className="text-xs text-slate-500 tabular-nums shrink-0">{characters.filter(c => c.groupId === g.id).length} 个角色</span>
-                                <button
+                                <button aria-label={"删除分组" + g.name}
                                     onClick={async () => {
                                         const ok = await requestConfirm({
                                             title: `删除分组「${g.name}」？`,

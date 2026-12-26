@@ -15,9 +15,9 @@ function RequestPrompt({ request, title }: { request?: CompanionDebugRequest; ti
   useEffect(() => setCopied(''), [request?.body]);
   if (!request) return <p className="companion-debug-note">{title}：尚未提交请求。</p>;
   return <details className="companion-debug-prompt">
-    <summary>{title} · 实际请求提示词 · {body.messages.length} 条</summary>
-    <p>模型：{body.model} · {body.stream ? '流式' : '整包'} · temperature {body.temperature} · max_tokens {body.max_tokens ?? '未指定'}</p>
-    <p>文本 {counts!.text.toLocaleString()} 字符 · 请求体 {(counts!.bytes / 1024).toFixed(1)} KiB（含附图编码；不是 Token 数）</p>
+    <summary>{title}&ensp;实际请求提示词&ensp;{body.messages.length} 条</summary>
+    <p>模型：{body.model}&ensp;{body.stream ? '流式' : '整包'}&ensp;temperature {body.temperature}&ensp;max_tokens {body.max_tokens ?? '未指定'}</p>
+    <p>文本 {counts!.text.toLocaleString()} 字符&ensp;请求体 {(counts!.bytes / 1024).toFixed(1)} KiB（含附图编码；不是 Token 数）</p>
     <p>传输层响应：{request.headers ? `提交后 ${seconds(request.headers.at - request.submitted)} · HTTP ${request.headers.status} · ${request.headers.streaming ? '流式响应' : '整包响应'}` : '尚未收到响应头'}；收到响应头不代表已生成正文。</p>
     <p>提交于 +{seconds(request.submitted)}；首段正文：{request.firstDelta === undefined ? '未观测到（不推算首字耗时）' : `提交后 ${seconds(request.firstDelta - request.submitted)}`}</p>
     <button type="button" onClick={async () => {
@@ -25,7 +25,7 @@ function RequestPrompt({ request, title }: { request?: CompanionDebugRequest; ti
       catch { setCopied('复制失败，可选中下方文字复制'); }
     }}>复制完整请求 JSON</button><span role="status">{copied}</span>
     {body.messages.map((message: { role: string; content: unknown }, index: number) => <details key={index} className="companion-debug-message">
-      <summary>{index + 1}. {message.role} · {typeof message.content === 'string' ? message.content.length : JSON.stringify(message.content)?.length ?? 0} 字符</summary>
+      <summary>{index + 1}. {message.role}&ensp;{typeof message.content === 'string' ? message.content.length : JSON.stringify(message.content)?.length ?? 0} 字符</summary>
       <pre>{typeof message.content === 'string' ? message.content : JSON.stringify(message.content, null, 2)}</pre>
     </details>)}
     {request.response !== undefined && <details className="companion-debug-message"><summary>生成的回复全文</summary><pre>{request.response}</pre></details>}
@@ -50,7 +50,7 @@ function TurnDetails({ turn, elapsed }: { turn: CompanionDebugTurn; elapsed: num
     </p> : <p className="companion-debug-metrics">本轮只生成完整回复 a′。</p>}
     <p className="companion-debug-note">统一从本轮开始计时。横条按同一时间轴对齐；父阶段包含子阶段，耗时不能相加。未执行的阶段不会画成 0 秒。</p>
     <div className="companion-debug-table-wrap">
-      <table className="companion-debug-table"><caption>本轮时间线 · 0 → {seconds(total)} · {statusText[turn.status]}</caption>
+      <table className="companion-debug-table"><caption>本轮时间线&ensp;0 → {seconds(total)}&ensp;{statusText[turn.status]}</caption>
         <thead><tr><th>阶段／时间线</th><th>开始 +</th><th>结束 +</th><th>耗时</th></tr></thead>
         <tbody>{(Object.keys(COMPANION_STAGES) as CompanionStage[]).map(key => {
           const span = turn.stages[key];

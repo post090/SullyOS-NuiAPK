@@ -107,7 +107,6 @@
 .amsg-connection-state { display: flex; align-items: center; gap: 8px; }
 .amsg-connection-state i { flex: none; height: 6px; width: 6px; border-radius: 50%; background: #10b981; }
 /* 「第一次用：一键部署」后面的推荐标 */
-.amsg-option-badge { display: inline-block; margin-left: 8px; padding: 1px 7px; border-radius: 999px; background: var(--amsg-accent-wash); color: var(--primary-text); font-size: 11px; font-style: normal; font-weight: 600; vertical-align: 1px; }
 /* 子页左上角返回 + 标题 */
 .amsg-subpage-head { display: flex; align-items: center; gap: 4px; margin-bottom: -8px; color: #334155; }
 .amsg-subpage-head h4 { font-size: 16px; font-weight: 600; }

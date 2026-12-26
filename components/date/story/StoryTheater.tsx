@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import SegmentedControl from '../../os/SegmentedControl';
 import { readShareFile } from '../../../utils/pngShare';
 import { storyArchiveRecipientIds } from '../../../utils/storySummaryBoxes';
 import { Archive, ArrowLeft, Database, DownloadSimple, FilmSlate, Plus, SpinnerGap, Trash, UploadSimple, UsersThree, X } from '@phosphor-icons/react';
@@ -63,8 +64,12 @@ const StoryTheaterContent: React.FC<Props> = ({ onSwitchCompanion, onClose }) =>
         setMasks(storedMasks.sort((a, b) => b.updatedAt - a.updatedAt));
     }, []);
 
-    useEffect(() => { void reload(); }, [reload]);
+    useEffect(() => {
+        if (view === 'list') void reload().catch(() => addToast('剧情列表读取失败，请重新打开', 'error'));
+    }, [reload, view, addToast]);
 
+    const activeEntryRef = useRef(activeEntry);
+    activeEntryRef.current = activeEntry;
     const reflectEntry = useCallback((saved: StoryTheaterEntry) => {
         setEntries(current => [saved, ...current.filter(item => item.id !== saved.id)].sort((a, b) => b.updatedAt - a.updatedAt));
         setActiveEntry(current => current?.id === saved.id ? saved : current);
@@ -96,19 +101,15 @@ const StoryTheaterContent: React.FC<Props> = ({ onSwitchCompanion, onClose }) =>
 
     const saveEntry = useCallback(async (next: StoryTheaterEntry) => {
         const normalized = normalizeStoryTheater(next);
-        const saved = await saveStoryTheaterPreservingArchives(normalized);
+        const saved = await saveStoryTheaterPreservingArchives(normalized, entries.find(item => item.id === next.id));
         setEntries(current => [saved, ...current.filter(item => item.id !== saved.id)].sort((a, b) => b.updatedAt - a.updatedAt));
         setActiveEntry(saved);
         setView('session');
-    }, []);
+    }, [entries]);
 
-    const persistEntryInSession = useCallback(async (next: StoryTheaterEntry) => {
-        const normalized = normalizeStoryTheater(next);
-        const saved = await saveStoryTheaterPreservingArchives(normalized);
-        // 归档可能在用户已经返回列表或进入另一场剧情后才结束。
-        setActiveEntry(current => current?.id === saved.id ? saved : current);
-        setEntries(current => [saved, ...current.filter(item => item.id !== saved.id)].sort((a, b) => b.updatedAt - a.updatedAt));
-    }, []);
+    const persistEntryInSession = useCallback(async (next: StoryTheaterEntry, base: StoryTheaterEntry) => {
+        reflectEntry(await saveStoryTheaterPreservingArchives(normalizeStoryTheater(next), base));
+    }, [reflectEntry]);
 
     const savePreset = useCallback(async (next: StoryTheaterPreset) => {
         if (next.builtIn) return;
@@ -199,11 +200,28 @@ const StoryTheaterContent: React.FC<Props> = ({ onSwitchCompanion, onClose }) =>
         });
     }, [characters, maskLocked]);
 
+    const editorRequest = useRef(0);
     const openEntryEditor = useCallback(async (entry: StoryTheaterEntry) => {
-        const rows = await DB.getMessagesByCharId(storyTheaterThreadId(entry.id), true);
-        setMaskLocked(rows.some(message => message.metadata?.source === 'story_theater'));
-        setView('editor');
-    }, []);
+        const request = ++editorRequest.current;
+        try {
+            const [stored, rows] = await Promise.all([
+                DB.getStoryTheaters(), DB.getMessagesByCharId(storyTheaterThreadId(entry.id), true),
+            ]);
+            if (editorRequest.current !== request || activeEntryRef.current?.id !== entry.id) return;
+            const latest = stored.map(normalizeStoryTheater);
+            const current = latest.find(item => item.id === entry.id);
+            setEntries(latest);
+            if (!current) {
+                setActiveEntry(null);
+                setView('list');
+                addToast('这条剧情已被删除', 'info');
+                return;
+            }
+            setActiveEntry(current);
+            setMaskLocked(rows.some(message => message.metadata?.source === 'story_theater'));
+            setView(view => view === 'session' ? 'editor' : view);
+        } catch { addToast('剧情读取失败，请重试', 'error'); }
+    }, [addToast]);
 
     async function switchTimelineBranch(target: StoryTheaterEntry) {
         const all = (await DB.getStoryTheaters()).map(normalizeStoryTheater);
@@ -258,11 +276,16 @@ const StoryTheaterContent: React.FC<Props> = ({ onSwitchCompanion, onClose }) =>
         maskLocked={maskLocked}
         presets={presets}
         modeLocked={!!activeEntry.branch || getStoryBranchFamily(activeEntry, entries).length > 1}
-        onCancel={() => setView(entries.some(item => item.id === activeEntry.id) ? 'session' : 'list')}
+        onCancel={() => {
+            const stored = entries.find(item => item.id === activeEntry.id);
+            setActiveEntry(stored ?? null);
+            setView(stored ? 'session' : 'list');
+        }}
         onSave={saveEntry}
         onManualArchive={async draft => {
             if (draft.archiveReviewEnabled || draft.pendingArchiveReview) {
-                const saved = await saveStoryTheaterPreservingArchives(normalizeStoryTheater(draft));
+                const saved = await saveStoryTheaterPreservingArchives(normalizeStoryTheater(draft), entries.find(item => item.id === draft.id));
+                setEntries(current => current.map(item => item.id === saved.id ? saved : item));
                 // Keep the editor mounted and busy until extraction finishes.
                 const next = await prepareStoryArchiveReview(saved.id, apiConfig, 'manual').catch(error => {
                     trackEvent('生成剧情校对草稿失败');
@@ -273,7 +296,7 @@ const StoryTheaterContent: React.FC<Props> = ({ onSwitchCompanion, onClose }) =>
                 setView('review');
                 return next;
             }
-            const next = await archiveStoryManually(normalizeStoryTheater(draft), apiConfig);
+            const next = await archiveStoryManually(normalizeStoryTheater(draft), apiConfig, entries.find(item => item.id === draft.id));
             setEntries(current => current.map(item => item.id === next.id ? next : item));
             setActiveEntry(next);
             addToast('本段剧情已总结为事件盒，原文仍保留', 'success');
@@ -304,15 +327,14 @@ const StoryTheaterContent: React.FC<Props> = ({ onSwitchCompanion, onClose }) =>
     return <div className='h-full w-full flex flex-col bg-stone-100 text-slate-800'>
         <header className='story-safe-header shrink-0 border-b border-slate-200'>
             <div className='h-16 px-4 flex items-center gap-3'>
-                <button onClick={onClose} className='w-9 h-9 rounded-full grid place-items-center'><ArrowLeft size={20} /></button>
+                <button aria-label="返回" onClick={onClose} className='w-9 h-9 rounded-full grid place-items-center'><ArrowLeft size={20} /></button>
                 <div><div className='text-[9px] uppercase tracking-[.24em] font-bold text-violet-500'>Meet</div><h1 className='font-semibold'>见面</h1></div>
                 <StoryAppearanceButton className='ml-auto bg-white border border-slate-200' />
-                <button onClick={() => { setMaskLocked(false); setActiveEntry({ ...createStoryTheaterDraft(), presetId: presets[0]?.id }); setView('editor'); }} className='w-10 h-10 rounded-full bg-slate-900 text-white grid place-items-center'><Plus size={19} /></button>
+                <button aria-label="新增剧情" onClick={() => { setMaskLocked(false); setActiveEntry({ ...createStoryTheaterDraft(), presetId: presets[0]?.id }); setView('editor'); }} className='w-10 h-10 rounded-full bg-slate-900 text-white grid place-items-center'><Plus size={19} /></button>
             </div>
-            <div className='mx-5 mb-4 grid grid-cols-2 p-1 rounded-xl bg-slate-200'>
-                <button onClick={onSwitchCompanion} className='py-2 rounded-lg text-xs font-bold text-slate-500'>陪伴</button>
-                <button className='py-2 rounded-lg bg-white shadow-sm text-xs font-bold text-violet-700'>剧情</button>
-            </div>
+            <SegmentedControl aria-label="见面方式" className="mx-auto mt-1 mb-3 w-[min(18rem,calc(100%-2.5rem))]"
+                options={[{ value: 'companion', label: '陪伴' }, { value: 'story', label: '剧情' }] as const}
+                value="story" onChange={onSwitchCompanion} />
         </header>
 
         <main className='story-page-scroll flex-1 overflow-y-auto px-5 py-6 pb-24'>
@@ -332,7 +354,7 @@ const StoryTheaterContent: React.FC<Props> = ({ onSwitchCompanion, onClose }) =>
                         return <div key={item.id} className='w-full py-5 flex items-center gap-2'>
                             <button onClick={() => { setActiveEntry(item); setView('session'); }} className='min-w-0 flex-1 flex items-center gap-4 text-left'>
                                 <div className='flex -space-x-2'>{mask.avatar ? <TokenImg value={mask.avatar} alt='' className='w-10 h-10 rounded-full object-cover border-2 border-slate-800 relative z-10' /> : <span className='w-10 h-10 rounded-full bg-slate-800 text-white grid place-items-center border-2 border-slate-800 relative z-10 text-xs font-serif'>{mask.name.slice(0, 1)}</span>}{cast.slice(0, 2).map(char => <TokenImg key={char.id} value={char.avatar} alt='' className='w-10 h-10 rounded-full object-cover border-2 border-stone-100' />)}{cast.length === 0 && <span className='w-10 h-10 rounded-full bg-slate-200 grid place-items-center'><UsersThree size={18} /></span>}</div>
-                                <div className='min-w-0 flex-1'><h3 className='font-serif font-semibold truncate'>{item.title}{item.branch && ' · ' + item.branch.name}</h3><p className='mt-1 text-[10px] text-slate-400 truncate'>{youLabel} · 角色：{cast.map(char => char.name).join('、') || '暂无'} · {item.writesToCharacterMemory ? '进入角色记忆' : vectorEnabled ? '独立向量剧场' : '独立事件盒'}</p></div>
+                                <div className='min-w-0 flex-1'><h3 className='font-serif font-semibold truncate'>{item.title}{item.branch && ' · ' + item.branch.name}</h3><p className='mt-1 text-[10px] text-slate-400 truncate'>{youLabel}&ensp;角色：{cast.map(char => char.name).join('、') || '暂无'}&ensp;{item.writesToCharacterMemory ? '进入角色记忆' : vectorEnabled ? '独立向量剧场' : '独立事件盒'}</p></div>
                                 <time className='text-[9px] text-slate-400'>{new Date(item.updatedAt).toLocaleDateString()}</time>
                             </button>
                             {item.archives.some(archive => archive.strategy === 'summary') && <button onClick={() => { setActiveEntry(item); setView('archives'); }} className='w-10 h-10 shrink-0 rounded-full bg-white border border-slate-200 grid place-items-center text-violet-600' title='查看本剧情事件盒' aria-label='查看本剧情事件盒'><Archive size={17} /></button>}
@@ -343,7 +365,7 @@ const StoryTheaterContent: React.FC<Props> = ({ onSwitchCompanion, onClose }) =>
                 </section>
 
                 <section className='pt-6 border-t border-slate-200'>
-                    <div className='flex items-center justify-between'><div><div className='text-[9px] tracking-[.22em] uppercase font-bold text-violet-500'>Native presets</div><h2 className='mt-1 text-lg font-semibold'>糯米机预设制作器</h2></div><div className='flex gap-2'><button onClick={() => importInput.current?.click()} className='w-10 h-10 rounded-full bg-white border border-slate-200 grid place-items-center'><UploadSimple size={17} /></button><button onClick={() => { setEditingPreset(createBlankStoryPreset()); setView('preset'); }} className='w-10 h-10 rounded-full bg-white border border-slate-200 grid place-items-center'><Plus size={17} /></button></div></div>
+                    <div className='flex items-center justify-between'><div><div className='text-[9px] tracking-[.22em] uppercase font-bold text-violet-500'>Native presets</div><h2 className='mt-1 text-lg font-semibold'>糯米机预设制作器</h2></div><div className='flex gap-2'><button aria-label="导入预设" onClick={() => importInput.current?.click()} className='w-10 h-10 rounded-full bg-white border border-slate-200 grid place-items-center'><UploadSimple size={17} /></button><button aria-label="新建预设" onClick={() => { setEditingPreset(createBlankStoryPreset()); setView('preset'); }} className='w-10 h-10 rounded-full bg-white border border-slate-200 grid place-items-center'><Plus size={17} /></button></div></div>
                     <p className='mt-2 text-[10px] leading-5 text-slate-500'>仅支持导入与导出糯米机专属剧情预设文件，不支持其他应用的预设格式。</p>
                     <input ref={importInput} type='file' accept='.json,.png,application/json,image/png' className='hidden' onChange={async event => { const file = event.target.files?.[0]; event.currentTarget.value = ''; if (file) await importPreset(file); }} />
                     <div className='mt-4 divide-y divide-slate-200'>{presets.map(preset => <div key={preset.id} className='flex items-center gap-2'><button onClick={() => { setEditingPreset(preset); setView('preset'); }} className='min-w-0 flex-1 py-3 flex items-center gap-3 text-left'><span className={`w-2 h-2 rounded-full ${preset.builtIn ? 'bg-amber-400' : 'bg-violet-500'}`} /><span className='min-w-0 flex-1 text-xs font-semibold truncate'>{preset.name}</span><span className='text-[9px] text-slate-400'>{preset.builtIn ? '内置只读' : `${preset.document.prompts.length} 条`}</span></button><button onClick={() => { void downloadStoryPreset(preset); }} className='w-9 h-9 shrink-0 rounded-full grid place-items-center text-slate-400' title={`导出 ${preset.name}`}><DownloadSimple size={15} /></button></div>)}</div>

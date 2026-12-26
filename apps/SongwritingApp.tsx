@@ -1787,14 +1787,14 @@ const SongwritingApp: React.FC = () => {
                                                     {song.subtitle && <p className="text-[11px] text-stone-400 truncate mt-0.5 italic">{song.subtitle}</p>}
                                                     <div className="flex items-center gap-2 mt-2">
                                                         <span className="text-[10px] text-stone-400">{genreInfo?.label}</span>
-                                                        <span className="text-stone-300">·</span>
+                                                        <span className="text-stone-300">&ensp;</span>
                                                         <span className="text-[10px] text-stone-400">{song.lines.filter(l => !l.isDraft).length} 行</span>
                                                         {song.lines.some(l => l.isDraft) && (
                                                             <span className="text-[10px] text-stone-300">{song.lines.filter(l => l.isDraft).length} 草稿</span>
                                                         )}
                                                         {char && (
                                                             <>
-                                                                <span className="text-stone-300">·</span>
+                                                                <span className="text-stone-300">&ensp;</span>
                                                                 <span className="text-[10px] text-stone-400">与 {char.name}</span>
                                                             </>
                                                         )}
@@ -1836,7 +1836,7 @@ const SongwritingApp: React.FC = () => {
                                                     <h3 className="font-semibold text-sm text-stone-700 truncate" style={{ fontFamily: 'Georgia, "Noto Serif SC", serif' }}>{song.title}</h3>
                                                     <div className="flex items-center gap-2 mt-1.5">
                                                         <span className="text-[10px] text-stone-400">{genreInfo?.label}</span>
-                                                        <span className="text-stone-300">·</span>
+                                                        <span className="text-stone-300">&ensp;</span>
                                                         <span className="text-[10px] text-stone-400">{moodInfo?.icon} {moodInfo?.label}</span>
                                                     </div>
                                                     <div className="flex items-center gap-2 mt-1">
@@ -2056,7 +2056,7 @@ const SongwritingApp: React.FC = () => {
                             <span className="font-bold" style={{ color: MusicC.primary }}>
                                 {getLyricCoWritingStyle(tempLyricStyle).label}
                             </span>
-                            {' · '}
+                            {'\u2002'}
                             {getLyricCoWritingStyle(tempLyricStyle).desc}
                         </div>
                     </div>
@@ -2486,7 +2486,7 @@ const SongwritingApp: React.FC = () => {
                     <div className="absolute left-6 z-10" style={{ top: 'calc(var(--chrome-top) + 1rem)' }}>
                         <BackButton onClick={() => { setView('shelf'); setActiveSong(null); }} className="bg-black/10" />
                     </div>
-                    <button onClick={() => { setShowShareModal(true); }} className="absolute right-4 p-2 rounded-full bg-black/10 hover:bg-black/20 transition-colors z-10" style={{ top: 'calc(var(--chrome-top) + 1rem)' }}>
+                    <button aria-label="分享作品" onClick={() => { setShowShareModal(true); }} className="absolute right-4 p-2 rounded-full bg-black/10 hover:bg-black/20 transition-colors z-10" style={{ top: 'calc(var(--chrome-top) + 1rem)' }}>
                         <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="w-5 h-5"><path strokeLinecap="round" strokeLinejoin="round" d="M7.217 10.907a2.25 2.25 0 1 0 0 2.186m0-2.186c.18.324.283.696.283 1.093s-.103.77-.283 1.093m0-2.186 9.566-5.314m-9.566 7.5 9.566 5.314m0 0a2.25 2.25 0 1 0 3.935 2.186 2.25 2.25 0 0 0-3.935-2.186Zm0-12.814a2.25 2.25 0 1 0 3.933-2.185 2.25 2.25 0 0 0-3.933 2.185Z" /></svg>
                     </button>
                     {/* Album-style title layout */}
@@ -2496,7 +2496,7 @@ const SongwritingApp: React.FC = () => {
                         {activeSong.subtitle && <p className="text-sm opacity-60 mt-2 italic text-center">{activeSong.subtitle}</p>}
                         <div className="flex items-center gap-3 mt-4 text-[11px] opacity-50">
                             <span>{genreInfo?.label}</span>
-                            <span>·</span>
+                            <span>&ensp;</span>
                             <span>{moodInfo?.label}</span>
                         </div>
                         {collaborator && (
@@ -2761,12 +2761,12 @@ const SongwritingApp: React.FC = () => {
                                         {cooldownSecsLeft > 0 ? (
                                             <>
                                                 <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path fillRule="evenodd" d="M12 2.25c-5.385 0-9.75 4.365-9.75 9.75s4.365 9.75 9.75 9.75 9.75-4.365 9.75-9.75S17.385 2.25 12 2.25Zm-.75 5.25a.75.75 0 0 1 1.5 0v4.59l3.22 3.22a.75.75 0 1 1-1.06 1.06l-3.44-3.44a.75.75 0 0 1-.22-.53V7.5Z" clipRule="evenodd" /></svg>
-                                                COOLING DOWN · {cooldownSecsLeft}s
+                                                COOLING DOWN&ensp;{cooldownSecsLeft}s
                                             </>
                                         ) : (
                                             <>
                                                 <span style={{ fontSize: 13 }}>✦</span>
-                                                AI 出歌 · 让它唱出来
+                                                AI 出歌&ensp;让它唱出来
                                                 <span style={{ fontSize: 13 }}>✦</span>
                                             </>
                                         )}
@@ -2779,7 +2779,7 @@ const SongwritingApp: React.FC = () => {
                                     </div>
                                 ) : (
                                     <div className="text-[9.5px] tracking-[0.18em] text-center" style={{ color: MusicC.muted, fontFamily: 'monospace' }}>
-                                        点击配置声线/风格 · 30-60s 出一首
+                                        点击配置声线/风格&ensp;30-60s 出一首
                                     </div>
                                 )}
                             </div>
@@ -3311,7 +3311,7 @@ const SongwritingApp: React.FC = () => {
                                 {activeSong.title}
                             </div>
                             <div className="text-[9px] tracking-[.24em] uppercase mt-0.5" style={{ color: paper.muted }}>
-                                {genreInfo?.label} · {filledCount}/{isFreeNotebook ? Math.max(filledCount, 1) : notebookSlots.length} lines
+                                {genreInfo?.label}&ensp;{filledCount}/{isFreeNotebook ? Math.max(filledCount, 1) : notebookSlots.length} lines
                             </div>
                         </div>
                         <button
@@ -3345,7 +3345,7 @@ const SongwritingApp: React.FC = () => {
                             style={{ color: paper.muted, border: `1px solid ${paper.rule}` }}
                             title="切换写歌词时采用的风格规则"
                         >
-                            共创 · {coWritingStyle.shortLabel}
+                            共创&ensp;{coWritingStyle.shortLabel}
                         </button>
                         <button
                             onClick={() => {
@@ -3432,7 +3432,7 @@ const SongwritingApp: React.FC = () => {
                         </div>
                         <p className="text-[9px] leading-relaxed px-1" style={{ color: paper.muted }}>
                             <span className="font-semibold" style={{ color: paper.ink }}>{coWritingStyle.label}</span>
-                            {' · '}
+                            {'\u2002'}
                             {coWritingStyle.desc}
                         </p>
                     </div>
@@ -3444,7 +3444,7 @@ const SongwritingApp: React.FC = () => {
                         style={{ background: paper.sheet, borderBottom: `1px solid ${paper.rule}` }}
                     >
                         {isFreeNotebook ? (
-                            <span className="text-[10px]" style={{ color: paper.muted }}>自由模板 · 随时添加新句</span>
+                            <span className="text-[10px]" style={{ color: paper.muted }}>自由模板&ensp;随时添加新句</span>
                         ) : (
                             (activeSong.lyricTemplate === 'custom'
                                 ? activeSong.customLyricTemplate || []
@@ -3455,7 +3455,7 @@ const SongwritingApp: React.FC = () => {
                                     className="shrink-0 px-2.5 py-1 rounded-full text-[9px]"
                                     style={{ color: paper.muted, border: `1px solid ${paper.rule}` }}
                                 >
-                                    {SECTION_LABELS[section.section]?.label} · {section.lines}句 × {section.chars}字
+                                    {SECTION_LABELS[section.section]?.label}&ensp;{section.lines}句 × {section.chars}字
                                 </span>
                             ))
                         )}
@@ -3475,7 +3475,7 @@ const SongwritingApp: React.FC = () => {
                                             ? { color: '#fff', background: paper.accent }
                                             : { color: paper.muted, border: `1px solid ${paper.rule}` }}
                                     >
-                                        下一句 · {info.label}
+                                        下一句&ensp;{info.label}
                                     </button>
                                 ))}
                             </div>

@@ -15,7 +15,8 @@ import {
   writeCachedModelsForEndpoint,
 } from './apiSlots';
 import * as analyticsMod from './analytics';
-import { pickMigratedGlobalEmotionApi } from './apiSlotSync';
+import { stationKey, restoreStationNames, deriveStations } from './apiStations';
+import { pickMigratedGlobalEmotionApi, savePresetSettings, projectCharacterApiBindings, projectPresetBindings } from './apiSlotSync';
 import { trackApiConnectionTest, trackApiSlotCommit, trackQuickPreset } from './apiSlotAnalytics';
 import { mergeApiConfigUpdate } from './apiConfigNormalize';
 
@@ -47,6 +48,67 @@ const baseGlobalApi: APIConfig = {
 describe('apiSlots 预设引用、快照指纹与自动保存校验', () => {
   beforeEach(() => {
     localStorage.clear();
+  });
+
+  it('旧站名迁入预设后才清掉匹配的凭据索引，不动其它站点', () => {
+    const first = makePreset();
+    const other = makePreset({ id: 'other', config: { model: 'other' } });
+    const key = stationKey(first.config.baseUrl, first.config.apiKey);
+    const legacy = JSON.stringify({ [key]: { name: '演示站' }, offline: { name: '未导入' } });
+    localStorage.setItem('os_api_station_meta', legacy);
+    const restored = restoreStationNames([first, other]);
+    expect(localStorage.getItem('os_api_station_meta')).toBe(legacy);
+    expect(restored.presets.map(p => p.stationName)).toEqual(['演示站', '演示站']);
+    savePresetSettings(restored.presets);
+    restored.finish!();
+    expect(JSON.parse(localStorage.getItem('os_api_station_meta')!)).toEqual({ offline: { name: '未导入' } });
+    expect(deriveStations(JSON.parse(localStorage.getItem(PRESETS_STORAGE_KEY)!))[0].name).toBe('演示站');
+  });
+
+  it('同站多个预设一起换密钥，识图开关和自填模型不被改动', () => {
+    const p = makePreset();
+    const q = makePreset({ id: 'other', config: { model: 'other' } });
+    const main = slotFromPreset(p);
+    const aux = slotFromPreset(q);
+    const manual = { ...aux, apiKey: 'own-key' };
+    const api = {
+      ...main, visionApi: { ...aux, enabled: false }, companionDialogueApi: main,
+      companionQuickApi: aux, emotionApi: manual, thinkingTranslationApi: aux,
+    };
+    const changes = new Map([p, q].map(item => [item.id, { ...item, config: { ...item.config, apiKey: 'new-key' } }]));
+    const next = projectPresetBindings(changes, api, { lightLLM: aux } as Parameters<typeof projectPresetBindings>[2]);
+    expect(next.config).toMatchObject({
+      apiKey: 'new-key', visionApi: { enabled: false, model: 'other', apiKey: 'new-key' },
+      companionQuickApi: { apiKey: 'new-key' }, companionDialogueApi: { apiKey: 'new-key' },
+      emotionApi: { apiKey: 'own-key' }, thinkingTranslationApi: { apiKey: 'new-key' },
+    });
+    expect(next.palace?.lightLLM).toEqual(slotFromPreset(changes.get(q.id)!));
+    const actor = { dialogueApi: main, jobHuntApiOverride: aux } as Parameters<typeof projectCharacterApiBindings>[1];
+    const updated = projectCharacterApiBindings(changes, actor);
+    expect(updated?.dialogueApi).toEqual(slotFromPreset(changes.get(p.id)!));
+    expect(updated?.jobHuntApiOverride).toEqual(slotFromPreset(changes.get(q.id)!));
+    expect(projectCharacterApiBindings(changes, { ...actor, jobHuntApiOverride: manual })?.jobHuntApiOverride).toBe(manual);
+    expect(projectCharacterApiBindings(changes, { ...actor, dialogueApi: undefined, jobHuntApiOverride: manual })).toBeUndefined();
+    expect(api.apiKey).toEqual(p.config.apiKey);
+  });
+
+  it('更新主配置遇到存储上限时，预设和密钥不会只更新一半', () => {
+    const before = makePreset();
+    localStorage.setItem(PRESETS_STORAGE_KEY, JSON.stringify([before]));
+    localStorage.setItem('os_api_config', JSON.stringify(baseGlobalApi));
+    const set = localStorage.setItem.bind(localStorage);
+    const write = vi.spyOn(localStorage, 'setItem').mockImplementation((key, value) => {
+      if (key === 'os_api_config') throw new DOMException('容量不足', 'QuotaExceededError');
+      set(key, value);
+    });
+    const next = makePreset({config:{apiKey:'changed'}});
+    try {
+      expect(() => savePresetSettings([next], next.config)).toThrow('容量不足');
+      expect(localStorage.getItem(PRESETS_STORAGE_KEY)).toBe(JSON.stringify([before]));
+      expect(localStorage.getItem('os_api_config')).toBe(JSON.stringify(baseGlobalApi));
+    } finally { write.mockRestore(); }
+    savePresetSettings([next], next.config);
+    expect(localStorage.getItem(PRESETS_STORAGE_KEY)).toBe(JSON.stringify([next]));
   });
 
   it('绑定预设后实时读取预设最新修改，哪怕内联快照仍是旧值', () => {

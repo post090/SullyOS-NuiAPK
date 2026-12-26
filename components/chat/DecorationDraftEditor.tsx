@@ -228,7 +228,7 @@ export default function DecorationDraftEditor({getUsage,outfits=[],onOutfitsChan
   {!maker&&<button className="decoration-outfit-toggle" aria-label="打开搭配收藏" aria-expanded={outfitOpen} onClick={()=>{setSideOpen(false);setLayoutOpen(false);setError('');setOutfitOpen(true);}}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true"><path d="M5 4h14v17l-7-4-7 4z"/><path d="M9 8h6"/></svg><span>收藏</span></button>}
   {!maker&&sideOpen&&<button className="decoration-side-scrim" aria-label="收起搭配侧栏" onClick={()=>setSideOpen(false)}/>}
   <aside className="decoration-composer-controls" data-open={sideOpen}>{!maker&&<header className="decoration-side-header"><strong>我的选择</strong><button aria-label="关闭搭配侧栏" onClick={()=>setSideOpen(false)}>×</button></header>}{locked&&<p role="status">当前搭配包含禁止二改的作品。{personalOnly?'可点预览旁的「头像」，调整这段聊天里的头像。':'可以返回装扮库更换作品。'}</p>}
-   {!maker&&<p className="decoration-current-character">当前角色：{characterName||'当前角色'} · 点选预设搭配</p>}
+   {!maker&&<p className="decoration-current-character">当前角色：{characterName||'当前角色'}&ensp;点选预设搭配</p>}
    {maker&&<label className="decoration-name">名称<input disabled={busy} value={draft.name} maxLength={60} onChange={e=>setDraft({...draft,name:e.target.value})}/></label>}
    {(maker==='story'||maker==='date')&&onShareSaved&&<div><button className="decoration-save-outfit" disabled={busy||locked||combinedOrigin.allowRedistribute===false} onClick={()=>void save(false,true)}>保存并投稿云端</button><p>先保存到本机，再确认作品、署名和使用规范。人工审核通过后获得分享码；公开展示需另行勾选。</p></div>}
    {canOverwriteOriginal

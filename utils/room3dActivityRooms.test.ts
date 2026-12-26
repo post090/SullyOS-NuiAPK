@@ -19,7 +19,7 @@ describe('seasonal annexes',()=>{
   expect(entrance.door).toMatchObject({kind:'walnut',width:2.2,at:0});
   annex.boundaries.front={kind:'wall_high'};
   const reset=applyRoomLayout(home,annex.id,defaultRoomLayout(home,annex,catalog),catalog);
-  expect(reset.rooms.find(r=>r.id===annex.id).boundaries.front).toEqual(entrance);
+  expect(reset.rooms.find(r=>r.id===annex.id)!.boundaries!.front).toEqual(entrance);
   expect(validateHome(JSON.parse(JSON.stringify(reset)),catalog)).toEqual(reset);
  });
  it.each(['halloween','christmas'])('keeps both annexes independent when adding %s first',first=>{
@@ -42,7 +42,7 @@ describe('seasonal annexes',()=>{
   const applied=applyRoomLayout(restored,christmas.id,shared,catalog);
   expect(applied.rooms.find(r=>r.id===christmas.id)).toMatchObject({activityRoom:'christmas',fixedPalette:'christmas'});
   const duplicate=structuredClone(restored);
-  duplicate.rooms.find(r=>r.activityRoom==='halloween').activityRoom='christmas';
+  duplicate.rooms.find(r=>r.activityRoom==='halloween')!.activityRoom='christmas';
   expect(()=>validateHome(duplicate,catalog)).toThrow('活动别馆');
   expect(phoneBudgetError(null,duplicate,catalog)).toContain('6');
  });

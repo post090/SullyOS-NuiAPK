@@ -1,3 +1,4 @@
+import SegmentedControl from '../components/os/SegmentedControl';
 import { hasSeenDateEntryGuide, markDateEntryGuideSeen } from '../utils/dateEntryGuide';
 import { resolveDialogueApi } from '../utils/characterApi';
 import { useDateMessageHistory } from '../utils/useDateMessageHistory';
@@ -1011,7 +1012,7 @@ const DateApp: React.FC = () => {
                 {/* 顶栏 + 标题 */}
                 <div className="relative z-10 shrink-0" style={{ paddingTop: 'max(1.25rem, var(--chrome-top))' }}>
                     <div className="relative flex items-center justify-center px-5 pt-2">
-                        <button onClick={() => { if (cameFromChat) { returnToChat(); } else { closeApp(); } }}
+                        <button aria-label="返回" onClick={() => { if (cameFromChat) { returnToChat(); } else { closeApp(); } }}
                                 className="absolute left-4 w-9 h-9 rounded-full flex items-center justify-center active:scale-90 transition-all"
                                 style={{ color: '#8f7bb5', background: 'rgba(255,255,255,0.6)', boxShadow: '0 2px 8px rgba(150,120,200,0.15)' }}>
                             <CaretLeft size={19} weight="bold" />
@@ -1025,10 +1026,9 @@ const DateApp: React.FC = () => {
                             </div>
                         </div>
                     </div>
-                    <div className='mx-auto mt-4 mb-3 grid w-[min(18rem,calc(100%-2.5rem))] grid-cols-2 rounded-xl bg-white/45 p-1 shadow-sm'>
-                        <button className='rounded-lg bg-white py-2 text-xs font-bold text-[#715d99] shadow-sm'>陪伴</button>
-                        <button onClick={() => setMeetSurface('story')} className='rounded-lg py-2 text-xs font-bold text-[#8f7bb5]'>剧情</button>
-                    </div>
+                    {!cameFromChat && <SegmentedControl aria-label="见面方式" className="mx-auto mt-4 mb-3 w-[min(18rem,calc(100%-2.5rem))]"
+                        options={[{ value: 'companion', label: '陪伴' }, { value: 'story', label: '剧情' }] as const}
+                        value="companion" onChange={() => setMeetSurface('story')} />}
                     {/* 分组筛选（没建分组时不渲染）。切组后回到第一页 */}
                     <CharacterGroupFilterBar characters={characters} groups={characterGroups}
                         value={selectGroupId}
@@ -1126,7 +1126,7 @@ const DateApp: React.FC = () => {
             <div className="h-full w-full bg-slate-50 flex flex-col font-light" onClick={() => historyMenuMsg && setHistoryMenuMsg(null)}>
                 <div className="border-b border-slate-200 bg-white sticky top-0 z-10" style={{ paddingTop: 'var(--chrome-top)' }}>
                     <div className="h-16 flex items-center justify-between px-4">
-                        <button onClick={handleBack} className="p-2 -ml-2 rounded-full hover:bg-slate-100"><svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="w-6 h-6"><path strokeLinecap="round" strokeLinejoin="round" d="M15.75 19.5 8.25 12l7.5-7.5" /></svg></button>
+                        <button aria-label="返回" onClick={handleBack} className="p-2 -ml-2 rounded-full hover:bg-slate-100"><svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="w-6 h-6"><path strokeLinecap="round" strokeLinejoin="round" d="M15.75 19.5 8.25 12l7.5-7.5" /></svg></button>
                         <div className="text-center min-w-0">
                             <div className="font-bold text-slate-700">见面记录</div>
                             <div className="text-[10px] text-slate-400 truncate max-w-36">{char.name}</div>
@@ -1178,7 +1178,7 @@ const DateApp: React.FC = () => {
                                         {historyView === 'encounter'
                                             ? (group.hasOpeningAnchor ? '一次完整见面' : '旧记录 · 按日期兼容整理')
                                             : (group.encounterCount > 0 ? `${group.encounterCount} 次见面` : '旧记录')}
-                                        {' · '}{group.messages.length} 句
+                                        {'\u2002'}{group.messages.length} 句
                                     </div>
                                 </button>
                                 <button
@@ -1269,9 +1269,9 @@ const DateApp: React.FC = () => {
                     }} />
                 <Modal isOpen={showEntryNotice} title="选择这次见面的开场方式" onClose={dismissEntryNotice}>
                     <div className="space-y-4 text-sm leading-6 text-slate-600">
-                        <p><strong className="block text-slate-800">靠近 TA · 你主动走过去</strong>先生成一段开场，看看 TA 此刻在做什么，再由你走过去与 TA 互动。</p>
-                        <p><strong className="block text-slate-800">让 TA 靠近 · TA 主动来见你</strong>由角色结合上下文，以合理的方式来到你面前并开场，接下来由你回应。</p>
-                        <p><strong className="block text-slate-800">直接见面 · 不生成开场白</strong>直接进入对话，你可以输入内容，也可以点“继续”让 TA 先回应。</p>
+                        <p><strong className="block text-slate-800">靠近 TA</strong>先看看 TA 在做什么，再由你主动走过去。</p>
+                        <p><strong className="block text-slate-800">让 TA 靠近</strong>TA 主动来见你，先说第一句话。</p>
+                        <p><strong className="block text-slate-800">直接见面，跳过开场白</strong>直接进入对话，你可以输入内容，也可以点“继续”让 TA 先回应。</p>
                         <p className="text-xs text-slate-400">先点选票券，再点“确认进入”。三种方式都会参考已有上下文，只是开场方式不同，不会清空之前的互动。</p>
                     </div>
                 </Modal>
@@ -1309,7 +1309,7 @@ const DateApp: React.FC = () => {
                              <div className="w-full flex gap-3">
                                  {/* 修改这里：调用 handleEnterSession 确保开场白被保存 */}
                                   <button onClick={handleEnterSession} className="flex-1 h-14 bg-white text-black rounded-full font-bold tracking-[0.1em] text-sm shadow-[0_0_20px_rgba(255,255,255,0.1)] active:scale-95 transition-transform hover:bg-neutral-200">{openingMode === 'invite' ? '见到 TA' : '走过去'}</button>
-                                 <button onClick={() => { trackEvent('重新感知一次角色状态'); startPeek(char); }} className="w-14 h-14 bg-neutral-800 text-white rounded-full flex items-center justify-center border border-neutral-700 shadow-lg active:scale-90 transition-transform"><svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="w-6 h-6"><path strokeLinecap="round" strokeLinejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0 3.181 3.183a8.25 8.25 0 0 0 13.803-3.7M4.031 9.865a8.25 8.25 0 0 1 13.803-3.7l3.181 3.182m0-4.991v4.99" /></svg></button>
+                                 <button aria-label="重新感知角色状态" onClick={() => { trackEvent('重新感知一次角色状态'); startPeek(char); }} className="w-14 h-14 bg-neutral-800 text-white rounded-full flex items-center justify-center border border-neutral-700 shadow-lg active:scale-90 transition-transform"><svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="w-6 h-6"><path strokeLinecap="round" strokeLinejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0 3.181 3.183a8.25 8.25 0 0 0 13.803-3.7M4.031 9.865a8.25 8.25 0 0 1 13.803-3.7l3.181 3.182m0-4.991v4.99" /></svg></button>
                              </div>
                              <div className="flex flex-col items-center gap-3 text-[10px] text-neutral-600 font-medium tracking-wider"><button onClick={() => { setPreviousMode('peek'); setMode('settings'); trackEvent('打开见面设置面板', { from: 'peek' }); }} className="hover:text-neutral-400 transition-colors">布置场景 / 设定立绘</button><button onClick={handleBack} className="hover:text-neutral-400 transition-colors">悄悄离开</button></div>
                         </div>
@@ -1423,7 +1423,7 @@ const DateApp: React.FC = () => {
                                 <div className="text-[10px] tracking-[0.25em] uppercase font-semibold" style={{ color: '#6366f1' }}>Memory Palace</div>
                                 <p className="text-[17px] font-bold mt-1" style={{ color: '#0f172a' }}>记忆整理完成</p>
                                 <p className="text-[11px] text-slate-400 mt-1">
-                                    新增 {memoryPalaceResult.stored} 条 · 去重跳过 {memoryPalaceResult.skipped} 条
+                                    新增 {memoryPalaceResult.stored} 条&ensp;去重跳过 {memoryPalaceResult.skipped} 条
                                     {memoryPalaceResult.batches.length > 1 && ` · ${memoryPalaceResult.batches.length} 批`}
                                 </p>
                                 {memoryPalaceResult.batches.some(b => !b.ok) && (

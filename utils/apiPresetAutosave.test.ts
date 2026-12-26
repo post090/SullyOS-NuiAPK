@@ -20,6 +20,20 @@ beforeEach(async () => {
  await act(async()=>root.render(React.createElement(ApiPresetEditorModal,{isOpen:true,mode:'edit',preset:{id:'demo',name:'示例',config:os.apiConfig},onClose:()=>{}})));
 });
 afterEach(()=>{act(()=>root.unmount());host.remove();vi.useRealTimers();});
+it('预设写入失败时不记为成功，原值重试仍能保存', async () => {
+  os.updateApiPreset.mockImplementationOnce(() => { throw new Error('storage-secret'); });
+  const dialog = await openModels();
+  await act(async () => dialog.querySelector<HTMLButtonElement>('button[title="two"]')!.click());
+  expect(host.querySelector('[role="alert"]')?.textContent).toContain('未保存');
+  expect(host.textContent).not.toContain('storage-secret');
+  expect(trackPreset).not.toHaveBeenCalled();
+  await act(async () => [...host.querySelectorAll('button')].find(b => b.textContent === '重试')!.click());
+  expect(os.updateApiPreset).toHaveBeenCalledTimes(2);
+  expect(os.updateApiPreset.mock.calls[1]).toEqual(os.updateApiPreset.mock.calls[0]);
+  expect(trackPreset).toHaveBeenCalledTimes(1);
+  expect(host.textContent).not.toContain('预设未保存');
+});
+
 async function openModels() {
  await act(async () => (host.querySelector('button[aria-label="模型"]') as HTMLButtonElement).click());
  return host.querySelector('dialog[aria-label="选择模型"][open]') as HTMLDialogElement;

@@ -526,7 +526,7 @@ it('aggregates global replies into one clickable banner and opens the target aft
         await vi.waitFor(()=>expect(banner.textContent).toContain('收到了 3 条新互动'));
         expect(banner.querySelectorAll('[aria-label="哔哔新互动提醒"]')).toHaveLength(1);
         expect(friendUserInbox(await readFriendFeed()).every(r=>r.notice.announced&&!r.notice.read)).toBe(true);
-        await click(banner,'哔哔 · 新回复');expect(m.open).toHaveBeenCalledWith(AppID.FriendFeed);
+        await click(banner,'哔哔有新回复');expect(m.open).toHaveBeenCalledWith(AppID.FriendFeed);
         const host=await render(React.createElement(FriendFeedApp));
         expect(host.textContent).toContain('我的咖啡动态');expect(host.textContent).toContain('一起来聊0');
         expect(host.querySelector('[data-highlighted=true]')?.textContent).toContain('一起来聊');

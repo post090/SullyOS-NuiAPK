@@ -28,7 +28,7 @@ const ResetCityDialog: React.FC<{
                         <WarningCircle size={11} weight="fill" /> reset-city.exe
                     </span>
                     {!processing && (
-                        <button
+                        <button aria-label="取消重置"
                             onClick={onCancel}
                             style={{
                                 display: 'inline-flex',

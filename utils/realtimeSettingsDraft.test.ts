@@ -92,7 +92,8 @@ it('子页返回只退一级，保存角色权限并重新聚焦定位仍保留�
     await back();
     expect(button('放弃修改')).toBeUndefined();
     await audience();
-    expect(button('仅选中的角色')?.getAttribute('aria-pressed')).toBe('true');
+    expect(button('仅选中的角色')?.getAttribute('role')).toBe('radio');
+    expect(button('仅选中的角色')?.getAttribute('aria-checked')).toBe('true');
     await click('保存并返回');
     await open();
     await click('天气');
@@ -101,7 +102,8 @@ it('子页返回只退一级，保存角色权限并重新聚焦定位仍保留�
     await click('放弃修改');
     await open();
     await audience();
-    expect(button('仅选中的角色')?.getAttribute('aria-pressed')).toBe('true');
+    expect(button('仅选中的角色')?.getAttribute('role')).toBe('radio');
+    expect(button('仅选中的角色')?.getAttribute('aria-checked')).toBe('true');
     await headerBack();
     await click('天气');
     expect(city().value).toBe('北京');

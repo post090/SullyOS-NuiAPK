@@ -112,7 +112,7 @@ const LocalAlbumCard: React.FC<LocalAlbumCardProps> = ({ songs, expanded, setExp
           </span>
         </div>
         <div className="text-[10px] truncate mt-0.5" style={{ color: C.muted }}>
-          {songs.length} 首 · 你和 char 共同创作
+          {songs.length} 首&ensp;你和 char 共同创作
         </div>
       </div>
       <div className="text-[10px] shrink-0" style={{ color: C.sakura }}>
@@ -408,7 +408,7 @@ const NeteaseProfilePage: React.FC<Props> = ({ onBack, onOpenPlayer, onOpenSearc
                 ) : (
                   <>
                     <div className="text-sm" style={{ color: C.text }}>资料加载失败，点此重试</div>
-                    <div className="text-[10.5px]" style={{ color: C.muted }}>可能是网络抖动 · 登录态仍在</div>
+                    <div className="text-[10.5px]" style={{ color: C.muted }}>可能是网络抖动&ensp;登录态仍在</div>
                   </>
                 )}
               </div>
@@ -486,7 +486,7 @@ const NeteaseProfilePage: React.FC<Props> = ({ onBack, onOpenPlayer, onOpenSearc
             </div>
             <div className="flex-1 text-left">
               <div className="text-sm" style={{ color: C.text }}>登录网易云</div>
-              <div className="text-[10.5px]" style={{ color: C.muted }}>解锁海量曲库 · 自己的歌单 · 一起听</div>
+              <div className="text-[10.5px]" style={{ color: C.muted }}>解锁海量曲库&ensp;自己的歌单&ensp;一起听</div>
             </div>
             <span className="text-[12px]" style={{ color: C.accent }}>→</span>
           </button>
@@ -585,7 +585,7 @@ const NeteaseProfilePage: React.FC<Props> = ({ onBack, onOpenPlayer, onOpenSearc
                   {vipLabel}
                 </span>
                 <span className="text-[9px] px-2 py-0.5 rounded-full" style={{ color: C.muted, border: `1px solid ${C.faint}40` }}>
-                  UID · {profile.userId}
+                  UID&ensp;{profile.userId}
                 </span>
               </div>
             </div>
@@ -672,7 +672,7 @@ const NeteaseProfilePage: React.FC<Props> = ({ onBack, onOpenPlayer, onOpenSearc
             <div className="flex items-center gap-2 mb-2 px-1">
               <Sparkle size={6} color={C.lavender} delay={0.4} />
               <span className="text-[10px] tracking-[0.2em] uppercase" style={{ color: C.muted }}>
-                去拜访 · 他们的音乐角落
+                去拜访&ensp;他们的音乐角落
               </span>
             </div>
             <div className="flex items-center gap-2.5 overflow-x-auto pb-2 shizuku-scrollbar">
@@ -889,7 +889,7 @@ const NeteaseProfilePage: React.FC<Props> = ({ onBack, onOpenPlayer, onOpenSearc
                   alt="" className="w-10 h-10 rounded-lg object-cover" />
                 <div className="flex-1 min-w-0">
                   <div className="text-sm truncate" style={{ color: C.text }}>{s.name}</div>
-                  <div className="text-[10px] truncate" style={{ color: C.muted }}>{s.artists} · {s.album}</div>
+                  <div className="text-[10px] truncate" style={{ color: C.muted }}>{s.artists}&ensp;{s.album}</div>
                 </div>
               </button>
             ))}
@@ -960,7 +960,7 @@ const NeteaseProfilePage: React.FC<Props> = ({ onBack, onOpenPlayer, onOpenSearc
               })}
               {musicChars.length === 0 && (
                 <div className="text-center text-[11px] py-6" style={{ color: C.faint }}>
-                  还没有互关的角色 · 去拜访页生成音乐人格
+                  还没有互关的角色&ensp;去拜访页生成音乐人格
                 </div>
               )}
             </div>

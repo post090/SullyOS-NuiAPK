@@ -326,7 +326,7 @@ const Live2DActionSettings: React.FC<Live2DActionSettingsProps> = ({
         void goBack();
       }}>
       {!tuningOpen && <header className="live2d-settings-header" data-statusbar-tone="light">
-        <h2 className="min-w-0 flex-1 truncate text-sm font-semibold">{characterName} · {setupMode === 'import' ? '导入模型设置' : '模型调节'}</h2>
+        <h2 className="min-w-0 flex-1 truncate text-sm font-semibold">{characterName}&ensp;{setupMode === 'import' ? '导入模型设置' : '模型调节'}</h2>
         <button type="button" onClick={() => setSettingsPanelOpen(open => !open)} aria-expanded={settingsPanelOpen}
           aria-label={settingsPanelOpen ? '收起动作与参数设置' : '展开动作与参数设置'} data-testid="live2d-floating-settings-toggle">
           <FadersHorizontal size={16} />{settingsPanelOpen ? '收起调节' : '展开调节'}
@@ -720,8 +720,8 @@ const Live2DActionSettings: React.FC<Live2DActionSettingsProps> = ({
                       />
                     </div>
                     <div className="mt-1.5 flex items-center justify-between text-[9px]">
-                      <span className="text-white/38">{semantics.negativeLabel} · {min.toFixed(2)}</span>
-                      <span className="text-white/38">{semantics.positiveLabel} · {max.toFixed(2)}</span>
+                      <span className="text-white/38">{semantics.negativeLabel}&ensp;{min.toFixed(2)}</span>
+                      <span className="text-white/38">{semantics.positiveLabel}&ensp;{max.toFixed(2)}</span>
                     </div>
                     <div className="mt-2 flex items-center justify-between">
                       <span className="text-[10px] tabular-nums text-emerald-100/75">

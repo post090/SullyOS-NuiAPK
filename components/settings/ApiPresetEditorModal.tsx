@@ -100,13 +100,14 @@ export default function ApiPresetEditorModal({
   const updateApiPreset = os?.updateApiPreset;
   const removeApiPreset = os?.removeApiPreset;
   const addToast = os?.addToast ?? (() => {});
-  const { requestConfirm, confirmDialog } = useConfirmDialog();
+  const { requestConfirm, confirmDialog } = useConfirmDialog({ portal: true });
 
   const [name, setName] = useState('');
   const [group, setGroup] = useState('');
   const [draft, setDraft] = useState<DialogueApiConfig>({ baseUrl: '', apiKey: '', model: '' });
   const [models, setModels] = useState<string[]>([]);
   const [saveRevision, setSaveRevision] = useState(0);
+  const [saveFailed, setSaveFailed] = useState(false);
   const [seedPresetId, setSeedPresetId] = useState<string | null>(null);
   const [loadingModels, setLoadingModels] = useState(false);
   const [testing, setTesting] = useState(false);
@@ -132,6 +133,7 @@ export default function ApiPresetEditorModal({
 
   useEffect(() => {
     setSaveRevision(0);
+    setSaveFailed(false);
     if (!isOpen) {
       setCopying(false);
       return;
@@ -188,7 +190,7 @@ export default function ApiPresetEditorModal({
   const flushEditCommit = (
     override?: { name?: string; group?: string; draft?: DialogueApiConfig },
     silentIncomplete = false,
-  ): 'saved' | 'unchanged' | 'incomplete' => {
+  ): 'saved' | 'unchanged' | 'incomplete' | 'failed' => {
     if (mode !== 'edit' || latestStateRef.current.copying || !preset) return 'unchanged';
     if (!dirtyRef.current && !override) return 'unchanged';
     const nextName = (override?.name ?? latestStateRef.current.name).trim();
@@ -200,15 +202,22 @@ export default function ApiPresetEditorModal({
       return 'incomplete';
     }
     const nextJson = JSON.stringify({ name: nextName, group: nextGroup, config: check.normalized });
+    setSaveFailed(false);
     if (nextJson === lastCommittedJsonRef.current) {
       setHint('');
       dirtyRef.current = false;
       return 'unchanged';
     }
+    setHint(''); setMissing(null);
+    try {
+      updateApiPreset(preset.id, nextName, check.normalized as APIConfig, nextGroup);
+    } catch {
+      dirtyRef.current = true;
+      setSaveFailed(true);
+      return 'failed';
+    }
     lastCommittedJsonRef.current = nextJson;
     dirtyRef.current = false;
-    setHint(''); setMissing(null);
-    updateApiPreset(preset.id, nextName, check.normalized as APIConfig, nextGroup);
     setSaveRevision(value => value + 1);
     if (!editTrackedRef.current) {
       editTrackedRef.current = true;
@@ -230,9 +239,12 @@ export default function ApiPresetEditorModal({
     dirtyRef.current = true;
   };
 
-  const handleClose = () => {
+  const handleClose = async () => {
     if (mode === 'edit' && !latestStateRef.current.copying && dirtyRef.current) {
       const outcome = flushEditCommit(undefined, true);
+      if (outcome === 'failed' && !await requestConfirm({
+        title: '预设未能保存', message: '退出会丢失这次修改。', confirmText: '放弃修改', cancelText: '继续编辑', variant: 'danger',
+      })) return;
       if (outcome === 'incomplete') {
         addToast('预设还有必填项未填完，未完成的修改未生效', 'info');
       }
@@ -244,7 +256,7 @@ export default function ApiPresetEditorModal({
   useEffect(() => () => {
     if (!inline) return;
     requestVersionRef.current += 1;
-    if (dirtyRef.current) flushEditCommit(undefined, true);
+    if (dirtyRef.current && flushEditCommit(undefined, true) === 'failed') addToast('预设保存失败，请重新编辑', 'error');
   }, [inline, preset?.id]);
 
   useLocalBackHandler(() => {
@@ -379,10 +391,9 @@ export default function ApiPresetEditorModal({
   };
 
   const startCopyMode = () => {
-    if (dirtyRef.current) {
-      flushEditCommit(undefined, true);
-      dirtyRef.current = false;
-    }
+    if (dirtyRef.current && !saveFailed) flushEditCommit(undefined, true);
+    dirtyRef.current = false;
+    setSaveFailed(false);
     setCopying(true);
     setName((prev) => createUniqueCopyName(prev));
     setHint('正在复制为新预设，调整参数后点「保存副本」生成');
@@ -396,7 +407,13 @@ export default function ApiPresetEditorModal({
       return;
     }
     const trimmedGroup = group.trim() || undefined;
-    const created = addApiPreset?.(targetName, check.normalized as APIConfig, trimmedGroup);
+    let created: ApiPreset;
+    try {
+      created = addApiPreset(targetName, check.normalized as APIConfig, trimmedGroup);
+    } catch {
+      addToast('预设未能保存，请重试', 'error');
+      return;
+    }
     trackApiPresetAction({ source, action: asDuplicate ? '复制副本' : '新建' });
     if (!asDuplicate && created && onCreatedPreset) {
       onCreatedPreset(created);
@@ -421,8 +438,13 @@ export default function ApiPresetEditorModal({
       variant: 'danger',
     });
     if (!confirmed) return;
+    try {
+      removeApiPreset(preset.id);
+    } catch {
+      addToast('预设未能删除，请重试', 'error');
+      return;
+    }
     dirtyRef.current = false;
-    removeApiPreset?.(preset.id);
     trackApiPresetAction({ source, action: '删除' });
     addToast(`已删除预设「${preset.name}」`, 'info');
     onClose();
@@ -465,6 +487,12 @@ export default function ApiPresetEditorModal({
       >
         <ApiSaveFeedback revision={saveRevision} />
         <div className="space-y-4 text-slate-800" data-api-preset-editor>
+          {saveFailed && (
+            <div role="alert" className="flex items-center justify-between gap-2 rounded-xl border border-red-100 bg-red-50 px-3 py-2 text-xs font-semibold text-red-700">
+              <span>预设未保存，原配置仍在使用</span>
+              <button type="button" onClick={() => flushEditCommit()} className="shrink-0 rounded-lg bg-white px-3 py-2 text-red-700 hover:bg-red-100 focus-visible:ring-2 focus-visible:ring-red-400">重试</button>
+            </div>
+          )}
           {!inline && mode === 'edit' && !copying && preset && (
             <div className="rounded-2xl bg-amber-50 border border-amber-200/80 px-3.5 py-2.5 text-[11px] text-amber-900 leading-relaxed space-y-1.5">
               <div className="flex items-center justify-between gap-2">

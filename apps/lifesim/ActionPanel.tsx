@@ -166,7 +166,7 @@ const ActionPanel: React.FC<{
                             <p style={{ fontSize: 10, fontWeight: 700, color: '#666' }}>头像风格</p>
                             <div className="flex flex-wrap gap-1">
                                 {NPC_STYLE_OPTIONS.map(e => (
-                                    <button key={e} onClick={() => setNpcEmoji(e)}
+                                    <button aria-label={"选择头像" + e} aria-pressed={npcEmoji === e} key={e} onClick={() => setNpcEmoji(e)}
                                         style={{
                                             borderRadius: 4, overflow: 'hidden', padding: 2,
                                             border: npcEmoji === e ? '2px solid #8b7bb8' : '2px solid transparent',

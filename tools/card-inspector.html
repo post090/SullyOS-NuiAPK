@@ -104,14 +104,17 @@
 <script>
 // ————— 已知字段清单（与 utils/characterCard.ts 的 CARD_STRIPPED_FIELDS 对应）—————
 const CREDENTIAL_CARRIERS = {
+  dialogueApi:     '角色默认对话 API',
+  chatApiOverride: '角色对话 API',
+  jobHuntApiOverride: '上岸计划对话 API',
   emotionConfig:   '情绪 buff API（emotionConfig.api）',
   embeddingConfig: '记忆宫殿向量 embedding API',
   proactiveConfig: '主动消息 副 API（secondaryApi）',
   activeMsg2Config:'主动消息2 副 API（secondaryApi）',
 };
-const BEAUTIFY = ['embeddedTheme','bubbleStyle','chatFineTune','chromeCustomCss','chatSound','chatSoundBound','chatBackground','dateBackground','dateEntryBackground','thinkingChainStyle','thinkingChainCustomColors','thinkingChainCustomPrompt','thinkingChainPromptMode','thinkingChainPromptScope'];
-const LANGUAGE = ['chatVoiceLang','dateVoiceLang','callVoiceLang','chatVoiceEnabled','dateVoiceEnabled'];
-const RUNTIME  = ['activeBuffs','buffInjection','memoryPalaceInjection','savedDateState','savedRoomState','lastRoomDate','phoneState','dreamLogs','specialMomentRecords','vrState'];
+const BEAUTIFY = ['chatDecorationCssIsolated','chatWhiteboxBackground','dateAvatarOnly','thinkingChainCustomCss','chatCollaborationEnabled','chatShowRemark','embeddedTheme','bubbleStyle','chatFineTune','chromeCustomCss','chatSound','chatSoundBound','chatBackground','dateBackground','dateEntryBackground','thinkingChainStyle','thinkingChainCustomColors','thinkingChainCustomPrompt','thinkingChainPromptMode','thinkingChainPromptScope'];
+const LANGUAGE = ['stickerVision','awayMessage','dateLeaveReminder','appLockEnabled','appLockProactive','dateActionChoicesEnabled','dateExtraPresets','dateStyleConfig','groupId','chatVoiceAutoPlay','memoryPalaceWaterline','hideMonthlyRecallPrompt','monthlyRecallEnabled','jobHuntEnabled','hotNewsImagesToAI','listenSongConfig','chatVoiceLang','dateVoiceLang','callVoiceLang','chatVoiceEnabled','dateVoiceEnabled'];
+const RUNTIME  = ['userPersona','videoCallPerformancePersona','videoCallPerformancePersonaGeneratedAt','companionTouchSettings','companionAvatar','chibiStudio','home3D','homeDefinition','homeContextBridgeVersion','activeBuffs','buffInjection','memoryPalaceInjection','savedDateState','savedRoomState','lastRoomDate','phoneState','dreamLogs','specialMomentRecords','vrState'];
 
 const SECRET_KEY_NAME = /(api[_-]?key|secret|token|authorization|auth|bearer|password|passwd|pwd|access[_-]?key|private[_-]?key|anon[_-]?key|credential|apikey)/i;
 const SECRET_VALUE = [

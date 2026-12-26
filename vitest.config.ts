@@ -20,11 +20,14 @@ export default defineConfig({
     include: [
       'utils/**/*.test.ts',
       'utils/contractActivity.test.tsx',
+      'utils/liveChatPreferences.test.tsx',
+      'utils/androidRuntimeSettings.test.tsx',
+      'utils/dialogueDrafts.test.tsx',
       'hooks/useCharacterRecord.test.tsx',
       'worker/**/*.test.{ts,mjs}',
       'components/events/christmas/window/**/*.test.ts',
       'components/events/christmas/fifth/**/*.test.ts',
-            'scripts/**/*.test.ts',
+      'scripts/**/*.test.ts',
       'native/windows/phone/**/*.test.ts',
       // 3D 小人模型与动作的检查，命名沿用美术目录的 -qa
       'art/**/*-qa.ts',

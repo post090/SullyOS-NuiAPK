@@ -42,7 +42,7 @@ export default function DeploymentNotice({ source, onAccept }: {
   return <dialog ref={dialog} className="deployment-notice" aria-labelledby="deployment-notice-title"
     onCancel={event => { event.preventDefault(); event.stopPropagation(); }}>
     <header>
-      <p className="deployment-notice-brand">SullyOS · 糯米机</p>
+      <p className="deployment-notice-brand">SullyOS&ensp;糯米机</p>
       <h2 ref={title} tabIndex={-1} id="deployment-notice-title">版本来源提醒</h2>
     </header>
     <div className="deployment-notice-content">

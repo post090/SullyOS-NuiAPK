@@ -89,7 +89,7 @@ const AppHeading: React.FC<{ name: string; icon: string; author: string; version
         <span className="min-w-0 truncate text-base font-semibold text-slate-800">{name}</span>
         {unreviewed && <UnreviewedBadge />}
       </div>
-      <p className="mt-0.5 truncate text-xs text-slate-500">{author} · v{version}</p>
+      <p className="mt-0.5 truncate text-xs text-slate-500">{author}&ensp;v{version}</p>
       <CustomAppFlagBadges flags={flags} />
       {note}
     </div>
@@ -504,7 +504,7 @@ const AppManagerApp: React.FC = () => {
                   {app.source === 'file' && flags.length === 0 && <UnreviewedBadge />}
                   {app.disabled && <span className="shrink-0 rounded-full bg-slate-100 px-1.5 py-0.5 text-[10px] font-bold text-slate-500">已停用</span>}
                 </div>
-                <p className="mt-0.5 truncate text-xs text-slate-400">{app.author} · v{app.version}</p>
+                <p className="mt-0.5 truncate text-xs text-slate-400">{app.author}&ensp;v{app.version}</p>
                 <CustomAppFlagBadges flags={flags} />
               </div>
               <CaretRight size={16} className="shrink-0 text-slate-300" />

@@ -43,7 +43,7 @@ export default function BeautyRepoInbox({ token }: { token: string }) {
     {page?.repos.map(repo => <article className="beauty-inbox-letter" key={repo.id}>
       <strong>{repo.workName}</strong>
       <p className="beauty-share-message">{repo.message}</p>
-      <footer>{repo.signature} · {new Date(repo.writtenAt).toLocaleString()}</footer>
+      <footer>{repo.signature}&ensp;{new Date(repo.writtenAt).toLocaleString()}</footer>
     </article>)}
     {page && page.total > page.pageSize && <div className="beauty-pagination" aria-label="收件箱分页">
       <button disabled={loading || !page.offset} onClick={() => setRequest({ offset: Math.max(0, page.offset - page.pageSize) })}>上一页</button>

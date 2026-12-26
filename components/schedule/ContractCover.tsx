@@ -20,7 +20,7 @@ export function DualAvatars({ pair, user, person }: { pair: Pair; user: string; 
             <span className="tc-dual-star" aria-hidden="true">✦</span>
             <span className="tc-dual-ring">{pair.roleAvatar ? <TokenImg value={pair.roleAvatar} alt={person} /> : person?.slice(0,1)}</span>
         </div>
-        {person && <small className="tc-dual-names">{user} · {person}</small>}
+        {person && <small className="tc-dual-names">{user}&ensp;{person}</small>}
     </div>;
 }
 

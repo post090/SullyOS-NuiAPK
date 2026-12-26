@@ -65,7 +65,7 @@ const VRBroadcast: React.FC = () => {
                 }} />
                 <span className="relative text-[12px] opacity-80" style={{ filter: 'drop-shadow(0 0 5px rgba(180,195,255,.6))' }}>✦</span>
                 <span className="relative text-[11px] tracking-[0.04em] text-white/90 whitespace-nowrap font-light">
-                    <span className="text-amber-200/90 font-normal">{cur.charName}</span>{extra} 正漫游于彼方 · {room.name}
+                    <span className="text-amber-200/90 font-normal">{cur.charName}</span>{extra} 正漫游于彼方&ensp;{room.name}
                     {cur.novelTitle ? ` 读《${cur.novelTitle}》` : ''}
                 </span>
                 <span className="relative flex gap-1">

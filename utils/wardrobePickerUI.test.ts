@@ -30,7 +30,7 @@ it('offers image tiles for every outfit and applies its complete items',async()=
   const tile=grid.querySelector<HTMLButtonElement>(`[aria-label="${name}"]`)!;
   expect(tile.querySelector(`[aria-label="${name}整套穿着预览"]`)).not.toBeNull();
   await act(async()=>tile.click());expect(change.mock.lastCall![0].wardrobe).toEqual(p.items);
-  if(seasonal){
+  if(collection==='halloween'){
    // Color variants live below the selected style rather than as duplicate tiles.
    await act(async()=>root.render(React.createElement(WardrobePicker,{hair:change.mock.lastCall![0],onChange:change})));
    const colors=host.querySelector('[aria-label="套装配色"]')!;

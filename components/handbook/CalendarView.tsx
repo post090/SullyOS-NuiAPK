@@ -130,7 +130,7 @@ const CalendarView: React.FC<CalendarViewProps> = ({
                             letterSpacing: '-0.01em',
                         }}
                     >
-                        {year}<span className="mx-1" style={{ color: accentColor }}>·</span>{pad2(month + 1)}
+                        {year}<span className="mx-1" style={{ color: accentColor }}>&ensp;</span>{pad2(month + 1)}
                     </div>
                     {title && (
                         <div className="text-[11px] mt-1" style={{ ...CUTE_STACK, color: PAPER_TONES.inkSoft }}>
@@ -228,7 +228,7 @@ const CalendarView: React.FC<CalendarViewProps> = ({
                 className="text-[10px] text-center mt-3 italic"
                 style={{ ...CUTE_STACK, color: PAPER_TONES.inkFaint }}
             >
-                点哪天 · 写哪天 ♡
+                点哪天&ensp;写哪天 ♡
             </div>
         </div>
     );

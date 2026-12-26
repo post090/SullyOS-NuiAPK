@@ -213,7 +213,7 @@ ${txList}
                         <div className="text-sm text-[var(--ink)] mt-1">
                             共 {filteredTx.length} 笔
                         </div>
-                        <div className="text-sm text-[var(--ink)] mt-3">收入 {currency}{formatMoney(totalIncome)} · 结余 {currency}{formatMoney(balance)}</div>
+                        <div className="text-sm text-[var(--ink)] mt-3">收入 {currency}{formatMoney(totalIncome)}，结余 {currency}{formatMoney(balance)}</div>
                     </div>
 
                     {/* Budget Status (Today only) */}

@@ -355,7 +355,7 @@ const CollageItem: React.FC<{ frag: DreamFragment; theme: DreamTheme; index: num
         const h = 52 + Math.floor(rnd(i + 1) * 78);
         return (
             <div style={{ height: h }} className="w-full flex items-center justify-center" aria-hidden>
-                {rnd(i + 5) > 0.62 && <span className="text-white/10 tracking-[0.7em] text-xs select-none">·</span>}
+                {rnd(i + 5) > 0.62 && <span className="text-white/10 tracking-[0.7em] text-xs select-none">&ensp;</span>}
             </div>
         );
     }
@@ -406,7 +406,7 @@ const CollageItem: React.FC<{ frag: DreamFragment; theme: DreamTheme; index: num
         inner = <span className="inline-flex flex-col gap-2 items-start">
             {(frag.lines || []).map((l, k) => (
                 <span key={k} className="leading-relaxed flex items-baseline gap-2">
-                    <span style={{ color: tint }}>·</span><Cut text={l} theme={theme} seed={i * 10 + k} base={15} intensity={0.65} />
+                    <span style={{ color: tint }}>&ensp;</span><Cut text={l} theme={theme} seed={i * 10 + k} base={15} intensity={0.65} />
                 </span>
             ))}
         </span>;
@@ -464,7 +464,7 @@ const CollageItem: React.FC<{ frag: DreamFragment; theme: DreamTheme; index: num
         inner = <span className="inline-flex flex-col items-end gap-1">
             {frag.date && <span className="text-[9.5px] text-white/30 pr-1">{frag.date}</span>}
             <span className="px-3.5 py-2 rounded-2xl rounded-br-md text-[13.5px] leading-relaxed text-[#15121c]" style={{ background: tint, maxWidth: 230 }}>{frag.text}</span>
-            <span className="text-[8.5px] text-white/25 pr-1">· 未送达 ·</span>
+            <span className="text-[8.5px] text-white/25 pr-1">&ensp;未送达&ensp;</span>
         </span>;
     } else { // image — 不画图片占位框，配文本身就是诗：只渲染拼贴诗，留一点点色调点缀
         const it = frag.tint || tint;
@@ -500,7 +500,7 @@ const TopBar: React.FC<{ onBack: () => void; right?: React.ReactNode }> = ({ onB
     // 之前用裸 env(safe-area-inset-top) 少让了状态栏那一段，返回键顶得太高。
     <div className="flex items-center justify-between px-4 shrink-0 pb-2 z-30"
         style={{ paddingTop: 'calc(var(--chrome-top) + 0.25rem)' }}>
-        <button onClick={onBack} className="w-9 h-9 -ml-1 rounded-full flex items-center justify-center text-white/70 bg-white/[0.05] border border-white/[0.08] active:scale-90 transition">
+        <button aria-label="返回" onClick={onBack} className="w-9 h-9 -ml-1 rounded-full flex items-center justify-center text-white/70 bg-white/[0.05] border border-white/[0.08] active:scale-90 transition">
             <CaretLeft size={18} weight="bold" />
         </button>
         <div className="flex justify-end min-w-[80px]">{right}</div>
@@ -852,7 +852,7 @@ const DreamTheater: React.FC<{ char: CharacterProfile; onExit: () => void }> = (
                     {devAvailable && (
                         <div className="mt-8 w-full max-w-[300px] rounded-2xl border border-amber-300/20 bg-amber-300/[0.04] p-3.5">
                             <div className="flex items-center justify-between mb-2.5">
-                                <span className="text-[10px] tracking-wider text-amber-200/80 font-semibold">🛠 指定梦境 · 仅本地测试</span>
+                                <span className="text-[10px] tracking-wider text-amber-200/80 font-semibold">🛠 指定梦境&ensp;仅本地测试</span>
                                 {forcedArchetype && (
                                     <button onClick={() => setForcedArchetype(null)} className="text-[9px] text-white/40 underline active:scale-95">清除·改回自动</button>
                                 )}
@@ -883,11 +883,11 @@ const DreamTheater: React.FC<{ char: CharacterProfile; onExit: () => void }> = (
                     <DreamPopup title="🌙 梦境规则" onClose={() => setShowHelp(false)}
                         actions={<button onClick={() => setShowHelp(false)} className="flex-1 py-2.5 rounded-xl text-[12px] font-semibold text-[#15121c]" style={{ background: '#cdd6ff' }}>明白了</button>}>
                         <div className="text-left space-y-2">
-                            <p>· 一天原则上只看 <b className="text-white/80">一个</b> {char.name} 的梦。重复生成会被提醒，你仍可选「少管我！」继续。</p>
-                            <p>· 但同一天对同一个人，最多只能看到 <b className="text-white/80">{DREAM_DAILY_TYPE_CAP} 种</b>不同类型的梦——看满了就明天再来。</p>
-                            <p>· 一共有 <b className="text-white/80">{ALL_ARCHETYPES.length}</b> 种梦，其中含 <b style={{ color: '#ffe08a' }}>1 个隐藏款 · 深眠</b>，小概率才会遇到。</p>
-                            <p>· 做完一场梦会抽到对应的梦境小猫，集进收藏册。</p>
-                            <p>· TA 不会记得这些梦，但醒来会残留一层说不清的情绪。「梦的残页」里可长按删除某一页。</p>
+                            <p>&ensp;一天原则上只看 <b className="text-white/80">一个</b> {char.name} 的梦。重复生成会被提醒，你仍可选「少管我！」继续。</p>
+                            <p>&ensp;但同一天对同一个人，最多只能看到 <b className="text-white/80">{DREAM_DAILY_TYPE_CAP} 种</b>不同类型的梦——看满了就明天再来。</p>
+                            <p>&ensp;一共有 <b className="text-white/80">{ALL_ARCHETYPES.length}</b> 种梦，其中含 <b style={{ color: '#ffe08a' }}>1 个隐藏款&ensp;深眠</b>，小概率才会遇到。</p>
+                            <p>&ensp;做完一场梦会抽到对应的梦境小猫，集进收藏册。</p>
+                            <p>&ensp;TA 不会记得这些梦，但醒来会残留一层说不清的情绪。「梦的残页」里可长按删除某一页。</p>
                         </div>
                     </DreamPopup>
                 )}
@@ -970,7 +970,7 @@ const DreamTheater: React.FC<{ char: CharacterProfile; onExit: () => void }> = (
                     <span className="text-[11px] text-white/55 tabular-nums">{collectedCount}/{total}</span>
                 } />
                 <div className="px-7 pb-3 shrink-0">
-                    <div className="text-[9px] tracking-[0.3em] uppercase" style={{ color: '#cdd6ff' }}>{DREAM_BOX_SERIES.sub} · Blind Box</div>
+                    <div className="text-[9px] tracking-[0.3em] uppercase" style={{ color: '#cdd6ff' }}>{DREAM_BOX_SERIES.sub}&ensp;Blind Box</div>
                     <h2 className="text-[19px] font-light text-white mt-1" style={{ fontFamily: SERIF }}>{DREAM_BOX_SERIES.title}</h2>
                     <p className="text-[11px] text-white/40 mt-1 leading-relaxed">做完一场梦，就抽到那种梦的小猫。集齐它们。</p>
                     <div className="h-[3px] rounded-full bg-white/[0.07] overflow-hidden mt-3">
@@ -1054,7 +1054,7 @@ const DreamTheater: React.FC<{ char: CharacterProfile; onExit: () => void }> = (
                         把记忆、对话与情绪揉成一场<br />说不清的梦，可能需要一点时间。
                     </div>
                     <button onClick={onExit} className="mt-2 px-5 py-2.5 rounded-xl text-[12px] text-white/70 bg-white/[0.06] border border-white/[0.08] active:scale-95 transition">
-                        先离开 · 好了通知我
+                        先离开&ensp;好了通知我
                     </button>
                     <p className="text-[10px] text-white/30 leading-relaxed">梦在后台继续编织，<br />成形后顶部会出现提示，点一下就能回来。</p>
                 </div>
@@ -1100,7 +1100,7 @@ const DreamTheater: React.FC<{ char: CharacterProfile; onExit: () => void }> = (
                             <div className="mt-1 flex items-center gap-2">
                                 {boxReveal.isNew
                                     ? <span className="px-2 py-0.5 rounded-full text-[10px] font-bold tracking-wider" style={{ background: theme.accent, color: '#15121c' }}>NEW ✦</span>
-                                    : <span className="px-2 py-0.5 rounded-full text-[10px] text-white/60 border border-white/15">已有 · 再抽到 ×{boxReveal.count}</span>}
+                                    : <span className="px-2 py-0.5 rounded-full text-[10px] text-white/60 border border-white/15">已有&ensp;再抽到 ×{boxReveal.count}</span>}
                                 <span className="text-[12px] text-white/80" style={{ fontFamily: SERIF }}>{THEMES[boxReveal.archetype].label}喵</span>
                             </div>
                             <button onClick={() => { setPhase('collection'); trackEvent('打开梦境盲盒收藏册'); }} className="mt-2 text-[11px] text-white/45 underline active:scale-95">
@@ -1152,7 +1152,7 @@ const DreamTheater: React.FC<{ char: CharacterProfile; onExit: () => void }> = (
             <Ambient kind={theme.ambient} accent={theme.accent} />
 
             {/* exit（放弃，不收束） */}
-            <button onClick={() => void handlePlayExit()} className="absolute top-0 left-0 m-3 w-9 h-9 rounded-full flex items-center justify-center text-white/40 bg-white/[0.04] border border-white/[0.06] active:scale-90 transition z-30"
+            <button aria-label="退出演出" onClick={() => void handlePlayExit()} className="absolute top-0 left-0 m-3 w-9 h-9 rounded-full flex items-center justify-center text-white/40 bg-white/[0.04] border border-white/[0.06] active:scale-90 transition z-30"
                 style={{ marginTop: 'max(0.75rem, calc(var(--chrome-top) + 0.5rem))' }}>
                 <X size={16} />
             </button>

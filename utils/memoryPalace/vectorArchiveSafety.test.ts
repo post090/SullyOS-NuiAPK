@@ -9,7 +9,7 @@ function node(id: string, charId: string): MemoryNode {
     return { id, charId, content: id, room: 'living_room', tags: [], importance: 5, mood: '', embedded: false, createdAt: 1, lastAccessedAt: 1, accessCount: 0 };
 }
 function embeddings(values: number[][]) {
-    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => ({ data: values.map((embedding, index) => ({ index, embedding })) }) })));
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, status: 200, json: async () => ({ data: values.map((embedding, index) => ({ index, embedding })) }) })));
 }
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 describe('vectorization and linked archive safety', () => {
@@ -70,8 +70,15 @@ describe('vectorization and linked archive safety', () => {
     });
     it('rejects incomplete vector responses without saving any extracted memory', async () => {
         embeddings([[1, 0]]);
-        await expect(vectorizeAndStore([node('short-a', 'short'), node('short-b', 'short')], config)).rejects.toThrow('不完整');
+        await expect(vectorizeAndStore([node('short-a', 'short'), node('short-b', 'short')], config)).rejects.toThrow('条数与本批输入不符');
+        expect(fetch).toHaveBeenCalledTimes(1);
         expect(await MemoryNodeDB.getByCharId('short')).toEqual([]);
+    });
+    it('does not resend or store a charged response that cannot be decoded', async () => {
+        vi.stubGlobal('fetch', vi.fn(async () => new Response('not json', { status: 200 })));
+        await expect(vectorizeAndStore([node('broken-json', 'broken')], config)).rejects.toThrow('向量结果');
+        expect(fetch).toHaveBeenCalledTimes(1);
+        expect(await MemoryNodeDB.getByCharId('broken')).toEqual([]);
     });
     it('rolls back a batch if a later record cannot be persisted, then succeeds on retry', async () => {
         embeddings([[1, 0], [0, 1]]);

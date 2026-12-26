@@ -121,7 +121,7 @@ export function AfterCredits({final,name,user,close,saveLine}:{
     const [line,set]=useState(final.lastLine??'');
     return <section className="sf-silence" data-date="epilogue">
         <div>
-        <small>00:01　·　片尾以后</small>
+        <small>00:01　&ensp;　片尾以后</small>
         <p>房间里安静下来了。</p>
         <p className="sf-message"><b>{name}</b>{final.finale.message}</p>
         <label>{user}

@@ -232,7 +232,7 @@ const PianoRollEditor: React.FC<PianoRollEditorProps> = ({ melody, sectionName, 
                                 const filled = grid[s] === midi;
                                 const hasNote = grid[s] !== null;
                                 return (
-                                    <button
+                                    <button aria-label={"音高" + midi + "，第" + (s + 1) + "格"} aria-pressed={!!filled}
                                         key={s}
                                         onClick={() => handleCellTap(s, midi)}
                                         className={`flex-1 h-5 border-r border-b transition-all ${
@@ -423,7 +423,7 @@ const ArrangementPanel: React.FC<ArrangementPanelProps> = ({ song, onUpdateArran
             {/* ═══ Header Bar ═══ */}
             <div className="bg-slate-900 border-b border-slate-700/50 shrink-0">
                 <div className="h-11 flex items-center justify-between px-3">
-                    <button onClick={onClose} className="p-1.5 -ml-1 rounded-md text-slate-400 hover:text-white hover:bg-slate-700/50 active:scale-95 transition-all">
+                    <button aria-label="关闭编曲" onClick={onClose} className="p-1.5 -ml-1 rounded-md text-slate-400 hover:text-white hover:bg-slate-700/50 active:scale-95 transition-all">
                         <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="w-4 h-4"><path strokeLinecap="round" strokeLinejoin="round" d="M15.75 19.5 8.25 12l7.5-7.5" /></svg>
                     </button>
 
@@ -453,7 +453,7 @@ const ArrangementPanel: React.FC<ArrangementPanelProps> = ({ song, onUpdateArran
             <div className="bg-slate-900/80 border-b border-slate-800 shrink-0 px-3 py-2">
                 <div className="flex items-center gap-2.5">
                     <div className="flex items-center gap-1">
-                        <button
+                        <button aria-label="停止播放"
                             onClick={() => { player.current.stop(); setPlaybackState({ isPlaying: false, currentSection: 0, currentLine: 0, progress: 0 }); }}
                             className="w-7 h-7 rounded bg-slate-800 border border-slate-700 text-slate-400 hover:text-white hover:border-slate-600 flex items-center justify-center active:scale-95 transition-all"
                         >

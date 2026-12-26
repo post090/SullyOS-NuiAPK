@@ -296,7 +296,7 @@ export default function ScheduleApp() {
         return <div className={'tc-appointment-note' + (proposal ? ' is-proposal' : '')}>
             <div className="tc-appointment-head">
                 <CalendarCheck size={14} weight="bold" aria-hidden="true" />
-                <strong>{proposal ? '待确认的约定' : '角色日程约定'} · {char?.name || '角色已移除'}</strong>
+                <strong>{proposal ? '待确认的约定' : '角色日程约定'}&ensp;{char?.name || '角色已移除'}</strong>
             </div>
             <div className="tc-appointment-body">
                 <span>{appt.activity} <span className="ml-1">{date}</span> <span className="tc-appointment-zone">{appt.time}（{tzShortLabel(appt.timeZone)}）</span></span>
@@ -413,7 +413,7 @@ export default function ScheduleApp() {
                     {kind === 'capsule' && <div className={'tc-capsule-sealed' + (opened ? ' is-open' : '')}>
                         {opened ? <p>{task.capsuleNote}</p>
                             : unlocked ? <div className="tc-capsule-ready"><span>✦ 时光胶囊已到期，可以拆封</span><button className="tc-checkin-btn" onClick={async()=>{if (await finish()) trackDiaryEvent('手动拆开时光胶囊');}}>拆开胶囊</button></div>
-                            : <span>✦ 距拆封还有 {getCalendarDayDifference(today,task.deadline?.slice(0,10) || '') ?? '—'} 天 · {task.deadline?.slice(0,10).replaceAll('-','.')} 解锁</span>}
+                            : <span>✦ 距拆封还有 {getCalendarDayDifference(today,task.deadline?.slice(0,10) || '') ?? '—'} 天&ensp;{task.deadline?.slice(0,10).replaceAll('-','.')} 解锁</span>}
                     </div>}
                     {kind === 'appointment' && task.appointment && !task.isCompleted && <div className="tc-actions">
                         {pastAppointment && <small>已过约定时刻</small>}<button disabled={!pastAppointment} onClick={finish}>已赴约</button>
@@ -445,7 +445,7 @@ export default function ScheduleApp() {
                             <h1>时光契约</h1>
                             <span className="tc-ornament" aria-hidden="true">✦</span>
                         </div>
-                        <small>{selectedRole?.name || (choosing ? '选择角色分册' : '全部册页')} · {today}</small>
+                        <small>{selectedRole?.name || (choosing ? '选择角色分册' : '全部册页')}&ensp;{today}</small>
                     </div>
                     <button className="tc-icon-btn" onClick={() => openApp(AppID.Appearance)} aria-label="外观设置"><SlidersHorizontal size={18} /></button>
                 </header>
@@ -486,7 +486,7 @@ export default function ScheduleApp() {
                                             <strong>{c.name}</strong>
                                             {c.id === activeCharacterId && <em className="tc-chooser-tag">当前聊天</em>}
                                         </span>
-                                        <small className={hasRecords ? 'is-recorded' : ''}>{evCount} 个纪念日 · {pdCount} 项进行中</small>
+                                        <small className={hasRecords ? 'is-recorded' : ''}>{evCount} 个纪念日&ensp;{pdCount} 项进行中</small>
                                     </span>
                                     <span className="tc-chooser-arrow" aria-hidden="true">›</span>
                                 </button>;

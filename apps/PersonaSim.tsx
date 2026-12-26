@@ -390,7 +390,7 @@ const PersonaSim: React.FC<Props> = ({ targetChar, onExit, openLifeLog, sim, onS
                         <div className="absolute -top-8 -right-6 w-28 h-28 rounded-full blur-2xl pointer-events-none" style={{ background: 'radial-gradient(circle, rgba(184,155,255,0.4), transparent 70%)' }} />
                         <div className="relative p-4 pl-5">
                             <div className="flex items-center justify-between mb-2.5">
-                                <span className="text-[9px] tracking-[0.28em] uppercase font-bold" style={{ color: ACCENT }}>✦ Experience Ticket · 体验卡</span>
+                                <span className="text-[9px] tracking-[0.28em] uppercase font-bold" style={{ color: ACCENT }}>✦ Experience Ticket&ensp;体验卡</span>
                                 <span className="text-[8px] tracking-[0.2em] uppercase text-white/45 border border-white/15 rounded px-1.5 py-0.5">Fiction Only</span>
                             </div>
                             <p className="text-[11.5px] text-white/75 leading-relaxed" style={{ fontFamily: "'Shippori Mincho','Noto Sans SC',serif" }}>
@@ -479,9 +479,9 @@ const PersonaSim: React.FC<Props> = ({ targetChar, onExit, openLifeLog, sim, onS
                     </div>
 
                     {/* ② 补细节（与方向合并，二者不再二选一） */}
-                    <div className="text-[10px] uppercase tracking-wider text-white/40 mb-2 px-1">② 补点细节 · 也可直接自己写</div>
+                    <div className="text-[10px] uppercase tracking-wider text-white/40 mb-2 px-1">② 补点细节&ensp;也可直接自己写</div>
                     <textarea value={theme} onChange={e => setTheme(e.target.value)}
-                        placeholder="选个方向后在这里补充具体情境，或直接写你想看的。例如：放学后的傍晚 · 下了雨，TA 没带伞，在便利店门口等一个不一定会来的人。"
+                        placeholder="选个方向后在这里补充具体情境，或直接写你想看的。例如：放学后的傍晚，下了雨，TA 没带伞，在便利店门口等一个不一定会来的人。"
                         className="w-full h-24 bg-white/[0.05] border border-white/[0.08] rounded-2xl px-3.5 py-3 text-[12.5px] text-white placeholder-white/25 outline-none resize-none leading-relaxed mb-4 no-scrollbar" />
 
                     <button onClick={() => requestStart(mode, theme)} disabled={!theme.trim()}
@@ -510,7 +510,7 @@ const PersonaSim: React.FC<Props> = ({ targetChar, onExit, openLifeLog, sim, onS
                     <div className="text-[13px] text-white/75">正在编排「{t}」…</div>
                     <div className="text-[11px] text-white/35 leading-relaxed">把记忆、对话与情绪编排成 TA 的一天，<br />可能需要较长时间。</div>
                     <button onClick={onExit} className="mt-3 px-5 py-2.5 rounded-xl text-[12px] text-white/75 bg-white/[0.06] border border-white/[0.08] active:scale-95 transition">
-                        先去别处逛逛 · 好了通知我
+                        先去别处逛逛&ensp;好了通知我
                     </button>
                 </div>
             </Shell>
@@ -611,7 +611,7 @@ const PersonaSim: React.FC<Props> = ({ targetChar, onExit, openLifeLog, sim, onS
                 </div>
                 <div className="flex items-center justify-between">
                     <button onClick={(e) => { e.stopPropagation(); onExit(); }} className="text-[11px] text-white/35">退出</button>
-                    <span className="text-[10px] text-white/30">轻触继续 · 长按快进</span>
+                    <span className="text-[10px] text-white/30">轻触继续，长按快进</span>
                     <button onClick={(e) => { e.stopPropagation(); setAutoplay(a => !a); trackEvent('切换演出自动播放'); }}
                         className="w-9 h-9 rounded-full flex items-center justify-center border border-white/[0.1] text-white/70 active:scale-90 transition"
                         style={autoplay ? { background: ACCENT, color: '#1a1530', borderColor: 'transparent' } : undefined}>
@@ -776,7 +776,7 @@ const ScreenContent: React.FC<{ beat: Beat; char: CharacterProfile; showMono: bo
                     </div>
                     {beat.monologue
                         ? <div className="mt-6 px-10 text-center"><Typewriter drafts={[]} sent={beat.monologue} placeholder="" className="text-[14px] text-white/80" /></div>
-                        : <p className="mt-6 text-[12px] text-white/30 tracking-[0.3em]">· · ·</p>}
+                        : <p className="mt-6 text-[12px] text-white/30 tracking-[0.3em]">&ensp;&ensp;&ensp;</p>}
                 </div>
             );
         }
@@ -975,7 +975,7 @@ const AppView: React.FC<{ app: NonNullable<Beat['app']>; char: CharacterProfile 
             <div className="h-full flex flex-col items-center justify-center gap-3">
                 <CloudSun size={56} weight="thin" className="text-white/70" />
                 <div className="text-[52px] font-extralight text-white leading-none tabular-nums">{w.temp}°</div>
-                <div className="text-[13px] text-white/55">{w.city} · {w.desc}</div>
+                <div className="text-[13px] text-white/55">{w.city}&ensp;{w.desc}</div>
             </div>
         );
     }
@@ -1004,7 +1004,7 @@ const TopBar: React.FC<{ onBack: () => void; right?: React.ReactNode; title?: st
     // 顶部让开安全区和 SullyOS 状态栏，否则返回键和「生活记录」会被盖住
     <div className="flex items-center justify-between px-4 shrink-0 pb-2"
         style={{ paddingTop: 'max(0.75rem, calc(var(--chrome-top) + 0.5rem))' }}>
-        <button onClick={onBack} className="w-9 h-9 -ml-1 rounded-full flex items-center justify-center text-white/80 bg-white/[0.05] border border-white/[0.08] active:scale-90 transition">
+        <button aria-label="返回" onClick={onBack} className="w-9 h-9 -ml-1 rounded-full flex items-center justify-center text-white/80 bg-white/[0.05] border border-white/[0.08] active:scale-90 transition">
             <CaretLeft size={18} weight="bold" />
         </button>
         {title && <span className="text-[14px] font-semibold text-white">{title}</span>}
@@ -1085,12 +1085,12 @@ export const LifeLog: React.FC<{
                         className="rounded-2xl p-4 bg-white/[0.035] border border-white/[0.06] animate-slide-up select-none">
                         <div className="flex items-center justify-between mb-1.5">
                             <span className="text-[9px] px-2 py-0.5 rounded-full tracking-wider" style={{ color: ACCENT, background: `${ACCENT}1f` }}>
-                                {log.mode === 'daily' ? '日常' : '事件'} · {log.theme}
+                                {log.mode === 'daily' ? '日常' : '事件'}&ensp;{log.theme}
                             </span>
                             <span className="text-[9px] text-white/30 tabular-nums">{fmt(log.timestamp)}</span>
                         </div>
                         <div className="text-[15px] font-light text-white mb-1.5" style={{ fontFamily: "'Shippori Mincho','Noto Sans SC',serif" }}>{log.title}</div>
-                        {!canResumePersonaSim(log) && log.ending && <div className="text-[10px] text-white/40 mb-1.5">结局 · {log.ending}</div>}
+                        {!canResumePersonaSim(log) && log.ending && <div className="text-[10px] text-white/40 mb-1.5">结局&ensp;{log.ending}</div>}
                         <p className="text-[12.5px] text-white/60 leading-relaxed" style={{ fontFamily: "'Shippori Mincho','Noto Sans SC',serif" }}>{canResumePersonaSim(log) ? `未看完 · 停在第 ${getPersonaSimBeatIndex(log) + 1} / ${log.script!.beats.length} 段` : log.summary}</p>
                         <div className="flex flex-wrap items-center justify-between mt-3 gap-2">
                             {log.buff?.label ? (

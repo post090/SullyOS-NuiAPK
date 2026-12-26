@@ -88,7 +88,7 @@ export function FriendFeedProfileControls({feed,ownerId,circleId,characters,grou
     const authors=[{id:'user',name:'我',groupId:'__bibi_user__'},...characters.filter(c=>feed.circles.find(c=>c.id===circleId)?.memberIds.includes(c.id)).map(c=>({id:c.id,name:c.name,groupId:c.groupId})),
         ...feed.posts.filter(p=>p.circleId===circleId&&p.authorId.startsWith('weibo:')).map(p=>({id:p.authorId,name:p.authorName,groupId:'__bibi_weibo__'}))]
         .filter((a,i,all)=>a.id!==ownerId&&all.findIndex(b=>b.id===a.id)===i);
-    return <details open className="friend-feed-profile-controls ff-disclosure"><summary><span>主页设置 · 微博与关注</span><small>{binding?.enabled?'已绑定':'未绑定'}</small><CaretDown size={16} aria-hidden="true"/></summary>
+    return <details open className="friend-feed-profile-controls ff-disclosure"><summary><span>微博与关注设置</span><small>{binding?.enabled?'已绑定':'未绑定'}</small><CaretDown size={16} aria-hidden="true"/></summary>
         <div className="ff-disclosure-body"><div className="ff-settings-section">
         <label className="ff-setting-field">绑定微博主页<input value={uid} onChange={e=>setUid(e.target.value)} placeholder="微博 UID 或 /u/数字 主页链接" disabled={busy}/></label>
         <p>{ownerId==='user'?'同步到我的动态，按发布时间混排。':'绑定内容视为这个 RP 角色自己发过的动态；不会登录或操作被绑定的账号。'}</p>

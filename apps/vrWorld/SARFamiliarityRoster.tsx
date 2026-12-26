@@ -75,7 +75,7 @@ export function SARFamiliarityRoster({ onOpenScene }: { onOpenScene: (npc: Famil
         <main className="sar-roster-scroll" ref={scroll}>
             <nav className="sar-roster-person-tabs" aria-label="选择名册角色">{(['caian', 'aiven'] as const).map(who => <button type="button" key={who} aria-pressed={npc === who} onClick={() => setNpc(who)}><small>{PROFILES[who].number}</small>{PROFILES[who].name}<span>{PROFILES[who].roman}</span></button>)}</nav>
             <div className={`sar-roster-hero is-${npc}`}>
-                <div className="sar-roster-identity"><small>彼方常驻成员</small><h3>{profile.name}</h3><span className="sar-roster-roman">{profile.roman}</span><p>18 岁 · 大学一年级</p><p>{profile.role}<br/>{profile.occupation}</p></div>
+                <div className="sar-roster-identity"><small>彼方常驻成员</small><h3>{profile.name}</h3><span className="sar-roster-roman">{profile.roman}</span><p>18 岁&ensp;大学一年级</p><p>{profile.role}<br/>{profile.occupation}</p></div>
                 <div className="sar-roster-portrait"><SARPortrait who={npc} expression="normal"/></div>
                 <div className="sar-roster-familiarity"><span>熟悉度</span><div className="sar-roster-stars" role="img" aria-label={`熟悉度 ${progress.stars} / 5 星`}>{[1, 2, 3, 4, 5].map(star => <Star key={star} size={19} weight={progress.stars >= star ? 'fill' : 'regular'} className={progress.stars >= star ? 'is-lit' : ''}/>)}</div><small>{completedCount} 段回忆</small></div>
             </div>
@@ -84,7 +84,7 @@ export function SARFamiliarityRoster({ onOpenScene }: { onOpenScene: (npc: Famil
                 {profile.description.map(text => <p key={text}>{text}</p>)}
                 <blockquote>{profile.quote.map(text => <p key={text}>{text}</p>)}</blockquote>
             </article> : <div className="sar-roster-memories" key={npc}>
-                {reviewEnabled?<div className="sar-roster-review-note"><p>临时校对 · 两人全部话题、事件和彩蛋已开放。进入回顾后点「表情校对」逐句调整。</p><SARExpressionExport edits={edits}/>{reviewError&&<p role="alert">{reviewError}</p>}</div>:<p className="sar-roster-hint">相遇过的话题会留在这里，随时可以再看一遍。</p>}
+                {reviewEnabled?<div className="sar-roster-review-note"><p>临时校对，两人全部话题、事件和彩蛋已开放。进入回顾后点「表情校对」逐句调整。</p><SARExpressionExport edits={edits}/>{reviewError&&<p role="alert">{reviewError}</p>}</div>:<p className="sar-roster-hint">相遇过的话题会留在这里，随时可以再看一遍。</p>}
                 <section><h4>星级事件 <span>{events.filter(scene => progress.completed[scene.id]).length} / 3</span></h4>{events.map(row)}<div className="sar-roster-coming"><LockKey size={13}/><span>四星、五星故事尚未开放</span></div></section>
                 <section><h4>日常话题</h4>{ranks.map(rank => { const topics = scenes.filter(scene => scene.kind === 'topic' && scene.rank === rank); return <details className="sar-roster-topic-group" key={rank} open={rank === Math.min(3, progress.stars + 1)}><summary tabIndex={0}><span>{rankNames[rank - 1]}星篇章</span><small>{topics.filter(scene => progress.completed[scene.id]).length} / {topics.length}</small><CaretDown size={14}/></summary>{topics.map(row)}</details>; })}</section>
                 <section><h4>彩蛋与偶遇 <span>{eggs.filter(scene => progress.completed[scene.id]).length} / {eggs.length}</span></h4>{eggs.length ? eggs.map(row) : <p className="sar-roster-hint">暂时没有收录条目。</p>}</section>

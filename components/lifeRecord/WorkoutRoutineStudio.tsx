@@ -598,7 +598,7 @@ export const WorkoutRoutineStudio: React.FC<WorkoutRoutineStudioProps> = ({
                                             <span className="truncate">{r.title}</span>
                                         </div>
                                         <div className="text-[11px] mt-0.5 tabular-nums" style={{ color: 'var(--lf-muted)' }}>
-                                            共 {r.moves.length} 组 · {formatSecondsClock(r.totalDurationSec)}
+                                            共 {r.moves.length} 组&ensp;{formatSecondsClock(r.totalDurationSec)}
                                             {totalThumbs > 0 ? ` · ${totalThumbs} 张参考图` : ''}
                                         </div>
                                     </button>

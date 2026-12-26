@@ -392,7 +392,7 @@ const ChromeCssEditor: React.FC<{ value: string; onChange: (css: string) => void
                 </BeautyConfirmDialog>
             )}
 
-            <details className="mb-4 text-slate-600" onToggle={event=>setPreviewOpen(event.currentTarget.open)}><summary className="cursor-pointer text-sm text-slate-600 py-2">预览完整聊天 · 虚构示例</summary>{previewOpen&&<BeautyPresetPreview data={previewPack}/>}</details>
+            <details className="mb-4 text-slate-600" onToggle={event=>setPreviewOpen(event.currentTarget.open)}><summary className="cursor-pointer text-sm text-slate-600 py-2">预览完整聊天&ensp;虚构示例</summary>{previewOpen&&<BeautyPresetPreview data={previewPack}/>}</details>
             {/* 需要灵感：复制提示词给 AI */}
             <button onClick={handleCopyPrompt}
                 className="flex w-full items-center gap-2.5 rounded-2xl border border-primary/20 bg-primary/5 px-3.5 py-3 text-left transition-all hover:bg-primary/10 active:scale-[0.99]">
@@ -405,7 +405,7 @@ const ChromeCssEditor: React.FC<{ value: string; onChange: (css: string) => void
 
             {/* 内置风格：缩略色块卡片 */}
             <div>
-                <div className="mb-2 text-[11px] font-bold text-slate-500">内置风格 <span className="font-normal text-slate-400">· 点一下套用</span></div>
+                <div className="mb-2 text-[11px] font-bold text-slate-500">内置风格 <span className="font-normal text-slate-400">&ensp;点一下套用</span></div>
                 <div className="flex flex-wrap gap-2">
                     {PRESETS.map((p) => (
                         <button key={p.name} onClick={() => applyPreset(p.name, p.code)} title={p.name} className={cardCls}>
@@ -419,7 +419,7 @@ const ChromeCssEditor: React.FC<{ value: string; onChange: (css: string) => void
             {/* 我的预设：全角色通用，存 IndexedDB（随备份走），可导入导出 */}
             <div>
                 <div className="mb-2 flex flex-wrap items-center justify-between gap-1.5">
-                    <span className="text-[11px] font-bold text-slate-500">我的预设 <span className="font-normal text-slate-400">· 全角色通用</span></span>
+                    <span className="text-[11px] font-bold text-slate-500">我的预设 <span className="font-normal text-slate-400">&ensp;全角色通用</span></span>
                     <div className="flex items-center gap-1">
                         <input ref={presetImageRef} type="file" accept=".png,.txt,image/png,text/plain" hidden onChange={async event => {
                             const file = event.target.files?.[0]; event.target.value = ''; if (!file) return;
@@ -471,7 +471,7 @@ const ChromeCssEditor: React.FC<{ value: string; onChange: (css: string) => void
             {/* CSS 代码区 */}
             <div>
                 <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-                    <span className="text-[11px] font-bold text-slate-500">CSS 代码 <span className="font-normal text-slate-400">· 可手改 / 粘贴</span></span>
+                    <span className="text-[11px] font-bold text-slate-500">CSS 代码 <span className="font-normal text-slate-400">&ensp;可手改 / 粘贴</span></span>
                     <div className="flex flex-wrap items-center gap-1">
                         <button
                             type="button"

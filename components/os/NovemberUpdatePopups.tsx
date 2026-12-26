@@ -103,7 +103,7 @@ export function AmsgRecentUpdatePopup(props: NoticeActions) {
         <section>
             <h3>见面可以暂时挂起了</h3>
             <p>见面对话时回主页、用悬浮球回桌面，或打开别的 App，顶部会出现粉色返回条。点一下，就能回到原来的见面画面。</p>
-            <div className="november-notice-date-bar" aria-label="见面返回条示意"><span aria-hidden="true">♡</span> 见面中 · TA · 点击返回 <ArrowRight size={14} aria-hidden="true" /></div>
+            <div className="november-notice-date-bar" aria-label="见面返回条示意"><span aria-hidden="true">♡</span> 见面中&ensp;TA&ensp;点击返回 <ArrowRight size={14} aria-hidden="true" /></div>
             <p className="november-notice-hint">挂起保留在本次打开期间；刷新或关闭 SullyOS 后不会保留。</p>
         </section>
         <section>

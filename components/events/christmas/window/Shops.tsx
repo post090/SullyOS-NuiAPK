@@ -185,7 +185,7 @@ export function Shops({ draft, onDraft, onBoundary, onComplete, ...ctx }: Props)
             const { visit: v, reply, interlude } = done;
             return <>
                 <p role="status" className="six-stall-event" data-stall-event="">
-                    {v.rewrite && <strong>{{ same:'照旧', early:'抢先', swap:'换招' }[v.rewrite]} · </strong>}
+                    {v.rewrite && <strong>{{ same:'照旧', early:'抢先', swap:'换招' }[v.rewrite]}&ensp;</strong>}
                     {v.rewrite === 'same' ? '重看了上一回的原场面' : v.event}
                 </p>
                 <Souvenir visit={v}/>
@@ -298,7 +298,7 @@ export function Shops({ draft, onDraft, onBoundary, onComplete, ...ctx }: Props)
                             <Action id="decline" onClick={() => decide('play','decline')}>不领奖，带走一截绶带</Action>
                         </>}
                     </>}
-                    {page > 0 && <Action id="correct" onClick={() => set({editing: true, text: ''})}>你猜错了 · {action.edit}</Action>}
+                    {page > 0 && <Action id="correct" onClick={() => set({editing: true, text: ''})}>你猜错了&ensp;{action.edit}</Action>}
                     {page > 0 && <Action id="back" onClick={back}>{page === 1 ? '回看开场' : `回看${action.tabs[page-2]}`}</Action>}
                 </Drawer> : drop}
             </div>

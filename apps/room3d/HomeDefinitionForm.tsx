@@ -12,7 +12,7 @@ export default function HomeDefinitionForm({value, onSave, onBack, recommendSche
   return <section className="home-definition" style={style} aria-labelledby="home-definition-title">
     <div className="home-definition-content">
       <BackButton onClick={onBack} className="home-definition-back" aria-label={value ? '取消修改' : '返回'} />
-      <p className="home-definition-eyebrow">入住 · 认识这个家</p>
+      <p className="home-definition-eyebrow">入住&ensp;认识这个家</p>
       <h1 id="home-definition-title">这里，是你们怎样的家？</h1>
       <p className="home-definition-intro">选一个你们都自在的解释。</p>
       <form onSubmit={event => {event.preventDefault(); if (kind) onSave({kind, notes: notes.trim()});}}>
@@ -23,7 +23,7 @@ export default function HomeDefinitionForm({value, onSave, onBack, recommendSche
             <span className="home-definition-symbol" aria-hidden="true">{index===0?<House/>:index===1?<Intersect/>:<Robot/>}</span><span><strong>{option.title}</strong><span>{index===0?'原本世界里的共同住所':index===1?'各有各的世界，在这里相见':'彼此知晓 AI 身份的陪伴空间'}</span></span>
           </label>)}
         </fieldset>
-        <details className="home-definition-extra"><summary>补充设定 · 选填</summary>{selected && <p className="home-definition-detail">{selected.detail}</p>}<label className="home-definition-notes">你们自己的解释
+        <details className="home-definition-extra"><summary>补充设定&ensp;选填</summary>{selected && <p className="home-definition-detail">{selected.detail}</p>}<label className="home-definition-notes">你们自己的解释
           <textarea value={notes} onChange={event => setNotes(event.target.value)} rows={3} maxLength={2000} placeholder="比如：我们各自生活，闲暇时会来这里见面。" />
         </label></details>
         {!value&&recommendSchedule&&<HomeScheduleTip/>}

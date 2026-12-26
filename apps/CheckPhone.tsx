@@ -2172,7 +2172,7 @@ ${olderText}
             <SubAppShell>
                 <TermHeader title="消息" sub="已归档 · 只读" accent={accent} onBack={() => setActiveAppId('home')}
                     right={list.length > 0 ? (
-                        <button onClick={() => askConfirm({
+                        <button aria-label="清空聊天记录" onClick={() => askConfirm({
                             title: '清空全部聊天记录？', desc: `将删除这台手机里归档的全部 ${list.length} 段聊天记录，且无法恢复。`,
                             confirmLabel: '清空', danger: true, onConfirm: handleClearAllChats,
                         })} className="text-rose-300/80 active:scale-90 transition"><Trash size={18} weight="bold" /></button>
@@ -2431,7 +2431,7 @@ ${olderText}
                                     <div className="font-semibold text-[13.5px] truncate" style={{ color: isMissed ? '#fb7185' : 'rgba(255,255,255,0.95)' }}>{r.title}</div>
                                     <div className="text-[10.5px] text-white/40 flex items-center gap-1.5 mt-0.5">
                                         <span>{isMissed ? '未接来电' : (isOutgoing ? '呼出' : '呼入')}</span>
-                                        {r.value && !isMissed && <span>· {r.value.replace(/.*?\((.*?)\).*/, '$1')}</span>}
+                                        {r.value && !isMissed && <span>&ensp;{r.value.replace(/.*?\((.*?)\).*/, '$1')}</span>}
                                     </div>
                                     {r.detail && <div className="text-[10.5px] text-white/30 mt-1 italic truncate">“{r.detail}”</div>}
                                 </div>
@@ -2460,7 +2460,7 @@ ${olderText}
                         <Storefront size={26} weight="fill" style={{ color: accent }} />
                         <div className="min-w-0">
                             <div className="text-[13px] font-semibold text-white">{charName} 的购物车</div>
-                            <div className="text-[10.5px] text-white/50">{list.length} 件商品 · 待付款 / 待收货</div>
+                            <div className="text-[10.5px] text-white/50">{list.length} 件商品&ensp;待付款 / 待收货</div>
                         </div>
                     </div>
                 </div>
@@ -2509,7 +2509,7 @@ ${olderText}
                                 </div>
                                 <div className="flex-1 min-w-0">
                                     <div className="text-[13.5px] font-semibold text-white/95 truncate">{r.title}</div>
-                                    <div className="text-[10px] text-white/35 mt-0.5">{fmtClock(r.timestamp)} · 已送达</div>
+                                    <div className="text-[10px] text-white/35 mt-0.5">{fmtClock(r.timestamp)}&ensp;已送达</div>
                                 </div>
                                 {r.value && <span className="text-[14px] font-bold shrink-0" style={{ color: accent }}>{r.value}</span>}
                             </div>
@@ -2752,7 +2752,7 @@ ${olderText}
                                         <div className="font-semibold text-[13.5px] text-white/95 truncate">{s.title}</div>
                                         <span className="text-[10px] text-white/30 tabular-nums shrink-0">{fmtClock(s.updatedAt)}</span>
                                     </div>
-                                    <div className="text-[10.5px] text-white/40 mt-0.5">{s.serviceName} · {lines.length} 条</div>
+                                    <div className="text-[10.5px] text-white/40 mt-0.5">{s.serviceName}&ensp;{lines.length} 条</div>
                                     {last && <div className="text-[11px] text-white/55 mt-1 truncate italic">「{last.text}」</div>}
                                 </div>
                                 <button onClick={(e) => { e.stopPropagation(); askConfirm({ title: `删除会话「${s.title}」？`, desc: '这段对话记录会被删除，无法撤销。', confirmLabel: '删除', danger: true, onConfirm: () => handleDeleteAiSession(s.id) }); }}
@@ -2807,7 +2807,7 @@ ${olderText}
                 <div className="shrink-0" data-statusbar-tone={t.dark ? 'light' : undefined} style={{ height: 'calc(var(--chrome-top) + 0.5rem)' }} />
                 {/* 顶栏：返回 + logo + 服务名 + 删除 */}
                 <div className="shrink-0 h-14 flex items-center justify-between px-3" style={{ borderBottom: `1px solid ${hairline}` }}>
-                    <button onClick={() => setActiveAppId('aiagent')} className="w-9 h-9 -ml-1 rounded-full flex items-center justify-center active:scale-90 transition" style={{ color: t.text }}>
+                    <button aria-label="返回" onClick={() => setActiveAppId('aiagent')} className="w-9 h-9 -ml-1 rounded-full flex items-center justify-center active:scale-90 transition" style={{ color: t.text }}>
                         <CaretLeft size={18} weight="bold" />
                     </button>
                     <div className="flex-1 flex items-center justify-center gap-2 px-2 min-w-0">
@@ -2830,7 +2830,7 @@ ${olderText}
                                 <PaintBrush size={16} />
                             </button>
                         )}
-                        <button onClick={() => askConfirm({ title: `删除会话「${s.title}」？`, desc: '这段对话记录会被删除，无法撤销。', confirmLabel: '删除', danger: true, onConfirm: () => handleDeleteAiSession(s.id) })} className="w-9 h-9 rounded-full flex items-center justify-center active:scale-90 transition" style={{ color: t.sub }}>
+                        <button aria-label={"删除会话" + s.title} onClick={() => askConfirm({ title: `删除会话「${s.title}」？`, desc: '这段对话记录会被删除，无法撤销。', confirmLabel: '删除', danger: true, onConfirm: () => handleDeleteAiSession(s.id) })} className="w-9 h-9 rounded-full flex items-center justify-center active:scale-90 transition" style={{ color: t.sub }}>
                             <Trash size={16} />
                         </button>
                     </div>
@@ -2876,7 +2876,7 @@ ${olderText}
                     {/* 前情提要：长会话自动总结出的小说梗概（可展开被折叠的早期原文） */}
                     {!!s.summaries?.length && (
                         <div className="rounded-2xl p-3.5 space-y-2" style={{ background: `${t.accent}10`, border: `1px dashed ${t.accent}55` }}>
-                            <div className="text-[10px] tracking-[0.25em] uppercase font-bold" style={{ color: t.accent }}>前情提要 · {s.summaries.length} 段</div>
+                            <div className="text-[10px] tracking-[0.25em] uppercase font-bold" style={{ color: t.accent }}>前情提要&ensp;{s.summaries.length} 段</div>
                             {s.summaries.map((sm, i) => (
                                 <p key={sm.id} className="text-[12px] leading-[1.85] whitespace-pre-wrap" style={{ color: t.sub }}>
                                     {s.summaries!.length > 1 && <span className="font-semibold" style={{ color: t.accent }}>{i + 1}. </span>}{sm.content}
@@ -2905,7 +2905,7 @@ ${olderText}
                                 <div key={i} {...longPress(() => setAiTurnMenu(i))} className="px-1 py-1.5 select-none">
                                     <div className="flex items-center gap-1.5 mb-1">
                                         <span className="text-[12px] font-semibold" style={{ color: f.isMe ? t.accent : t.text }}>{who}</span>
-                                        {f.isMe && <span className="text-[9px]" style={{ color: t.sub }}>· 玩家</span>}
+                                        {f.isMe && <span className="text-[9px]" style={{ color: t.sub }}>&ensp;玩家</span>}
                                     </div>
                                     <div className="text-[14px] whitespace-pre-wrap" style={{ color: t.text, lineHeight: 1.95, textIndent: tStyle.indent ? '2em' : undefined }}>{renderProse(f.text)}</div>
                                 </div>
@@ -3014,14 +3014,14 @@ ${olderText}
                 <div className="shrink-0 z-20">
                     <StatusStrip />
                     <div className="h-14 flex items-center gap-2 px-3">
-                        <button onClick={() => { if (msgSelectMode) exitMsgSelect(); else setActiveAppId('contacts'); }} className="w-9 h-9 -ml-0.5 rounded-full flex items-center justify-center text-white/80 bg-white/[0.05] border border-white/[0.08] active:scale-90 transition shrink-0">
+                        <button aria-label={msgSelectMode ? "取消多选" : "返回联系人"} onClick={() => { if (msgSelectMode) exitMsgSelect(); else setActiveAppId('contacts'); }} className="w-9 h-9 -ml-0.5 rounded-full flex items-center justify-center text-white/80 bg-white/[0.05] border border-white/[0.08] active:scale-90 transition shrink-0">
                             <CaretLeft size={18} weight="bold" />
                         </button>
                         <button onClick={() => setShowProfile(true)} className="flex items-center gap-2.5 flex-1 min-w-0 active:opacity-70 transition">
                             {avatarNode('w-9 h-9', 'text-base')}
                             <div className="min-w-0 text-left">
                                 <div className="text-[14px] font-semibold text-white truncate leading-tight">{contactDisplayName(c)}</div>
-                                <div className="text-[9.5px] text-white/40 leading-tight">{badge.label} · 轻触头像看资料</div>
+                                <div className="text-[9.5px] text-white/40 leading-tight">{badge.label}&ensp;轻触头像看资料</div>
                             </div>
                         </button>
                         <button onClick={() => setShowProfile(true)} aria-label="资料" className="w-9 h-9 rounded-full flex items-center justify-center text-white/70 bg-white/[0.05] border border-white/[0.08] active:scale-90 transition shrink-0">
@@ -3164,7 +3164,7 @@ ${olderText}
                             <div className="rounded-2xl p-4 bg-white/[0.04] border border-white/[0.06]">
                                 <div className="flex items-center justify-between mb-1.5">
                                     <span className="text-[10px] tracking-[0.2em] uppercase text-white/40">备注</span>
-                                    <button onClick={() => { setEditingNote(!editingNote); setNoteDraft(c.note || ''); }} className="text-white/50 active:scale-90 transition"><PencilSimple size={14} weight="bold" /></button>
+                                    <button aria-label="编辑备注" aria-pressed={editingNote} onClick={() => { setEditingNote(!editingNote); setNoteDraft(c.note || ''); }} className="text-white/50 active:scale-90 transition"><PencilSimple size={14} weight="bold" /></button>
                                 </div>
                                 {editingNote ? (
                                     <div className="space-y-2">
@@ -3181,7 +3181,7 @@ ${olderText}
                             {c.topicBox && c.topicBox.length > 0 && (
                                 <div className="rounded-2xl p-4 bg-white/[0.03] border border-white/[0.06]">
                                     <div className="flex items-center justify-between mb-2">
-                                        <span className="text-[10px] tracking-[0.2em] uppercase text-white/40">话题盒 · 聊天记忆</span>
+                                        <span className="text-[10px] tracking-[0.2em] uppercase text-white/40">话题盒中的聊天记忆</span>
                                         <span className="text-[9px] text-white/30">长按改/删</span>
                                     </div>
                                     <div className="space-y-2">
@@ -3200,7 +3200,7 @@ ${olderText}
                             {/* 了解（印象，未必属实，自动累积） */}
                             <div className="rounded-2xl p-4 bg-white/[0.02] border border-white/[0.06] border-dashed">
                                 <div className="flex items-center justify-between mb-1.5">
-                                    <span className="text-[10px] tracking-[0.2em] uppercase text-white/40">了解 · {targetChar.name} 眼中的 TA</span>
+                                    <span className="text-[10px] tracking-[0.2em] uppercase text-white/40">了解&ensp;{targetChar.name} 眼中的 TA</span>
                                     {c.learned && c.learned.trim() && (
                                         <button onClick={() => askConfirm({
                                             title: '清空对 TA 的了解？',
@@ -3218,7 +3218,7 @@ ${olderText}
                                         <p className="text-[9.5px] text-white/30 mt-1.5">※ 来自相处的印象，是 TA 自己说的，未必属实</p>
                                     </>
                                 ) : (
-                                    <p className="text-[11.5px] text-white/30 leading-relaxed">还没聊出对 TA 的了解 · 多聊几句会自动累积（未必属实）</p>
+                                    <p className="text-[11.5px] text-white/30 leading-relaxed">暂无印象</p>
                                 )}
                             </div>
 
@@ -3325,8 +3325,8 @@ ${olderText}
                         <div className="text-[12px] text-white/55 leading-relaxed line-clamp-3 whitespace-pre-wrap">{r.detail}</div>
                         <div className="flex items-center gap-3 mt-2.5 text-[10px] text-white/35">
                             <span className="flex items-center gap-1">{app.icon} {charName}</span>
-                            <span>· {1 + (r.id.length % 200)} 回复</span>
-                            <span>· {fmtClock(r.timestamp)}</span>
+                            <span>&ensp;{1 + (r.id.length % 200)} 回复</span>
+                            <span>&ensp;{fmtClock(r.timestamp)}</span>
                         </div>
                         <DelBtn onDelete={() => confirmDeleteRecord(r)} />
                     </div>
@@ -3407,7 +3407,7 @@ ${olderText}
             {innerQuote ? (
                 <button onClick={() => setShowInner(true)} className="block w-full text-left mb-5 group">
                     <p className="text-[13px] text-white/65 italic leading-relaxed line-clamp-1">「{innerQuote}」</p>
-                    <span className="text-[9px] tracking-wider text-white/30 group-active:text-white/55">有些话没说出口 · 轻触</span>
+                    <span className="text-[9px] tracking-wider text-white/30 group-active:text-white/55">有些话没说出口&ensp;轻触</span>
                 </button>
             ) : (
                 <p className="text-[13px] text-white/55 italic mb-5 leading-relaxed">{fallbackQuote}</p>
@@ -3421,10 +3421,10 @@ ${olderText}
                 <div className="relative z-10">
                     <div className="text-[10px] tracking-[0.3em] uppercase text-white/55">Persona Simulation</div>
                     <div className="text-[18px] font-light text-white mt-1.5" style={{ fontFamily: "'Shippori Mincho','Noto Sans SC',serif" }}>成为 TA 的一段人生</div>
-                    <div className="text-[11px] text-white/55 mt-1.5">不是查看 TA 的手机 · 是用 TA 的手机活一次</div>
+                    <div className="text-[11px] text-white/55 mt-1.5">用 TA 的手机体验一次生活</div>
                     <div className="flex items-center justify-between mt-4">
                         <span className="text-[11px] text-white/45 flex items-center gap-1.5">
-                            <ClockCounterClockwise size={13} /> 生活记录 · {simLogCount}
+                            <ClockCounterClockwise size={13} /> 生活记录&ensp;{simLogCount}
                         </span>
                         <span className="text-[11px] font-semibold flex items-center gap-1" style={{ color: '#c9b6ff' }}>进入演出 <CaretRight size={11} weight="bold" /></span>
                     </div>
@@ -3471,7 +3471,7 @@ ${olderText}
                     <button onClick={() => setPage(1)}
                         className="rounded-[20px] p-4 border border-white/[0.07] bg-white/[0.03] flex flex-col items-center justify-center gap-2 active:scale-[0.98] transition min-h-[90px]">
                         <DotsThree size={26} weight="bold" className="text-white/60" />
-                        <span className="text-[11px] tracking-[0.25em] uppercase text-white/50">我的 App · {customApps.length}</span>
+                        <span className="text-[11px] tracking-[0.25em] uppercase text-white/50">我的 App&ensp;{customApps.length}</span>
                     </button>
                 )}
             </div>
@@ -3619,7 +3619,7 @@ ${olderText}
                 {/* Floating glass nav */}
                 <nav className="absolute bottom-4 left-1/2 -translate-x-1/2 w-[90%] z-40">
                     <div className="bg-white/[0.06] backdrop-blur-2xl rounded-[26px] border border-white/[0.1] shadow-[0_8px_40px_rgba(0,0,0,0.5)] flex justify-around items-center px-3 py-2.5">
-                        <button onClick={() => setActiveAppId('call')} className="flex items-center justify-center text-white/70 p-2.5 hover:text-white rounded-2xl transition active:scale-90">
+                        <button aria-label="通话记录" onClick={() => setActiveAppId('call')} className="flex items-center justify-center text-white/70 p-2.5 hover:text-white rounded-2xl transition active:scale-90">
                             <Phone size={22} weight="light" />
                         </button>
                         <button onClick={() => setActiveAppId('contacts')} aria-label="联系人" className="flex items-center justify-center text-white/70 p-2.5 hover:text-white rounded-2xl transition active:scale-90">
@@ -3630,7 +3630,7 @@ ${olderText}
                             style={{ background: 'radial-gradient(circle at 35% 30%, #b89bff, #6d5bd6 55%, #2a2150 100%)', boxShadow: '0 0 24px rgba(157,124,255,0.55), inset 0 0 18px rgba(255,255,255,0.25)' }}>
                             <SignOut size={22} weight="bold" className="text-white" />
                         </button>
-                        <button onClick={() => setActiveAppId('social')} className="flex items-center justify-center text-white/70 p-2.5 hover:text-white rounded-2xl transition active:scale-90">
+                        <button aria-label="社交动态" onClick={() => setActiveAppId('social')} className="flex items-center justify-center text-white/70 p-2.5 hover:text-white rounded-2xl transition active:scale-90">
                             <Compass size={22} weight="light" />
                         </button>
                         {/* 这颗是「同步到私聊」开关：图标和底栏其他几颗一样用白色线框，开关状态只看右下角的小圆点 */}
@@ -3656,7 +3656,7 @@ ${olderText}
                 style={{ background: 'radial-gradient(120% 80% at 50% 0%, #161826 0%, #0a0b10 60%)' }}>
                 <StatusStrip />
                 <div className="h-14 flex items-center justify-between px-4 shrink-0">
-                    <button onClick={closeApp} className="w-9 h-9 -ml-1 rounded-full flex items-center justify-center text-white/80 bg-white/[0.05] border border-white/[0.08] active:scale-90 transition">
+                    <button aria-label="返回" onClick={closeApp} className="w-9 h-9 -ml-1 rounded-full flex items-center justify-center text-white/80 bg-white/[0.05] border border-white/[0.08] active:scale-90 transition">
                         <CaretLeft size={18} weight="bold" />
                     </button>
                     <span className="font-semibold tracking-[0.25em] uppercase text-[13px] text-white/80">选择机主</span>
@@ -3694,7 +3694,7 @@ ${olderText}
                             </div>
                             {pageCount > 1 && (
                                 <div className="shrink-0 flex items-center justify-center gap-4 pb-6 pt-3">
-                                    <button onClick={() => setSelectPage(Math.max(0, cur - 1))} disabled={cur === 0}
+                                    <button aria-label="上一页" onClick={() => setSelectPage(Math.max(0, cur - 1))} disabled={cur === 0}
                                         className="w-9 h-9 rounded-full flex items-center justify-center text-white/80 bg-white/[0.05] border border-white/[0.08] active:scale-90 transition disabled:opacity-30 disabled:active:scale-100">
                                         <CaretLeft size={16} weight="bold" />
                                     </button>
@@ -3704,7 +3704,7 @@ ${olderText}
                                                 className={`h-2 rounded-full transition-all active:scale-90 ${pi === cur ? 'w-5 bg-violet-400' : 'w-2 bg-white/25'}`} />
                                         ))}
                                     </div>
-                                    <button onClick={() => setSelectPage(Math.min(pageCount - 1, cur + 1))} disabled={cur === pageCount - 1}
+                                    <button aria-label="下一页" onClick={() => setSelectPage(Math.min(pageCount - 1, cur + 1))} disabled={cur === pageCount - 1}
                                         className="w-9 h-9 rounded-full flex items-center justify-center text-white/80 bg-white/[0.05] border border-white/[0.08] active:scale-90 transition disabled:opacity-30 disabled:active:scale-100">
                                         <CaretLeft size={16} weight="bold" className="rotate-180" />
                                     </button>
@@ -3713,7 +3713,7 @@ ${olderText}
                         </div>
                     );
                 })()}
-                <Modal isOpen={showApiSettings} title="查手机 · API 设置" onClose={() => setShowApiSettings(false)}>
+                <Modal isOpen={showApiSettings} title="查手机 API 设置" onClose={() => setShowApiSettings(false)}>
                     <ApiSlotEditor
                         slotName="查手机"
                         value={rawPhoneSlot}
@@ -3937,14 +3937,14 @@ ${olderText}
                             {c.persona && <div className="text-[12px] text-slate-600 leading-relaxed bg-slate-50 rounded-xl p-3 whitespace-pre-wrap">{c.persona}</div>}
                             {c.scenario && <div className="text-[12px] text-slate-500 leading-relaxed bg-slate-50 rounded-xl p-3 italic whitespace-pre-wrap">场景：{c.scenario}</div>}
                             <div>
-                                <div className="text-[10px] font-bold text-slate-400 uppercase mb-1.5">TA 用这张卡玩过 · {plays.length}</div>
+                                <div className="text-[10px] font-bold text-slate-400 uppercase mb-1.5">TA 用这张卡玩过&ensp;{plays.length}</div>
                                 {plays.length === 0 && <div className="text-[12px] text-slate-400">还没有对戏记录——点下面「用这张卡开一局」让 TA 玩起来。</div>}
                                 <div className="space-y-1.5 max-h-48 overflow-y-auto no-scrollbar">
                                     {plays.map(s => (
                                         <button key={s.id} onClick={() => { setAiCardView(null); setSelectedAiSessionId(s.id); setActiveAppId('ai_session'); }}
                                             className="w-full text-left rounded-xl p-2.5 bg-slate-50 active:bg-slate-100 transition">
                                             <div className="text-[13px] font-semibold text-slate-700 truncate">{s.title}</div>
-                                            <div className="text-[10px] text-slate-400">{parseTranscript(s.transcript).length} 条 · {fmtClock(s.updatedAt)}</div>
+                                            <div className="text-[10px] text-slate-400">{parseTranscript(s.transcript).length} 条&ensp;{fmtClock(s.updatedAt)}</div>
                                         </button>
                                     ))}
                                 </div>
@@ -4062,7 +4062,7 @@ ${olderText}
                             <span className="w-8 h-8 rounded-lg bg-slate-200 flex items-center justify-center text-slate-500 shrink-0"><User size={16} weight="bold" /></span>
                             <div className="min-w-0">
                                 <div className="text-[13px] font-bold text-slate-700">转为虚构联系人</div>
-                                <div className="text-[10px] text-slate-400">不绑定真实角色 · 当成 NPC{selectedContact.kind === 'npc' ? '（当前就是）' : ''}</div>
+                                <div className="text-[10px] text-slate-400">作为 NPC，不绑定角色{selectedContact.kind === 'npc' ? '（当前就是）' : ''}</div>
                             </div>
                         </button>
                         {/* 绑定到真实角色 */}

@@ -20,6 +20,10 @@ export const CARD_STRIPPED_FIELDS = [
   'userPersona',
   // 1) 凭据（含 apiKey，灾难级泄漏）
   'chatApiOverride',
+  'jobHuntApiOverride',
+  'jobHuntEnabled',
+  'hotNewsImagesToAI',
+  'listenSongConfig',
   'dialogueApi',             // 角色默认对话 API（上游 v3.13）：含 baseUrl/apiKey/model 的整套凭据快照
   'stickerVision',
   'emotionConfig',
@@ -36,6 +40,7 @@ export const CARD_STRIPPED_FIELDS = [
   'bubbleStyle',
   'chatFineTune',            // 聊天装扮（细节微调的角色级覆盖）：发卡人的界面偏好，接收方用自己的
   'chromeCustomCss',
+  'chatDecorationCssIsolated',
   'chatSound',
   'chatSoundBound',
   'chatBackground',

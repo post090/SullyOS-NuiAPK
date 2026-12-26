@@ -75,10 +75,10 @@ export const FifthChatPostcard = React.memo(function FifthChatPostcard({ card, r
                         <p className="xmas-fifth__names">
                             {card.userName}<span className="xmas-fifth__amp">与</span>{card.charName}
                         </p>
-                        <p className="xmas-fifth__time">平安夜　·　23:55 → 00:00</p>
+                        <p className="xmas-fifth__time">平安夜　23:55 → 00:00</p>
                     </div>
                     <span className="xmas-fifth__stamp" aria-hidden="true">
-                        12·24<small>23:55</small>
+                        12/24<small>23:55</small>
                     </span>
                 </div>
                 <ol className="xmas-fifth__route" aria-label="平安夜的路线">

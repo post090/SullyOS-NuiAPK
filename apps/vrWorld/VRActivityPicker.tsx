@@ -32,7 +32,7 @@ export function VRActivityPicker({char,libraryAvailable,gardenReason,onGo,onClos
             const elements=Array.from(panel.current?.querySelectorAll<HTMLElement>('button:not(:disabled)')||[]);
             if(document.activeElement===(e.shiftKey?elements[0]:elements.at(-1))){e.preventDefault();(e.shiftKey?elements.at(-1):elements[0])?.focus();}
         }}>
-            <header><button aria-label={group?'返回活动分类':'关闭活动选择'} onClick={back}>{group?<ArrowLeft size={20}/>:<X size={20}/>}</button><div><small>KANATA · INVITATION</small><h2>{group==='ordinary'?'普通空间':group==='sar'?'SAR 活动室':`让 ${char.name} 去哪里？`}</h2></div></header>
+            <header><button aria-label={group?'返回活动分类':'关闭活动选择'} onClick={back}>{group?<ArrowLeft size={20}/>:<X size={20}/>}</button><div><small>KANATA&ensp;INVITATION</small><h2>{group==='ordinary'?'普通空间':group==='sar'?'SAR 活动室':`让 ${char.name} 去哪里？`}</h2></div></header>
             <main>{!group?<>
                 <button className="vra-group" onClick={()=>setGroup('ordinary')}><span><b>普通空间</b><small>读书、听歌、版聊、写信……</small></span><CaretRight size={18}/></button>
                 <button className="vra-group" onClick={()=>setGroup('sar')}><span><b>SAR 活动室</b><small>芯片、模块、钓鱼、布告板、箱庭</small></span><CaretRight size={18}/></button>

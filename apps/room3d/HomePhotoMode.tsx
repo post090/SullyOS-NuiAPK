@@ -119,12 +119,12 @@ export default function HomePhotoMode({editor,onClose}:{editor:HomeEditor;onClos
   </div>
   <header>
    <button className="photo-exit" aria-label="退出拍照" onClick={onClose}><X size={18}/><span>退出</span></button>
-   <div className="photo-title"><small>HOME / PHOTO</small><strong>{shot?'这一刻，已收藏':'把此刻留下'}</strong></div>
+   <div className="photo-title"><small>HOME / PHOTO</small><strong>{shot?'合影预览':'把此刻留下'}</strong></div>
    <div className="photo-header-actions">{!shot&&!hidden&&<button className="photo-original" aria-pressed={original} onClick={()=>{setOriginal(!original);refresh(n=>n+1);}}>{original?'原片已开':'暂看原片'}</button>}</div>
   </header>
   {shot&&<div className="photo-result" data-orientation={shotAspect>=1?'landscape':'portrait'}>
    <div className="photo-result-media"><img src={shot} alt="拍好的合影"/></div>
-   <div className="photo-result-caption"><strong>{shotLabel}</strong><span>PNG · 保留原始比例</span></div>
+   <div className="photo-result-caption"><strong>{shotLabel}</strong><span>PNG 原始比例</span></div>
    <div className="photo-result-actions">
     <button disabled={saving} onClick={clearShot}><ArrowCounterClockwise/>继续拍</button>
     <button className="photo-primary-action" disabled={saving} onClick={async()=>{setSaving(true);try{const blob=await (await fetch(shot)).blob();const result=await savePhotoToGallery({blob,fileName:'家园合影.png'});if(result==='gallery')addToast('已保存到系统相册','success');else if(result==='documents')addToast('已保存到 文档/SullyOS，可在文件管理器查看','success');}catch{setError('保存失败，请重试');}finally{if(alive.current)setSaving(false);}}}><DownloadSimple/>{saving?'保存中…':'保存照片'}</button>
@@ -183,7 +183,7 @@ export default function HomePhotoMode({editor,onClose}:{editor:HomeEditor;onClos
   <footer hidden={!!shot||hidden}>
    <div className="photo-drag-switch" role="group" aria-label="拖动模式"><button aria-pressed={dragMode==='orbit'} onClick={()=>setDragMode('orbit')}>旋转</button><button aria-pressed={dragMode==='pan'} onClick={()=>setDragMode('pan')}>平移</button></div>
    <button className="photo-shutter" disabled={shooting} aria-busy={shooting} aria-label="拍下合影" onClick={shoot}>{shooting?<span className="photo-shutter-spinner"/>:<Camera size={27}/>}</button>
-   <div className="photo-footer-actions">{bounds.portrait&&<button className="photo-orientation" aria-pressed={rotated} onClick={()=>{pointers.current.clear();setSideways(!sideways);}}>{rotated?'竖屏':'横屏'}</button>}<button className="photo-clean" aria-label="纯净" onClick={toggleHidden}><Eye size={16}/><span>纯净</span></button></div>
+   <div className="photo-footer-actions">{bounds.portrait&&<button className="photo-orientation" aria-label={rotated?'竖屏取景':'横屏取景'} aria-pressed={rotated} onClick={()=>{pointers.current.clear();setSideways(!sideways);}}>{rotated?'竖屏':'横屏'}</button>}<button className="photo-clean" aria-label="纯净" onClick={toggleHidden}><Eye size={16}/><span>纯净</span></button></div>
   </footer>
   {error&&<p role="alert" className="photo-error"><span>{error}</span><button aria-label="关闭错误提示" onClick={()=>setError('')}>×</button></p>}
  </section></div>;

@@ -281,7 +281,7 @@ function GameTable({ group, characters, user, apiConfig, onPublish, onClose }: P
                 </header>
                 <div className="gg-body" ref={scrollBody}>
                     {!kind && <>
-                        <details className="gg-players"><summary><UsersThree aria-hidden="true" />{group.name} · {roster.length + 1} 人</summary>
+                        <details className="gg-players"><summary><UsersThree aria-hidden="true" />{group.name}&ensp;{roster.length + 1} 人</summary>
                             <p>{[userName, ...roster.map(m => m.name)].join('、')}</p>
                         </details>
                         <div className="gg-menu">{kinds.map(game => {
@@ -297,7 +297,7 @@ function GameTable({ group, characters, user, apiConfig, onPublish, onClose }: P
                     {kind && setup && <form className="gg-form gg-setup" onSubmit={e => { e.preventDefault(); start(kind, selectedHost); }}>
                         <p className="gg-rule">{games[kind].rule}</p>
                         <fieldset>
-                            <legend>本局玩家 · {players.length} 人</legend>
+                            <legend>本局玩家&ensp;{players.length} 人</legend>
                             <div className="gg-roster">
                                 <span className="gg-self"><UsersThree aria-hidden="true" />{userName === '我' ? '我' : userName + '（我）'}</span>
                                 {roster.map(member => <label key={member.id}>

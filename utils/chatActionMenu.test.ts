@@ -27,6 +27,32 @@ function render(layout: ActionLayout, patch: Partial<InputProps> = {}) {
         canReroll: false, ...patch,
     })));
 }
+it('编辑常用功能期间收到其他角色的布局，完成时一并保留', () => {
+    render({shared: ['image'], personal: {}});
+    tap('编辑'); tap('转账+');
+    render({shared: ['image'], personal: {b: ['audio']}});
+    tap('完成');
+    expect(save).toHaveBeenCalledWith({shared: ['image','transfer'], personal: {b:['audio']}});
+});
+
+it('另一个窗口调整同一布局时可取消，写入失败可以直接再试', () => {
+    render({shared: ['image'], personal: {}});
+    tap('编辑'); tap('转账+');
+    render({shared: ['poke'], personal: {}});
+    expect(container.querySelector('[role="alert"]')?.textContent).toContain('通用');
+    tap('取消');
+    expect(save).not.toHaveBeenCalled();
+    expect(grid().textContent).toContain('戳一戳');
+    const retry = vi.fn().mockReturnValueOnce(false).mockReturnValueOnce(true);
+    const layout = {shared:['image'], personal:{}};
+    render(layout, {actionMenu: {layout, save: retry}});
+    tap('编辑'); tap('转账+'); tap('完成');
+    expect(slots()).toContain('转账');
+    tap('完成');
+    expect(retry).toHaveBeenCalledTimes(2);
+    expect(button('编辑')).toBeDefined();
+});
+
 const button = (name: string) => Array.from(container.querySelectorAll('button'))
     .find(el => el.textContent === name || el.getAttribute('aria-label') === name)!;
 const tap = (name: string) => act(() => button(name).click());

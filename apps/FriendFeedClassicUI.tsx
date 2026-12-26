@@ -41,7 +41,7 @@ export function ClassicCover({theme, user, count, onProfile,coverImage,onEditCov
 export function ClassicProfile({theme, name, avatar, posts, onSettings, onFollowing, followingCount,coverImage,onEditCover}: {theme: Theme; name: string; avatar?: string; posts: FriendPost[]; onSettings?: () => void;onFollowing?:()=>void;followingCount?:number;coverImage?:string;onEditCover?:()=>void}) {
     return <section className={`ff-classic-profile ff-${theme}-profile`}>
         {(theme === 'moments'||coverImage||onEditCover) && <div className="ff-profile-landscape"><Landscape/><FriendFeedCoverLayer value={coverImage} onEdit={onEditCover}/></div>}
-        <FriendFeedAvatar name={name} avatar={avatar}/><div><small>{theme === 'journal' ? 'CONTRIBUTOR' : '个人主页'}</small><h2>{name}</h2><p>{posts.length} 条动态 · {posts.filter(p=>friendPostMediaCount(p)).length} 篇图文</p>
+        <FriendFeedAvatar name={name} avatar={avatar}/><div><small>{theme === 'journal' ? 'CONTRIBUTOR' : '个人主页'}</small><h2>{name}</h2><p>{posts.length} 条动态&ensp;{posts.filter(p=>friendPostMediaCount(p)).length} 篇图文</p>
             {onFollowing&&<button className="ff-profile-following" aria-label="我的关注" onClick={onFollowing}><b>{followingCount}</b> 角色关注</button>}</div>
         {onSettings&&<button onClick={onSettings}>主页设置</button>}
     </section>;

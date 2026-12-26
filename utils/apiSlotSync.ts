@@ -8,6 +8,7 @@
  *    合并触发一次主动消息 2.0 云端凭据同步。
  */
 
+import type { MemoryPalaceGlobalConfig } from '../context/OSContext';
 import type { APIConfig, ApiPreset, CharacterProfile, DialogueApiConfig, LifeSimState } from '../types';
 import { openCollaborationSpace } from '../features/collaboration/store';
 import type { CollaborationApiProfile, CollaborationSettings } from '../features/collaboration/types';
@@ -122,6 +123,8 @@ export async function collectPresetUsageSummary(
 
   if (isSlotActivelyBoundToPreset(context.apiConfig, presetId)) labels.push('全局主对话');
   if (isSlotActivelyBoundToPreset(context.apiConfig.visionApi, presetId)) labels.push('独立识图');
+  if (isSlotActivelyBoundToPreset(context.apiConfig.companionDialogueApi, presetId)) labels.push('同行对话');
+  if (isSlotActivelyBoundToPreset(context.apiConfig.companionQuickApi, presetId)) labels.push('同行接话');
   if (isSlotActivelyBoundToPreset(context.memoryLightLlm, presetId)) labels.push('记忆宫殿副 API');
   if (isSlotActivelyBoundToPreset(context.apiConfig.emotionApi, presetId)) labels.push('情绪副 API');
   if (isSlotActivelyBoundToPreset(context.apiConfig.thinkingTranslationApi, presetId)) labels.push('心象翻译');
@@ -129,6 +132,9 @@ export async function collectPresetUsageSummary(
   for (const char of context.characters) {
     if (isSlotActivelyBoundToPreset(char.dialogueApi, presetId)) {
       labels.push(`角色「${char.name || '未命名'}」`);
+    }
+    if (isSlotActivelyBoundToPreset(char.jobHuntApiOverride, presetId)) {
+      labels.push(`上岸计划「${char.name || '未命名'}」`);
     }
   }
 
@@ -183,6 +189,7 @@ export async function collectPresetUsageSummary(
           idbGet<LifeSimState>(db, 'life_sim', 'main').catch(() => undefined),
         ]);
         otherSpacesCount += chars.filter((c) => isSlotActivelyBoundToPreset(c.dialogueApi, presetId)).length;
+        otherSpacesCount += chars.filter((c) => isSlotActivelyBoundToPreset(c.jobHuntApiOverride, presetId)).length;
         if (friendAsset?.data) {
           try {
             if (isSlotActivelyBoundToPreset(JSON.parse(friendAsset.data), presetId)) otherSpacesCount += 1;
@@ -230,106 +237,152 @@ function refreshCollabProfileSnapshot(
   };
 }
 
-async function refreshSpaceIdbSnapshots(spaceId: string, preset: ApiPreset): Promise<CharacterProfile[] | null> {
-  const nextSlot = slotFromPreset(preset);
-  let updatedCurrentChars: CharacterProfile[] | null = null;
-
-  try {
-    const db = spaceId === SESSION_SPACE_ID ? await openDB() : await openSpaceDB(spaceId);
-    const chars = await idbGetAll<CharacterProfile>(db, 'characters').catch(() => []);
-    const dirtyChars: CharacterProfile[] = [];
-    const nextChars = chars.map((char) => {
-      if (!isSlotActivelyBoundToPreset(char.dialogueApi, preset.id)) return char;
-      const updated: CharacterProfile = { ...char, dialogueApi: nextSlot };
-      dirtyChars.push(updated);
-      return updated;
-    });
-    if (dirtyChars.length > 0) {
-      await idbPutMany(db, 'characters', dirtyChars);
-      if (spaceId === SESSION_SPACE_ID) updatedCurrentChars = nextChars;
-    }
-
-    const friendAsset = await idbGet<{ id: string; data?: string }>(db, 'assets', FRIEND_FEED_ASSET_ID).catch(() => undefined);
-    if (friendAsset?.data) {
-      try {
-        const parsed = JSON.parse(friendAsset.data) as DialogueApiConfig | null;
-        if (isSlotActivelyBoundToPreset(parsed, preset.id)) {
-          await idbPutMany(db, 'assets', [{ id: FRIEND_FEED_ASSET_ID, data: JSON.stringify(nextSlot) }]);
-        }
-      } catch { /* ignore */ }
-    }
-
-    const vrRow = await idbGet<{ id: string; config?: DialogueApiConfig | null }>(db, 'vr_settings', 'api').catch(() => undefined);
-    if (isSlotActivelyBoundToPreset(vrRow?.config, preset.id)) {
-      await idbPutMany(db, 'vr_settings', [{ id: 'api', config: nextSlot }]);
-      if (spaceId === SESSION_SPACE_ID && typeof window !== 'undefined') {
-        try { window.dispatchEvent(new CustomEvent('vr-api-changed')); } catch { /* ignore */ }
+// 读取与回写必须在同一事务中，避免晚到的快照覆盖用户刚编辑或同步的记录。
+function refreshRows<T>(db: IDBDatabase, table: string, key: string | undefined, patch: (row: T) => T | undefined): Promise<T[]> {
+  if (!db.objectStoreNames.contains(table)) return Promise.resolve([]);
+  return new Promise((resolve, reject) => {
+    const changed: T[] = [];
+    const tx = db.transaction(table, 'readwrite');
+    const store = tx.objectStore(table);
+    const read = store.openCursor(key);
+    read.onsuccess = () => {
+      const cursor = read.result;
+      if (!cursor) return;
+      const next = patch(cursor.value);
+      if (next) {
+        store.put(next);
+        changed.push(next);
       }
-    }
+      cursor.continue();
+    };
+    tx.oncomplete = () => resolve(changed);
+    tx.onabort = () => reject(tx.error);
+  });
+}
 
-    const lifeSimRow = await idbGet<LifeSimState & { id?: string }>(db, 'life_sim', 'main').catch(() => undefined);
-    if (lifeSimRow && isSlotActivelyBoundToPreset(lifeSimRow.independentApiConfig, preset.id)) {
-      await idbPutMany(db, 'life_sim', [{ ...lifeSimRow, id: 'main', independentApiConfig: nextSlot }]);
-    }
-  } catch (err) {
-    console.warn(`[apiSlotSync] 空间 ${spaceId} 刷新预设快照跳过`, err);
+type PresetChanges = ReadonlyMap<string, ApiPreset>;
+
+function linkedPreset(changes: PresetChanges, slot?: Partial<DialogueApiConfig> | null) {
+  if (!slot?.presetId || !isSlotActivelyBoundToPreset(slot, slot.presetId)) return;
+  return changes.get(slot.presetId);
+}
+
+function updatedSlot(changes: PresetChanges, slot?: Partial<DialogueApiConfig> | null) {
+  const preset = linkedPreset(changes, slot);
+  return preset && slotFromPreset(preset);
+}
+
+export function projectPresetBindings(changes: PresetChanges, api: APIConfig, palace: MemoryPalaceGlobalConfig) {
+  const main = updatedSlot(changes, api);
+  let config = main && { ...api, ...main };
+  const vision = updatedSlot(changes, api.visionApi);
+  if (vision && api.visionApi) {
+    config = { ...(config ?? api), visionApi: { ...vision, enabled: api.visionApi.enabled } };
   }
+  for (const key of ['emotionApi', 'companionDialogueApi', 'companionQuickApi', 'thinkingTranslationApi'] as const) {
+    const slot = updatedSlot(changes, api[key]);
+    if (slot) config = { ...(config ?? api), [key]: slot };
+  }
+  const lightLLM = updatedSlot(changes, palace.lightLLM);
+  return { config, palace: lightLLM && { ...palace, lightLLM } };
+}
 
-  try {
-    const collabDb = await openCollaborationSpace(spaceId);
-    const collabSettings = await idbGet<CollaborationSettings>(collabDb, 'settings', 'main').catch(() => undefined);
-    if (collabSettings) {
-      const immBound = isCollabProfileBoundToPreset(collabSettings.immersive, preset.id);
-      const focBound = isCollabProfileBoundToPreset(collabSettings.focused, preset.id);
-      if (immBound || focBound) {
-        await idbPutMany(collabDb, 'settings', [{
-          ...collabSettings,
-          id: 'main',
-          immersive: immBound ? refreshCollabProfileSnapshot(collabSettings.immersive, preset) : collabSettings.immersive,
-          focused: focBound ? refreshCollabProfileSnapshot(collabSettings.focused, preset) : collabSettings.focused,
+export function projectCharacterApiBindings(changes: PresetChanges, char: CharacterProfile) {
+  const dialogueApi = updatedSlot(changes, char.dialogueApi);
+  const jobHuntApiOverride = updatedSlot(changes, char.jobHuntApiOverride);
+  if (!dialogueApi && !jobHuntApiOverride) return;
+  return {
+    ...char,
+    ...(dialogueApi && { dialogueApi }),
+    ...(jobHuntApiOverride && { jobHuntApiOverride }),
+  };
+}
+
+async function refreshSpaceIdbSnapshots(spaceId: string, changes: PresetChanges) {
+  const db = spaceId === SESSION_SPACE_ID ? await openDB() : await openSpaceDB(spaceId);
+  const profilePreset = (profile: CollaborationApiProfile | undefined) =>
+    profile?.source === 'preset' && profile.sourceId ? changes.get(profile.sourceId) : linkedPreset(changes, profile);
+  const jobs = await Promise.allSettled([
+    refreshRows<CharacterProfile>(db, 'characters', undefined, char => projectCharacterApiBindings(changes, char)),
+    refreshRows<{ data?: string }>(db, 'assets', FRIEND_FEED_ASSET_ID, row => {
+      const slot = row.data && updatedSlot(changes, JSON.parse(row.data));
+      if (slot) return { ...row, data: JSON.stringify(slot) };
+    }),
+    refreshRows<{ config?: DialogueApiConfig | null }>(db, 'vr_settings', 'api', row => {
+      const config = updatedSlot(changes, row.config);
+      if (config) return { ...row, config };
+    }),
+    refreshRows<LifeSimState>(db, 'life_sim', 'main', row => {
+      const independentApiConfig = updatedSlot(changes, row.independentApiConfig);
+      if (independentApiConfig) return { ...row, independentApiConfig };
+    }),
+    openCollaborationSpace(spaceId).then(collabDb =>
+      refreshRows<CollaborationSettings>(collabDb, 'settings', 'main', row => {
+        const immersive = profilePreset(row.immersive);
+        const focused = profilePreset(row.focused);
+        if (!immersive && !focused) return;
+        return {
+          ...row,
+          immersive: immersive ? refreshCollabProfileSnapshot(row.immersive, immersive) : row.immersive,
+          focused: focused ? refreshCollabProfileSnapshot(row.focused, focused) : row.focused,
           updatedAt: Date.now(),
-        }]);
-      }
-    }
-  } catch {
-    // 忽略协同库未初始化或不可用
+        };
+      })),
+  ] as const);
+  if (spaceId === SESSION_SPACE_ID && jobs[2].status === 'fulfilled' && jobs[2].value.length && typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('vr-api-changed'));
   }
+  return {
+    updatedCurrentCharacters: jobs[0].status === 'fulfilled' ? jobs[0].value : [],
+    incomplete: jobs.some(job => job.status === 'rejected'),
+  };
+}
 
-  return updatedCurrentChars;
+/** 预设和正在使用它的内联快照同次提交。任何一项写不下，都让界面和磁盘保留之前的配置。 */
+export function savePresetSettings(presets: ApiPreset[], api?: APIConfig, palace?: MemoryPalaceGlobalConfig) {
+  const changes: [string, unknown][] = [['os_api_presets', presets]];
+  if (api) changes.push(['os_api_config', api]);
+  if (palace) changes.push(['os_memory_palace_config', palace]);
+  const written: [string, string | null][] = [];
+  try {
+    for (const [key, value] of changes) {
+      const previous = localStorage.getItem(key);
+      localStorage.setItem(key, JSON.stringify(value));
+      written.push([key, previous]);
+    }
+  } catch (error) {
+    for (const [key, previous] of written.reverse()) {
+      if (previous === null) localStorage.removeItem(key);
+      else localStorage.setItem(key, previous);
+    }
+    throw error;
+  }
 }
 
 /**
  * 预设被编辑保存后，刷新全站所有绑定该预设 ID 的内联快照（含 localStorage 单例与多用户空间 IndexedDB）。
  * 返回当前空间的最新角色列表（若当前空间有角色绑定了该预设），供 OSContext 更新内存 state。
  */
-export async function refreshPresetSnapshotsEverywhere(preset: ApiPreset): Promise<{
-  updatedCurrentCharacters: CharacterProfile[] | null;
-}> {
-  const nextSlot = slotFromPreset(preset);
-
+export async function refreshPresetSnapshotsEverywhere(changes: PresetChanges) {
+  let incomplete = false;
   for (const key of [CHECK_PHONE_LS_KEY, WORLD_HOME_LS_KEY, STUDY_API_LS_KEY]) {
     const stored = readJsonKey<DialogueApiConfig>(key);
-    if (isSlotActivelyBoundToPreset(stored, preset.id)) {
-      writeJsonKey(key, nextSlot);
+    const nextSlot = updatedSlot(changes, stored);
+    if (nextSlot) {
+      try { localStorage.setItem(key, JSON.stringify(nextSlot)); }
+      catch { incomplete = true; }
     }
   }
-
-  const updatedCurrentCharacters = await refreshSpaceIdbSnapshots(SESSION_SPACE_ID, preset);
-
-  try {
-    const otherSpaces = listUserSpaces().filter((s) => s.id !== SESSION_SPACE_ID && !isUserSpaceDeleting(s.id));
-    await Promise.all(otherSpaces.map((s) => refreshSpaceIdbSnapshots(s.id, preset)));
-  } catch {
-    // 其他空间尽力刷新，不阻断当前操作
-  }
-
+  const current = await refreshSpaceIdbSnapshots(SESSION_SPACE_ID, changes);
+  const otherSpaces = listUserSpaces().filter(s => s.id !== SESSION_SPACE_ID && !isUserSpaceDeleting(s.id));
+  const others = await Promise.allSettled(otherSpaces.map(s => refreshSpaceIdbSnapshots(s.id, changes)));
   if (typeof window !== 'undefined') {
-    try {
-      window.dispatchEvent(new CustomEvent('sully:api-preset-updated', { detail: { presetId: preset.id } }));
-    } catch { /* ignore */ }
+    window.dispatchEvent(new CustomEvent('sully:api-preset-updated', { detail: { presetIds: [...changes.keys()] } }));
   }
-
-  return { updatedCurrentCharacters };
+  return {
+    updatedCurrentCharacters: current.updatedCurrentCharacters,
+    incomplete: incomplete || current.incomplete || others.some(r => r.status === 'rejected' || r.value.incomplete),
+  };
 }
 
 /**

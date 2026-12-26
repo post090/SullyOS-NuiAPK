@@ -257,7 +257,9 @@ async function callEmbeddingAPI(
             throw err;
         }
 
-        const data = await response.json();
+        const data = await response.json().catch(() => {
+            throw Object.assign(new Error('无法读取向量结果，本批未保存'), { status: response.status });
+        });
         const rows = data?.data;
         // Some compatible endpoints omit every index and return input order.
         // A partial or duplicate index cannot reliably associate text with its vector.

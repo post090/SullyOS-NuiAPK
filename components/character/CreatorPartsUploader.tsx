@@ -99,7 +99,7 @@ const CreatorPartsUploader: React.FC<{ onClose: () => void }> = ({ onClose }) =>
             {/* 顶栏：全屏浮层统一用 --chrome-top（安全区 + SullyOS 状态栏；状态栏隐藏时自动塌回 --safe-top），
                 与 ChibiStudio / 彼方 ChibiEditor 同一套约定，避免怼进状态栏时钟/电量条 */}
             <div className="shrink-0 px-4 pb-3 flex items-center gap-2 text-white" style={{ paddingTop: 'var(--chrome-top)' }}>
-                <button onClick={onClose} className="p-2 -ml-2 rounded-full text-indigo-100 active:bg-white/10"><CaretLeft size={20} weight="bold" /></button>
+                <button aria-label="返回" onClick={onClose} className="p-2 -ml-2 rounded-full text-indigo-100 active:bg-white/10"><CaretLeft size={20} weight="bold" /></button>
                 <div>
                     <h2 className="font-serif text-lg font-bold tracking-wide leading-tight">自定义素材工坊</h2>
                     <p className="text-[11px] tracking-[3px] text-indigo-300/60">CUSTOM PARTS</p>
@@ -187,14 +187,14 @@ const CreatorPartsUploader: React.FC<{ onClose: () => void }> = ({ onClose }) =>
                     ) : (
                         Object.keys(grouped).map(key => (
                             <div key={key}>
-                                <div className="text-[11px] font-bold text-indigo-300/70 mb-1.5">{labelOfCategory(key)} · {grouped[key].length}</div>
+                                <div className="text-[11px] font-bold text-indigo-300/70 mb-1.5">{labelOfCategory(key)}&ensp;{grouped[key].length}</div>
                                 <div className="grid grid-cols-4 gap-2">
                                     {grouped[key].map(p => (
                                         <div key={p.id} className="relative rounded-lg overflow-hidden border border-white/10 aspect-square flex items-center justify-center"
                                             style={{ background: 'repeating-conic-gradient(#ffffff10 0% 25%, transparent 0% 50%) 50% / 14px 14px' }}>
                                             <img src={p.src} alt={p.name} className="max-h-full max-w-full object-contain" />
                                             <span className="absolute bottom-0 inset-x-0 bg-black/60 text-[11px] text-white/90 px-1 py-0.5 truncate">{p.name}{p.tintable ? ' ·色' : ''}</span>
-                                            <button onClick={() => void removePart(p)} className="absolute top-1 right-1 bg-red-500/90 rounded-full p-1 active:scale-90 text-white"><Trash size={10} weight="bold" /></button>
+                                            <button aria-label={"删除部件" + p.name} onClick={() => void removePart(p)} className="absolute top-1 right-1 bg-red-500/90 rounded-full p-1 active:scale-90 text-white"><Trash size={10} weight="bold" /></button>
                                         </div>
                                     ))}
                                 </div>

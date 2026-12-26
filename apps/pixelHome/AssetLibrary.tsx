@@ -335,7 +335,7 @@ const AssetLibrary: React.FC<Props> = ({ assets, onChanged, onSelectAsset, isSel
                 isSelected ? 'border-amber-500' : 'border-transparent'
               }`}>
                 {/* 图片 */}
-                <button onClick={() => handleClick(asset.id)}
+                <button aria-label={asset.name} onClick={() => handleClick(asset.id)}
                   className="w-full aspect-square flex items-center justify-center p-2 active:scale-95 transition-transform">
                   <img src={asset.pixelImage} alt={asset.name}
                     className="max-w-full max-h-full object-contain"

@@ -58,7 +58,7 @@ it('剧情会话先退外观和快捷预设，系统与顶栏再调用同一列�
     try {
         await act(async () => root.render(React.createElement(StoryTheaterThemeProvider, null,
             React.createElement(StoryTheaterSession, {
-                entry, preset: BUILTIN_NIGHT_SCREENING_PRESET, masks: [], onBack, onEdit: vi.fn(), onEntryChange: vi.fn(),
+                entry, preset: BUILTIN_NIGHT_SCREENING_PRESET, masks: [], archiveError: '', onArchiveError: vi.fn(), onArchiveSaved: vi.fn(), onBack, onEdit: vi.fn(), onEntryChange: vi.fn(),
             }))));
         act(() => button('剧情外观').click());
         expect(document.querySelector('#story-appearance-title')).not.toBeNull();

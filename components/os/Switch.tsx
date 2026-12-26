@@ -28,7 +28,7 @@ const Switch: React.FC<SwitchProps> = ({ checked, onChange, size = 'md', disable
             aria-describedby={aria['aria-describedby']}
             disabled={disabled}
             onClick={event => onChange(!checked, event)}
-            className={`relative inline-flex shrink-0 items-center rounded-full p-0.5 transition-colors duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 disabled:opacity-50 ${trackCls} ${checked ? 'bg-primary' : 'bg-slate-200'} ${className}`}
+            className={`relative inline-flex shrink-0 items-center rounded-full p-0.5 transition-colors duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-text focus-visible:ring-offset-2 enabled:hover:brightness-95 disabled:cursor-not-allowed disabled:opacity-50 ${trackCls} ${checked ? 'bg-primary-fill' : 'bg-slate-300'} ${className}`}
         >
             <span className={`block rounded-full bg-white shadow-sm ring-1 ring-black/5 transition-transform duration-200 ${knobCls}`} />
         </button>

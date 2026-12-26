@@ -637,7 +637,7 @@ const MemoryWaterlineEditor: React.FC<{
                     <span style={{ minWidth: 0 }}>
                         <span style={{ display: 'block', fontSize: 11, fontWeight: 800, color: '#9d174d' }}>聊天记忆整理节奏</span>
                         <span style={{ display: 'block', marginTop: 2, fontSize: 10, color: '#9ca3af' }}>
-                            {WATERLINE_PRESET_COPY[resolved.preset].label} · AI 直接读最近 {resolved.hotZoneSize} 条 · 每攒 {resolved.bufferThreshold} 条整理
+                            {WATERLINE_PRESET_COPY[resolved.preset].label}&ensp;AI 直接读最近 {resolved.hotZoneSize} 条&ensp;每攒 {resolved.bufferThreshold} 条整理
                         </span>
                     </span>
                     <span style={{ color: '#be185d', fontSize: 14, transform: expanded ? 'rotate(180deg)' : 'none', transition: 'transform 0.2s' }}>⌄</span>
@@ -669,7 +669,7 @@ const MemoryWaterlineEditor: React.FC<{
                 >
                     <div style={{ fontSize: 11, fontWeight: 900, color: '#9d174d', marginBottom: 6 }}>聊天会按时间排在同一条线上</div>
                     <div style={{ padding: '7px 8px', borderRadius: 9, background: '#faf5ff', color: '#6d28d9', fontWeight: 800, textAlign: 'center' }}>
-                        较旧　已向量化整理　｜水位线｜　等待整理　·　最近原文　较新
+                        较旧　已向量化整理　｜水位线｜　等待整理　&ensp;　最近原文　较新
                     </div>
                     <div style={{ marginTop: 7 }}><b style={{ color: '#7c3aed' }}>水位线前（较旧的一侧）</b>：聊天已经经过向量化，被整理进记忆宫殿。原记录仍在数据库里，没有删除；AI 平时不再整段重读，需要时会从记忆宫殿召回。</div>
                     <div style={{ marginTop: 4 }}><b style={{ color: '#7c3aed' }}>水位线后（较新的一侧）</b>：聊天暂时保留为原文，包括正在等待整理的内容，以及 AI 每次直接读取的最近原文。</div>
@@ -2894,7 +2894,7 @@ export default function MemoryPalaceApp() {
                                 未配置 Embedding API
                             </div>
                             <div style={{ fontSize: 10, color: '#92400e', marginTop: 2 }}>
-                                点击此处进入全局配置 · 不配置则无法向量化
+                                点击此处进入全局配置&ensp;不配置则无法向量化
                             </div>
                         </div>
                         <span style={{ color: '#b45309', flexShrink: 0 }}>
@@ -2926,7 +2926,7 @@ export default function MemoryPalaceApp() {
                         记忆宫殿
                     </div>
                     <div style={{ fontSize: 12, color: '#8b5cf6', opacity: 0.8, letterSpacing: '0.04em' }}>
-                        选择一个角色 · 开启 TA 的七房间思维空间
+                        选择一个角色&ensp;开启 TA 的七房间思维空间
                     </div>
                 </div>
 
@@ -3285,7 +3285,7 @@ export default function MemoryPalaceApp() {
                                     全自动记忆已开启
                                 </div>
                                 <div style={{ fontSize: 12, color: '#7c3aed', marginTop: 4, opacity: 0.85 }}>
-                                    {autoArchiveConfirm.charName} · 历史消息追平
+                                    {autoArchiveConfirm.charName}&ensp;历史消息追平
                                 </div>
                             </div>
 
@@ -3886,7 +3886,7 @@ export default function MemoryPalaceApp() {
                     {/* 向量维护：目标角色选择（补齐 & 全量重建共用） */}
                     <div style={{ marginTop: 12 }}>
                         <div style={{ fontSize: 12, fontWeight: 700, color: '#475569', marginBottom: 6 }}>
-                            向量维护 · 作用角色
+                            向量维护&ensp;作用角色
                         </div>
                         <GlassSelect
                             value={vecTargetChar?.id ?? ''}
@@ -3897,10 +3897,10 @@ export default function MemoryPalaceApp() {
                         />
                         {vecStats && vecTargetChar && (
                             <div style={{ marginTop: 6, fontSize: 11, color: '#64748b' }}>
-                                {vecTargetChar.name}：共 {vecStats.total} 条记忆 · 已向量化 {vecStats.embedded} 条
+                                {vecTargetChar.name}：共 {vecStats.total} 条记忆&ensp;已向量化 {vecStats.embedded} 条
                                 {vecStats.missing > 0
-                                    ? <span style={{ color: '#dc2626', fontWeight: 700 }}> · 缺失 {vecStats.missing} 条</span>
-                                    : <span style={{ color: '#16a34a', fontWeight: 700 }}> · 无缺失 ✓</span>}
+                                    ? <span style={{ color: '#dc2626', fontWeight: 700 }}>&ensp;缺失 {vecStats.missing} 条</span>
+                                    : <span style={{ color: '#16a34a', fontWeight: 700 }}>&ensp;无缺失 ✓</span>}
                             </div>
                         )}
                         <div style={{ marginTop: 4, fontSize: 10, color: '#9ca3af' }}>
@@ -4560,8 +4560,13 @@ export default function MemoryPalaceApp() {
                     )}
                     {rvCredentialsSaved && rvSync && (
                         <div role="status" aria-live="polite" style={{ marginTop: 8, fontSize: 12, lineHeight: 1.6 }}>
-                            <div>{rvSyncing ? '本次上传进度' : '最近一次上传'} · {rvSync.synced + rvSync.failed} / {rvSync.total} 条</div>
-                            <div>成功 {rvSync.synced} · 失败 {rvSync.failed} {rvSync.uploading > 0 && `· 上传中 ${rvSync.uploading} `}· 尚未尝试 {rvSync.total - rvSync.synced - rvSync.failed - rvSync.uploading}</div>
+                            <div>{rvSyncing ? '本次上传进度' : '最近一次上传'}&ensp;{rvSync.synced + rvSync.failed} / {rvSync.total} 条</div>
+                            <div className="flex flex-wrap gap-x-3 gap-y-1 tabular-nums">
+                                <span>成功 {rvSync.synced}</span>{' '}
+                                <span>失败 {rvSync.failed}</span>{' '}
+                                {rvSync.uploading > 0 && <><span>上传中 {rvSync.uploading}</span>{' '}</>}
+                                <span>尚未尝试 {rvSync.total - rvSync.synced - rvSync.failed - rvSync.uploading}</span>
+                            </div>
                             {rvSync.reason && <div style={{ color: '#b91c1c' }}>{rvSync.reason}。修复后可重新同步，已写入的记录按原 ID 更新。</div>}
                         </div>
                     )}
@@ -4771,14 +4776,14 @@ export default function MemoryPalaceApp() {
                                 <div style={{ padding: '16px 18px 12px', borderBottom: '1px solid #f1f5f9' }}>
                                     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 4 }}>
                                         <div style={{ fontSize: 15, fontWeight: 800, color: '#1f1147' }}>手动总结与向量化</div>
-                                        <button
+                                        <button aria-label="关闭"
                                             onClick={() => { if (!rangeRunning) setRangeModalOpen(false); }}
                                             style={{ border: 'none', background: 'transparent', cursor: rangeRunning ? 'not-allowed' : 'pointer', color: '#94a3b8', padding: 4 }}
                                         >
                                             <Icon name="x" size={18} />
                                         </button>
                                     </div>
-                                    <div style={{ fontSize: 11, color: '#7c3aed' }}>{char.name} · 点一条消息，再选「设为起点 / 终点」</div>
+                                    <div style={{ fontSize: 11, color: '#7c3aed' }}>{char.name}&ensp;点一条消息，再选「设为起点 / 终点」</div>
 
                                     {/* 模糊搜索 */}
                                     <div style={{ marginTop: 10, position: 'relative' }}>
@@ -4824,7 +4829,7 @@ export default function MemoryPalaceApp() {
                                                 ‹ 更早
                                             </button>
                                             <span style={{ fontSize: 10, color: '#7c3aed', fontWeight: 600 }}>
-                                                从最新起第 {page + 1} 页 · 本页 {shown.length} 条
+                                                从最新起第 {page + 1} 页&ensp;本页 {shown.length} 条
                                             </span>
                                             <button
                                                 onClick={() => { setRangeCursor({ afterId: shown[shown.length - 1]?.id }); setRangePage(p => Math.max(0, p - 1)); }}
@@ -4860,7 +4865,7 @@ export default function MemoryPalaceApp() {
                                                         {isDate && (
                                                             <span style={{ fontSize: 9, fontWeight: 700, color: '#db2777', background: '#fce7f3', borderRadius: 5, padding: '0 5px' }}>约会</span>
                                                         )}
-                                                        {who} · {fmtRangeTs(m.timestamp)}
+                                                        {who}&ensp;{fmtRangeTs(m.timestamp)}
                                                     </span>
                                                     {(isStart || isEnd) && (
                                                         <span style={{ fontSize: 9, fontWeight: 800, color: '#fff', background: '#7c3aed', borderRadius: 6, padding: '1px 6px' }}>
@@ -4976,9 +4981,9 @@ export default function MemoryPalaceApp() {
                                 <div style={{ fontSize: 10, fontWeight: 700, letterSpacing: '0.25em', textTransform: 'uppercase', color: '#7c3aed' }}>Manual Summary</div>
                                 <div style={{ fontSize: 17, fontWeight: 800, color: '#0f172a', marginTop: 4 }}>手动总结完成</div>
                                 <div style={{ fontSize: 11, color: '#94a3b8', marginTop: 4 }}>
-                                    新增 {rangeResultData.stored} 条 · 去重跳过 {rangeResultData.skipped} 条
+                                    新增 {rangeResultData.stored} 条&ensp;去重跳过 {rangeResultData.skipped} 条
                                     {rangeResultData.batches.length > 1 && ` · ${rangeResultData.batches.length} 批`}
-                                    {' · '}处理 {rangeResultData.processedMessages} 条消息
+                                    {'\u2002'}处理 {rangeResultData.processedMessages} 条消息
                                 </div>
                                 <div style={{ fontSize: 10, color: '#16a34a', marginTop: 2 }}>未改动水位线，与全自动记忆互不干扰</div>
                                 {rangeResultData.batches.some(b => !b.ok) && (
@@ -5254,7 +5259,7 @@ export default function MemoryPalaceApp() {
                                                 <span style={{ fontWeight: 400, color: '#94a3b8', marginLeft: 6 }}>{report.trigger === 'auto' ? '自动' : '手动'}</span>
                                             </span>
                                             <span style={{ fontSize: 10, color: '#94a3b8' }}>
-                                                审视 {examinedCount} · 变化 {outcomeCount} · 提交门牌 {submitCount}
+                                                审视 {examinedCount}&ensp;变化 {outcomeCount}&ensp;提交门牌 {submitCount}
                                             </span>
                                         </div>
                                         {expanded && (
@@ -5613,7 +5618,7 @@ export default function MemoryPalaceApp() {
                         <span style={{ fontSize: 10, color: '#9ca3af' }}>▼</span>
                     </div>
                     <div style={{ fontSize: 12, color: '#9ca3af', marginTop: 4 }}>
-                        {totalCount} 条记忆 · {boxCount} 个事件盒 · {anticipations.length} 个期盼
+                        {totalCount} 条记忆&ensp;{boxCount} 个事件盒&ensp;{anticipations.length} 个期盼
                     </div>
                     <div style={{ display: 'flex', justifyContent: 'center', gap: 8, marginTop: 8, flexWrap: 'wrap' }}>
                         <div
@@ -5753,7 +5758,7 @@ export default function MemoryPalaceApp() {
                                         </div>
                                         <div style={{ fontSize: 10, color: '#92400e', marginTop: 4, display: 'inline-flex', alignItems: 'center', gap: 4 }}>
                                             <RoomIcon room={node.room} size={12} style={{ color: ROOM_COLORS[node.room] }} />
-                                            <span>{getRoomLabel(node.room, userProfile?.name)} · 剩余 {daysLeft} 天</span>
+                                            <span>{getRoomLabel(node.room, userProfile?.name)}&ensp;剩余 {daysLeft} 天</span>
                                         </div>
                                     </div>
                                     <button
@@ -5901,7 +5906,7 @@ export default function MemoryPalaceApp() {
                                 <div style={{ minWidth: 0, flex: 1 }}>
                                     <div style={{ lineHeight: 1.5, color: '#1f2937', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{ant.content}</div>
                                     <div style={{ fontSize: 11, color: '#9ca3af', marginTop: 2 }}>
-                                        {new Date(ant.createdAt).toLocaleDateString('zh-CN')} · {{ active: '期盼中', anchor: '长期挂念', fulfilled: '已实现', disappointed: '已落空' }[ant.status] || ant.status}
+                                        {new Date(ant.createdAt).toLocaleDateString('zh-CN')}&ensp;{{ active: '期盼中', anchor: '长期挂念', fulfilled: '已实现', disappointed: '已落空' }[ant.status] || ant.status}
                                     </div>
                                 </div>
                             </div>
@@ -6458,7 +6463,7 @@ export default function MemoryPalaceApp() {
                                                         </div>
                                                         <div style={{ fontSize: 10, color: '#9ca3af', marginTop: 3, display: 'inline-flex', alignItems: 'center', gap: 4 }}>
                                                             <RoomIcon room={n.room} size={11} style={{ color: ROOM_COLORS[n.room] }} />
-                                                            <span>{getRoomLabel(n.room, userProfile?.name)} · {new Date(n.createdAt).toLocaleDateString('zh-CN')}</span>
+                                                            <span>{getRoomLabel(n.room, userProfile?.name)}&ensp;{new Date(n.createdAt).toLocaleDateString('zh-CN')}</span>
                                                         </div>
                                                     </div>
                                                 ))}
@@ -6487,7 +6492,7 @@ export default function MemoryPalaceApp() {
                                                         </div>
                                                         <div style={{ fontSize: 10, color: '#9ca3af', marginTop: 3, display: 'inline-flex', alignItems: 'center', gap: 4 }}>
                                                             <RoomIcon room={n.room} size={11} style={{ color: ROOM_COLORS[n.room] }} />
-                                                            <span>{getRoomLabel(n.room, userProfile?.name)} · {new Date(n.createdAt).toLocaleDateString('zh-CN')}</span>
+                                                            <span>{getRoomLabel(n.room, userProfile?.name)}&ensp;{new Date(n.createdAt).toLocaleDateString('zh-CN')}</span>
                                                         </div>
                                                         <button
                                                             onClick={(e) => { e.stopPropagation(); handleReviveArchived(box, n); }}
@@ -6830,7 +6835,7 @@ export default function MemoryPalaceApp() {
                                                         </div>
                                                         <div style={{ fontSize: 10, color: '#9ca3af', marginTop: 2, display: 'inline-flex', alignItems: 'center', gap: 4 }}>
                                                             <RoomIcon room={node.room} size={11} style={{ color: ROOM_COLORS[node.room] }} />
-                                                            <span>{getRoomLabel(node.room, userProfile?.name)} · {new Date(node.createdAt).toLocaleDateString('zh-CN')}</span>
+                                                            <span>{getRoomLabel(node.room, userProfile?.name)}&ensp;{new Date(node.createdAt).toLocaleDateString('zh-CN')}</span>
                                                         </div>
                                                     </div>
                                                     <button
@@ -6882,7 +6887,7 @@ export default function MemoryPalaceApp() {
                                             <span style={{ color: '#6366f1', fontSize: 10 }}> 〈{currentBox.tags.slice(0, 4).join(' · ')}〉</span>
                                         )}
                                         <span style={{ color: '#6b7280', fontSize: 10 }}>
-                                            {' '}· 近期 {currentBox.liveMemoryIds.length} · 已合入总结 {currentBox.archivedMemoryIds.length}
+                                            {' '}&ensp;近期 {currentBox.liveMemoryIds.length}&ensp;已合入总结 {currentBox.archivedMemoryIds.length}
                                             {currentBox.compressionCount > 0 && ` · 压缩过 ${currentBox.compressionCount} 次`}
                                         </span>
                                     </div>
@@ -6919,7 +6924,7 @@ export default function MemoryPalaceApp() {
                                                 </div>
                                                 <div style={{ fontSize: 10, color: '#9ca3af', marginTop: 4, display: 'inline-flex', alignItems: 'center', gap: 4 }}>
                                                     <RoomIcon room={linkedNode.room} size={11} style={{ color: ROOM_COLORS[linkedNode.room] }} />
-                                                    <span>{getRoomLabel(linkedNode.room, userProfile?.name)} · {new Date(linkedNode.createdAt).toLocaleDateString('zh-CN')}</span>
+                                                    <span>{getRoomLabel(linkedNode.room, userProfile?.name)}&ensp;{new Date(linkedNode.createdAt).toLocaleDateString('zh-CN')}</span>
                                                 </div>
                                             </div>
                                             <button

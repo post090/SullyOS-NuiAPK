@@ -148,7 +148,7 @@ const TrackerCreateSheet: React.FC<Props> = ({ visible, existingTrackers, onCanc
                         className="text-[11px] mt-3"
                         style={{ ...CUTE_STACK, color: PAPER_TONES.inkSoft }}
                     >
-                        从模板挑一个 · 或者从零造一个属于你的
+                        从模板挑一个&ensp;或者从零造一个属于你的
                     </div>
                 </div>
 

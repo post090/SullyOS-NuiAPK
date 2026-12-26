@@ -392,7 +392,7 @@ const GlobalMiniPlayer: React.FC = () => {
             border: '1px solid rgba(255,255,255,0.25)',
           }}
           aria-label="音乐播放器（点击展开，拖动移位，长按隐藏）"
-          title="点击展开 · 拖动移位 · 长按隐藏"
+          title="点击展开&ensp;拖动移位&ensp;长按隐藏"
         >
           {current.albumPic ? (
             <TokenImg
@@ -451,7 +451,7 @@ const GlobalMiniPlayer: React.FC = () => {
           className="shrink-0 flex items-center justify-center px-1 cursor-grab active:cursor-grabbing touch-none select-none"
           style={{ alignSelf: 'stretch' }}
           aria-label="拖动调整位置（点击收起）"
-          title="上下拖动 · 点击收起"
+          title="上下拖动&ensp;点击收起"
         >
           <div className="w-1 h-7 rounded-full" style={{ background: 'rgba(255,255,255,0.25)' }} />
         </div>
@@ -473,7 +473,7 @@ const GlobalMiniPlayer: React.FC = () => {
 
         {/* 控制 */}
         <div className="flex items-center gap-0.5 shrink-0">
-          <button
+          <button aria-label="上一首"
             onClick={(e) => { e.stopPropagation(); prevSong(); }}
             className="p-1.5 rounded-full text-white/80 active:scale-95 transition-transform"
           >
@@ -486,7 +486,7 @@ const GlobalMiniPlayer: React.FC = () => {
           >
             {playing ? <Pause size={14} weight="fill" /> : <Play size={14} weight="fill" />}
           </button>
-          <button
+          <button aria-label="下一首"
             onClick={(e) => { e.stopPropagation(); nextSong(); }}
             className="p-1.5 rounded-full text-white/80 active:scale-95 transition-transform"
           >

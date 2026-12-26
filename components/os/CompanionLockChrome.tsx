@@ -67,14 +67,14 @@ const CompanionLockChrome: React.FC<CompanionLockChromeProps> = ({
       {variant === 'cat' && (
         <>
           <header className="companion-lock-cat-mark"><Cat weight="fill" /><span>{copy.eyebrow}</span></header>
-          <div className="companion-lock-time companion-lock-time--cat"><span className="companion-lock-cat-ears" aria-hidden /><strong>{time}</strong><span>{date} · {characterName} {copy.line}</span></div>
+          <div className="companion-lock-time companion-lock-time--cat"><span className="companion-lock-cat-ears" aria-hidden /><strong>{time}</strong><span>{date}&ensp;{characterName} {copy.line}</span></div>
         </>
       )}
 
       {variant === 'tech' && (
         <>
           <header className="companion-lock-tech-head"><TerminalWindow weight="duotone" /><span>{copy.eyebrow}</span><i>SYS / 08</i></header>
-          <div className="companion-lock-time companion-lock-time--tech"><small>{numericDate}</small><strong>{time}</strong><span>{characterName} · {copy.line}</span></div>
+          <div className="companion-lock-time companion-lock-time--tech"><small>{numericDate}</small><strong>{time}</strong><span>{characterName}&ensp;{copy.line}</span></div>
           <div className="companion-lock-tech-readout" aria-hidden><span>LINK</span><i /><strong>STABLE</strong><em>09 / AXIS</em></div>
         </>
       )}
@@ -90,9 +90,9 @@ const CompanionLockChrome: React.FC<CompanionLockChromeProps> = ({
 
       {variant === 'archive' && (
         <>
-          <header className="companion-lock-archive-head"><span>{copy.eyebrow}</span><i /><small>COLLECTOR · {numericDate}</small></header>
+          <header className="companion-lock-archive-head"><span>{copy.eyebrow}</span><i /><small>COLLECTOR&ensp;{numericDate}</small></header>
           <div className="companion-lock-archive-seal" aria-hidden><Diamond weight="duotone" /><span>CARD</span><strong>08</strong></div>
-          <div className="companion-lock-time companion-lock-time--archive"><small>{characterName} · STAR WISH</small><strong>{time}</strong><span>{copy.line}</span></div>
+          <div className="companion-lock-time companion-lock-time--archive"><small>{characterName}&ensp;STAR WISH</small><strong>{time}</strong><span>{copy.line}</span></div>
         </>
       )}
 

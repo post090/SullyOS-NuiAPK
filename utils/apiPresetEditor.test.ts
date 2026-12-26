@@ -3,6 +3,7 @@ import { act, createElement } from 'react';
 import { createRoot } from 'react-dom/client';
 import { expect, it, vi } from 'vitest';
 import Settings from '../apps/Settings';
+import * as provider from './anthropicApi';
 import ApiPresetEditorModal from '../components/settings/ApiPresetEditorModal';
 import { editApiText } from '../test/helpers/apiField';
 
@@ -21,7 +22,7 @@ const os = {
     isDataLoaded: true,
     apiConfig: source.config, apiPresets: [source], availableModels: [], theme: {}, characters: [], groups: [],
     realtimeConfig: {}, cloudBackupConfig: {}, userProfile: {}, sysOperation: { status: 'idle' },
-    addToast: vi.fn(), addApiPreset: vi.fn(), removeApiPreset: vi.fn(), updateApiPreset: vi.fn(), updateApiConfig: vi.fn(),
+    addToast: vi.fn(), savePresets: vi.fn(), addApiPreset: vi.fn(), removeApiPreset: vi.fn(), updateApiPreset: vi.fn(), updateApiConfig: vi.fn(),
 };
 (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -50,11 +51,12 @@ it('copies the edit form into a separate preset and only deletes through the edi
     try {
         await act(async () => root.render(createElement(Settings)));
         if (!host.querySelector('.api-preset-trigger')) await click(host.querySelector<HTMLButtonElement>('section[data-guide="api"] button')!);
+        expect(host.querySelector('[role="dialog"]')).toBeNull();
         expect(button('删除预设')).toBeUndefined();
         await editPreset();
         await click(button('复制预设'));
         expect(host.querySelector<HTMLInputElement>('[aria-label="预设名称"]')!.value).toBe('写作 副本');
-        await click(Array.from(host.querySelectorAll<HTMLButtonElement>('[role="dialog"] button[aria-label="关闭"]')).pop()!);
+        await click(host.querySelector<HTMLButtonElement>('[role="dialog"]:has([data-api-preset-editor]) button[aria-label="关闭"]')!);
         expect(os.addApiPreset).not.toHaveBeenCalled();
 
         // Releasing the long press after the editor opens must not switch the live API.
@@ -87,6 +89,42 @@ it('copies the edit form into a separate preset and only deletes through the edi
         await click(topDialogButton('确认删除'));
         expect(os.removeApiPreset).toHaveBeenCalledWith('one');
         expect(os.updateApiConfig).not.toHaveBeenCalled();
+    } finally {
+        await act(async () => root.unmount());
+        host.remove();
+        vi.restoreAllMocks();
+    }
+});
+
+it('edits station names on demand and ignores model lists that arrive after closing', async () => {
+    vi.clearAllMocks();
+    let complete!: (response: Response) => void;
+    const wait = new Promise<Response>(resolve => { complete = resolve; });
+    vi.spyOn(provider, 'fetchLlm').mockReturnValueOnce(wait);
+    const host = document.body.appendChild(document.createElement('div'));
+    const root = createRoot(host);
+    const click = (name: string) => act(async () => {
+        const button = [...host.querySelectorAll('button')].find(el => el.textContent?.trim() === name);
+        expect(button, name).toBeTruthy();
+        button!.click();
+    });
+    try {
+        await act(async () => root.render(createElement(Settings)));
+        if (!host.querySelector('.api-preset-trigger')) await act(async () => host.querySelector<HTMLButtonElement>('section[data-guide="api"] button')!.click());
+        const stations = [...host.querySelectorAll('summary')].find(el => el.textContent?.includes('站点与模型'))!;
+        await act(async () => stations.click());
+        await click('批量改名');
+        editApiText(host.querySelector<HTMLInputElement>('[aria-label="站名 1"]')!, '备用站');
+        await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="批量修改站名"] button:last-child:not([aria-label])')!.click());
+        expect(os.savePresets).toHaveBeenCalledWith([{ ...source, stationName: '备用站' }], { previous: os.apiPresets });
+        await click('管理模型');
+        await click('拉取模型列表');
+        expect(provider.fetchLlm).toHaveBeenCalledWith(source.config.baseUrl + '/models', expect.objectContaining({ __sullySettingsModelBase: source.config.baseUrl }));
+        await act(async () => host.querySelector<HTMLButtonElement>('[role="dialog"] button[aria-label="关闭"]')!.click());
+        await click('管理模型');
+        await act(async () => complete(new Response(JSON.stringify({data:[{id:'stale-model'}]}), { headers: { 'Content-Type': 'application/json' } })));
+        expect(host.textContent).not.toContain('stale-model');
+        expect(host.textContent).toContain('拉取模型列表');
     } finally {
         await act(async () => root.unmount());
         host.remove();

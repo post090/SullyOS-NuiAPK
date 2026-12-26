@@ -29,7 +29,7 @@ async function replay() {
 }
 it('重开旧存档可以查看结算再补发，只写入原角色聊天且不重新生成',async()=>{
     const save=vi.spyOn(DB,'saveMessage');
-    await replay();await button('查看结算 · 发送到聊天');await button('发送到聊天');
+    await replay();await button('查看并发送结算卡片');await button('发送到聊天');
     expect(save).toHaveBeenCalledOnce();
     await act(async()=>{await save.mock.results[0].value;});
     expect(save.mock.calls[0][0]).toMatchObject({charId:'guide-char',role:'system',type:'score_card',metadata:{scoreCard:{type:'guidebook_card',title:'旧存档结局',initialAffinity:20,finalAffinity:35}}});
@@ -39,7 +39,7 @@ it('重开旧存档可以查看结算再补发，只写入原角色聊天且不�
 it('角色已删除的存档仍可回顾，补发不会误发给其他角色',async()=>{
     state.characters=[];
     const save=vi.spyOn(DB,'saveMessage');
-    await replay();await button('查看结算 · 发送到聊天');
+    await replay();await button('查看并发送结算卡片');
     expect(save).not.toHaveBeenCalled();
     expect(state.addToast).toHaveBeenCalledWith(expect.stringContaining('角色已不存在'),'error');
 });

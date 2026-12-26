@@ -24,7 +24,7 @@ export function KanataTitleEditor({ ownerId, unlocked = true, earnedTitles = [] 
         finally { setSaving(false); }
     };
     if (!sarNpcContentEnabled()) return null;
-    if (!unlocked) return <div className="sar-title-editor"><p>彼方称号 · 与艾文的二星回忆后开放</p></div>;
+    if (!unlocked) return <div className="sar-title-editor"><p>彼方称号&ensp;与艾文的二星回忆后开放</p></div>;
     return <div ref={root} className="sar-title-editor">
         {!editing ? <button type="button" aria-label="修改彼方称号" onClick={() => { setDraft(title); setError(''); setEditing(true); }}><span>彼方称号<strong>{title || '还没有称号'}</strong></span><PencilSimple size={16}/></button>
             : <form onSubmit={save} onKeyDown={event => { if (event.key === 'Escape') { event.stopPropagation(); setEditing(false); } }}>

@@ -5,6 +5,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import ApiSlotEditor from '../components/settings/ApiSlotEditor';
 import { slotFromPreset } from './apiSlots';
+import CharApiHubModal from '../components/chat/CharApiHubModal';
 import CharacterApiPanel from '../components/character/CharacterApiPanel';
 import { handleLocalBack } from '../utils/localBackHandlers';
 import type { CharacterProfile, DialogueApiConfig } from '../types';
@@ -18,6 +19,7 @@ const os = vi.hoisted(() => ({
   availableModels: ['global-model', 'another-model'],
   characters: [] as CharacterProfile[],
   memoryPalaceConfig: { lightLLM: { baseUrl: '', apiKey: '', model: '' } },
+  updateCharacter: vi.fn(),
   addApiPreset: vi.fn(),
   updateApiPreset: vi.fn(),
   removeApiPreset: vi.fn(),
@@ -55,6 +57,7 @@ beforeEach(async () => {
   root = createRoot(host);
   onChange.mockClear();
   os.updateApiPreset.mockClear();
+  os.updateCharacter.mockReset();
   os.addToast.mockClear();
   await render();
 });
@@ -67,7 +70,7 @@ afterEach(() => {
 
 describe('CharacterApiPanel 所见即所得自动保存与预设 ID 引用', () => {
   it('点选分组预设立即按 presetId 引用保存，并支持一键恢复跟随设置', async () => {
-    expect(host.textContent).toContain('目前跟随设置中的 API：global.test · global-model');
+    expect(host.textContent).toContain('目前跟随设置中的 API：global.test　global-model');
     await click('为角色使用独立 API');
     await act(async () => (host.querySelector('.api-preset-trigger') as HTMLButtonElement).click());
     await act(async () => (host.querySelector('button[aria-label="分组"]') as HTMLButtonElement).click());
@@ -84,10 +87,35 @@ describe('CharacterApiPanel 所见即所得自动保存与预设 ID 引用', () 
 
     const updatedChar = { ...char, dialogueApi: savedSlot };
     await render(updatedChar);
-    expect(host.textContent).toContain('预设「写作预设」 · b.test · model-b');
+    expect(host.textContent).toContain('预设「写作预设」　b.test　model-b');
 
     await click('跟随设置中的 API');
     expect(onChange).toHaveBeenLastCalledWith(undefined);
+  });
+
+  it('聊天与求职共用独立面板，切换预设只更新选中的用途', async () => {
+    const onClose = vi.fn();
+    await act(async () => root.render(React.createElement(CharApiHubModal, { char, onClose })));
+    const open = async (title: string) => {
+      const button = [...host.querySelectorAll('button[aria-expanded]')].find(b => b.textContent?.includes(title)) as HTMLButtonElement;
+      await act(async () => button.click());
+    };
+    expect(os.updateCharacter).not.toHaveBeenCalled();
+    await open('上岸计划对话');
+    await click('写作预设');
+    const [id, patch] = os.updateCharacter.mock.calls[0];
+    expect(id).toBe(char.id);
+    expect(Object.keys(patch)).toEqual(['jobHuntApiOverride']);
+    expect(patch.jobHuntApiOverride).toMatchObject({ presetId: 'b', model: 'model-b', presetFp: expect.any(String) });
+    await open('聊天与主动消息');
+    os.updateCharacter.mockRejectedValueOnce(new Error('disk'));
+    await click('日常预设');
+    expect(host.textContent).toContain('保存失败');
+    expect(os.updateCharacter).toHaveBeenLastCalledWith(char.id, {
+      dialogueApi: expect.objectContaining({ presetId: 'a', presetFp: expect.any(String) }), chatApiOverride: undefined,
+    }, { dialogueApi: undefined });
+    expect(onClose).not.toHaveBeenCalled();
+    expect(host.textContent).not.toContain('API 配置已保存');
   });
 
   it('已绑定预设直接显示字段，切换 Anthropic 原生原地同步预设并测试连接', async () => {
@@ -188,6 +216,39 @@ it('主对话没有预设时仅显示新建入口，点击直达创建表单', a
   expect(host.querySelector('[data-api-preset-editor] [data-api-field="base-url"]')).not.toBeNull();
   expect(onChange).not.toHaveBeenCalled();
  } finally { os.apiPresets = saved; }
+});
+
+it('异步写入失败保留输入，原样重试并等保存成功才提示', async () => {
+  const write = vi.fn().mockRejectedValueOnce(new Error('private-example'));
+  let finish!: () => void;
+  write.mockImplementationOnce(() => new Promise<void>(resolve => { finish = resolve; }));
+  await act(async () => root.render(React.createElement(ApiSlotEditor, { slotName: '角色独立', value: os.apiConfig, onCommit: write })));
+  applyApiSecret(host.querySelector('[data-api-secret]')!, 'retry-key');
+  await act(async () => {});
+  expect(host.textContent).not.toContain('已自动保存');
+  expect(host.querySelector('[role="alert"]')?.textContent).toContain('保存失败');
+  expect(host.textContent).not.toContain('private-example');
+  await click('重试保存');
+  expect(write.mock.calls[1][0]).toEqual(write.mock.calls[0][0]);
+  expect(host.textContent).not.toContain('已自动保存');
+  await act(async () => finish());
+  expect(host.textContent).toContain('已自动保存');
+  expect(host.textContent).not.toContain('保存失败');
+});
+
+it('连续修改等待上次提交，不让慢请求覆盖后一次修改', async () => {
+  let fail!: (e: Error) => void;
+  const write = vi.fn().mockImplementationOnce(() => new Promise<void>((_, reject) => { fail = reject; }));
+  await act(async () => root.render(React.createElement(ApiSlotEditor, { slotName: '角色独立', value: os.apiConfig, onCommit: write })));
+  const trigger = () => host.querySelector<HTMLElement>('[data-api-secret]')!;
+  applyApiSecret(trigger(), 'first-attempt');
+  applyApiSecret(trigger(), 'second-attempt');
+  expect(write).toHaveBeenCalledTimes(1);
+  await act(async () => fail(new Error('first-failed')));
+  expect(write).toHaveBeenCalledTimes(2);
+  expect(write.mock.calls[1][0].apiKey).toBe('second-attempt');
+  expect(host.textContent).not.toContain('保存失败');
+  expect(host.textContent).toContain('已自动保存');
 });
 
 it('独立配置明确应用密钥时提交一次', async () => {

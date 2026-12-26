@@ -175,7 +175,7 @@ export default function AmsgReproductionPanel({ apiConfig, apiPresets }: { apiCo
       {!!current.messages?.length && <details className="text-xs text-slate-500"><summary className="cursor-pointer py-1">收到的测试消息（{current.messages.length} 段）</summary>{current.messages.map(message => <p className="mt-2 whitespace-pre-wrap text-slate-700" key={message.messageId}>{message.text}</p>)}</details>}
       <details className="text-xs text-slate-400"><summary className="cursor-pointer py-1">报告里有什么</summary>
         <p className="mt-2">报告包含设备环境、测试用的模型、测试消息和每一步的记录，不含 API Key、完整订阅地址或平时的聊天内容。云端记录保留 7 天，本机保留最近 10 次。「已请求系统弹通知」不代表系统真的弹了，以你看到的为准。</p>
-        <p className="mt-2 break-all">{current.api.host} · {current.api.model}<br />测试编号：{current.runId}</p>
+        <p className="mt-2 break-all">{current.api.host}&ensp;{current.api.model}<br />测试编号：{current.runId}</p>
       </details>
     </div>}
   </section>;

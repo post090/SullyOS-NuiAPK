@@ -182,7 +182,7 @@ describe('CompanionHome touch request boundaries', () => {
     expect(otomeSource).toContain("testId: 'companion-otome-date-button'");
     expect(otomeSource).toContain('className="otome-day-progress"');
     expect(otomeSource).toContain('className="otome-episode-ribbon pointer-events-auto" onClick={openCharacterSchedule}');
-    expect(otomeSource).toContain('当前行程 ·');
+    expect(otomeSource).toContain('当前行程&ensp;');
     expect(otomeSource).not.toContain("id: AppID.Schedule, label: '日程'");
     expect(otomeSource).not.toContain("{ id: AppID.SpecialMoments, label: '日程'");
     expect(otomeSource).toContain("{ key: AppID.SpecialMoments, label: '时光'");
@@ -212,7 +212,7 @@ describe('CompanionHome touch request boundaries', () => {
     expect(source).toContain('<CatCompanionChrome');
     expect(source).toContain("frameStyle === 'otome' || frameStyle === 'cat' || frameStyle === 'magazine' || frameStyle === 'archive' || frameStyle === 'idol'");
     expect(catSource).toContain('NIGHT COMPANION');
-    expect(catSource).toContain('CURRENT ROUTE · 当前行程');
+    expect(catSource).toContain('CURRENT ROUTE&ensp;当前行程');
     expect(catSource).toContain('onClick={openCharacterSchedule}');
     expect(catSource).toContain("id: AppID.Date, label: '见面'");
     expect(catSource).toContain("id: 'wardrobe'");
@@ -284,7 +284,7 @@ describe('CompanionHome touch request boundaries', () => {
     expect(cardbookSource).toContain('data-testid="companion-cardbook-chrome"');
     expect(cardbookSource).toContain('LUMINA CARD ARCHIVE');
     expect(cardbookSource).toContain("testId: 'companion-cardbook-wardrobe-button'");
-    expect(cardbookSource).toContain('今日卡面 · CURRENT ROUTE');
+    expect(cardbookSource).toContain('今日卡面&ensp;CURRENT ROUTE');
     expect(cardbookCss).toContain('.cardbook-tools');
     expect(cardbookCss).toContain('.cardbook-dock .is-primary');
     expect(frameSource).toContain("name: '星愿卡册'");

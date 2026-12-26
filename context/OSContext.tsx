@@ -1,6 +1,6 @@
 import { getRestorableActiveApp, getRestorableActiveCharacterId, getRestorableSuspendedCall, patchRuntimeSnapshot } from '../utils/runtime/runtimeState';
 import { recoverNativeChatJobs } from '../utils/runtime/recovery';
-import { getNativeLaunchRoute, getPersistentNativeRuntimeUserEnabled, isNativeRuntimePlatform, startPersistentNativeRuntime } from '../utils/runtime/nativeRuntime';
+import { getNativeLaunchRoute, getPersistentNativeRuntimeUserEnabled, isNativeRuntimePlatform, setPersistentNativeRuntimeUserEnabled } from '../utils/runtime/nativeRuntime';
 import { notifyRoleEvent } from '../utils/runtime/roleEventNotification';
 import { bankMediaRow } from '../utils/bank/cafeBackupMedia';
 import { isPlainBackupMessage } from '../utils/backupMessageRows';
@@ -90,7 +90,7 @@ import { AMSG2_TOOL_NAMES, buildAmsg2Tools, createAmsg2ToolSession, executeAmsg2
 import { buildLimitsBrief, resolveAmsgLimits } from '../utils/amsgLimits';
 import { reportDatabaseFailure } from '../utils/databaseHealth';
 import type { AvatarTouchRecord } from '../utils/avatarTouch';
-import { clampClaudeTemperature, isSamplingParamError, modelRejectsSamplingParams, stripSamplingParams } from '../utils/samplingParamCompat';
+import { clampClaudeTemperature, modelRejectsSamplingParams, stripSamplingParams } from '../utils/samplingParamCompat';
 import { buildMalformedImageDiagnostics, extractImagesInPlace, deepCloneForExport, stripBackupImages, parseImageDataUrlForBackup, type BackupObjectPath, type MalformedBackupImageDiagnostic } from '../utils/backupExport';
 import { isBlobRef, getBlobForRef, restoreBlobRef, migrateDataUrlToRef, migrateAppearancePresetBlobRefs, migrateThemeWidgetImages, stripInlineThemeWidgetImages, resolveBlobRefsDeep, resolveRefToDataUrl, BLOBREF_PREFIX, invalidateBlobRefUrlCache } from '../utils/blobRef';
 import { resolveBlobRefsInRequestBody } from '../utils/apiBlobRefs';
@@ -165,7 +165,11 @@ import { collectContractAppearance, collectAppearance, collectSpecialHome, colle
 import { parseSparkRetention, readSparkRetention, saveSparkRetention, SPARK_RETENTION_KEY } from '../utils/sparkRetention';
 import { mergeApiConfigUpdate, normalizeApiBaseUrl, normalizeApiConfig, normalizeApiCredential, normalizeApiModel, normalizeApiPreset, normalizeDialogueSlot } from '../utils/apiConfigNormalize';
 import { autoBindUniquePreset, bumpApiConfigVersion, slotFromPreset } from '../utils/apiSlots';
-import { autoBindLegacyStorageSlotsOnce, claimEmotionApiMigration, isSlotActivelyBoundToPreset, refreshPresetSnapshotsEverywhere } from '../utils/apiSlotSync';
+import { restoreStationNames } from '../utils/apiStations';
+import { resolveDialogueApi } from '../utils/characterApi';
+import { settingsMatch, SettingsChanged } from '../utils/settingsEdit';
+import { canContinueUpload, mergeBackupPreferences, sameBackupDestination } from '../utils/backupDestination';
+import { autoBindLegacyStorageSlotsOnce, claimEmotionApiMigration, projectCharacterApiBindings, projectPresetBindings, refreshPresetSnapshotsEverywhere, savePresetSettings } from '../utils/apiSlotSync';
 import { fetchLlm } from '../utils/anthropicApi';
 import { withProxyRelay } from '../utils/proxyRelay';
 import { androidModelHttp, useAndroidModelHttp } from '../utils/androidModelHttp';
@@ -218,7 +222,6 @@ import { DEFAULT_ELEVENLABS_MODEL } from '../utils/elevenLabsModels';
 import { LocalNotifications } from '@capacitor/local-notifications';
 import { Capacitor } from '@capacitor/core';
 import { App as CapApp } from '@capacitor/app';
-import { nativeFetch } from '../utils/nativeFetch';
 import { localNotificationTarget } from '../utils/taskReminderScheduler';
 import { formatBytes, formatBackupTimestamp } from '../utils/format';
 import { isEmotionEvalSkipped } from '../utils/devDebug';
@@ -469,7 +472,8 @@ export type ResetSystemResult =
   | { status: 'failed' };
 
 /** API 预设的附加信息：label = 站点视图模型别名（fork），group = 预设分组（上游）。 */
-type ApiPresetMetaInput = { label?: string; group?: string };
+type StationEdit = { previous: ApiPreset[]; connection?: Pick<APIConfig, 'baseUrl' | 'apiKey'> };
+type ApiPresetMetaInput = { label?: string; group?: string; stationName?: string; activate?: boolean };
 
 interface OSContextType {
   activeApp: AppID;
@@ -490,7 +494,7 @@ interface OSContextType {
   activeCharacterId: string;
   addCharacter: () => Promise<CharacterProfile>;
   /** 返回的 promise 在写库完成后 resolve、写库失败时 reject。接住失败就自己提示；没接住时全局只弹一句「角色资料保存失败」。 */
-  updateCharacter: (id: string, updates: Partial<CharacterProfile> | ((prev: CharacterProfile) => Partial<CharacterProfile>)) => Promise<void>;
+  updateCharacter: (id: string, updates: Partial<CharacterProfile> | ((prev: CharacterProfile) => Partial<CharacterProfile>), expectedSettings?: Partial<CharacterProfile>) => Promise<void>;
   saveLive2DAction: (charId: string, assetId: string, action: CompanionCustomAction) => Promise<void>;
   /**
    * 删角色。名下有 amsg2 任务的角色会先 await 云端任务取消 + client_state 清理，
@@ -529,7 +533,7 @@ interface OSContextType {
   // Groups
   groups: GroupProfile[];
   createGroup: (name: string, members: string[], npcs?: GroupNpc[]) => void;
-  updateGroup: (id: string, updates: Partial<GroupProfile>) => Promise<void>;
+  updateGroup: (id: string, updates: Partial<GroupProfile> | ((latest: GroupProfile) => Partial<GroupProfile>)) => Promise<GroupProfile | undefined>;
   deleteGroup: (id: string) => void;
 
   // User Profile
@@ -545,7 +549,7 @@ interface OSContextType {
   apiPresets: ApiPreset[];
   /** opts.label：站点视图的模型别名（fork）；opts.group：预设分组（上游）。 */
   addApiPreset: (name: string, config: APIConfig, opts?: ApiPresetMetaInput | string) => ApiPreset;
-  savePresets: (presets: ApiPreset[]) => void; // 批量覆写（站点视图的增删改用）
+  savePresets: (presets: ApiPreset[], edit?: StationEdit) => void;
   updateApiPreset: (id: string, name: string, config: APIConfig, opts?: ApiPresetMetaInput | string) => void;
   removeApiPreset: (id: string) => void;
 
@@ -1121,6 +1125,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
       try { const s = localStorage.getItem('os_cloud_backup_config'); return s ? { ...defaultCloudBackupConfig, ...JSON.parse(s) } : defaultCloudBackupConfig; } catch { return defaultCloudBackupConfig; }
   });
 
+  const cloudBackupConfigRef = useRef(cloudBackupConfig);
   const scheduledDeliveryInFlightRef = useRef(false);
   const interceptorsInitialized = useRef(false);
   
@@ -1223,7 +1228,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
   useEffect(() => {
     if (!isNativeRuntimePlatform()) return;
     if (getPersistentNativeRuntimeUserEnabled()) {
-      startPersistentNativeRuntime().catch(err => {
+      setPersistentNativeRuntimeUserEnabled(true, { startup: true }).catch(err => {
         console.warn('[NativeRuntime] persistent service start failed:', err);
       });
     }
@@ -1479,13 +1484,6 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
       if (interceptorsInitialized.current) return;
       interceptorsInitialized.current = true;
 
-      // host 级 native 缓存：某 host 在原生平台被 CORS 拦过一次后，记住它，
-      // 后续该 host 的 /chat/completions 直接走 nativeFetch，跳过 WebView 试探，
-      // 省掉"WebView 失败 + native 重试"的双倍延迟。流式预览在该 host 上不工作
-      // （CapacitorHttp 不支持 SSE），但本来就 CORS 拦了，流式也用不了——零损失。
-      // 暴露重置入口给设置页，万一中转修了 CORS 可以手动清缓存切回 WebView。
-      const corsBlockedHosts = new Set<string>();
-      (window as any).__sullyResetCorsBlockedHosts = () => corsBlockedHosts.clear();
       // 把主动消息 2.0 的 Worker 地址同步一份只读快照给诊断归属层（不存任何密钥）。
       const syncAmsgDiagnosticUrl = () => {
           void ActiveMsgStore.getGlobalConfig()
@@ -1561,8 +1559,8 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           let sendArgs: [RequestInfo | URL, RequestInit?] = args;
           // 透明流式升级状态（utils/streamUpgrade.ts）：请求侧改写 → 响应侧拼回 JSON
           let streamUpgraded = false;
-          let bodyBeforeStreamUpgrade: string | null = null;
-          if (urlStr.includes('/chat/completions')) {
+          const isChatCompletion = isChatCompletionUrl(urlStr);
+          if (isChatCompletion) {
               const rawBody = (config as RequestInit | undefined)?.body;
               if (typeof rawBody === 'string') {
                   try {
@@ -1588,40 +1586,6 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                       if (body !== rawBody) sendArgs = [resource, { ...(config as RequestInit), body }];
                 } catch { /* 非 JSON body：原样放行 */ }
             }
-          }
-
-          // host 级 native 缓存命中：已知被 CORS 拦的 host 直接走 native，不试 WebView。
-          // 用经过采样参数摘除（但不流式升级——native 不支持流式）的 sendArgs。
-          // 缓存命中的 host 本来就走不了流式（CORS 拦了），所以去掉 streamUpgraded 的 body 改写。
-          let isNativePlatform = false;
-          try { isNativePlatform = Capacitor.isNativePlatform(); } catch { /* 非 capacitor 环境 */ }
-          if (isNativePlatform && urlStr.includes('/chat/completions')) {
-              let host = '';
-              try { host = new URL(urlStr).host; } catch { /* 非标准 URL 兜底 */ }
-              if (host && corsBlockedHosts.has(host)) {
-                  try {
-                      const response = await nativeFetch(urlStr, sendArgs[1] as RequestInit || {});
-                      try {
-                          const meta = (config as any)?.__sullyMeta;
-                          const body = (sendArgs[1] as any)?.body;
-                          const status = response.status;
-                          const ok = response.ok;
-                          const usageClone = response.clone();
-                          usageClone.text().then((t) => {
-                              const durationMs = Date.now() - fetchStartedAt;
-                              let parsed: any = undefined;
-                              try { parsed = JSON.parse(t); } catch { /* SSE 兜底 */ }
-                              recordApiCall({ url: urlStr, body, status, ok, response: parsed, responseText: parsed === undefined ? t : undefined, meta, durationMs });
-                          }).catch(() => recordApiCall({ url: urlStr, body, status, ok, meta, durationMs: Date.now() - fetchStartedAt }));
-                      } catch { /* clone 失败就跳过记录 */ }
-                      return response;
-                  } catch (nativeErr: any) {
-                      // native 也失败了——host 可能挂了，清掉缓存让下次重新试 WebView
-                      corsBlockedHosts.delete(host);
-                      console.warn('🔁 [NativeCache] 缓存命中但 native 也失败，清除 host 缓存回退 WebView', { host, error: nativeErr?.message });
-                      // 落到下面的 originalFetch 路径继续尝试
-                  }
-              }
 
               // 图片令牌不出门：`blobref:` 是本机存储形态，发出去对面只会看到一串读不懂的
               // 字符，然后说「我没看到图片」——不报错也不破图，最难查（详见 utils/apiBlobRefs.ts）。
@@ -1636,7 +1600,6 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           // 用户手动开启的「本次发送统计」：只抢占下一条请求，并在真正发出前立即自动关闭。
           // 取兼容层处理后的 sendArgs，展示内容与本次实际提交给服务端的请求体一致。
           let apiRequestCaptureId: string | null = null;
-          const isChatCompletion = isChatCompletionUrl(urlStr);
           if (isChatCompletion) {
               const captureMeta = (sendArgs[1] as any)?.__sullyMeta || ambientMetaAtStart;
               apiRequestCaptureId = captureApiRequestOnce({ url: urlStr, body: (sendArgs[1] as any)?.body, meta: captureMeta });
@@ -1664,33 +1627,6 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                   streamUpgraded,
               };
 
-              // 兜底：模型没被上面清单覆盖但仍拒收采样参数时，读 400 报文自愈——摘掉后重试一次。
-              if (!response.ok && response.status === 400 && urlStr.includes('/chat/completions')) {
-                  const sentBody = (sendArgs[1] as RequestInit | undefined)?.body;
-                  if (typeof sentBody === 'string') {
-                      let errText = '';
-                      try { errText = await response.clone().text(); } catch { /* 读不出就算了 */ }
-                      if (isSamplingParamError(errText)) {
-                          try {
-                              const parsed = JSON.parse(sentBody);
-                              if (stripSamplingParams(parsed)) {
-                                  sendArgs = [resource, { ...(sendArgs[1] as RequestInit), body: JSON.stringify(parsed) }];
-                                  try { (window as any).__sullyRetryNotifier?.('采样参数被模型拒收，已自动摘除重试'); } catch { /* notifier 异常不影响自愈 */ }
-                                  response = await originalFetch(...sendArgs);
-                              }
-                          } catch { /* 解析失败：保留原始 400 响应 */ }
-                      }
-                  }
-              }
-
-              // 流式升级自愈：个别中转对 stream/stream_options 直接 4xx → 用升级前的
-              // 原 body 重发一次，行为退回旧版（升级只能赚不能赔）。
-              if (streamUpgraded && !response.ok && (response.status === 400 || response.status === 422) && bodyBeforeStreamUpgrade) {
-                  console.warn('🔁 [StreamUpgrade] 中转拒绝流式升级(HTTP ' + response.status + ')，回退原请求重发');
-                  try { (window as any).__sullyRetryNotifier?.('中转不支持流式升级，已回退原请求重试'); } catch { /* notifier 异常不影响自愈 */ }
-                  response = await originalFetch(resource, { ...(config as RequestInit), body: bodyBeforeStreamUpgrade });
-                  streamUpgraded = false;
-              }
               // 流式升级的响应归一化：SSE 攒齐拼回标准 chat.completion JSON——
               // 调用方（safeResponseJson / res.json() 均可）拿到与升级前等价的响应。
               if (streamUpgraded && response.ok) {
@@ -1931,51 +1867,11 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
               // 网络断开时无法判断服务端是否已经执行了写操作。
               const isNetworkErr0 = err?.name === 'TypeError' || /Failed to fetch|Load failed|NetworkError/i.test(err?.message || '');
               if (isNetworkErr0 && !requestSignal?.aborted && (method === 'GET' || method === 'HEAD') && !isChatCompletion) {
-                  console.warn('🔁 [ColdStartRetry] 裸 fetch 网络失败，短延迟后补一枪', { url: urlStr.slice(0, 80), error: err?.message });
                   await new Promise(r => setTimeout(r, 1200));
                   try {
                       return await originalFetch(...sendArgs);
                   } catch (retryErr) {
-                      // 补枪也失败：落到下面的 native fallback / 常规错误处理（用重试后的错误）
                       err = retryErr;
-                  }
-              }
-              // 网络层失败兜底：APK/原生平台走 WebView fetch 受 CORS 约束，部分中转没配
-              // CORS 头会被浏览器 block 成 "Failed to fetch"（TypeError）。这里在原生平台
-              // 上自动 fallback 到 CapacitorHttp（系统 HTTP 栈，无 CORS），整包响应一次拿回。
-              // 流式预览在这种情况下不工作（CapacitorHttp 不支持 SSE），但能拿到完整回复，
-              // 比"两次报错 + 等一会儿正常"体验好太多。
-              const isNativePlatform = (() => { try { return Capacitor.isNativePlatform(); } catch { return false; } })();
-              const isNetworkError = err?.name === 'TypeError' || /Failed to fetch|Load failed|NetworkError/i.test(err?.message || '');
-              if (isNativePlatform && isNetworkError && urlStr.includes('/chat/completions')) {
-                  try {
-                      const fallbackStartedAt = Date.now();
-                      const response = await nativeFetch(urlStr, sendArgs[1] as RequestInit || {});
-                      // fallback 成功 → 记住这个 host，后续直接走 native 不再试 WebView
-                      try { const h = new URL(urlStr).host; if (h) { corsBlockedHosts.add(h); console.warn(`🔁 [NativeCache] 已记住 host ${h} 走 native（WebView CORS 受限）`); } } catch { /* 非标准 URL */ }
-                      console.warn('🔁 [NativeFallback] WebView fetch 失败，已切换原生网络栈重试成功', { originalError: err?.message, durationMs: Date.now() - fallbackStartedAt });
-                      try { (window as any).__sullyRetryNotifier?.('WebView 网络受限，已自动切换原生网络栈重试'); } catch { /* notifier 异常不影响主流程 */ }
-                      // 走 patchedFetch 后续的响应归一化（stream 升级拼回 / API 调用记录 / 错误日志）
-                      // —— 但这里 response 已经是 nativeFetch 返回的整包 Response，streamUpgraded
-                      // 等改写都不适用（nativeFetch 用的是原始 body，没经过 stream 升级）。直接返回。
-                      if (urlStr.includes('/chat/completions')) {
-                          const meta = (config as any)?.__sullyMeta;
-                          const body = (sendArgs[1] as any)?.body;
-                          const status = response.status;
-                          const ok = response.ok;
-                          try {
-                              const usageClone = response.clone();
-                              usageClone.text().then((t) => {
-                                  const durationMs = Date.now() - fetchStartedAt;
-                                  let parsed: any = undefined;
-                                  try { parsed = JSON.parse(t); } catch { /* SSE 兜底 */ }
-                                  recordApiCall({ url: urlStr, body, status, ok, response: parsed, responseText: parsed === undefined ? t : undefined, meta, durationMs });
-                              }).catch(() => recordApiCall({ url: urlStr, body, status, ok, meta, durationMs: Date.now() - fetchStartedAt }));
-                          } catch { /* clone 失败就跳过记录 */ }
-                      }
-                      return response;
-                  } catch (fallbackErr) {
-                      console.warn('🔁 [NativeFallback] 原生栈重试也失败', fallbackErr);
                   }
               }
               // Network Failure
@@ -2312,9 +2208,11 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
         let loadedPresetsForInit: ApiPreset[] = [];
         if (savedPresets) {
             try {
-                loadedPresetsForInit = (JSON.parse(savedPresets) as ApiPreset[]).map(normalizeApiPreset);
+                const restored = restoreStationNames((JSON.parse(savedPresets) as ApiPreset[]).map(normalizeApiPreset));
+                loadedPresetsForInit = restored.presets;
                 setApiPresets(loadedPresetsForInit);
                 localStorage.setItem('os_api_presets', JSON.stringify(loadedPresetsForInit));
+                restored.finish?.();
             } catch (error) {
                 console.error('API 预设读取失败，已按未设置处理', error);
             }
@@ -2396,7 +2294,8 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
         const savedCloudBackupConfig = localStorage.getItem('os_cloud_backup_config');
         if (savedCloudBackupConfig) {
             try {
-                setCloudBackupConfig({ ...defaultCloudBackupConfig, ...JSON.parse(savedCloudBackupConfig) });
+                cloudBackupConfigRef.current = { ...defaultCloudBackupConfig, ...JSON.parse(savedCloudBackupConfig) };
+                setCloudBackupConfig(cloudBackupConfigRef.current);
             } catch (e) {
                 console.error('Failed to load cloud backup config', e);
             }
@@ -3463,9 +3362,8 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           // Determine which API to use
           const pCfg = char.proactiveConfig;
           const useSecondary = pCfg?.useSecondaryApi && pCfg.secondaryApi?.baseUrl;
-          // 副 API > 角色独立主 API（加号菜单「API 配置」）> 全局 apiConfig
-          const charMainApi = char.chatApiOverride?.baseUrl ? char.chatApiOverride : null;
-          const api = useSecondary ? pCfg!.secondaryApi! : (charMainApi || currentApiConfig);
+          const legacy = !char.dialogueApi && char.chatApiOverride?.baseUrl ? char.chatApiOverride : undefined;
+          const api = resolveDialogueApi(currentApiConfig, char, useSecondary ? pCfg.secondaryApi : legacy);
           if (!api.baseUrl) {
               drainQueuedProactive();
               return;
@@ -4483,13 +4381,18 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
       scheduleAmsgLlmCredentialSync(newConfig);
     }
   };
-  const updateRealtimeConfig = (updates: Partial<RealtimeConfig>) => { const newConfig = { ...storedRealtimeConfig, ...updates }; setRealtimeConfig(newConfig); localStorage.setItem('os_realtime_config', JSON.stringify(newConfig)); };
+  const updateRealtimeConfig = (updates: Partial<RealtimeConfig>) => {
+      const newConfig = { ...storedRealtimeConfig, ...updates };
+      localStorage.setItem('os_realtime_config', JSON.stringify(newConfig));
+      setRealtimeConfig(newConfig);
+  };
 
   // Cloud Backup functions
   const updateCloudBackupConfig = (updates: Partial<CloudBackupConfig>) => {
-      const newConfig = { ...cloudBackupConfig, ...updates };
-      setCloudBackupConfig(newConfig);
+      const newConfig = mergeBackupPreferences(cloudBackupConfigRef.current, updates);
       localStorage.setItem('os_cloud_backup_config', JSON.stringify(newConfig));
+      cloudBackupConfigRef.current = newConfig;
+      setCloudBackupConfig(newConfig);
   };
 
   // Backup provider router — picks the right client module based on
@@ -4502,9 +4405,13 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
       return await import('../utils/webdavClient');
   };
 
+  const backupUploading = useRef(false);
   const cloudBackupToWebDAV = async (mode: 'text_only' | 'media_only' | 'full') => {
-      const { uploadBackup, cleanupOldBackups } = await loadBackupProvider();
+      if (backupUploading.current) throw new Error('正在备份，请稍后再试');
+      backupUploading.current = true;
       try {
+          const { uploadBackup, cleanupOldBackups } = await loadBackupProvider();
+          let report = '云端备份完成';
           setSysOperation({ status: 'processing', message: '正在打包备份数据...', progress: 0 });
           // 个人云备份用于换机恢复，必须保留原后台身份和密钥。不能被文件分享的脱敏偏好剥掉。
           // API 密钥同理：云备份是自己换机用的，不受文件导出那个开关影响。
@@ -4513,21 +4420,32 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           setSysOperation({ status: 'processing', message: '正在上传到云端...', progress: 50 });
           const filename = `Sully_Backup_${mode}_${formatBackupTimestamp()}.zip`;
           try {
+              if (!canContinueUpload(cloudBackupConfig, cloudBackupConfigRef.current)) {
+                  throw new Error('备份位置或连接已更改，本次未上传');
+              }
               const result = await uploadBackup(cloudBackupConfig, blob, filename, (pct) => {
                   setSysOperation(prev => ({ ...prev, message: `上传中 ${pct}%...`, progress: 50 + pct * 0.45 }));
               });
               if (!result.ok) throw new Error(result.message);
               markBackupDone();
-              updateCloudBackupConfig({ lastBackupTime: Date.now(), lastBackupSize: blob.size });
+              if (!sameBackupDestination(cloudBackupConfig, cloudBackupConfigRef.current)) {
+                  report = '已备份到原位置，当前设置已保留';
+              } else {
+                  try { updateCloudBackupConfig({ lastBackupTime: Date.now(), lastBackupSize: blob.size }); }
+                  catch { report = '已上传，未能保存上次备份时间'; }
+              }
           } finally {
               await releaseBackupBlob(blob).catch(error => console.warn('[backup] 临时文件清理失败', error));
           }
 
           // Cleanup old backups (keep latest 5)
-          await cleanupOldBackups(cloudBackupConfig, 5).catch(() => {});
+          if (canContinueUpload(cloudBackupConfig, cloudBackupConfigRef.current)) {
+              try { await cleanupOldBackups(cloudBackupConfig, 5); }
+              catch { report = '已上传，旧备份未清理'; }
+          }
 
           setSysOperation({ status: 'idle', message: '', progress: 100 });
-          addToast('云端备份完成', 'success');
+          addToast(report, report === '云端备份完成' ? 'success' : 'info');
           // provider / mode 都是代码里写死的枚举；连接地址、账号、错误原文一概不带。
           trackEvent('上传备份到云端', {
               provider: cloudBackupConfig.provider === 'github' ? 'github' : 'webdav',
@@ -4545,18 +4463,19 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
               result: '失败',
           });
           throw e ?? new Error(errMsg);
+      } finally {
+          backupUploading.current = false;
       }
   };
 
   // ─── 自动全量云备份：App 在前台时到点静默跑一次 full 备份 ───
   // 后台被杀时不会跑（Web 技术限制），下次打开发现超期就补。失败不重试，等下个周期。
-  const autoBackupBusyRef = useRef(false);
   const autoBackupCtxRef = useRef({ cloudBackupConfig, cloudBackupToWebDAV });
   autoBackupCtxRef.current = { cloudBackupConfig, cloudBackupToWebDAV };
   useEffect(() => {
       const check = () => {
           const { cloudBackupConfig: cfg, cloudBackupToWebDAV: run } = autoBackupCtxRef.current;
-          if (autoBackupBusyRef.current) return;
+          if (backupUploading.current) return;
           if (!cfg.enabled || !cfg.autoBackupEnabled) return;
           const ready = cfg.provider === 'github'
               ? !!cfg.githubToken
@@ -4564,8 +4483,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           if (!ready) return;
           const hours = cfg.autoBackupIntervalHours || 24;
           if (Date.now() - (cfg.lastBackupTime || 0) < hours * 3600_000) return;
-          autoBackupBusyRef.current = true;
-          run('full').catch(() => { /* 失败静默，下个周期再试 */ }).finally(() => { autoBackupBusyRef.current = false; });
+          void run('full').catch(() => { /* 失败已在上传入口提示 */ });
       };
       const t0 = window.setTimeout(check, 45_000);       // 启动后缓 45s，别跟冷启动抢资源
       const t = window.setInterval(check, 10 * 60_000);  // 之后每 10 分钟看一眼
@@ -4627,9 +4545,9 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
       rerank: { ...prev.rerank, ...(updates.rerank || {}) },
       featureFlags: { ...prev.featureFlags, ...(updates.featureFlags || {}) },
     });
+    localStorage.setItem('os_memory_palace_config', JSON.stringify(newConfig));
     memoryPalaceConfigRef.current = newConfig;
     setMemoryPalaceConfig(newConfig);
-    localStorage.setItem('os_memory_palace_config', JSON.stringify(newConfig));
     bumpApiConfigVersion();
     if ('lightLLM' in updates && JSON.stringify(prev.lightLLM) !== JSON.stringify(newConfig.lightLLM)) {
       scheduleAmsgLlmCredentialSync();
@@ -4651,19 +4569,59 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
       setAvailableModels(safeModels);
       localStorage.setItem('os_available_models', JSON.stringify(safeModels));
   };
+  const presetRefresh = useRef(Promise.resolve());
+  const refreshPresetBindings = (changes: Map<string, ApiPreset>, notifyWorker: boolean) => {
+    presetRefresh.current = presetRefresh.current.then(async () => {
+      const [snapshots, pet] = await Promise.allSettled([
+        refreshPresetSnapshotsEverywhere(changes),
+        import('../utils/desktopPet/preset').then(m => m.refreshPetPresets(changes)),
+      ]);
+      if (pet.status === 'rejected' || snapshots.status === 'rejected' || snapshots.value.incomplete) {
+        addToast('预设已保存，部分使用位置未能刷新', 'error');
+      }
+      if (snapshots.status === 'fulfilled' && snapshots.value.updatedCurrentCharacters.length) {
+        const refreshed = new Set(snapshots.value.updatedCurrentCharacters.map(actor => actor.id));
+        const currentChanges = new Map([...changes].filter(([, preset]) => apiPresetsRef.current.includes(preset)));
+        setCharacters(current => current.map(actor => refreshed.has(actor.id)
+          ? projectCharacterApiBindings(currentChanges, actor) ?? actor
+          : actor));
+      }
+      if (notifyWorker) scheduleAmsgLlmCredentialSync();
+    });
+  };
+
+  const storePresets = (list: ApiPreset[], changes: Map<string, ApiPreset>, connection?: Partial<APIConfig>) => {
+    const previous = apiPresetsRef.current;
+    const bound = projectPresetBindings(changes, apiConfigRef.current, memoryPalaceConfigRef.current);
+    const api = connection ? mergeApiConfigUpdate(bound.config ?? apiConfigRef.current, connection)
+      : bound.config && normalizeApiConfig(bound.config);
+    const palace = bound.palace && normalizeMemoryPalaceConfig(bound.palace);
+    savePresetSettings(list, api, palace);
+    apiPresetsRef.current = list;
+    setApiPresets(list);
+    if (api) {
+      apiConfigRef.current = api;
+      setApiConfig(api);
+    }
+    if (palace) {
+      memoryPalaceConfigRef.current = palace;
+      setMemoryPalaceConfig(palace);
+    }
+    bumpApiConfigVersion();
+    if (changes.size) refreshPresetBindings(changes, true);
+    else if (connection || previous.length > list.length) scheduleAmsgLlmCredentialSync();
+  };
+
   const addApiPreset = (name: string, config: APIConfig, options?: ApiPresetMetaInput | string): ApiPreset => {
     const meta = typeof options === 'string' ? { group: options } : options;
-    const created = normalizeApiPreset({ id: crypto.randomUUID(), name, config, group: meta?.group?.trim(), label: meta?.label });
+    const created = normalizeApiPreset({ id: crypto.randomUUID(), name, config, group: meta?.group?.trim(), label: meta?.label, stationName: meta?.stationName });
     const nextPresets = [...apiPresetsRef.current, created];
-    apiPresetsRef.current = nextPresets;
-    localStorage.setItem('os_api_presets', JSON.stringify(nextPresets));
-    setApiPresets(nextPresets);
-    bumpApiConfigVersion();
+    storePresets(nextPresets, new Map(), meta?.activate ? slotFromPreset(created) : undefined);
     return created;
   };
   const updateApiPreset = (id: string, name: string, config: APIConfig, options?: ApiPresetMetaInput | string) => {
     const existing = apiPresetsRef.current.find(p => p.id === id);
-    if (!existing) return;
+    if (!existing) throw new Error('预设已删除，请另存为新预设');
     const meta = typeof options === 'string' ? { group: options } : options;
     const targetPreset = normalizeApiPreset({
       ...existing,
@@ -4673,77 +4631,23 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
       label: meta?.label === undefined ? existing.label : meta.label || undefined,
     });
     const nextPresets = apiPresetsRef.current.map(p => (p.id === id ? targetPreset : p));
-    apiPresetsRef.current = nextPresets;
-    localStorage.setItem('os_api_presets', JSON.stringify(nextPresets));
-    setApiPresets(nextPresets);
-
-    const freshSlot = slotFromPreset(targetPreset);
-
-    // 同步刷新全局 apiConfig（主对话、识图、情绪、心象翻译）中引用了该预设的内联快照
-    const prevApi = apiConfigRef.current;
-    let apiChanged = false;
-    let nextApi: APIConfig = { ...prevApi };
-    if (isSlotActivelyBoundToPreset(prevApi, id)) {
-      nextApi = { ...nextApi, ...freshSlot };
-      apiChanged = true;
-    }
-    if (prevApi.visionApi && isSlotActivelyBoundToPreset(prevApi.visionApi, id)) {
-      nextApi = { ...nextApi, visionApi: { ...prevApi.visionApi, ...freshSlot, enabled: prevApi.visionApi.enabled } };
-      apiChanged = true;
-    }
-    if (prevApi.emotionApi && isSlotActivelyBoundToPreset(prevApi.emotionApi, id)) {
-      nextApi = { ...nextApi, emotionApi: freshSlot };
-      apiChanged = true;
-    }
-    for (const key of ['companionDialogueApi', 'companionQuickApi'] as const) {
-      if (prevApi[key] && isSlotActivelyBoundToPreset(prevApi[key], id)) {
-        nextApi[key] = freshSlot;
-        apiChanged = true;
-      }
-    }
-    if (prevApi.thinkingTranslationApi && isSlotActivelyBoundToPreset(prevApi.thinkingTranslationApi, id)) {
-      nextApi = { ...nextApi, thinkingTranslationApi: freshSlot };
-      apiChanged = true;
-    }
-    if (apiChanged) {
-      const normalizedApi = normalizeApiConfig(nextApi);
-      apiConfigRef.current = normalizedApi;
-      localStorage.setItem('os_api_config', JSON.stringify(normalizedApi));
-      setApiConfig(normalizedApi);
-    }
-
-    // 同步刷新记忆宫殿副 API 中引用了该预设的内联快照
-    const prevMp = memoryPalaceConfigRef.current;
-    if (isSlotActivelyBoundToPreset(prevMp.lightLLM, id)) {
-      const nextMp = normalizeMemoryPalaceConfig({ ...prevMp, lightLLM: freshSlot });
-      memoryPalaceConfigRef.current = nextMp;
-      localStorage.setItem('os_memory_palace_config', JSON.stringify(nextMp));
-      setMemoryPalaceConfig(nextMp);
-    }
-
-    bumpApiConfigVersion();
-    void import('../utils/desktopPet/preset').then(m=>m.refreshPetPreset(id, targetPreset.config)).catch(()=>addToast('随行桌宠的预设快照更新失败，请重试','error'));
-    void refreshPresetSnapshotsEverywhere(targetPreset).then(({ updatedCurrentCharacters }) => {
-      if (updatedCurrentCharacters) setCharacters(updatedCurrentCharacters);
-      scheduleAmsgLlmCredentialSync();
-    }).catch(() => {
-      scheduleAmsgLlmCredentialSync();
-    });
+    storePresets(nextPresets, new Map([[id, targetPreset]]));
   };
   const removeApiPreset = (id: string) => {
-    const nextPresets = apiPresetsRef.current.filter(p => p.id !== id);
-    apiPresetsRef.current = nextPresets;
-    localStorage.setItem('os_api_presets', JSON.stringify(nextPresets));
-    setApiPresets(nextPresets);
-    bumpApiConfigVersion();
-    scheduleAmsgLlmCredentialSync();
+    storePresets(apiPresetsRef.current.filter(p => p.id !== id), new Map());
   };
-  const savePresets = (presets: ApiPreset[]) => {
-    const normalized = presets.map(normalizeApiPreset);
-    apiPresetsRef.current = normalized;
-    setApiPresets(normalized);
-    localStorage.setItem('os_api_presets', JSON.stringify(normalized));
-    bumpApiConfigVersion();
+  const savePresets = (presets: ApiPreset[], edit?: StationEdit) => {
+    if (edit && edit.previous !== apiPresetsRef.current) throw new Error('预设已变化，请重新打开站点');
+    const changed = new Map<string, ApiPreset>();
+    const previous = new Map(apiPresetsRef.current.map(preset => [preset.id, preset]));
+    const list = presets.map(preset => {
+      const original = previous.get(preset.id);
+      if (original === preset) return original;
+      const next = normalizeApiPreset(preset);
+      if (edit && original && (original.name !== preset.name || original.config !== preset.config)) changed.set(next.id, next);
+      return next;
+    });
+    storePresets(list, changed, edit?.connection);
   };
   const addCharacter = async () => {
     const name = DEFAULT_CHARACTER_NAME;
@@ -4769,7 +4673,16 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
     await DB.saveCharacter(newChar);
     return newChar;
   };
-  const updateCharacter = (id: string, updates: Partial<CharacterProfile> | ((prev: CharacterProfile) => Partial<CharacterProfile>)): Promise<void> => {
+  const updateCharacter = (id: string, updates: Partial<CharacterProfile> | ((prev: CharacterProfile) => Partial<CharacterProfile>), expectedSettings?: Partial<CharacterProfile>): Promise<void> => {
+    if (expectedSettings && typeof updates !== 'function') {
+      return DB.patchCharacter(id, fresh => settingsMatch(fresh, expectedSettings) ? { ...fresh, ...updates } : null)
+        .then(saved => {
+          if (!saved) throw new SettingsChanged('角色设置');
+          setCharacters(prev => prev.map(c => c.id === id ? { ...c, ...updates } : c));
+          markAmsgStateDirty({ char: saved, userProfile, groups: groupsRef.current, realtimeConfig });
+          if ('dialogueApi' in updates) syncAmsgLlmCredentials({ ...apiConfigRef.current });
+        });
+    }
     // 合并后的角色只能在 setState 的更新函数里拿到，而它可能排到下次渲染才执行；写库的 promise 由它交出来。
     const saved = deferred<void>();
     if (typeof updates !== 'function' && Object.keys(updates).some(key => ['chatAppearance','chatFineTune','bubbleStyle','chatBackground','chromeCustomCss','chatSound','chatSoundBound','chatDecorationCssIsolated'].includes(key))) stopBeautyUsage('chat:' + id);
@@ -5013,22 +4926,18 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
       markGroupMembersDirty(newGroup.members, [...groups, newGroup]);
   };
 
-  const updateGroup = async (id: string, updates: Partial<GroupProfile>) => {
-      // 先更新内存中的 groups（列表渲染、再次进群都读这里），再持久化到 DB。
-      // 不更新 context 会导致改了群头像/群名退出后又读回旧值（恢复默认）。
-      setGroups(prev => prev.map(g => g.id === id ? { ...g, ...updates } : g));
-      // 持久化对象基于当前已提交的 groups 合成，不在 setGroups 的 updater 里捕获——
-      // React 不保证 updater 同步执行（eager 求值只是优化），旧写法会时而拿到旧值、
-      // 时而整个跳过 saveGroup，表现为"内存已更新、退出重进设置丢失"。
-      const base = groups.find(g => g.id === id);
-      if (!base) return;
-      const nextGroup = { ...base, ...updates };
-      await DB.saveGroup(nextGroup);
+  const updateGroup: OSContextType['updateGroup'] = async (id, updates) => {
+      const before = groupsRef.current.find(g => g.id === id);
+      // 底稿取库里最新那份：调用方可能等过一次模型请求，期间群改了名、换了成员或已经解散。
+      const updated = await DB.updateGroup(id, updates);
+      if (!updated) return undefined;
+      setGroups(prev => prev.map(g => g.id === id ? updated : g));
       // 老成员也要打脏：被移出群的角色，他那份快照里的群名单同样得把这个群去掉。
       markGroupMembersDirty(
-          [...base.members, ...nextGroup.members],
-          groups.map(g => g.id === id ? nextGroup : g),
+          [...(before?.members ?? []), ...updated.members],
+          groupsRef.current.map(g => g.id === id ? updated : g),
       );
+      return updated;
   };
 
   const deleteGroup = async (id: string) => {

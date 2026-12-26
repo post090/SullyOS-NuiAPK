@@ -14,7 +14,7 @@ const LuckinHelpModal: React.FC<{ open: boolean; onClose: () => void }> = ({ ope
                     <div className="flex items-center gap-2">
                         <span className="text-xl">🦌</span>
                         <div>
-                            <div className="text-[13px] font-bold text-white">瑞一杯 · 怎么用</div>
+                            <div className="text-[13px] font-bold text-white">瑞一杯&ensp;怎么用</div>
                             <div className="text-[9px] text-white/70">跟麦当劳不太一样, 花 30 秒看下</div>
                         </div>
                     </div>

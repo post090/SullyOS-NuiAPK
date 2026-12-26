@@ -180,6 +180,22 @@ describe('manual story archive', () => {
  });
 });
 
+it('only saves the edited fields over a concurrent story update', async () => {
+    await DB.saveStoryTheater({ ...entry, title: '在另一台设备改名', updatedAt: entry.updatedAt + 10 });
+    const saved = await saveStoryTheaterPreservingArchives({ ...entry, premise: '再等一班车', omitSamplingParams: true }, entry);
+    expect(saved).toMatchObject({ title: '在另一台设备改名', premise: '再等一班车', omitSamplingParams: true, updatedAt: entry.updatedAt + 10 });
+    await expect(saveStoryTheaterPreservingArchives({ ...entry, title: '旧草稿', premise: '未保存' }, entry)).rejects.toThrow('已在别处修改');
+    expect((await DB.getStoryTheaters()).find(e => e.id === entry.id)?.premise).toBe('再等一班车');
+});
+
+it('a deleted story and a changed memory mode cannot be overwritten by a stale editor', async () => {
+    await DB.saveStoryTheater({ ...entry, writesToCharacterMemory: true });
+    await expect(saveStoryTheaterPreservingArchives({ ...entry, premise: '草稿' }, entry)).rejects.toThrow('记忆方式');
+    await DB.deleteStoryTheater(entry.id);
+    await expect(saveStoryTheaterPreservingArchives({ ...entry, premise: '旧预设' }, entry)).rejects.toThrow('删除');
+    expect((await DB.getStoryTheaters()).some(e => e.id === entry.id)).toBe(false);
+});
+
 it('manual archive rolls back message flags and the box together when commit fails', async () => {
  await addPending('assistant', '事务失败时仍保留原文');
  const put = IDBObjectStore.prototype.put;

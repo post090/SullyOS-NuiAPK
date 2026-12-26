@@ -13,6 +13,7 @@ import {
   songListenReviewMode,
   SONG_LISTEN_REVIEW_PREFIX,
 } from './audioApi';
+import { readMusicQueue } from './musicStorage';
 import {
   loadLocalAlbumStandalone,
   loadMusicCfgStandalone,
@@ -153,11 +154,8 @@ export async function listListenSources(char: CharacterProfile, userName: string
     });
   }
   if (localAlbum.length) out.push({ key: 'user:local', origin: 'user', title: '本地专辑', label: `${who}的本地专辑`, songs: localAlbum });
-  try {
-    const raw = localStorage.getItem('sully_music_state_v1');
-    const queue: Song[] = raw ? (JSON.parse(raw)?.queue || []) : [];
-    if (queue.length) out.push({ key: 'user:queue', origin: 'user', title: '播放列表', label: `${who}的播放列表`, songs: queue });
-  } catch { /* ignore */ }
+  const { queue } = readMusicQueue(localAlbum);
+  if (queue.length) out.push({ key: 'user:queue', origin: 'user', title: '播放列表', label: `${who}的播放列表`, songs: queue });
   const uid = loadNeteaseUidStandalone();
   if (uid) {
     const home = await neteaseCacheGet<HomeSnapshotLite>(`home:${uid}`);

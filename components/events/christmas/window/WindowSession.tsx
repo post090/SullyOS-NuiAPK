@@ -570,7 +570,7 @@ export function WindowSession({char,user,globalApi,account,confirm,onSave,onClos
             {albums(t)}
         </>;
         case 'done':return <>
-            <h2>《{destinations[t.ending!][1]}》 · 完</h2>
+            <h2>《{destinations[t.ending!][1]}》&ensp;完</h2>
             <p className="wn-soft">{error?'这次记录只在当前页面可用':t.kept==='none'?'这次只留下了故事。':'已存入 '+name+' 的圣诞记录。'}</p>
             {t.line&&<Words text={t.line}/>}
             {controls(<>{btn('home',demo?'回到首页':'回到特别时光',()=>leave(!demo))}
@@ -588,7 +588,7 @@ export function WindowSession({char,user,globalApi,account,confirm,onSave,onClos
             <Words text={'你猜　'+v.guess}/><Words text={v.answer}/><Words text={v.retort}/></details>)}
         {t.slip&&!t.turnBack&&<details><summary>窗前的小票</summary><Words text={t.slip}/><Words text={t.answer}/></details>}
         {[...t.visits,t.revisit,t.extra].map((v,i)=>v&&v.choice!=='drop'&&!t.blocked.includes(v.place)?<details key={i}>
-            <summary>{placeNames[v.place]}　·　{v.rewrite?({early:'抢先',swap:'换道具',same:'照旧'})[v.rewrite]:v.prop}</summary>
+            <summary>{placeNames[v.place]}　&ensp;　{v.rewrite?({early:'抢先',swap:'换道具',same:'照旧'})[v.rewrite]:v.prop}</summary>
             <Souvenir visit={v}/><Words text={[v.lead,v.event,v.result].join('\n')}/></details>:null)}
         {t.unwrapped&&t.giftText&&<details><summary>{t.returnGift}</summary><Words text={t.giftText}/></details>}
     </>;
@@ -603,7 +603,7 @@ export function WindowSession({char,user,globalApi,account,confirm,onSave,onClos
         <div className="wn-houses"><Night/></div><small className="wn-kicker">SULLY CINEMA　/　圣诞特别时光</small>
         <h1>第六分钟</h1>
         {progress&&<section className="wn-invite">
-            <p>{who(progress)}　·　{clock(progress)}　{chapterName(progress)}</p>
+            <p>{who(progress)}　&ensp;　{clock(progress)}　{chapterName(progress)}</p>
             <p className="ng-resume">上次停在{actName(progress)}{progress.reading&&progress.stage==='shop'?'，读到 '+Math.round(progress.reading.fraction*100)+'%':''}。{instruction(progress)}。</p>
             {progress.online&&!progress.stopped&&ready&&<>{consent}{budget(progress)}
                 {btn('resume-billed','同意继续调用模型，回到窗边',()=>start(true,progress))}</>}
@@ -627,7 +627,7 @@ export function WindowSession({char,user,globalApi,account,confirm,onSave,onClos
     const dismiss=()=>{overlay(null);read(undefined)};
     function popup(){
         if(panel==='archive'&&show)return <>
-            <h2>{destinations[show.ending!][1]}</h2><small>{who(show)}　·　{clock(show)}</small>
+            <h2>{destinations[show.ending!][1]}</h2><small>{who(show)}　&ensp;　{clock(show)}</small>
             {btn('replay-film','重映窗边祝福',()=>replayFilm(show),'sub')}
             {recall(show)}
             {show.kept!=='none'&&albums(show)}
@@ -642,13 +642,13 @@ export function WindowSession({char,user,globalApi,account,confirm,onSave,onClos
         if(!run)return null;
         if(panel==='bag')return <><h2>今晚的纸袋</h2><Passport compact round={3}/>{recall(run)}</>;
         if(panel==='cost')return <><h2>本局生成进度</h2>{budget(run)}{consent}
-            {jobs.map(j=><p key={j}>{work[j]}　·　{sizeOf(j,run)} 字<br/>
+            {jobs.map(j=><p key={j}>{work[j]}　&ensp;　{sizeOf(j,run)} 字<br/>
                 {status[j]?({running:'正在写',queued:'等待上一段',done:'已返回',failed:'本地接续',skipped:'已略过'})[status[j]!]: (run.attempted.includes(j)?'已计次':'未请求')}</p>)}
             {run.online&&btn('stop-all','停止后续生成',()=>{stop();dismiss()})}</>;
         if(panel==='account')return <><h2>撤回本次回忆授权？</h2>
             <p>停止生成，并移除这次约会的进度和缓存。已单独收藏的其他场次保留。</p>
             {btn('withdraw','撤回并结束本局',()=>{leave();allow(false);write({...book.current,active:undefined})},'sub')}</>;
-        return <><small>平安夜　/　{clock(run)}</small><h2>{name}　·　{actName(run)}</h2>
+        return <><small>平安夜　/　{clock(run)}</small><h2>{name}　&ensp;　{actName(run)}</h2>
             <Route t={run}/>
             <p className="wn-soft">钟只跟着你的选择走。慢慢看，不会错过剧情。</p>
             <Passport compact round={run.stage==='sample'||run.stage==='fog'?0:run.round}/>

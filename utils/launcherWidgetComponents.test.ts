@@ -6,9 +6,6 @@
  */
 import React, { act } from 'react';
 import { LauncherWidgetCssEditor } from '../components/launcher/WidgetCustomCss';
-import { CustomWidgetManager } from '../components/launcher/CustomWidgetManager';
-import { CalendarWidget } from '../components/launcher/builtin/CalendarWidget';
-import { decorImageWidget } from '../components/launcher/builtin/ImageWidgets';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { LauncherCustomWidget } from '../types';

@@ -367,7 +367,7 @@ const MusicApp: React.FC = () => {
             >
               <UserIcon size={16} weight="bold" />
             </button>
-            <button
+            <button aria-label="音乐设置"
               onClick={() => setView('settings')}
               className="p-1.5 rounded-full transition-all"
               style={{ color: C.primary }}
@@ -397,7 +397,7 @@ const MusicApp: React.FC = () => {
             {profile.avatarUrl ? (
               <img src={profile.avatarUrl} alt="" className="w-5 h-5 rounded-full object-cover" />
             ) : <Sparkle size={6} color={C.sakura} delay={0.3} />}
-            {profile.nickname} · {cfg.quality}
+            {profile.nickname}&ensp;{cfg.quality}
           </button>
         </div>
       )}
@@ -532,7 +532,7 @@ const MusicApp: React.FC = () => {
               }}
             >
               <Sparkle size={9} color={C.sakura} delay={0} />
-              <span>新版本即将到来 · {regeneratingStatus || '处理中'}</span>
+              <span>新版本即将到来&ensp;{regeneratingStatus || '处理中'}</span>
               <Sparkle size={9} color={C.lavender} delay={0.5} />
             </div>
           )}
@@ -679,7 +679,7 @@ const MusicApp: React.FC = () => {
           {showQueue && (
             <div className="mt-3 w-full max-h-[32vh] overflow-y-auto rounded-2xl shizuku-glass p-2 space-y-1 shizuku-scrollbar">
               <div className="flex items-center justify-between px-2 py-1">
-                <span className="text-[11px] font-bold" style={{ color: C.muted }}>播放队列 · {queue.length} 首</span>
+                <span className="text-[11px] font-bold" style={{ color: C.muted }}>播放队列&ensp;{queue.length} 首</span>
                 <button onClick={() => setShowQueue(false)} className="text-[11px] px-2 py-0.5 rounded-full" style={{ color: C.faint, border: `1px solid ${C.faint}30` }}>收起</button>
               </div>
               {queue.map((s, i) => {

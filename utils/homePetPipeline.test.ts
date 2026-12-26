@@ -25,7 +25,7 @@ const petCases: [id:string,name:string,species:string][][]=[
 ];
 it.each(petCases.map(pets=>({pets})))('identifies each pet and leaves its wardrobe out of the shared context ($#)',async({pets})=>{
  const {home,life}=setup();
- for(const [id,name] of pets)life.adopt(id,name).hat='santa';
+ for(const [id,name] of pets)Object.assign(life.adopt(id,name),{hat:'santa'});
  const context=await ContextBuilder.buildCoreContext({id:'pet-owner',name:'Sully',home3D:home,timeAwarenessEnabled:false} as CharacterProfile,user);
  for(const [,name,species] of pets)expect(context).toContain(`叫"${name}"的宠物，是一只${species}`);
  expect(context).not.toContain('santa');

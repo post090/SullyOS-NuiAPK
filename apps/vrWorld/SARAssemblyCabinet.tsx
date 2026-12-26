@@ -180,7 +180,7 @@ const CabinetRecordsView: React.FC<{
         : notesLoading ? <div className="sarc-library-empty" role="status"><CircleNotch className="animate-spin" size={24}/><p>正在打开这位角色的随笔…</p></div>
         : notesError ? <div className="sarc-library-empty" role="alert"><h3>随笔暂时没能打开</h3><p>{notesError}</p><button type="button" className="sarc-library-retry" onClick={onRetryNotes}>重新读取随笔</button></div>
         : selectedNotes.length ? <div className="sarc-character-notes">{selectedNotes.slice(page * 6, (page + 1) * 6).map(note => <button type="button" key={note.id} onClick={() => onOpenNote(note)}>
-            <header><span>{shortDate(note.createdAt)} · 给 {note.targetName}</span></header><h3>{note.title}</h3><p>{note.variantTitle} × {note.storyTitle}</p><blockquote>“{note.highlight}”</blockquote>
+            <header><span>{shortDate(note.createdAt)}&ensp;给 {note.targetName}</span></header><h3>{note.title}</h3><p>{note.variantTitle} × {note.storyTitle}</p><blockquote>“{note.highlight}”</blockquote>
         </button>)}</div> : <div className="sarc-library-empty"><Eye size={32} weight="light"/><h3>还没留下随笔</h3><p>{selectedChar?.name || '角色'}在自由活动中玩过芯片后，记录会收在这里。</p></div>}
         <SARPageNav page={page} pages={pages} onChange={setRecordPage} label="史册"/>
     </main>;
@@ -233,7 +233,7 @@ const CharacterNoteView: React.FC<{ note: CharacterCabinetNoteRecord; actor?: Ch
         <article>
             <header>
                 <CharacterPortrait char={actor || { name: note.actorName, avatar: '' }} large />
-                <div><small>{shortDate(note.createdAt)} · CHARACTER CABINET NOTE</small><h2>{note.title}</h2><p>{note.actorName} 给 {note.targetName} 装上的一次临时异界事故</p></div>
+                <div><small>{shortDate(note.createdAt)}&ensp;CHARACTER CABINET NOTE</small><h2>{note.title}</h2><p>{note.actorName} 给 {note.targetName} 装上的一次临时异界事故</p></div>
             </header>
             <div className="sarc-note-view__chips"><span><small>异界异格</small><b>{note.variantTitle}</b></span><i>×</i><span><small>异界坐标</small><b>{note.storyTitle}</b></span></div>
             <blockquote>{note.highlight}</blockquote>
@@ -419,7 +419,7 @@ export const SARAssemblyCabinetOverlay: React.FC<{
             <div className="sarc-grid-bg" />
             {view !== 'session' && <header className="sarc-header sar-facility-header" data-statusbar-tone={paperSurface ? undefined : 'light'}>
                 <button type="button" onClick={handleBack} aria-label={view === 'cards' ? '离开异格陈列柜' : '返回异界史册'}>{view === 'cards' ? <X size={18} /> : <CaretLeft size={19} />}</button>
-                <div><small>SAR ACTIVITY SPACE · CABINET</small><h1>{headerTitle}</h1></div>
+                <div><small>SAR ACTIVITY SPACE&ensp;CABINET</small><h1>{headerTitle}</h1></div>
                 <button type="button" className="sarc-header__records" onClick={() => view === 'cards' ? openAssembly() : setView('cards')} disabled={loading}><span>{view === 'cards' ? '＋' : simulationState.cards.length}</span><i>{view === 'cards' ? '铸造' : '史册'}</i></button>
                 <SARFacilityGuide facility="cabinet"/>
             </header>}

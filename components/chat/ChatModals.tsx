@@ -4,7 +4,7 @@ import React, { useRef, useState } from 'react';
 import Modal, { MODAL_DANGER_BUTTON_CLASS, MODAL_PRIMARY_BUTTON_CLASS, MODAL_SECONDARY_BUTTON_CLASS } from '../os/Modal';
 import TokenImg from '../os/TokenImg';
 import EmojiImage from './EmojiImage';
-import { CharacterProfile, Message, EmojiCategory, DailySchedule, ScheduleSlot, ApiPreset, APIConfig, ListenSongConfig } from '../../types';
+import { CharacterProfile, Message, EmojiCategory, DailySchedule, ScheduleSlot, ListenSongConfig } from '../../types';
 import ListenSongSettings from './ListenSongSettings';
 import ScheduleCard from '../schedule/ScheduleCard';
 import EmotionSettingsPanel from './EmotionSettingsPanel';
@@ -139,7 +139,7 @@ interface ChatModalsProps {
     // 角色主动听歌（音频识别 API）
     listenSongApiReady?: boolean;
     listenSongUserName?: string;
-    onChangeListenSong?: (config: ListenSongConfig) => void;
+    onChangeListenSong?: (config: ListenSongConfig) => void | Promise<void>;
     // Voice TTS
     chatVoiceEnabled?: boolean;
     onToggleChatVoice?: () => void;
@@ -187,13 +187,9 @@ interface ChatModalsProps {
     } | null;
     onForceVectorize?: () => void;
     // Emotion (embedded under schedule modal, synced on/off with scheduleStyle)
-    apiPresets?: ApiPreset[];
-    onAddApiPreset?: (name: string, config: APIConfig) => void;
-    onSaveEmotion?: (config: { enabled: boolean }) => void;
-    onClearBuffs?: () => void;
-    /** 保存角色字段（用于 prompt 自定义） */
-    onUpdateCharacter?: (patch: Partial<CharacterProfile>) => void;
+    onUpdateCharacter?: (patch: Partial<CharacterProfile>, expected: Partial<CharacterProfile>) => Promise<void>;
     /** 日程数量范围滑条（静默落库，不弹 toast） */
+    scheduleConfigDraft?: CharacterProfile['scheduleConfig'];
     onScheduleConfigChange?: (cfg: NonNullable<CharacterProfile['scheduleConfig']>) => void;
 }
 
@@ -325,7 +321,7 @@ const ChatModals: React.FC<ChatModalsProps> = ({
     isScheduleFeatureEnabled, onToggleScheduleFeature,
     isMemoryPalaceEnabled, isVectorizing, vectorizePendingCount, vectorizeProgress,
     retainRecentForVectorize, setRetainRecentForVectorize, vectorizeResult, onForceVectorize,
-    apiPresets, onAddApiPreset, onSaveEmotion, onClearBuffs, onUpdateCharacter, onScheduleConfigChange,
+    onUpdateCharacter, scheduleConfigDraft, onScheduleConfigChange,
 }) => {
     const [visibilitySelection, setVisibilitySelection] = useState<Set<string>>(new Set());
     const [subtitleSettingsOpen, setSubtitleSettingsOpen] = useState(false);
@@ -690,11 +686,11 @@ const ChatModals: React.FC<ChatModalsProps> = ({
                         </div>
 
                         {onChangeListenSong && (listenSongApiReady ? (
-                            <ListenSongSettings char={activeCharacter} userName={listenSongUserName || ''} onChange={onChangeListenSong} />
+                            <ListenSongSettings key={activeCharacter.id} char={activeCharacter} userName={listenSongUserName || ''} onChange={onChangeListenSong} />
                         ) : (
                             <div className="pt-2 border-t border-slate-100">
                                 <label className="text-xs font-bold text-slate-400 uppercase">角色主动听歌</label>
-                                <p className="text-[10px] text-slate-400 mt-2 leading-relaxed">需要先在「设置 → API」里开启并填好音频识别 API。</p>
+                                <p className="text-[10px] text-slate-400 mt-2 leading-relaxed">未配置音频识别 API</p>
                             </div>
                         ))}
                     </ChatSettingsSection>
@@ -758,7 +754,7 @@ const ChatModals: React.FC<ChatModalsProps> = ({
                         <div className="text-2xl mb-1">✓</div>
                         <p className="text-sm font-bold text-emerald-800">当前聊天的记忆处理边界已同步</p>
                         <p className="text-[11px] text-emerald-700/70 mt-1">
-                            处理 {vectorizeResult?.processedMessages || 0} 条内容 · 新增 {vectorizeResult?.storedMemories || 0} 条长期记忆
+                            处理 {vectorizeResult?.processedMessages || 0} 条内容&ensp;新增 {vectorizeResult?.storedMemories || 0} 条长期记忆
                         </p>
                     </div>
                     <div className="rounded-2xl border border-slate-200 bg-white p-3.5 text-xs text-slate-600 leading-relaxed">
@@ -878,10 +874,10 @@ const ChatModals: React.FC<ChatModalsProps> = ({
                 footer={<button onClick={() => onSetHistoryStart(undefined)} className={MODAL_SECONDARY_BUTTON_CLASS}>清除用户断点</button>}
             >
                 <div className="space-y-2 max-h-[50vh] overflow-y-auto no-scrollbar p-1">
-                    <p className="text-xs text-slate-400 text-center mb-2"><b>短按</b>记录 = 设置用户断点（只能缩小范围） · <b>长按</b>普通消息 = 跳转查看原文。秘密小纸条在此查看，每张占一条上下文。</p>
+                    <p className="text-xs text-slate-400 text-center mb-2"><b>短按</b>记录 = 设置用户断点（只能缩小范围）&ensp;<b>长按</b>普通消息 = 跳转查看原文。秘密小纸条在此查看，每张占一条上下文。</p>
                     <div className="grid gap-2 mb-2">
                         <div className="bg-violet-50 border border-violet-200 rounded-xl p-2.5 text-[11px] text-violet-800 leading-relaxed">
-                            <b>紫色 · 记忆宫殿水位线</b>：此前消息已经处理，不会因调整上下文再次向量化。
+                            <b>紫色&ensp;记忆宫殿水位线</b>：此前消息已经处理，不会因调整上下文再次向量化。
                             {isMemoryPalaceEnabled && onWaterlineSaved && <details className="mt-1">
                                 <summary className="cursor-pointer">高级工具</summary>
                                 <button type="button" disabled={!historyLoaded} className="mt-1 py-1 font-bold underline disabled:opacity-40" onClick={() => {
@@ -891,12 +887,12 @@ const ChatModals: React.FC<ChatModalsProps> = ({
                             </details>}
                         </div>
                         <div className="bg-orange-50 border border-orange-200 rounded-xl p-2.5 text-[11px] text-orange-800 leading-relaxed">
-                            <b>橙色 · 最大范围起点</b>：由{contextRangeSnapshot?.mode === 'adaptive' ? (activeCharacter.contextFollowsMemoryPalaceHwm ? '记忆水位线' : '全自动记忆') : `拉杆 ${settingsContextLimit} 条`}决定，用户断点不能越过它读取更早内容。
+                            <b>橙色&ensp;最大范围起点</b>：由{contextRangeSnapshot?.mode === 'adaptive' ? (activeCharacter.contextFollowsMemoryPalaceHwm ? '记忆水位线' : '全自动记忆') : `拉杆 ${settingsContextLimit} 条`}决定，用户断点不能越过它读取更早内容。
                             {contextRangeSnapshot?.mode === 'adaptive' && !contextRangeSnapshot.maxRangeStartMessageId && ' 当前水位线后为 0 条，因此列表中没有额外橙色起点。'}
                         </div>
                         {contextRangeSnapshot?.userStartMessageId && (
                             <div className="bg-sky-50 border border-sky-200 rounded-xl p-2.5 text-[11px] text-sky-800 leading-relaxed">
-                                <b>蓝色 · 用户断点</b>：只在最大范围内进一步隐藏更早原文；被移动中的最大范围越过后会自动失效。
+                                <b>蓝色&ensp;用户断点</b>：只在最大范围内进一步隐藏更早原文；被移动中的最大范围越过后会自动失效。
                             </div>
                         )}
                     </div>
@@ -1251,7 +1247,7 @@ const ChatModals: React.FC<ChatModalsProps> = ({
 
                             {/* 日程数量范围滑条（5-15，min≤max 联动） */}
                             {onScheduleConfigChange && (() => {
-                                const cfg = activeCharacter?.scheduleConfig || {};
+                                const cfg = scheduleConfigDraft ?? activeCharacter?.scheduleConfig ?? {};
                                 const sMin = Math.max(5, Math.min(15, cfg.minSlots ?? 5));
                                 const sMax = Math.max(sMin, Math.min(15, cfg.maxSlots ?? 7));
                                 return (
@@ -1280,7 +1276,7 @@ const ChatModals: React.FC<ChatModalsProps> = ({
 
                             {/* ⑥ 事件驱动日程修订：三档模式 + 家园影响开关 */}
                             {onScheduleConfigChange && (() => {
-                                const cfg = activeCharacter?.scheduleConfig || {};
+                                const cfg = scheduleConfigDraft ?? activeCharacter?.scheduleConfig ?? {};
                                 const mode = cfg.revisionMode === 'merged' || cfg.revisionMode === 'standalone' ? cfg.revisionMode : 'off';
                                 const MODES: { key: 'off' | 'merged' | 'standalone'; label: string }[] = [
                                     { key: 'off', label: '关闭' },
@@ -1326,13 +1322,10 @@ const ChatModals: React.FC<ChatModalsProps> = ({
                             />
 
                             {/* 情绪 / 意识流 API — 与日程强制同步 */}
-                            {activeCharacter && apiPresets && onAddApiPreset && onSaveEmotion && onClearBuffs && (
+                            {activeCharacter && onUpdateCharacter && (
                                 <EmotionSettingsPanel
+                                    key={activeCharacter.id}
                                     char={activeCharacter}
-                                    apiPresets={apiPresets}
-                                    addApiPreset={onAddApiPreset}
-                                    onSave={onSaveEmotion}
-                                    onClearBuffs={onClearBuffs}
                                     onUpdateCharacter={onUpdateCharacter}
                                 />
                             )}

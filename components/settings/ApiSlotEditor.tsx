@@ -8,6 +8,7 @@ import {
   trackApiConnectionTest,
   trackApiSlotCommit,
   type ApiSlotAnalyticsName,
+  type ApiSlotCommitMode,
   type ApiSlotDiscardReason,
 } from '../../utils/apiSlotAnalytics';
 import {
@@ -143,8 +144,14 @@ export default function ApiSlotEditor({
     const incomingSerialized = serializeComparableSlot(value);
     const externalValueChanged = incomingSerialized !== prevExternalSerializedRef.current;
     prevExternalSerializedRef.current = incomingSerialized;
-    lastCommittedSerializedRef.current = incomingSerialized;
-    if (dirtyCustomRef.current) return;
+    if (!externalValueChanged && dirtyCustomRef.current) return;
+    if (externalValueChanged) {
+      lastCommittedSerializedRef.current = incomingSerialized;
+      if (dirtyCustomRef.current || pending.current && pending.current.serialized !== incomingSerialized) return;
+      setSaveFailure(undefined);
+      setStatus(''); setTestTone(null); setTesting(false); setLoadingModels(false);
+      requestVersionRef.current += 1;
+    }
     const nextBinding = inspectSlotPresetBinding(value, apiPresets);
     if (nextBinding.status === 'empty') {
       if (externalValueChanged) {
@@ -159,7 +166,7 @@ export default function ApiSlotEditor({
         delete cleaned.presetFp;
         setCustomDraft(cleaned);
         const nextModels = resolveModelsForSlot(cleaned);
-        if (nextModels.length > 0) setModels(nextModels);
+        setModels(nextModels);
       }
     } else if (nextBinding.status === 'bound') {
       if (externalValueChanged) {
@@ -168,65 +175,71 @@ export default function ApiSlotEditor({
     }
   }, [value, apiPresets, allowFollow]);
 
+  const pending = useRef<{ serialized: string; promise: Promise<void> }>();
+  const [saveFailure, setSaveFailure] = useState<{ retry: () => void }>();
+  const mounted = useRef(true);
+  const saveNumber = useRef(0);
+
+  function commitSlot(nextSlot: DialogueApiConfig | undefined, mode: ApiSlotCommitMode) {
+    const { onCommit, slotName: slot, addToast: toast } = latestPropsRef.current;
+    const serialized = serializeComparableSlot(nextSlot);
+    if (pending.current?.serialized === serialized) return;
+    const revision = ++saveNumber.current;
+    setSaveFailure(undefined);
+    const save = async () => {
+      try {
+        const write = onCommit(nextSlot);
+        if (write) await write;
+      } catch {
+        trackApiSlotCommit({ slot, mode, result: '保存失败' });
+        if (revision !== saveNumber.current || dirtyCustomRef.current) return;
+        if (!mounted.current) toast('API 保存失败，请重新检查配置', 'error');
+        else {
+          setAutoSaveHint('');
+          setSaveFailure({ retry: () => commitSlot(nextSlot, mode) });
+        }
+        return;
+      }
+      lastCommittedSerializedRef.current = serialized;
+      trackApiSlotCommit({ slot, mode, result: '已生效' });
+      if (!mounted.current || revision !== saveNumber.current || dirtyCustomRef.current) return;
+      if (mode === '单独填写') setAutoSaveHint('已自动保存');
+      else {
+        setAutoSaveHint('');
+        setManualCustomOpen(false);
+        if (mode === '恢复跟随') setCustomDraft({ baseUrl: '', apiKey: '', model: '' });
+        setSaveRevision(value => value + 1);
+      }
+    };
+    const promise = pending.current ? pending.current.promise.then(save) : save();
+    pending.current = { serialized, promise };
+    void promise.then(() => {
+      if (pending.current?.promise === promise) pending.current = undefined;
+    });
+  }
+
   const flushCustomDraft = (
     draftToValidate: DialogueApiConfig,
     options: { onUnmount?: boolean } = {},
-  ): 'saved' | 'blank_cleared' | 'unchanged' | 'incomplete' => {
-    const { onCommit: commitFn, allowFollow: canFollow, addToast: toastFn, slotName: sName } = latestPropsRef.current;
+  ) => {
+    const { allowFollow: canFollow, addToast: toast, slotName: slot } = latestPropsRef.current;
     const result = validateApiSlotDraft(draftToValidate);
-
-    if (result.kind === 'blank') {
-      dirtyCustomRef.current = false;
-      setAutoSaveHint('');
-      if (canFollow) {
-        if (lastCommittedSerializedRef.current !== '') {
-          lastCommittedSerializedRef.current = '';
-          void commitFn(undefined);
-          trackApiSlotCommit({ slot: sName, mode: '恢复跟随', result: '已生效' });
-        }
-        return 'blank_cleared';
-      }
-      // 主对话 API 允许清空保存为空串
-      const emptyMain: DialogueApiConfig = { baseUrl: '', apiKey: '', model: '' };
-      const serialized = serializeComparableSlot(emptyMain);
-      if (serialized !== lastCommittedSerializedRef.current) {
-        lastCommittedSerializedRef.current = serialized;
-        void commitFn(emptyMain);
-      }
-      return 'saved';
-    }
-
     if (result.kind === 'incomplete') {
+      dirtyCustomRef.current = !options.onUnmount;
       if (options.onUnmount) {
-        dirtyCustomRef.current = false;
-        toastFn('API 还有必填项未填完，未完成的修改没有生效', 'info');
-        trackApiSlotCommit({
-          slot: sName,
-          mode: '单独填写',
-          result: '未填完丢弃',
-          discardReason: mapDiscardReason(result.reason),
-        });
-      } else {
-        setAutoSaveHint(result.message);
-      }
-      return 'incomplete';
+        toast('API 还有必填项未填完，未完成的修改没有生效', 'info');
+        trackApiSlotCommit({ slot, mode: '单独填写', result: '未填完丢弃', discardReason: mapDiscardReason(result.reason) });
+      } else setAutoSaveHint(result.message);
+      return;
     }
-
-    const serialized = serializeComparableSlot(result.normalized);
     dirtyCustomRef.current = false;
-    if (serialized === lastCommittedSerializedRef.current) {
-      setAutoSaveHint('');
-      return 'unchanged';
-    }
-    lastCommittedSerializedRef.current = serialized;
-    setAutoSaveHint('已自动保存');
-    void commitFn(result.normalized);
-    trackApiSlotCommit({ slot: sName, mode: '单独填写', result: '已生效' });
-    return 'saved';
+    const next = result.kind === 'valid' ? result.normalized : canFollow ? undefined : { baseUrl: '', apiKey: '', model: '' };
+    if (serializeComparableSlot(next) === (pending.current?.serialized ?? lastCommittedSerializedRef.current)) return;
+    commitSlot(next, next ? '单独填写' : '恢复跟随');
   };
 
-  // 卸载或页面隐藏时兜底冲刷合法草稿 / 提示半成品丢弃
   useEffect(() => {
+    mounted.current = true;
     const onPageHide = () => {
       if (!dirtyCustomRef.current) return;
       flushCustomDraft(latestPropsRef.current.customDraft, { onUnmount: true });
@@ -235,6 +248,7 @@ export default function ApiSlotEditor({
       window.addEventListener('pagehide', onPageHide);
     }
     return () => {
+      mounted.current = false;
       if (typeof window !== 'undefined') {
         window.removeEventListener('pagehide', onPageHide);
       }
@@ -252,11 +266,8 @@ export default function ApiSlotEditor({
     setTesting(false);
     setStatus(''); setTestTone(null);
     setAutoSaveHint('');
-    setManualCustomOpen(false);
     const nextSlot = slotFromPreset(preset);
-    lastCommittedSerializedRef.current = serializeComparableSlot(nextSlot);
-    void Promise.resolve(onCommit(nextSlot)).then(() => setSaveRevision(value => value + 1)).catch(() => addToast('修改未成功，请重试', 'error'));
-    trackApiSlotCommit({ slot: slotName, mode: '绑定预设', result: '已生效' });
+    commitSlot(nextSlot, '绑定预设');
   };
 
   const handleSwitchToFollow = () => {
@@ -267,11 +278,7 @@ export default function ApiSlotEditor({
     setTesting(false);
     setStatus(''); setTestTone(null);
     setAutoSaveHint('');
-    setManualCustomOpen(false);
-    setCustomDraft({ baseUrl: '', apiKey: '', model: '' });
-    lastCommittedSerializedRef.current = '';
-    void onCommit(undefined);
-    trackApiSlotCommit({ slot: slotName, mode: '恢复跟随', result: '已生效' });
+    commitSlot(undefined, '恢复跟随');
   };
 
   const handleOpenManualCustomFromFollow = (prefillFromMain = false) => {
@@ -283,9 +290,7 @@ export default function ApiSlotEditor({
       setCustomDraft(seed);
       setModels(resolveModelsForSlot(seed));
       setManualCustomOpen(true);
-      lastCommittedSerializedRef.current = serializeComparableSlot(seed);
-      void onCommit(seed);
-      trackApiSlotCommit({ slot: slotName, mode: '单独填写', result: '已生效' });
+      commitSlot(seed, '单独填写');
       return;
     }
     setCustomDraft({ baseUrl: '', apiKey: '', model: '' });
@@ -296,6 +301,8 @@ export default function ApiSlotEditor({
   const updateCustomFields = (patch: Partial<DialogueApiConfig>, immediate = false) => {
     requestVersionRef.current += 1;
     setLoadingModels(false); setTesting(false); setStatus(''); setTestTone(null);
+    setAutoSaveHint('');
+    setSaveFailure(undefined);
     const next: DialogueApiConfig = { ...latestPropsRef.current.customDraft, ...patch };
     delete next.presetId; delete next.presetFp;
     if (patch.apiType !== undefined && next.baseUrl.trim()) {
@@ -532,7 +539,7 @@ export default function ApiSlotEditor({
         <div className="space-y-3 pt-1">
           <div className="flex items-center justify-between gap-2 flex-wrap">
             <span className="text-[11px] font-bold text-slate-500 pl-1">
-              {allowFollow ? '单独填写（仅当前位置生效 · 自动保存）' : '单独填写连接（自动保存）'}
+              {allowFollow ? '仅在这里使用，自动保存' : '单独填写连接（自动保存）'}
             </span>
             <div className="flex items-center gap-2">
               {allowFollow && (
@@ -587,6 +594,11 @@ export default function ApiSlotEditor({
 
 
 
+      {saveFailure && <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-red-50 px-3 py-2 text-xs text-red-700">
+        <span>API 保存失败，原配置仍在使用</span>
+        <button type="button" onClick={saveFailure.retry}
+          className="min-h-10 rounded-xl bg-white px-3 font-bold text-red-700 ring-1 ring-red-100 hover:bg-red-50 focus-visible:ring-2 focus-visible:ring-red-500 active:scale-95">重试保存</button>
+      </div>}
       <ApiSaveFeedback revision={saveRevision} />
       <ApiPresetEditorModal
         isOpen={presetModal.open}

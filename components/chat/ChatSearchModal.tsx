@@ -103,7 +103,7 @@ const ChatSearchModal: React.FC<ChatSearchModalProps> = ({ isOpen, onClose, char
                 <div className="px-5 pt-5 pb-3 border-b border-slate-100">
                     <div className="flex items-center justify-between mb-3">
                         <h3 className="text-base font-black text-slate-800">搜索聊天记录</h3>
-                        <button onClick={onClose} className="w-8 h-8 rounded-full bg-slate-100 flex items-center justify-center text-slate-500 active:scale-90 transition-transform">
+                        <button aria-label="关闭搜索" onClick={onClose} className="w-8 h-8 rounded-full bg-slate-100 flex items-center justify-center text-slate-500 active:scale-90 transition-transform">
                             <X className="w-4 h-4" weight="bold" />
                         </button>
                     </div>
@@ -117,14 +117,14 @@ const ChatSearchModal: React.FC<ChatSearchModalProps> = ({ isOpen, onClose, char
                             className="flex-1 bg-transparent text-sm text-slate-700 placeholder:text-slate-400 outline-none"
                         />
                         {input && (
-                            <button onClick={() => setInput('')} className="text-slate-400 active:scale-90">
+                            <button aria-label="清空搜索" onClick={() => setInput('')} className="text-slate-400 active:scale-90">
                                 <X className="w-3.5 h-3.5" weight="bold" />
                             </button>
                         )}
                     </div>
                     {query && !loading && (
                         <p className="text-[10px] text-slate-400 mt-2 pl-1">
-                            共 {results.length} 条命中 · 全部 {allRef.current.length} 条消息
+                            共 {results.length} 条命中&ensp;全部 {allRef.current.length} 条消息
                         </p>
                     )}
                 </div>
@@ -161,7 +161,7 @@ const ChatSearchModal: React.FC<ChatSearchModalProps> = ({ isOpen, onClose, char
                             >
                                 <div className="flex items-center justify-between mb-1">
                                     <span className={`text-[10px] font-bold ${m.role === 'user' ? 'text-blue-500' : 'text-violet-500'}`}>{who}</span>
-                                    <span className="text-[9px] text-slate-400">{time} · 第 {floor} 层</span>
+                                    <span className="text-[9px] text-slate-400">{time}&ensp;第 {floor} 层</span>
                                 </div>
                                 <p className="text-xs text-slate-600 leading-relaxed break-all">
                                     {snip.before}

@@ -860,7 +860,7 @@ export default function BankApp() {
                     )}
                 </>
             )}
-            {cardFailed && <button className="cafe-btn" onClick={() => setCardRetry((n) => n + 1)}>值班手记投递未完成 · 重试</button>}
+            {cardFailed && <button className="cafe-btn" onClick={() => setCardRetry((n) => n + 1)}>值班手记投递未完成&ensp;重试</button>}
             <nav className="cafe-nav">
                 {tabs.map(([id, label, Icon]) => (
                     <button
@@ -993,7 +993,7 @@ export default function BankApp() {
             >
                 {editingStaff && (
                     <div className="space-y-5">
-                        {editingStaff.inHouseCat && <p className="cafe-owner-label">所属角色 · 莎莉</p>}
+                        {editingStaff.inHouseCat && <p className="cafe-owner-label">所属角色&ensp;莎莉</p>}
                         {!editingStaff.inHouseCat && <div className="cafe-picker-field">店员归属
                             <SettingsSelect label="店员归属" value={editingStaff.ownerCharId || (editingStaff.belongsToPlayer ? '@player' : '')}
                                 options={[{value: '', label: '咖啡店'}, {value: '@player', label: '我自己'}, ...characters.map(c => ({value: c.id, label: c.name}))]} onChange={id => setEditingStaff({...editingStaff, belongsToPlayer: id === '@player', ownerCharId: id && id !== '@player' ? id : undefined})} />

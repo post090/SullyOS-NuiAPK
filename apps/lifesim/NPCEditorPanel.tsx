@@ -59,7 +59,7 @@ const NPCEditorPanel: React.FC<{
             >
                 <div className="retro-titlebar">
                     <span>npc-editor.cfg</span>
-                    <button
+                    <button aria-label="关闭人物编辑"
                         onClick={onClose}
                         style={{
                             display: 'inline-flex',

@@ -103,10 +103,10 @@ describe('solid-color pet assets',()=>{
  });
  it('rejects foreign preset colors and exposes accurate controls after a preset',()=>{
   const a=pets[0],item={color:null};
-  expect(applyPreset(item,a,'no-such-preset')).toBe(false);
+  expect(applyFurnitureColorPreset(item,a,'no-such-preset')).toBe(false);
   const bad={...a,colorPresets:[{id:'bad',colors:{'not-a-material':'#aabbcc'}}]};
-  expect(applyPreset(item,bad,'bad')).toBe(false);expect(item).toEqual({color:null});
-  applyPreset(item,a,a.colorPresets![1].id);
+  expect(applyFurnitureColorPreset(item,bad,'bad')).toBe(false);expect(item).toEqual({color:null});
+  applyFurnitureColorPreset(item,a,a.colorPresets![1].id);
   const html=paintPanel(item,a,'#ffffff');expect(html).toContain('value="#a6a9ad"');expect(html).toContain('全部恢复原色');expect(html).not.toContain('枕头');
  });
 });

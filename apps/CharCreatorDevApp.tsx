@@ -170,9 +170,9 @@ const CharCreatorDevApp: React.FC = () => {
     return (
         <div className="h-full w-full flex flex-col text-white" style={{ background: 'linear-gradient(180deg,#1a1f2e 0%,#10131c 100%)' }}>
             <div className="flex items-center gap-2 px-4 pb-2 shrink-0" data-statusbar-tone="light" style={{ paddingTop: 'max(0.75rem, var(--chrome-top))' }}>
-                <button onClick={closeApp} className="p-1.5 -ml-1.5 rounded-full active:bg-white/10"><ArrowLeft size={22} weight="bold" /></button>
+                <button aria-label="返回" onClick={closeApp} className="p-1.5 -ml-1.5 rounded-full active:bg-white/10"><ArrowLeft size={22} weight="bold" /></button>
                 <Wrench size={18} weight="fill" className="text-amber-300" />
-                <span className="text-lg font-bold">捏脸部件 · 开发</span>
+                <span className="text-lg font-bold">捏脸部件&ensp;开发</span>
                 <span className="ml-auto text-[10px] text-white/40">{parts.length} 个自定义</span>
             </div>
 
@@ -317,14 +317,14 @@ const CharCreatorDevApp: React.FC = () => {
                     <div className="space-y-3">
                         {Object.keys(grouped).map(key => (
                             <div key={key}>
-                                <div className="text-[11px] font-bold text-white/60 mb-1.5">{labelOf(key)} · {grouped[key].length}</div>
+                                <div className="text-[11px] font-bold text-white/60 mb-1.5">{labelOf(key)}&ensp;{grouped[key].length}</div>
                                 <div className="grid grid-cols-3 gap-2">
                                     {grouped[key].map(p => (
                                         <div key={p.id} className="relative rounded-lg overflow-hidden border border-white/10 aspect-square flex items-center justify-center"
                                             style={{ background: 'repeating-conic-gradient(#ffffff10 0% 25%, transparent 0% 50%) 50% / 14px 14px' }}>
                                             <img src={p.src} alt={p.name} className="max-h-full max-w-full object-contain" />
                                             <span className="absolute bottom-0 inset-x-0 bg-black/60 text-[8.5px] text-white/90 px-1 py-0.5 truncate">{p.name}{p.tintable ? ' ·色' : ''}{p.shadowSrc ? ' ·影' : ''}</span>
-                                            <button onClick={() => void remove(p)} className="absolute top-1 right-1 bg-red-500/90 rounded-full p-1 active:scale-90"><Trash size={11} weight="bold" /></button>
+                                            <button aria-label={"删除部件" + p.name} onClick={() => void remove(p)} className="absolute top-1 right-1 bg-red-500/90 rounded-full p-1 active:scale-90"><Trash size={11} weight="bold" /></button>
                                         </div>
                                     ))}
                                 </div>

@@ -58,7 +58,7 @@ export default function DatabaseGuard({ children, readiness }: { children: React
     const host = IS_IOS_PACKAGE ? '系统' : '浏览器';
     return <main className="database-guard">
       <section aria-labelledby="database-loss-title">
-        <span className="database-guard-label">SULLYOS · 本地存档</span>
+        <span className="database-guard-label">SULLYOS&ensp;本地存档</span>
         <h1 id="database-loss-title">本机数据已被清空</h1>
         <p role="alert">{loss === 'reported' ? `${host}检测到本地数据库文件损坏并清空了它` : `这台设备上的本地数据库被${host}清空了`}，聊天、角色和记忆已不在本机。应用没有执行过重置。</p>
         <ul>
@@ -88,7 +88,7 @@ export default function DatabaseGuard({ children, readiness }: { children: React
 
   return <main className="database-guard">
     <section aria-labelledby="database-guard-title">
-      <span className="database-guard-label">SULLYOS · 本地存档</span>
+      <span className="database-guard-label">SULLYOS&ensp;本地存档</span>
       <h1 id="database-guard-title">暂时无法读取本地数据</h1>
       {/* iOS 包里数据在 App 自己的存储中，也没有网页更新可查（docs/ios-package.md），说法换成对 App 成立的。 */}
       <p role="alert">{IS_IOS_PACKAGE ? '读取失败不代表数据已被清空。主界面已暂停加载，请先不要删除 App。' : '读取失败不代表数据已被清空。主界面已暂停加载，请先保留当前浏览器和原访问网址。'}</p>

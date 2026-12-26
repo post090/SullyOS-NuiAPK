@@ -453,7 +453,7 @@ const PlaylistDetailPage: React.FC<Props> = ({ source, onBack, onOpenPlayer, onO
                 style={{ color: C.text }}
               />
               {filter && (
-                <button onClick={() => setFilter('')} className="p-0.5" style={{ color: C.faint }}>
+                <button aria-label="清空筛选" onClick={() => setFilter('')} className="p-0.5" style={{ color: C.faint }}>
                   <X size={11} weight="bold" />
                 </button>
               )}
@@ -562,7 +562,7 @@ const PlaylistDetailPage: React.FC<Props> = ({ source, onBack, onOpenPlayer, onO
           )}
           {visibleCount < filtered.length && (
             <div className="text-center text-[9px] py-2" style={{ color: C.faint }}>
-              已显示 {visibleCount} / {filtered.length} 首 · 继续下滑加载
+              已显示 {visibleCount} / {filtered.length} 首&ensp;继续下滑加载
             </div>
           )}
         </div>

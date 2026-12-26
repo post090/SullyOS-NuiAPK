@@ -114,7 +114,7 @@ const ModuleDetail: React.FC<{
                 <div className="sar-module-detail__hero">
                     <ModuleGlyph module={module} large />
                     <div>
-                        <div className="sar-module-detail__code">{meta.code} · MODULE {String(SAR_MODULE_CATALOG.indexOf(module) + 1).padStart(2, '0')}</div>
+                        <div className="sar-module-detail__code">{meta.code}&ensp;MODULE {String(SAR_MODULE_CATALOG.indexOf(module) + 1).padStart(2, '0')}</div>
                         <h2 id="sar-module-detail-title">{module.title}</h2>
                         <p>{module.effectLabel}</p>
                     </div>
@@ -128,7 +128,7 @@ const ModuleDetail: React.FC<{
                     </div>
                 )}
                 <div className="sar-module-example">
-                    <span>外显效果 · 原意 → 外显</span>
+                    <span>外显效果&ensp;原意 → 外显</span>
                     <p>{module.example}</p>
                 </div>
                 <div className="sar-module-detail__tags">
@@ -137,12 +137,12 @@ const ModuleDetail: React.FC<{
                     <span>角色 10 回合</span>
                     {module.supportsUserTarget && <span>用户 5 回合</span>}
                 </div>
-                {!inventoryMode && quote.source !== 'regular' && <div className="sar-module-discount" role="status"><Ticket size={14}/><div><b>{quote.label}</b><span>原价 <del>{quote.originalPrice}</del> → {quote.price} 鳞币 · {quote.source === 'coupon' ? '本次自动使用 1 张' : `有效至 ${new Date(quote.expiresAt!).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })}`}<br/>自动采用最优惠的一项，不叠加。</span></div></div>}
+                {!inventoryMode && quote.source !== 'regular' && <div className="sar-module-discount" role="status"><Ticket size={14}/><div><b>{quote.label}</b><span>原价 <del>{quote.originalPrice}</del> → {quote.price} 鳞币&ensp;{quote.source === 'coupon' ? '本次自动使用 1 张' : `有效至 ${new Date(quote.expiresAt!).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })}`}<br/>自动采用最优惠的一项，不叠加。</span></div></div>}
                 <button type="button" className="sar-module-buy" disabled={busy||(!inventoryMode&&balance<quote.price)} onClick={inventoryMode ? onInstall : onPurchase}>
                     <span>{inventoryMode ? <><MagicWand size={17} weight="fill" />{targetName ? `装载给 ${targetName}` : '选择装载对象'}</> : <><ShoppingBag size={17} weight="fill" />{busy?'正在保存…':balance<quote.price?'鳞币不足':'购买模块'}</>}</span>
                     <span>{inventoryMode ? '消耗 1 枚' : `${quote.price} 鳞币`}</span>
                 </button>
-                <div className="sar-module-detail__owned">当前持有 {owned} 枚 · {inventoryMode ? '角色端持续 10 次成功互动' : `余额 ${balance} 鳞币 · 购买后收入模块袋`}</div>
+                <div className="sar-module-detail__owned">当前持有 {owned} 枚&ensp;{inventoryMode ? '角色端持续 10 次成功互动' : `余额 ${balance} 鳞币 · 购买后收入模块袋`}</div>
                 {error&&<p role="alert" className="sar-module-detail__owned">{error}</p>}
             </section>
         </div>

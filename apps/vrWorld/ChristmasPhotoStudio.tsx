@@ -208,7 +208,7 @@ export function ChristmasCamera({user, characters, onClose, onEdit, paused, back
         onCancel={e => {e.preventDefault(); back();}}
         onClickCapture={e => { if (drag.active()) { e.preventDefault(); e.stopPropagation(); } }}>
         <section className="k-photo-sheet">
-            <header><span><small>SAR　·　CHRISTMAS EXPRESS</small><strong>{saved ? '合照已收进图鉴' : print ? '这张怎么样？' : '圣诞合照'}</strong></span>
+            <header><span><small>SAR　&ensp;　CHRISTMAS EXPRESS</small><strong>{saved ? '合照已收进图鉴' : print ? '这张怎么样？' : '圣诞合照'}</strong></span>
                 <button type="button" onClick={back} aria-label={print && !saved ? '返回构图' : '关闭相机'} disabled={busy}><X size={20}/></button></header>
             {saved || print ? <section className="k-photo-result">
                 <ChristmasPhotoPrint image={(saved || print)!}/>

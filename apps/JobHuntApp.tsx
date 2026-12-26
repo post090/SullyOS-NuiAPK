@@ -1997,10 +1997,8 @@ const JobWorkspace: React.FC<{plans: JobPlans; onChange: (plans: JobPlans) => vo
                     onChange={e => { const f = e.target.files?.[0]; if (f) handleResumeFile(f); }} />
                 {pendingImport && renderImportOptions()}
                 {resumePreview && renderRedactPreview()}
-                {sessionChar && (
-                    <CharApiHubModal isOpen={showApiHub} onClose={() => setShowApiHub(false)} char={sessionChar}
-                        apiConfig={apiConfig}
-                        onSave={(patch) => { updateCharacter(sessionChar.id, patch); addToast('API 配置已保存', 'success'); }} />
+                {sessionChar && showApiHub && (
+                    <CharApiHubModal key={sessionChar.id} onClose={() => setShowApiHub(false)} char={sessionChar} />
                 )}
                 {showJhSettings && renderSettingsModal()}
             </div>

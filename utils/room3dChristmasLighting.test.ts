@@ -23,7 +23,7 @@ describe('Christmas room lighting',()=>{
   setCharacterIllustration(mesh);
   setCharacterRoomLighting(mesh,lights);
   const base=compile(mesh.material),baseKey=mesh.material.customProgramCacheKey();
-  setCharacterRoomLighting(mesh,lights,room.character);
+  setCharacterRoomLighting(mesh,lights,false,room.character);
   expect(mesh.material.customProgramCacheKey()).not.toBe(baseKey);
   const version=mesh.material.version;
   const surface=compile(tree),actor=compile(mesh.material),sky=compile((window.children[0] as T.Mesh<T.BufferGeometry,T.MeshBasicMaterial>).material);
@@ -32,7 +32,7 @@ describe('Christmas room lighting',()=>{
   for(const phase of [ROOM_LIGHT_PHASES.night,ROOM_LIGHT_PHASES.day]){
    updateRoomLightUniforms(lights,phase);
    for(const shader of [surface,sky,actor])expect(shader.uniforms.winterNight.value).toBe(phase.night);
-   setCharacterRoomLighting(mesh,lights,room.character);
+   setCharacterRoomLighting(mesh,lights,false,room.character);
    expect(mesh.material.version).toBe(version);
   }
   setCharacterRoomLighting(mesh,lights);

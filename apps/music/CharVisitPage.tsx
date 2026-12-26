@@ -484,7 +484,7 @@ const CharVisitPage: React.FC<Props> = ({ charId, onBack, onOpenPlayer, onOpenPl
                     <TapOrHoldButton
                       onTap={() => jumpToArtist(a)}
                       onHold={() => setEditingEntry({ kind: 'artist', index: i })}
-                      title="点击进歌手页 · 长按编辑/删除"
+                      title="点击进歌手页&ensp;长按编辑/删除"
                       className="w-full h-full rounded-full flex items-center justify-center text-white relative overflow-hidden active:scale-95 transition-transform"
                       style={{ background: gradientFor(`gradient-0${(i % 6) + 1}`) }}
                     >
@@ -543,7 +543,7 @@ const CharVisitPage: React.FC<Props> = ({ charId, onBack, onOpenPlayer, onOpenPl
                       <TapOrHoldButton
                         onTap={() => jumpToOst(s)}
                         onHold={() => setEditingEntry({ kind: 'soundtrack', index: i })}
-                        title="点击进专辑页 · 长按编辑/删除"
+                        title="点击进专辑页&ensp;长按编辑/删除"
                         className="w-full h-full rounded-2xl flex items-center justify-center text-white relative overflow-hidden active:scale-95 transition-transform"
                         style={{ background: gradientFor(`gradient-0${(i % 6) + 1}`) }}
                       >
@@ -573,7 +573,7 @@ const CharVisitPage: React.FC<Props> = ({ charId, onBack, onOpenPlayer, onOpenPl
         {/* 歌单（点行进统一详情页；删光了也能在这里新建） */}
         {initialized && (
           <div className="mx-4 mt-4">
-            <SectionTitle>歌单 · {profile?.playlists.length || 0}</SectionTitle>
+            <SectionTitle>歌单&ensp;{profile?.playlists.length || 0}</SectionTitle>
             <div className="space-y-2">
               {(profile?.playlists || []).map(pl => (
                 <button
@@ -596,7 +596,7 @@ const CharVisitPage: React.FC<Props> = ({ charId, onBack, onOpenPlayer, onOpenPl
                     </div>
                     <div className="text-[9px] mt-0.5 flex items-center gap-1" style={{ color: C.faint }}>
                       <span>{pl.songs.length > 0 ? `${pl.songs.length} 首` : '（空歌单）'}</span>
-                      {pl.mood && <span>· {pl.mood}</span>}
+                      {pl.mood && <span>&ensp;{pl.mood}</span>}
                       {pl.language && <LangBadge lang={pl.language} />}
                     </div>
                   </div>
@@ -632,7 +632,7 @@ const CharVisitPage: React.FC<Props> = ({ charId, onBack, onOpenPlayer, onOpenPl
                   <div className="flex-1 min-w-0">
                     <div className="text-xs truncate" style={{ color: C.text }}>{r.song.name}</div>
                     <div className="text-[9px] truncate" style={{ color: C.muted }}>
-                      {r.song.artists} · {new Date(r.at).toLocaleString([], { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })}
+                      {r.song.artists}&ensp;{new Date(r.at).toLocaleString([], { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })}
                     </div>
                   </div>
                   {r.context && (
@@ -651,7 +651,7 @@ const CharVisitPage: React.FC<Props> = ({ charId, onBack, onOpenPlayer, onOpenPl
                 style={{ color: C.primary, border: `1.5px dashed ${C.primary}40`, background: 'rgba(255,255,255,0.35)' }}
               >
                 <PlayIcon size={12} weight="fill" />
-                播放全部 · {profile!.recentPlays.length} 首
+                播放全部&ensp;{profile!.recentPlays.length} 首
               </button>
             )}
           </div>
@@ -690,7 +690,7 @@ const CharVisitPage: React.FC<Props> = ({ charId, onBack, onOpenPlayer, onOpenPl
                   style={{ color: C.primary, background: `${C.primary}14`, border: `1px solid ${C.primary}30` }}>下一页 ›</button>
               </div>
             )}
-            <p className="text-[9px] text-center mt-1.5" style={{ color: C.faint }}>共 {sortedReviews.length} 条 · 长按一条可编辑或删除</p>
+            <p className="text-[9px] text-center mt-1.5" style={{ color: C.faint }}>共 {sortedReviews.length} 条&ensp;长按一条可编辑或删除</p>
           </div>
         )}
 
@@ -889,7 +889,7 @@ const EditNameModal: React.FC<{
             <PencilSimple size={14} weight="bold" className="inline mr-1.5" style={{ color: C.primary }} />
             {title}
           </h3>
-          <button onClick={onCancel} className="p-1 rounded-full hover:bg-black/5">
+          <button aria-label="取消" onClick={onCancel} className="p-1 rounded-full hover:bg-black/5">
             <X size={16} weight="bold" style={{ color: C.muted }} />
           </button>
         </div>
@@ -971,7 +971,7 @@ const EditReviewModal: React.FC<{
           <h3 className="text-sm font-semibold" style={{ color: C.text, fontFamily: `'Noto Serif', serif` }}><PencilSimple size={14} className="inline mr-1.5" style={{ color: C.primary }} />听歌日记</h3>
           <button aria-label="关闭" onClick={onCancel} className="p-1"><X size={16} style={{ color: C.muted }} /></button>
         </div>
-        <p className="text-[11px] mb-2" style={{ color: C.muted }}>《{review.targetTitle}》 · {new Date(review.createdAt).toLocaleDateString()}</p>
+        <p className="text-[11px] mb-2" style={{ color: C.muted }}>《{review.targetTitle}》&ensp;{new Date(review.createdAt).toLocaleDateString()}</p>
         {confirmDelete ? (
           <>
             <p className="text-sm py-4" style={{ color: C.text }}>删除这条日记？删除后无法恢复。</p>
@@ -1020,7 +1020,7 @@ const NewPlaylistModal: React.FC<{
             <Plus size={14} weight="bold" className="inline mr-1.5" style={{ color: C.primary }} />
             新建歌单
           </h3>
-          <button onClick={onCancel} className="p-1 rounded-full hover:bg-black/5">
+          <button aria-label="取消" onClick={onCancel} className="p-1 rounded-full hover:bg-black/5">
             <X size={16} weight="bold" style={{ color: C.muted }} />
           </button>
         </div>

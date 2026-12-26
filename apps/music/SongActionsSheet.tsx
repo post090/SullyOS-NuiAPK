@@ -212,7 +212,7 @@ const SongActionsSheet: React.FC<Props> = ({ song, onClose, onOpenComments, onOp
               {stage === 'main' ? '歌曲操作' : stage === 'collect' ? '收藏到歌单' : '分享给角色'}
             </span>
           </div>
-          <button onClick={onClose} className="p-1.5 rounded-full hover:bg-black/5">
+          <button aria-label="关闭" onClick={onClose} className="p-1.5 rounded-full hover:bg-black/5">
             <X size={16} weight="bold" style={{ color: C.muted }} />
           </button>
         </div>
@@ -328,7 +328,7 @@ const SongActionsSheet: React.FC<Props> = ({ song, onClose, onOpenComments, onOp
                             <div className="flex-1 min-w-0">
                               <div className="text-sm truncate" style={{ color: C.text }}>{pl.title}</div>
                               <div className="text-[10px] truncate" style={{ color: C.muted }}>
-                                {c.name} · {pl.songs.length} 首
+                                {c.name}&ensp;{pl.songs.length} 首
                               </div>
                             </div>
                             <div className="text-[10px] shrink-0" style={{ color: C.accent }}>›</div>

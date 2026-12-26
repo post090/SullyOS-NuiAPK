@@ -31,7 +31,7 @@ export function SARExclusiveKeepsakes({ market, backRef, onDetailChange }: { mar
         <main ref={scroll} className="sar-hub-warehouse sar-exclusive-shelf">
             {selected ? <article className="sar-collection-entry">
                 {selected.speciesId && <div className="sar-collection-large-art is-collected"><FishArt speciesId={selected.speciesId} size={165}/></div>}
-                <div className="sar-exclusive-source">{SAR_NPC_NAMES[selected.npc]} · {selected.source}</div><p>{selected.description}</p>
+                <div className="sar-exclusive-source">{SAR_NPC_NAMES[selected.npc]}&ensp;{selected.source}</div><p>{selected.description}</p>
                 <p className="sar-hub-muted">{selected.owned ? '已经放在你的恐龙收藏里，可以去箱庭单独起名、换色和摆放。' : '这份专属赠礼的收录仍然留在这里。'}</p>
             </article> : <>
                 <div className="sar-exclusive-intro"><BookmarkSimple size={29} weight="light"/><div><h3>为你留的那一份</h3><p>纪念卡、合影与特别的赠礼。打开它，就能回看当时留下的细节。</p></div></div>
@@ -39,7 +39,7 @@ export function SARExclusiveKeepsakes({ market, backRef, onDetailChange }: { mar
                 <div className="sar-exclusive-count">已收好 {matches.length} 份纪念</div>
                 <div className="sar-exclusive-items">{matches.slice(currentPage * 12, (currentPage + 1) * 12).map(item => <button type="button" className="sar-exclusive-item" key={item.id} onClick={() => setSelectedId(item.id)}>
                     <span className="sar-exclusive-art">{item.speciesId ? <FishArt speciesId={item.speciesId} size={72}/> : <SARArtifactPreview kind={item.artifactKind || 'memory-card'}/>}</span>
-                    <span><small>{SAR_NPC_NAMES[item.npc]} · 专属赠礼</small><strong>{item.title}</strong><span>{item.source}</span></span>
+                    <span><small>{SAR_NPC_NAMES[item.npc]}&ensp;专属赠礼</small><strong>{item.title}</strong><span>{item.source}</span></span>
                 </button>)}</div>
                 {!matches.length && <div className="sar-hub-empty"><BookmarkSimple size={40} weight="light"/><h3>这一页，先为你留着</h3><p>一起经历故事后收到的专属纪念物，会收在这里。</p></div>}
                 <SARPageNav page={currentPage} pages={pages} onChange={setPage} label="专属纪念"/>

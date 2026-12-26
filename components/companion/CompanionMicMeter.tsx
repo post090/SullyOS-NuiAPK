@@ -34,7 +34,7 @@ export function CompanionMicMeter({ data, active }: { data?: ListeningDiagnostic
   return <div className="companion-mic-meter" aria-label="麦克风收音状态">
     <div className="companion-mic-device">麦克风：{data.device}</div>
     <div className="companion-mic-level"><span>输入音量</span><meter aria-label="麦克风输入音量" min={0} max={100} value={level}/><span>{level}%</span></div>
-    <div>已发送 {(data.packets * 0.2).toFixed(1)} 秒 · {data.packets} 包 · 收到 {data.responses} 次响应</div>
+    <div>已发送 {(data.packets * 0.2).toFixed(1)} 秒&ensp;{data.packets} 包&ensp;收到 {data.responses} 次响应</div>
     <small>{note}</small>
   </div>;
 }

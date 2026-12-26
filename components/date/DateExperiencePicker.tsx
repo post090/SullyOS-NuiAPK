@@ -51,18 +51,18 @@ export default function DateExperiencePicker({ char, value, presets = [], onChan
     }
     return <div className={`date-writing${dark ? ' date-writing--dark' : ''}`}>
         <section className="date-writing__group">
-            <label className="date-writing__heading" htmlFor={sceneId}>场景 · 在哪里，做什么</label>
+            <label className="date-writing__heading" htmlFor={sceneId}>场景&ensp;在哪里，做什么</label>
             <textarea id={sceneId} aria-label="陪伴场景描述" value={value.sceneSeed || ''} onChange={e => patch({ sceneSeed: e.target.value })} placeholder="例如：雨夜，在书房一起挑一部电影。" rows={3} className={`${field} resize-y`} />
             <p className="date-writing__hint">留空沿用当前场景，不替你预设行动。</p>
         </section>
         <section className="date-writing__group" aria-label="陪伴互动基调">
-            <h4 className="date-writing__heading">相处氛围 · 怎样相处</h4>
+            <h4 className="date-writing__heading">相处氛围&ensp;怎样相处</h4>
             <div className="date-writing__choices">{DATE_TONE_PRESETS.map(p => <button type="button" key={p.id} className="date-writing__choice" aria-pressed={tone.id === p.id} onClick={() => patch({ tone: p.id })}>{p.label}</button>)}</div>
             <p className="date-writing__hint">{tone.hint}</p>
         </section>
-        {detailed && <section className="date-writing__group"><h4 className="date-writing__heading">文风 · 怎样写</h4><DateStylePicker value={value.style} onChange={style => patch({ style })} dark={dark} /></section>}
+        {detailed && <section className="date-writing__group"><h4 className="date-writing__heading">文风&ensp;怎样写</h4><DateStylePicker value={value.style} onChange={style => patch({ style })} dark={dark} /></section>}
         {detailed && !hideExtras && <section className="date-writing__group">
-            <h4 className="date-writing__heading">补充要求 · 还有什么偏好</h4>
+            <h4 className="date-writing__heading">补充要求&ensp;还有什么偏好</h4>
             <DateSupplementField key={char.id} char={char} className={`${field} resize-y`} />
             <label className="flex items-center gap-2 text-xs py-3">
                 <Switch size="sm" aria-label="细节深挖引导" checked={value.digDeeper !== false} onChange={digDeeper => patch({ digDeeper })} />

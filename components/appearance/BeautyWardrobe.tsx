@@ -110,7 +110,7 @@ function WardrobeDetail({ entry, initial, onClose, onApply,onEdit,onExport,onSha
         {entry.contents && <p>会应用：{entry.contents}。按作者提供的完整作品应用。</p>}
         {metadata && <details><summary>作者留言与使用规范</summary>
           {metadata.message && <p className="wardrobe-message">{metadata.message}</p>}
-          <p>{metadata.allowRemix ? '允许二改' : '不允许二改'} · {metadata.allowRedistribute ? '允许二次传播' : '不允许二次传播'}</p>
+          <p>{metadata.allowRemix ? '允许二改' : '不允许二改'}&ensp;{metadata.allowRedistribute ? '允许二次传播' : '不允许二次传播'}</p>
           <p>导出版本：{metadata.exportVersion}</p><p>Repo：{metadata.platforms.join('、')}{metadata.contact && ` · ${metadata.contact}`}</p>
           <p>{metadata.bugFeedback === 'welcome' ? '欢迎反馈 Bug' : 'Bug 请自行修复处理'}</p>
         </details>}
@@ -140,7 +140,7 @@ export default function BeautyWardrobe({ entries, getUsage, onApply,onEdit,onExp
   const turnPage = (value: number) => { setPage(value); list.current?.scrollIntoView({ block: 'start' }); };
   return <div ref={list} className="wardrobe-library">
     {searchOpen && <input autoFocus className="wardrobe-search" aria-label="查找本机装扮" placeholder="搜索已收藏的装扮" value={query} onChange={e => { setQuery(e.target.value); setPage(0); }}/ >}
-    <div className="wardrobe-list-caption"><h3>{title}</h3><span>本机 · {filtered.length} 款</span></div>
+    <div className="wardrobe-list-caption"><h3>{title}</h3><span>本机&ensp;{filtered.length} 款</span></div>
     <div className="wardrobe-grid">{filtered.slice(current * 12, current * 12 + 12).map(entry => <WardrobeTile updateHints={updateHints} getUsage={getUsage} key={entry.id} entry={entry} onEdit={onEdit} onShare={onShare} onDelete={onDelete} onUpdate={onUpdate} onOpen={(item, loaded) => setSelected({ entry: item, loaded })}/>)}</div>
     {!filtered.length && <div className="wardrobe-empty"><span>✧</span><h3>{query ? '没有找到这款装扮' : '把喜欢的装扮留在这里'}</h3><p>{query ? '换个名称试试。' : '保存预设、导入文件或用分享码领取后，就能在这里预览和应用。'}</p></div>}
     {pages > 1 && <nav className="wardrobe-pagination" aria-label="本机装扮分页"><button disabled={current === 0} onClick={() => turnPage(current - 1)}>上一页</button><span>{current + 1} / {pages}</span><button disabled={current + 1 === pages} onClick={() => turnPage(current + 1)}>下一页</button></nav>}

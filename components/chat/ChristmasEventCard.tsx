@@ -10,7 +10,7 @@ const ChristmasEventCardView: React.FC<{
     replay?: ChatReplay;
 }> = ({ card: raw, timestamp, interactionProps, replay }) => {
     const card = tryParseChristmasEventChatCard(raw);
-    if (!card) return <div {...interactionProps}>{raw?.dateEdition ? '圣诞约会' : '雪夜有回音'} · 卡片内容不完整</div>;
+    if (!card) return <div {...interactionProps}>{raw?.dateEdition ? '圣诞约会' : '雪夜有回音'}&ensp;卡片内容不完整</div>;
     const keepsakes = card.keepsakeLabels;
     const firstEcho = card.echoLines[0];
     const dateLabel = new Date(raw.timestamp || timestamp || card.timestamp).toLocaleDateString('zh-CN', {
@@ -108,7 +108,7 @@ const ChristmasEventCardView: React.FC<{
                     </div>
                     <div className="xmas-chat-card__divider" aria-hidden="true" />
                     <div className="xmas-chat-card__trace is-char">
-                        <span className="xmas-chat-card__who">{card.charName || 'TA'} · 霜上回音</span>
+                        <span className="xmas-chat-card__who">{card.charName || 'TA'}&ensp;霜上回音</span>
                         <p className="xmas-chat-card__echo-word">「{card.charFrostWord || '听见了'}」</p>
                         {firstEcho && <p className="xmas-chat-card__echo-sub">{firstEcho}</p>}
                     </div>

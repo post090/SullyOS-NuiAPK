@@ -456,7 +456,7 @@ const MenuStep: React.FC<{
             <div className="flex-1 overflow-y-auto luckin-scroll p-2 space-y-2">
                 {!loading && !err && items.length > 0 && (
                     <div className="flex items-center justify-between px-1 pb-0.5">
-                        <span className="text-[11px] font-bold text-[#0B1F3A]/70">{mode === 'browse' ? '☕ 热门精选' : `搜索 "${query.trim()}"`} · {items.length} 款</span>
+                        <span className="text-[11px] font-bold text-[#0B1F3A]/70">{mode === 'browse' ? '☕ 热门精选' : `搜索 "${query.trim()}"`}&ensp;{items.length} 款</span>
                         {mode === 'search' && (
                             <button onClick={() => { setQuery(''); browseLoad(); }} className="text-[11px] text-[#16386F] active:scale-95">← 看看热门</button>
                         )}
@@ -824,7 +824,7 @@ const InAppChat: React.FC<{
                 <div className="flex-1 min-w-0 text-left">
                     {!expanded && lastChar
                         ? <div className="text-[11px] text-slate-700 truncate"><span className="text-[#16386F] font-bold">{charName}: </span>{lastChar.content}</div>
-                        : <div className="text-[11px] font-bold text-[#0B1F3A]">跟 {charName} 一起选 · {expanded ? '点这里收起' : '点这里展开聊'}</div>}
+                        : <div className="text-[11px] font-bold text-[#0B1F3A]">跟 {charName} 一起选&ensp;{expanded ? '点这里收起' : '点这里展开聊'}</div>}
                 </div>
                 <span className="text-[#16386F] text-xs shrink-0">{expanded ? '▼' : '▲'}</span>
             </button>
@@ -1060,7 +1060,7 @@ const LuckinMiniApp: React.FC<LuckinMiniAppProps> = ({ open, onClose, char, mess
                         <span className="text-2xl">🦌</span>
                         <div>
                             <div className="text-[13px] font-bold text-white">瑞幸咖啡</div>
-                            <div className="text-[9px] text-white/70">官方 MCP · 直连下单</div>
+                            <div className="text-[9px] text-white/70">官方 MCP&ensp;直连下单</div>
                         </div>
                     </div>
                     <button onClick={onClose} className="w-8 h-8 rounded-full bg-white/30 flex items-center justify-center text-white active:scale-90">✕</button>

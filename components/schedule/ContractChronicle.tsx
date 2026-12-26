@@ -31,7 +31,7 @@ export default function ContractChronicle({tasks, renderTask, focusId, onFocused
     let month = '';
     return <section className="tc-chronicle-card">
         <header className="tc-chronicle-toggle">
-            <strong>履约册</strong><span>已共同履约 {tasks.length} 项　· 拆封 {tasks.filter(t=>t.pactKind==='capsule').length} 封</span>
+            <strong>履约册</strong><span>已共同履约 {tasks.length} 项　&ensp;拆封 {tasks.filter(t=>t.pactKind==='capsule').length} 封</span>
         </header>
         <div>{(tasks.length > 20 || search) && <input className="tc-search" aria-label="搜索履约册" placeholder="按标题查找" value={search}
             onChange={e=>{setSearch(e.target.value); setPage(0);}} />}
@@ -40,7 +40,7 @@ export default function ContractChronicle({tasks, renderTask, focusId, onFocused
                 const next = date.slice(0,7);
                 const heading = month !== next; month = next;
                 return <React.Fragment key={t.id}>{heading && <h3 className="tc-chronicle-month">{next.slice(0,4)} 年 {Number(next.slice(5))} 月</h3>}
-                    <div className="tc-chronicle-entry"><small>已履约 · {date.slice(5).replace('-', '.')}</small>{renderTask(t)}</div></React.Fragment>;
+                    <div className="tc-chronicle-entry"><small>已履约&ensp;{date.slice(5).replace('-', '.')}</small>{renderTask(t)}</div></React.Fragment>;
             })}
             {!filtered.length && <p className="tc-empty">{tasks.length ? '没有匹配的约定' : '完成的约定会收在这里'}</p>}
             <ContractPager page={current} count={filtered.length} onPage={setPage} />

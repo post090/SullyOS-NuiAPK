@@ -655,7 +655,7 @@ const DevDebugPanel: React.FC = () => {
                                         `清理出错：${blobGcResult.message}`
                                     ) : (
                                         <>
-                                            已清理 {blobGcResult.deleted} · 保留 {blobGcResult.kept} · 边界豁免 {blobGcResult.keptBoundary}
+                                            已清理 {blobGcResult.deleted}&ensp;保留 {blobGcResult.kept}&ensp;边界豁免 {blobGcResult.keptBoundary}
                                             {blobGcResult.aborted && (
                                                 <><br />引用面枚举或 blob 表扫描出错，本轮已放弃、未删除任何东西。</>
                                             )}

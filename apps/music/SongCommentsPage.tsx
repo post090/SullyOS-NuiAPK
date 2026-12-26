@@ -207,7 +207,7 @@ const SongCommentsPage: React.FC<Props> = ({ song, onBack }) => {
         )}
 
         <div className="text-center text-[9px] mt-4" style={{ color: C.faint }}>
-          只读 · 评论来自网易云
+          只读&ensp;评论来自网易云
         </div>
       </div>
     </div>

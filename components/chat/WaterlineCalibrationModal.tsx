@@ -106,7 +106,7 @@ export default function WaterlineCalibrationModal({ charId, name, messages, onCl
     return <><Modal isOpen={!confirming} title="手动线校准" onClose={close} footer={selected ? <button type="button" disabled={saving || stale || !through} onClick={save}
         className="w-full py-3 rounded-2xl bg-violet-700 text-white font-bold disabled:opacity-40">{saving ? '保存中…' : '已核对范围，继续'}</button> : undefined}>
         <div className="space-y-3 text-sm text-slate-700">
-            <h4 className="font-bold">{name} · 日期最新的宫殿记忆</h4>
+            <h4 className="font-bold">{name}&ensp;日期最新的宫殿记忆</h4>
             {error && <p role="alert" className="text-red-700">{error}</p>}
             {hwm === null ? !error && <p>正在读取记忆…</p> : references.length === 0 ? <p>宫殿里还没有可供核对的记忆。</p> :
                 <ol className="space-y-2">{references.map(m => <li key={m.id} className="rounded-xl bg-violet-50 p-3">

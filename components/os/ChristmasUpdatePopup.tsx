@@ -66,7 +66,7 @@ export const ChristmasUpdatePopup = React.memo(function ChristmasUpdatePopup({ o
         onCancel={event => { event.preventDefault(); finish('close'); }}>
         <div className="xmas-ticket">
             <header>
-                <div className="xmas-imprint" lang="en">SULLYOS · HOLIDAY EXPRESS</div>
+                <div className="xmas-imprint" lang="en">SULLYOS&ensp;HOLIDAY EXPRESS</div>
                 <h2 id={title}>圣诞预热季</h2>
                 <div className="xmas-date">12.20 — 12.25</div>
                 <button type="button" className="xmas-close" aria-label="关闭圣诞预热季公告" onClick={() => finish('close')}>
@@ -84,7 +84,7 @@ export const ChristmasUpdatePopup = React.memo(function ChristmasUpdatePopup({ o
             </section>
             <footer>
                 <button type="button" onClick={() => finish('read')}>知道了</button>
-                <button type="button" className="xmas-visit" onClick={() => finish('visit')}>去彼方 · SAR
+                <button type="button" className="xmas-visit" onClick={() => finish('visit')}>去彼方的 SAR
                     <svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 10h14m-6-6 6 6-6 6" /></svg>
                 </button>
             </footer>

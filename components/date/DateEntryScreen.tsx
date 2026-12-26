@@ -110,7 +110,7 @@ export default function DateEntryScreen({ char, experience, onExperienceChange, 
                 </footer>
             </main>
         </div>
-        <Modal isOpen={panel === 'experience'} title="本次体验 · 场景与微调" onClose={() => setPanel(null)} className="date-entry__dialog" scrollFade={false}>
+        <Modal isOpen={panel === 'experience'} title="本次体验&ensp;场景与微调" onClose={() => setPanel(null)} className="date-entry__dialog" scrollFade={false}>
             <DateExperiencePicker char={char} value={experience} presets={char.dateExtraPresets} onChange={onExperienceChange}
                 hidePreset onSaveDefault={onSaveDefault} onReset={onReset} />
         </Modal>

@@ -176,7 +176,7 @@ const TheaterPlayer: React.FC<TheaterPlayerProps> = ({
                         </div>
                         <p className="text-base font-black text-white/95 truncate leading-tight mt-0.5">
                             {slot?.activity || '某个时段'}
-                            <span className="text-white/45 text-xs font-medium"> · 窥视 {charName} 当前行为</span>
+                            <span className="text-white/45 text-xs font-medium">&ensp;窥视 {charName} 当前行为</span>
                         </p>
                     </div>
                     <button
@@ -263,7 +263,7 @@ const TheaterPlayer: React.FC<TheaterPlayerProps> = ({
                             </div>
                             <div>
                                 <p className="text-sm text-white/70 font-bold">正在窥视 {charName}…</p>
-                                <p className="text-[11px] text-white/35 mt-1">{slot?.startTime} · {slot?.activity}</p>
+                                <p className="text-[11px] text-white/35 mt-1">{slot?.startTime}&ensp;{slot?.activity}</p>
                             </div>
                         </div>
                     ) : (
@@ -343,7 +343,7 @@ const TheaterPlayer: React.FC<TheaterPlayerProps> = ({
                                         <span className="text-[13px] font-black text-white/90 flex items-center gap-1">
                                             <span>🙈</span>TA 不知道你看了
                                         </span>
-                                        <span className="text-[9px] font-medium text-white/45 mt-0.5">悄悄留痕 · TA 没发现被看</span>
+                                        <span className="text-[9px] font-medium text-white/45 mt-0.5">悄悄留痕&ensp;TA 没发现被看</span>
                                     </button>
                                     <button
                                         onClick={() => onSendCard(true)}
@@ -356,7 +356,7 @@ const TheaterPlayer: React.FC<TheaterPlayerProps> = ({
                                         <span className="text-[13px] font-black text-white flex items-center gap-1">
                                             <span>✦</span>让 TA 发现你在看
                                         </span>
-                                        <span className="text-[9px] font-medium text-white/75 mt-0.5">甩到 TA 面前 · TA 会察觉</span>
+                                        <span className="text-[9px] font-medium text-white/75 mt-0.5">甩到 TA 面前&ensp;TA 会察觉</span>
                                     </button>
                                 </div>
                             )}

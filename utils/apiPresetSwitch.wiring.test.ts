@@ -47,9 +47,9 @@ describe('点选预设按 ID 引用 + 编辑器全站联动', () => {
   });
 
   it('OSContext.updateApiPreset 同步刷新主配置、记忆副 API 及跨空间快照，并调度云端凭据同步', () => {
-    expect(osContext).toContain('refreshPresetSnapshotsEverywhere(targetPreset)');
-    expect(osContext).toContain('isSlotActivelyBoundToPreset(prevApi, id)');
-    expect(osContext).toContain('isSlotActivelyBoundToPreset(prevMp.lightLLM, id)');
+    expect(osContext).toContain('refreshPresetSnapshotsEverywhere(changes)');
+    expect(osContext).toContain('projectPresetBindings(changes, apiConfigRef.current, memoryPalaceConfigRef.current)');
+    expect(osContext).toContain('savePresetSettings(list, api, palace)');
   });
 });
 

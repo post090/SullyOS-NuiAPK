@@ -110,7 +110,7 @@ export const PetRosterPickerModal: React.FC<{
                 <header className="pet-sheet-head">
                     <div>
                         <h2>{targetSlot !== null ? `挑选 ${targetSlot + 1} 号位伙伴` : '出勤伙伴名册'}</h2>
-                        <small>已出勤 {state.active.length} / 3 · 共 {characters.length} 位伙伴</small>
+                        <small>已出勤 {state.active.length} / 3&ensp;共 {characters.length} 位伙伴</small>
                     </div>
                     <button type="button" className="pet-icon-btn" onClick={onClose} aria-label="关闭伙伴名册">
                         <X size={18} weight="bold"/>

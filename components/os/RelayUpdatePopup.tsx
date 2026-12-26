@@ -30,7 +30,7 @@ export default function RelayUpdatePopup({ onDone, onVisit }: { onDone: () => vo
         onCancel={event => { event.preventDefault(); finish(onDone); }}>
         <button type="button" className="navigation-ball-notice-close" aria-label="关闭大陆连接优化介绍" onClick={() => finish(onDone)}><X size={20} /></button>
         <div className="navigation-ball-notice-symbol" aria-hidden="true"><PlugsConnected size={30} color="white" /></div>
-        <p className="navigation-ball-notice-eyebrow">糯米机 · 本次更新</p>
+        <p className="navigation-ball-notice-eyebrow">糯米机&ensp;本次更新</p>
         <h2 id={titleId}>大陆连接优化</h2>
         <p>大陆网络连不上自己的 Worker、主动消息收发不了？<br />现在可以经官方中转连过去。</p>
         <ul>

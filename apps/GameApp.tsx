@@ -1277,7 +1277,7 @@ Output: A concise summary in Chinese (e.g. "探索了地牢并击败了史莱姆
                     <div className="flex items-center justify-between px-6 py-3">
                         <BackButton onClick={closeApp} className="text-white/70" />
                         <span className="font-black tracking-[0.2em] text-xl text-transparent bg-clip-text bg-gradient-to-r from-purple-400 to-pink-600">TRPG ADVENTURE</span>
-                        <button onClick={() => setView('create')} className="w-10 h-10 rounded-full bg-white/10 backdrop-blur-md flex items-center justify-center text-white border border-white/10 shadow-lg active:scale-95 transition-all hover:bg-white/20">
+                        <button aria-label="新建游戏" onClick={() => setView('create')} className="w-10 h-10 rounded-full bg-white/10 backdrop-blur-md flex items-center justify-center text-white border border-white/10 shadow-lg active:scale-95 transition-all hover:bg-white/20">
                             <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="w-6 h-6"><path strokeLinecap="round" strokeLinejoin="round" d="M12 4.5v15m7.5-7.5h-15" /></svg>
                         </button>
                     </div>
@@ -1334,7 +1334,7 @@ Output: A concise summary in Chinese (e.g. "探索了地牢并击败了史莱姆
                                 </div>
 
                                 {/* Delete Button */}
-                                <button onClick={(e) => handleDeleteGame(e, g.id)} className="absolute top-2 right-2 p-2 text-white/20 hover:text-red-400 z-20 opacity-0 group-hover:opacity-100 transition-opacity">
+                                <button aria-label="删除游戏" onClick={(e) => handleDeleteGame(e, g.id)} className="absolute top-2 right-2 p-2 text-white/20 hover:text-red-400 z-20 opacity-0 group-hover:opacity-100 transition-opacity">
                                     <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" className="w-4 h-4"><path d="M6.28 5.22a.75.75 0 0 0-1.06 1.06L8.94 10l-3.72 3.72a.75.75 0 1 0 1.06 1.06L10 11.06l3.72 3.72a.75.75 0 1 0 1.06-1.06L11.06 10l3.72-3.72a.75.75 0 0 0-1.06-1.06L10 8.94 6.28 5.22Z" /></svg>
                                 </button>
                             </div>
@@ -1347,23 +1347,23 @@ Output: A concise summary in Chinese (e.g. "探索了地牢并击败了史莱姆
                     const totalPages = Math.ceil(games.length / LOBBY_PAGE_SIZE);
                     return (
                         <div className="flex items-center justify-center gap-4 px-6 pb-[calc(1rem+var(--safe-bottom,0px))] pt-2 shrink-0 z-10">
-                            <button
+                            <button aria-label="上一页"
                                 onClick={() => setLobbyPage(p => Math.max(0, p - 1))}
                                 disabled={lobbyPage === 0}
                                 className="w-9 h-9 rounded-full bg-white/5 border border-white/10 flex items-center justify-center text-white/70 active:scale-95 transition-all disabled:opacity-25 hover:bg-white/10"
                             >
                                 <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="w-4 h-4"><path strokeLinecap="round" strokeLinejoin="round" d="M15.75 19.5 8.25 12l7.5-7.5" /></svg>
                             </button>
-                            <div className="flex items-center gap-1.5">
-                                {Array.from({ length: totalPages }).map((_, i) => (
-                                    <button
-                                        key={i}
-                                        onClick={() => setLobbyPage(i)}
-                                        className={`rounded-full transition-all ${i === lobbyPage ? 'w-5 h-1.5 bg-purple-400' : 'w-1.5 h-1.5 bg-white/25 hover:bg-white/40'}`}
-                                    />
-                                ))}
-                            </div>
-                            <button
+                            <select
+                                aria-label="选择存档页"
+                                value={lobbyPage}
+                                onChange={event => setLobbyPage(Number(event.target.value))}
+                                className="h-10 min-w-0 rounded-xl border border-white/15 bg-white/5 px-3 text-xs font-medium text-white/90 [color-scheme:dark] hover:bg-white/10 focus-visible:ring-2 focus-visible:ring-purple-300 [&_option]:bg-slate-900 [&_option]:text-white"
+                            >
+                                {Array.from({ length: totalPages }, (_, index) =>
+                                    <option key={index} value={index}>{index + 1} / {totalPages}</option>)}
+                            </select>
+                            <button aria-label="下一页"
                                 onClick={() => setLobbyPage(p => Math.min(totalPages - 1, p + 1))}
                                 disabled={lobbyPage >= totalPages - 1}
                                 className="w-9 h-9 rounded-full bg-white/5 border border-white/10 flex items-center justify-center text-white/70 active:scale-95 transition-all disabled:opacity-25 hover:bg-white/10"
@@ -1602,10 +1602,10 @@ Output: A concise summary in Chinese (e.g. "探索了地牢并击败了史莱姆
 
                     <div className="flex gap-1 mb-1">
                         {/* Toggle Party HUD */}
-                        <button onClick={() => setShowParty(!showParty)} className={`p-2 rounded ${activeGame.theme === 'modern' ? 'hover:bg-black/5' : 'hover:bg-white/10'} active:scale-95 transition-transform ${showParty ? theme.accent : 'opacity-50'}`}>
+                        <button aria-label="队伍成员" aria-expanded={showParty} onClick={() => setShowParty(!showParty)} className={`p-2 rounded ${activeGame.theme === 'modern' ? 'hover:bg-black/5' : 'hover:bg-white/10'} active:scale-95 transition-transform ${showParty ? theme.accent : 'opacity-50'}`}>
                             <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="w-6 h-6"><path strokeLinecap="round" strokeLinejoin="round" d="M18 18.72a9.094 9.094 0 0 0 3.741-.479 3 3 0 0 0-4.682-2.72m.94 3.198.001.031c0 .225-.012.447-.037.666A11.944 11.944 0 0 1 12 21c-2.17 0-4.207-.576-5.963-1.584A6.062 6.062 0 0 1 6 18.719m12 0a5.971 5.971 0 0 0-.941-3.197m0 0A5.995 5.995 0 0 0 12 12.75a5.995 5.995 0 0 0-5.058 2.772m0 0a3 3 0 0 0-4.681 2.72 8.986 8.986 0 0 0 3.74.477m.94-3.197a5.971 5.971 0 0 0-.94 3.197M15 6.75a3 3 0 1 1-6 0 3 3 0 0 1 6 0Zm6 3a2.25 2.25 0 1 1-4.5 0 2.25 2.25 0 0 1 4.5 0Zm-13.5 0a2.25 2.25 0 1 1-4.5 0 2.25 2.25 0 0 1 4.5 0Z" /></svg>
                         </button>
-                        <button onClick={() => { setShowSystemMenu(true); trackEvent('打开跑团系统菜单'); }} className={`p-2 -mr-2 rounded ${activeGame.theme === 'modern' ? 'hover:bg-black/5' : 'hover:bg-white/10'} active:scale-95 transition-transform`}>
+                        <button aria-label="系统菜单" onClick={() => { setShowSystemMenu(true); trackEvent('打开跑团系统菜单'); }} className={`p-2 -mr-2 rounded ${activeGame.theme === 'modern' ? 'hover:bg-black/5' : 'hover:bg-white/10'} active:scale-95 transition-transform`}>
                             <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="w-6 h-6"><path strokeLinecap="round" strokeLinejoin="round" d="M3.75 6.75h16.5M3.75 12h16.5m-16.5 5.25h16.5" /></svg>
                         </button>
                     </div>
@@ -1697,7 +1697,7 @@ Output: A concise summary in Chinese (e.g. "探索了地牢并击败了史莱姆
                                 onClick={() => setShowArchived(v => !v)}
                                 className={`w-full text-[11px] py-2 px-3 rounded-lg border border-dashed ${theme.border} opacity-60 hover:opacity-100 transition-opacity flex items-center justify-center gap-2 font-mono`}
                             >
-                                已归档 {archivedLogs.length} 条剧情 · {summaries.length} 段前情提要 {showArchived ? '（点击折叠）' : '（点击展开）'}
+                                已归档 {archivedLogs.length} 条剧情&ensp;{summaries.length} 段前情提要 {showArchived ? '（点击折叠）' : '（点击展开）'}
                             </button>
                             {showArchived && (
                                 <div className="mt-3 space-y-4">
@@ -1711,12 +1711,12 @@ Output: A concise summary in Chinese (e.g. "探索了地牢并击败了史莱姆
                                                     className={`w-full text-left text-[10px] font-mono opacity-50 hover:opacity-90 transition-opacity flex items-center gap-1.5`}
                                                 >
                                                     <span>{open ? '▾' : '▸'}</span>
-                                                    <span>第 {g.index + 1} 段 · 完整原文 {g.logs.length} 条 {open ? '' : '(点击展开)'}</span>
+                                                    <span>第 {g.index + 1} 段&ensp;完整原文 {g.logs.length} 条 {open ? '' : '(点击展开)'}</span>
                                                 </button>
                                                 {open && <div>{renderLogs(g.logs)}</div>}
                                                 {/* 原文下面就是这段的总结 */}
                                                 <div className={`p-4 rounded-lg border ${theme.border} ${theme.cardBg} text-xs italic leading-relaxed opacity-80`}>
-                                                    <div className="text-[10px] font-bold uppercase tracking-widest mb-1 not-italic opacity-70">前情提要 · 第 {g.index + 1} 段</div>
+                                                    <div className="text-[10px] font-bold uppercase tracking-widest mb-1 not-italic opacity-70">前情提要&ensp;第 {g.index + 1} 段</div>
                                                     <GameMarkdown content={g.summary.content} theme={theme} />
                                                 </div>
                                             </div>
@@ -1822,7 +1822,7 @@ Output: A concise summary in Chinese (e.g. "探索了地牢并击败了史莱姆
             {selectMode && (
                 <div className={`p-4 pb-[calc(1rem+var(--safe-bottom,0px))] border-t ${theme.border} ${activeGame.theme === 'modern' ? 'bg-white/95' : 'bg-black/50'} backdrop-blur shrink-0 z-20 flex items-center gap-3 animate-slide-down`}>
                     <button onClick={exitSelectMode} className={`px-4 h-11 rounded-xl border text-sm font-bold active:scale-95 transition-transform ${activeGame.theme === 'modern' ? 'border-slate-300 text-slate-600' : 'border-white/15 text-white/70'}`}>取消</button>
-                    <span className={`text-xs flex-1 text-center ${activeGame.theme === 'modern' ? 'text-slate-500' : 'text-white/50'}`}>已选 {selectedLogIds.size} 条 · 长按可多选剧情</span>
+                    <span className={`text-xs flex-1 text-center ${activeGame.theme === 'modern' ? 'text-slate-500' : 'text-white/50'}`}>已选 {selectedLogIds.size} 条&ensp;长按可多选剧情</span>
                     <button
                         onClick={handleForwardToChat}
                         disabled={selectedLogIds.size === 0 || isForwarding}
@@ -1874,7 +1874,7 @@ Output: A concise summary in Chinese (e.g. "探索了地牢并击败了史莱姆
 
                 <div className="flex gap-2 items-end">
                     {/* Toggle Tools Button */}
-                    <button 
+                    <button aria-label="工具箱" aria-expanded={showTools}
                         onClick={() => setShowTools(!showTools)}
                         className={`p-3 h-12 rounded-xl border ${theme.border} ${activeGame.theme === 'modern' ? 'hover:bg-slate-100' : 'hover:bg-white/10'} active:scale-95 transition-transform flex items-center justify-center ${showTools ? (activeGame.theme === 'modern' ? 'bg-slate-200/80' : 'bg-white/20') : ''}`}
                     >
@@ -1899,7 +1899,7 @@ Output: A concise summary in Chinese (e.g. "探索了地牢并击败了史莱姆
                         placeholder="你打算做什么..." 
                         className={`flex-1 border ${theme.border} rounded-xl px-3 py-3 outline-none text-sm resize-none h-12 leading-tight transition-colors ${activeGame.theme === 'modern' ? 'bg-white text-slate-800 placeholder:text-slate-400 focus:bg-white focus:ring-2 focus:ring-blue-200' : 'bg-black/20 placeholder-opacity-30 placeholder-current focus:bg-black/40'}`}
                     />
-                    <button onClick={() => handleAction(userInput)} disabled={isTyping} className={`${theme.accent} font-bold text-sm px-4 h-12 rounded-xl active:scale-95 transition-all flex items-center justify-center disabled:opacity-40 ${activeGame.theme === 'modern' ? 'bg-blue-50 hover:bg-blue-100' : 'bg-white/10 hover:bg-white/20'}`}>
+                    <button aria-label="发送行动" onClick={() => handleAction(userInput)} disabled={isTyping} className={`${theme.accent} font-bold text-sm px-4 h-12 rounded-xl active:scale-95 transition-all flex items-center justify-center disabled:opacity-40 ${activeGame.theme === 'modern' ? 'bg-blue-50 hover:bg-blue-100' : 'bg-white/10 hover:bg-white/20'}`}>
                         <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="w-5 h-5"><path strokeLinecap="round" strokeLinejoin="round" d="M6 12 3.269 3.125A59.769 59.769 0 0 1 21.485 12 59.768 59.768 0 0 1 3.27 20.875L5.999 12Zm0 0h7.5" /></svg>
                     </button>
                 </div>
@@ -1979,7 +1979,7 @@ Output: A concise summary in Chinese (e.g. "探索了地牢并击败了史莱姆
                 <div className="absolute inset-0 bg-black/85 z-50 flex items-center justify-center text-white flex-col gap-5 animate-fade-in px-8 text-center" data-statusbar-tone="light">
                     <div className="w-10 h-10 border-4 border-purple-400 border-t-transparent rounded-full animate-spin"></div>
                     <span className="text-sm tracking-widest font-bold">正在总结前文内容…</span>
-                    <span className="text-[11px] opacity-50 font-mono leading-relaxed">归档剧情 · 提炼起因经过结果 · 记录人物关系变化</span>
+                    <span className="text-[11px] opacity-50 font-mono leading-relaxed">归档剧情，整理事件经过和人物关系变化</span>
                 </div>
             )}
             {confirmDialog}

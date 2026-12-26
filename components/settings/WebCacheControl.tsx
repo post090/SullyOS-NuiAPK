@@ -14,7 +14,7 @@ export default function WebCacheControl() {
         {state.stats?.offlineReady ? '启动资源已缓存，断网也能打开。' : '启动资源尚未就绪，保持联网完成首次加载。'}
         {' '}AI 回复仍需联网；没加载过的功能和外部素材可能无法离线使用。
       </p>
-      {state.stats && <p className="mt-2 text-slate-500">启动资源 {mb(state.stats.shellBytes)} · 按需资源 {mb(state.stats.runtimeBytes)}（{state.stats.runtimeEntries} 项）</p>}
+      {state.stats && <p className="mt-2 text-slate-500">启动资源 {mb(state.stats.shellBytes)}&ensp;按需资源 {mb(state.stats.runtimeBytes)}（{state.stats.runtimeEntries} 项）</p>}
       <div className="mt-3 flex flex-wrap gap-2">
         <button type="button" disabled={state.working} onClick={() => void webUpdateSession.check()} className="rounded-xl bg-slate-100 px-3 py-2 text-slate-600 disabled:opacity-50">{state.working ? '处理中…' : '检查网页更新'}</button>
         <button type="button" disabled={state.working} onClick={() => setConfirmClear(true)} className="rounded-xl bg-slate-100 px-3 py-2 text-slate-600 disabled:opacity-50">清理按需缓存</button>

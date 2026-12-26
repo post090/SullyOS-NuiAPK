@@ -114,7 +114,7 @@ const JournalPageEditor: React.FC<Props> = ({
                             {titleParts.title}
                         </div>
                     </div>
-                    <button
+                    <button aria-label="关闭"
                         onClick={onClose}
                         className="w-8 h-8 flex items-center justify-center rounded-full active:scale-95 transition shrink-0"
                         style={{ background: 'rgba(253,246,231,0.8)', color: PAPER_TONES.ink }}

@@ -30,7 +30,7 @@ export function LibraryView({ novels, categories, characters, onOpen, onAdd, onD
         finally { setBusy(false); }
     }
     return <section className="vr-library" aria-label="彼方书库">
-        <header className="vrl-heading"><div><small>KANATA · LIBRARY</small><h2>把喜欢的书，放在一起</h2><p>{novels.length} 本藏书 · 每个人都有自己的书签与批注</p></div><button className="vrl-primary" onClick={() => onAdd(categoryMap.has(filter) ? filter : undefined)}><Plus size={17}/> 上架</button></header>
+        <header className="vrl-heading"><div><small>KANATA&ensp;LIBRARY</small><h2>把喜欢的书，放在一起</h2><p>{novels.length} 本藏书&ensp;每个人都有自己的书签与批注</p></div><button className="vrl-primary" onClick={() => onAdd(categoryMap.has(filter) ? filter : undefined)}><Plus size={17}/> 上架</button></header>
         <div className="vrl-tools"><input aria-label="搜索书库" placeholder="搜索书名或作者" value={query} onChange={e => { setQuery(e.target.value); setPage(0); }}/><button aria-pressed={manage} onClick={() => setManage(!manage)}>分类</button><button aria-pressed={organize} onClick={() => { setOrganize(!organize); setSelected([]); }}>整理</button></div>
         <nav className="vrl-categories" aria-label="书籍分类">
             {[{id:'all',name:'全部'}, {id:'uncategorized',name:'未分类'}, ...categories].map(c => <button key={c.id} aria-pressed={filter === c.id} onClick={() => { setFilter(c.id); setPage(0); }}>{c.name}<small>{c.id === 'all' ? novels.length : novels.filter(n => c.id === 'uncategorized' ? !categoryMap.has(n.categoryId || '') : n.categoryId === c.id).length}</small></button>)}
@@ -44,7 +44,7 @@ export function LibraryView({ novels, categories, characters, onOpen, onAdd, onD
             {!visible.length && <p className="vrl-empty">{novels.length ? '这里还没有书，换个分类或搜索词试试。' : '上架第一本书，等角色在页边留下批注。'}</p>}
             {visible.map(n => { const reading = characters.filter(c => getBookmark(c.vrState?.novelBookmarks,n.id) > 0); return <article key={n.id} className="vrl-book">
                 {organize ? <input type="checkbox" aria-label={`选择《${n.title}》`} checked={selected.includes(n.id)} onChange={e => setSelected(s => e.target.checked ? [...s,n.id] : s.filter(id => id !== n.id))}/> : <BookOpen size={24} weight="light"/>}
-                <div className="vrl-book-copy"><button className="vrl-book-title" onClick={() => onOpen(n)}>{n.title}</button><p>{n.author || '佚名'} · {categoryMap.get(n.categoryId || '') || '未分类'}</p><small>{n.totalChars.toLocaleString()} 字{reading.length ? ` · ${reading.map(c => c.name).slice(0,3).join('、')}${reading.length > 3 ? ` 等 ${reading.length} 人` : ''}读过` : ' · 等待翻开'}</small></div>
+                <div className="vrl-book-copy"><button className="vrl-book-title" onClick={() => onOpen(n)}>{n.title}</button><p>{n.author || '佚名'}&ensp;{categoryMap.get(n.categoryId || '') || '未分类'}</p><small>{n.totalChars.toLocaleString()} 字{reading.length ? ` · ${reading.map(c => c.name).slice(0,3).join('、')}${reading.length > 3 ? ` 等 ${reading.length} 人` : ''}读过` : ' · 等待翻开'}</small></div>
                 {organize ? <button className="vrl-delete" disabled={busy} onClick={async () => {if (busy) return; if (!await requestConfirm({ title: `下架《${n.title}》？`, message: '这本书连同所有批注都会一并删除，无法恢复。', confirmText: '下架' })) return; await run(async () => {await onDelete(n.id);setSelected(s => s.filter(id => id !== n.id));});}}>下架</button> : <button aria-label={`阅读《${n.title}》的批注`} onClick={() => onOpen(n)}>翻开</button>}
             </article>; })}
         </div>

@@ -47,12 +47,8 @@ export default function FriendFeedApi(_props: { onSaved?: () => void; onBack?: (
             value={savedSlot}
             onCommit={async (next) => {
               setError('');
+              await saveFriendFeedApi(next ?? null);
               setSavedSlot(next ?? null);
-              try {
-                await saveFriendFeedApi(next ?? null);
-              } catch (e) {
-                setError(e instanceof Error ? e.message : '保存失败');
-              }
             }}
             followButtonLabel="恢复跟随角色与全局设置"
             helperText="开启独立 API 时优先使用此处配置；恢复跟随则按『本次互动角色独立 API → 全局主对话 API』自动选择。"

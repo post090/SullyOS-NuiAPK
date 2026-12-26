@@ -42,7 +42,7 @@ it.each(['奶油拍立得','圣诞拍立得','爱心大头贴','四格贴纸'])(
  const viewfinder=host.querySelector<HTMLElement>('.photo-frame')!;
  expect(viewfinder.hidden).toBe(true);
  await click('继续拍');expect(viewfinder.hidden).toBe(false);
- expect(viewfinder.querySelector('.photo-format-label')?.textContent).toBe(label);
+ expect(host.querySelector('.photo-format-label')?.textContent).toBe(label);
 });
 it('changes framing without resetting poses and reserves standing reset for its labelled button',async()=>{
  const {editor}=await setup([{id:'a',label:'小白'},{id:'b',label:'小绿'}]);await click('镜头');expect(editor.setPhotoTogether).not.toHaveBeenCalled();
@@ -154,11 +154,11 @@ async function edit(label:string,value:string){
  await act(async()=>{await new Promise(r=>setTimeout(r,10));});
 }
 it('keeps the Christmas paper independent from the cream paper across reload and rotation',async()=>{
- await setup();await click('圣诞拍立得');
+ await setup();await click('镜头');await click('圣诞拍立得');
  await edit('相纸主文案','雪夜的我们');await edit('相纸底部小字','');await edit('相纸字体','rounded');
  await click('奶油拍立得');await edit('相纸主文案','午后的我们');
  act(()=>root.unmount());root=createRoot(host);
- const {editor}=await setup();await click('横屏取景');await click('圣诞拍立得');
+ const {editor}=await setup();await click('横屏取景');await click('镜头');await click('圣诞拍立得');
  const title=host.querySelector<HTMLInputElement>('[aria-label="相纸主文案"]')!;
  expect(title.value).toBe('雪夜的我们');
  expect(host.querySelector<HTMLInputElement>('[aria-label="相纸底部小字"]')!.value).toBe('');

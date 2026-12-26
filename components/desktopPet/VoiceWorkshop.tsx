@@ -166,7 +166,7 @@ export default function VoiceWorkshop({char,state,close}:{char:CharacterProfile;
                             fail('');status('');
                         }}/>
                     <div>
-                        <small>{lines.length} / 6 句 · 每句 {lineLimit(key)} 字</small>
+                        <small>{lines.length} / 6 句&ensp;每句 {lineLimit(key)} 字</small>
                         <button disabled={busy} aria-label="用 API 改写这一项" onClick={()=>void scan(key)}><MagicWand weight="duotone"/>改写这项</button>
                     </div>
                 </div>

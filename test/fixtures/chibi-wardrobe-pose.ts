@@ -9,7 +9,7 @@ scene.add(new T.HemisphereLight('#fff9ef','#aa98b3',2.1));const light=new T.Dire
 const root=new T.Group(),hair=new T.Group();
 const mesh=new T.Mesh(createBlankBody('skin'),Array.from({length:6},()=>new T.MeshStandardMaterial({color:'#eed5c4',roughness:1})));
 root.add(mesh,hair);const rig=bindBlankBody(mesh,hair,true),outfit=dressHoodie(rig);
-let style=new URLSearchParams(location.search).get('style')==='boy'?'boy':new URLSearchParams(location.search).get('style')==='normal'?'normal':'cute';
+let style:WardrobeStyle=new URLSearchParams(location.search).get('style')==='boy'?'boy':new URLSearchParams(location.search).get('style')==='normal'?'normal':'cute';
 let clip=createWardrobePose(rig,style),entrance=createWardrobePose(rig,'normal'),total=entrance.duration+clip.duration;
 const mixer=new T.AnimationMixer(root);let action=mixer.clipAction(clip),entryAction=mixer.clipAction(entrance);
 action.play();entryAction.play();action.paused=true;entryAction.paused=true;
@@ -48,7 +48,7 @@ const slider=document.querySelector<HTMLInputElement>('#time')!;
 const styleSelect=document.querySelector<HTMLSelectElement>('#style')!;styleSelect.value=style;
 styleSelect.addEventListener('change',()=>{
  mixer.stopAllAction();mixer.uncacheClip(clip);mixer.uncacheClip(entrance);rig.setPose('bind');
- style=styleSelect.value;clip=createWardrobePose(rig,style);entrance=createWardrobePose(rig,'normal');total=entrance.duration+clip.duration;
+ style=styleSelect.value as WardrobeStyle;clip=createWardrobePose(rig,style);entrance=createWardrobePose(rig,'normal');total=entrance.duration+clip.duration;
  action=mixer.clipAction(clip);entryAction=mixer.clipAction(entrance);action.play();entryAction.play();action.paused=true;entryAction.paused=true;
  time=0;standing=true;playing=true;slider.value='0';sample(0);document.querySelector('#play')!.textContent='暂停动画';document.querySelector('#pose')!.textContent='查看 T 姿势';draw();
 });

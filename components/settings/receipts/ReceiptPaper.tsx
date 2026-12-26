@@ -83,7 +83,7 @@ export function ReceiptPaper({ name, memo, children, caption, tone = 'dark', edi
               </div>
               <div className="flex items-center justify-center gap-2 font-mono-pixel text-[9.5px] tracking-[0.14em] mt-1 receipt-muted">
                 <span>2026年11月打赏</span>
-                <span>·</span>
+                <span>&ensp;</span>
                 <span>NO.202611</span>
               </div>
             </div>

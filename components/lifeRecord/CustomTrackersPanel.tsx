@@ -244,7 +244,7 @@ export const CustomTrackerSheet: React.FC<CustomTrackerSheetProps> = ({
                     <div className="flex items-center gap-2 min-w-0">
                         <FourPointStar size={9} color="var(--lf-chip-active-bg)" />
                         <h3 className="text-[15px] font-bold truncate" style={{ color: 'var(--lf-ink)' }}>
-                            {dateLabel} · {tracker.name}
+                            {dateLabel}&ensp;{tracker.name}
                         </h3>
                         {latestToday && <WaxSealStamp text="已记" active />}
                     </div>

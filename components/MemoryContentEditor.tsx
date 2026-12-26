@@ -16,7 +16,7 @@ export function MemoryContentEditor({ node, value, onChange, enabled, className 
                     : '这条记忆缺少可靠的原消息日期，暂不补注。你可以在原文中直接写出具体日期。'}
             </div>
             {node.relativeTimeAnchor && <div style={{ marginTop: 10, padding: 12, borderRadius: 8, background: '#f5f3ff' }}>
-                <div style={{ color: '#7c3aed', fontWeight: 600, marginBottom: 6 }}>补注预览 · 只读</div>
+                <div style={{ color: '#7c3aed', fontWeight: 600, marginBottom: 6 }}>补注预览&ensp;只读</div>
                 <div aria-label="时间补注预览" aria-live="polite" style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', color: '#374151' }}>
                     <MemoryTimeText enabled node={{ ...node, content: value }} />
                 </div>

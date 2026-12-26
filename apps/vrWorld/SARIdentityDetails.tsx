@@ -17,7 +17,7 @@ export const SARIdentityDetails: React.FC<{ card: SARIdentityCard }> = ({ card }
             <h3>{mask.title}</h3><p>{mask.identity}</p><p>{mask.lifePatch}</p>
         </details>
         <details className="sarc-card-fold"><summary>世界与开场</summary>
-            <h3>来自两枚模块</h3><p>{variant?.title || card.variantId} · {story?.title || card.storyId}</p>
+            <h3>来自两枚模块</h3><p>{variant?.title || card.variantId}&ensp;{story?.title || card.storyId}</p>
             <h3>{world.worldName}</h3><p>{world.worldPremise}</p>
             <h3>已发生的前情</h3><p>{world.arrivalPoint}</p>
             <h3>开场时的状况</h3><p>{world.activeCrisis}</p>

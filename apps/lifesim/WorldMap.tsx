@@ -278,7 +278,7 @@ const WorldMap: React.FC<{ gameState: LifeSimState }> = ({ gameState }) => {
                                 <div>
                                     <p style={{ fontSize: 11, fontWeight: 700, color: '#444' }}>{zoomedFamily.name}</p>
                                     <p style={{ fontSize: 9, color: '#999' }}>
-                                        {getFamilyAtmosphere(gameState, zoomedFamily.id)} · {zoomedMembers.length}位住户
+                                        {getFamilyAtmosphere(gameState, zoomedFamily.id)}&ensp;{zoomedMembers.length}位住户
                                     </p>
                                 </div>
                             </div>

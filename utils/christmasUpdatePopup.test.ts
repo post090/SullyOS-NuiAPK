@@ -97,8 +97,8 @@ it('只挂载一个静态页，翻页不计阅读或触发下载，确认后结�
 
 it('点击后先离开公告，再通过快捷入口进入彼方 SAR，重复点击只跳一次', async () => {
     await mount();
-    click('去彼方 · SAR');
-    click('去彼方 · SAR');
+    click('去彼方的 SAR');
+    click('去彼方的 SAR');
     expect(close).toHaveBeenCalledOnce();
     expect(openApp).toHaveBeenCalledOnce();
     expect(openApp).toHaveBeenCalledWith(AppID.VRWorld);

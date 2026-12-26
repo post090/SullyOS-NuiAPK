@@ -69,7 +69,7 @@ function GroupMembers({ members, checked, toggle }: {
       <input type="checkbox" aria-label="全选搜索结果" checked={matchedChecked === list.count}
         ref={el => { if (el) el.indeterminate = matchedChecked > 0 && matchedChecked < list.count; }}
         onChange={e => toggle(list.matched.map(item => item.id), e.target.checked)} />
-      全选搜索结果 · {list.count} 件
+      全选搜索结果&ensp;{list.count} 件
     </label>}
     {list.visible.map(item => <label className="live2d-calibration__member" key={item.id}>
       <input type="checkbox" aria-label={'选择成员 ' + item.id} aria-description={item.name} checked={checked.has(item.id)} onChange={e => toggle([item.id], e.target.checked)} />
@@ -162,7 +162,7 @@ export function Live2DCalibrationParts({ c, options, probeLabel }: { c: Calibrat
                 onChange={e => toggle(elementIds, e.target.checked)} />
               <span title={label}>{label}</span>
             </label>
-            <span className="live2d-calibration__group-meta">{elementIds.length} 件 · {currentPart}</span>
+            <span className="live2d-calibration__group-meta">{elementIds.length} 件&ensp;{currentPart}</span>
             <button type="button" aria-expanded={expanded} aria-label={(expanded ? '收起' : '展开') + label + '成员'} onClick={() => setOpenGroup(expanded ? '' : key)}>
               {expanded ? <CaretDown size={14} aria-hidden /> : <CaretRight size={14} aria-hidden />}
             </button>

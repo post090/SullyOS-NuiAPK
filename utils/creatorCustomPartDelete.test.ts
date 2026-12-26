@@ -24,7 +24,7 @@ async function deletePart(deleteResult: () => Promise<void>) {
     document.body.append(host);
     const root = createRoot(host);
     await act(async () => root.render(createElement(OSProvider, {
-        children: [createElement(Toasts, { key: 't' }), createElement(CreatorIframe, { key: 'c', mode: 'char' })],
+        children: [createElement(Toasts, { key: 't' }), createElement(CreatorIframe, { key: 'c', mode: 'char', onConfirm: vi.fn() })],
     })));
     unmount = () => act(() => root.unmount());
     const iframe = await vi.waitFor(() => host.querySelector('iframe')!);

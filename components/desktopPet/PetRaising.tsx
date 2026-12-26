@@ -101,14 +101,14 @@ export function PetRaising({state,char,section,onEat,startWithTravel=false,chapt
     const candidates=state.active.some(isSelfPet)?withSelfPet(os.characters,os.userProfile):os.characters;
     return candidates.filter(c=>c.id!==char.id&&state.active.includes(c.id)&&state.pets[c.id]&&!state.pets[c.id].outing&&!state.pets[c.id].task);
  },[section,mode,o,p.task,os.characters,os.userProfile,char.id,state.active,state.pets]);
- if(section==='snacks')return <div className="pet-raise"><div className="pet-paper-buttons"><button aria-pressed={!packMode} onClick={()=>packing(false)}>当场喂 · 元气 +{SNACK_ENERGY}</button><button aria-pressed={packMode} onClick={()=>packing(true)}>装进行囊</button></div>
+ if(section==='snacks')return <div className="pet-raise"><div className="pet-paper-buttons"><button aria-pressed={!packMode} onClick={()=>packing(false)}>当场喂&ensp;元气 +{SNACK_ENERGY}</button><button aria-pressed={packMode} onClick={()=>packing(true)}>装进行囊</button></div>
  <div className="pet-snack-list">{snacks.map((sn,i)=><button key={sn.id} aria-pressed={packMode&&bag.food===i} onClick={()=>packMode?void setBag({food:i}):void change(s=>feed(s,char.id,i,char.name),'投喂',()=>onEat?.(i))}><TideSnackSvg index={i} size={32}/><span>{sn.name}<small>{sn.cost?sn.cost+' 币':'免费'}</small></span></button>)}</div></div>;
  if(section==='growth')return <div className="pet-raise" data-sail-theme={state.tide||'day'}>{skillNames.map((n,i)=><label className="pet-skill" key={n}>{n}<progress max="12" value={p.xp?.[i]||0}/>Lv.{levels[i]}</label>)}
  <GrowthGuide/>
  <TideChoice label="佩戴称号" value={p.title||'初来乍到'} hint="技能升到 Lv.2、首次旅行或到访 12 个地点，都能获得新称号。"
     options={titles(p).map(name=>({value:name,name,icon:<Medal weight="duotone"/>}))}
     pick={t=>void change(s=>{if(titles(s.pets[char.id]).includes(t))s.pets[char.id].title=t;})}/>
- <small>已盖章 {p.visited?.length||0}/{LANDMARKS.length} · 明信片 {state.cards?.filter(c=>c.c.includes(char.id)).length||0} 张</small></div>;
+ <small>已盖章 {p.visited?.length||0}/{LANDMARKS.length}&ensp;明信片 {state.cards?.filter(c=>c.c.includes(char.id)).length||0} 张</small></div>;
  if(o?.kind==='travel'){
     const otherId=o.lead||o.mate;
     const other=isSelfPet(otherId)?selfPetCharacter(os.userProfile):os.characters.find(c=>c.id===otherId);
@@ -140,7 +140,7 @@ export function PetRaising({state,char,section,onEat,startWithTravel=false,chapt
  </button>)}
  {mode==='study'&&courses.map((c,i)=><button className="pet-paper-row" key={c} onClick={()=>void change(s=>depart(s,char,'study',i),'进修')}>
     {chapter?<ActivityMark study index={i}/>:<ErrandBadgeSvg kind="study" size={27}/>}
-    <span>{c}<small>免费 · 10 分钟 · {skillNames[i]} Lv.{levels[i]}</small></span>
+    <span>{c}<small>免费&ensp;10 分钟&ensp;{skillNames[i]} Lv.{levels[i]}</small></span>
  </button>)}
  {mode==='travel'&&<>
  <div className="sail-pack" data-sail-theme={state.tide||'day'}>
@@ -177,7 +177,7 @@ export function PetRaising({state,char,section,onEat,startWithTravel=false,chapt
             ]}/>
     </div>
     {changed&&<small role="alert">这位旅伴暂时无法同行，请重新选择出行方式。</small>}
-    <div className="sail-price"><span>可前往 {reachable.map(r=>regionNames[regions.indexOf(r)]).join('、')}</span><b>{cost?cost+' 团子币':'免费'} · 每人元气 −{OUTING_ENERGY}</b></div>
+    <div className="sail-price"><span>可前往 {reachable.map(r=>regionNames[regions.indexOf(r)]).join('、')}</span><b>{cost?cost+' 团子币':'免费'}&ensp;每人元气 −{OUTING_ENERGY}</b></div>
     {bag.charm&&!reachable.includes(bag.charm)&&<small role="alert">护符对应的地区暂未开放，请更换护符。</small>}
     <label className="sail-note">
         <input type="checkbox" checked={writeNote} aria-describedby={noteHint} onChange={e=>setWriteNote(e.currentTarget.checked)}/>
@@ -187,6 +187,6 @@ export function PetRaising({state,char,section,onEat,startWithTravel=false,chapt
         <PaperPlaneTilt aria-hidden="true" weight="fill"/>带好行囊出发
     </button>
  </div>
- <details className="sail-store"><summary>杂货角 · 永久道具</summary>{gearNames.map((g,i)=><button className="pet-paper-row" disabled={state.gear?.includes(i)} key={g} onClick={()=>void change(s=>buyGear(s,i))}><GearSvg item={i}/>{g}<small>{state.gear?.includes(i)?'已拥有':gearCosts[i]+' 币'}</small></button>)}</details></>}
+ <details className="sail-store"><summary>杂货角&ensp;永久道具</summary>{gearNames.map((g,i)=><button className="pet-paper-row" disabled={state.gear?.includes(i)} key={g} onClick={()=>void change(s=>buyGear(s,i))}><GearSvg item={i}/>{g}<small>{state.gear?.includes(i)?'已拥有':gearCosts[i]+' 币'}</small></button>)}</details></>}
  </div>;
 }

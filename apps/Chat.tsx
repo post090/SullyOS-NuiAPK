@@ -1,3 +1,4 @@
+import { getReplacedReplyIds, subscribeReplacedReplies } from '../utils/chatReplyReplacement';
 import { activePlan } from '../utils/jobPlans';
 import {saveJobCommand,useJobQueue} from '../hooks/useJobQueue';
 import {jobQueueSnapshot,readJobQueue} from '../utils/jobQueue';
@@ -100,7 +101,11 @@ import { dismissSelfHarmNotice, isSelfHarmNoticeDismissed, matchesSelfHarmIntent
 import { IS_IOS_PACKAGE } from '../utils/iosPackage';
 import { useConfirmDialog } from '../hooks/useConfirmDialog';
 import { claimLargeImageRoundNotice, LARGE_IMAGE_ROUND_NOTICE } from '../utils/chatImageBudget';
-import { changedChatInputs, commitChatInputs, loadChatInputPreferences, saveChatInputPreferences } from '../utils/chatInputPreferences';
+import { chatOptions } from '../utils/chatSettingsDraft';
+import { useScheduleConfigDraft } from '../hooks/useScheduleConfigDraft';
+import { editSettings, SettingsChanged } from '../utils/settingsEdit';
+import { useStoredPreference } from '../hooks/useStoredPreference';
+import { CHAT_INPUT_PREFERENCES_KEY, changedChatInputs, commitChatInputs, loadChatInputPreferences, saveChatInputPreferences } from '../utils/chatInputPreferences';
 import InstantChatRouteNotice from '../components/chat/InstantChatRouteNotice';
 import { loadMusicPlaybackSnapshot } from '../context/MusicContext';
 import { acquireChatReply } from '../utils/chatReplyLock';
@@ -119,7 +124,6 @@ import Modal from '../components/os/Modal';
 import MemoryContextSelfCheck from '../components/chat/MemoryContextSelfCheck';
 import ActiveMsg2SettingsModal from '../components/chat/ActiveMsg2SettingsModal';
 import AwayMessageSettingsModal from '../components/chat/AwayMessageSettingsModal';
-import ProactiveSettingsModal from '../components/chat/ProactiveSettingsModal';
 import { cancelCloudAwayTasks } from '../utils/awayMessage';
 import ThinkingChainSettingsModal from '../components/chat/ThinkingChainSettingsModal';
 import CharApiHubModal from '../components/chat/CharApiHubModal';
@@ -128,7 +132,6 @@ import JobHuntPanelModal from '../components/chat/JobHuntPanelModal';
 import ChatSearchModal from '../components/chat/ChatSearchModal';
 import ScheduleChangeNotice from '../components/chat/ScheduleChangeNotice';
 import { useChatAI } from '../hooks/useChatAI';
-import { formatHours } from '../utils/format';
 import { pickVoiceHydrationTargets, readChatRefreshTail } from '../utils/chatPerfHelpers';
 import { useChatAutoReply } from '../hooks/useChatAutoReply';
 import { cleanTextForTts, parseVoiceOutput } from '../utils/minimaxTts';
@@ -156,7 +159,7 @@ import { useChatNotificationSound } from '../hooks/useChatNotificationSound';
 import { normalizeTranslationLangLabel, isTranslationLangPreset } from '../utils/translationLang';
 import { resetNoResponseCount } from '../utils/proactiveChat';
 import { CharacterGroupFilterBar, filterCharactersByGroup, GROUP_FILTER_ALL } from '../components/character/CharacterGroupFilter';
-import { trackDiaryEvent, trackEvent, noteMessageSent, presetOrCustom } from '../utils/analytics';
+import { trackDiaryEvent, trackEvent, noteMessageSent } from '../utils/analytics';
 import { markAmsgStateDirty, markAmsgStateDirtyForAll } from '../utils/amsgStateSync';
 import { CUSTOM_APP_CHAT_CHANGED_EVENT } from '../utils/customApps/writes';
 import { AMSG_INSTANT_CHAT_PENDING_EVENT, AMSG_INSTANT_CHAT_PENDING_LS_KEY, getInstantChatPending } from '../utils/amsgInstantChat';
@@ -232,6 +235,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
     const activeCharacterId=homePhone?.characterId??liveTrial?.characterId??osActiveCharacterId;
     const savedCharacter = characters.find(c=>c.id===activeCharacterId) || characters[0];
     const char = useMemo(()=>liveTrial && savedCharacter ? {...savedCharacter,...liveTrial.patch} : savedCharacter,[savedCharacter,liveTrial]);
+    const scheduleEditor = useScheduleConfigDraft(char, updateCharacter, addToast);
     const sendProgress = useSyncExternalStore(subscribeChatSendProgress, () => getChatSendProgress(activeCharacterId), () => null);
     const osTheme = useMemo(()=>homePhone?homePhoneAppearance(baseOsTheme):resolveDecorationTheme(baseOsTheme,char),[baseOsTheme,char,!!homePhone]);
     const localDateKey = useLocalDateKey();
@@ -243,7 +247,14 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
             return getMemoryPalaceHighWaterMark(charId);
         } catch { return 0; }
     }, []);
-    const [messages, setMessages] = useState<Message[]>([]);
+    const [loadedMessages, setMessages] = useState<Message[]>([]);
+    // 正在重新生成的那一轮：旧回复还在库里，新回复到齐前先不画；停止或失败后它自己回来。
+    const replacedReplyKey = useSyncExternalStore(subscribeReplacedReplies, () => getReplacedReplyIds(activeCharacterId).join());
+    const messages = useMemo(() => {
+        if (!replacedReplyKey) return loadedMessages;
+        const hidden = new Set(replacedReplyKey.split(',').map(Number));
+        return loadedMessages.filter(message => !hidden.has(message.id));
+    }, [loadedMessages, replacedReplyKey]);
     // 即时对话：这一轮已经交给云端、还没等到回复。它跟 isTyping 不一样——生成不在这台
     // 设备上跑，所以要扛得住关页面重开（记录落在 localStorage，见 amsgInstantChat）。
     const [instantRound, setInstantRound] = useState<ReturnType<typeof getInstantChatPending>>(null);
@@ -334,10 +345,11 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
     const [settingsContextLimit, setSettingsContextLimit] = useState(500);
     const [settingsContextRangeMode, setSettingsContextRangeMode] = useState<ContextRangeMode>('manual');
     const [settingsHideSysLogs, setSettingsHideSysLogs] = useState(false);
-    const [inputPreferences, setInputPreferences] = useState(loadChatInputPreferences);
+    const [inputPreferences, setInputPreferences] = useStoredPreference(CHAT_INPUT_PREFERENCES_KEY, loadChatInputPreferences);
     const [settingsSearch,setSettingsSearch] = useState('');
     const [savingSettings, setSavingSettings] = useState(false);
     const [settingsInputPreferences, setSettingsInputPreferences] = useState(loadChatInputPreferences);
+    const [settingsBase, setSettingsBase] = useState<{ id: string; options: ReturnType<typeof chatOptions>; input: typeof inputPreferences }>();
     const [linkCardQuestion, setLinkCardQuestion] = useState<'linkCards' | 'xhsCards' | null>(null);
     const linkCardAnswer = useRef<((convert: boolean) => void) | null>(null);
     useEffect(() => () => { linkCardAnswer.current?.(false); linkCardAnswer.current = null; }, []);
@@ -354,9 +366,8 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
         if (!linkCardQuestion) return;
         const notice = linkCardQuestion === 'xhsCards' ? 'xhsCardNoticeSeen' : 'linkCardNoticeSeen';
         const prefs = { ...loadChatInputPreferences(), [linkCardQuestion]: convert, [notice]: true };
-        saveChatInputPreferences(prefs);
-        setInputPreferences(prefs);
-        setSettingsInputPreferences(prefs);
+        if (saveChatInputPreferences(prefs)) setInputPreferences(prefs);
+        else addToast('链接偏好未保存，本次选择仍会生效', 'error');
         const resolve = linkCardAnswer.current;
         linkCardAnswer.current = null;
         setLinkCardQuestion(null);
@@ -387,7 +398,6 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
     const [isSummarizing, setIsSummarizing] = useState(false);
     const fullArchiveLockRef = useRef(false);
     const [archiveProgress, setArchiveProgress] = useState('');
-    const [showProactiveModal, setShowProactiveModal] = useState(false);
     const [showActiveMsg2Modal, setShowActiveMsg2Modal] = useState(false);
     const [showAwayMessageModal, setShowAwayMessageModal] = useState(false);
     const [showThinkingChainModal, setShowThinkingChainModal] = useState(false);
@@ -435,7 +445,6 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
     useBackGuard([
         [showChatSearch, () => setShowChatSearch(false)],
         [showApiHubModal, () => setShowApiHubModal(false)],
-        [showProactiveModal, () => setShowProactiveModal(false)],
         [showThinkingChainModal, () => setShowThinkingChainModal(false)],
         [!!selectedMessage, () => setSelectedMessage(null)],
         [showPanel !== 'none', () => setShowPanel('none')],
@@ -677,7 +686,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
     }, [activeCharacterId]);
 
     // --- Initialize Hook ---
-    const { isTyping, apiFailure, retryFailedReply, streamingBubbles, streamingThinking, streamingHandoverIds, inboxStatus, recallStatus, searchStatus, diaryStatus, emotionStatus, memoryPalaceStatus, memoryPalaceResult, setMemoryPalaceResult, lastDigestResult, setLastDigestResult, lastTokenUsage, tokenBreakdown, setLastTokenUsage, triggerAI, startProactiveChat, stopProactiveChat, isProactiveActive } = useChatAI({
+    const { isTyping, apiFailure, retryFailedReply, streamingBubbles, streamingThinking, streamingHandoverIds, inboxStatus, recallStatus, searchStatus, diaryStatus, emotionStatus, memoryPalaceStatus, memoryPalaceResult, setMemoryPalaceResult, lastDigestResult, setLastDigestResult, lastTokenUsage, tokenBreakdown, setLastTokenUsage, triggerAI } = useChatAI({
         char,
         worldbookScene: 'chat.private',
         homePhoneContext:homePhone?.getContext,
@@ -713,6 +722,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
     const [chatFavoriteKeys, setChatFavoriteKeys] = useState<Set<string>>(new Set());
     const [contentFavoriteIds, setContentFavoriteIds] = useState<Set<string>>(new Set());
     const [voiceLoading, setVoiceLoading] = useState<Set<number>>(new Set());
+    const rerolledReplyIds = useRef<Set<number>>(new Set());
     const [playingMsgId, setPlayingMsgId] = useState<number | null>(null);
     const chatAudioRef = useRef<HTMLAudioElement | null>(null);
     const streamingVoice = useStreamingVoice(activeCharacterId);
@@ -1136,7 +1146,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
             // 自定义 App 以角色名义写的消息也截住：它不是模型的回复，不该替它花额度合成语音。
             if (!isModelReply(msg)) break;
             if (msg.type !== 'text') continue;
-            if (voiceDataMap[msg.id] || voiceLoading.has(msg.id)) continue;
+            if (voiceDataMap[msg.id] || voiceLoading.has(msg.id) || rerolledReplyIds.current.has(msg.id)) continue;
             // 合成失败过就别再自动重试了：扫描窗里每来一条消息都重扫一遍，
             // 同一条会一路重试到窗口关闭，还每次弹一个失败提示。用户手点不受影响。
             if (voiceFailedRef.current.has(msg.id)) continue;
@@ -1153,7 +1163,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
         }
     }, [isTyping, instantChatPending, messages]); // eslint-disable-line react-hooks/exhaustive-deps
 
-    const canReroll = !isTyping && trailingModelReply(messages).length > 0;
+    const canReroll = !isTyping && !isSummarizing && trailingModelReply(messages).length > 0;
 
     // --- Translation: pure frontend toggle (no API calls, bilingual data is already in message content) ---
     const handleTranslateToggle = useCallback((msgId: number) => {
@@ -1455,7 +1465,9 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
         setSettingsContextRangeMode(resolveContextRangeMode(char));
         setSettingsHideSysLogs(char.hideSystemLogs || false);
         setSettingsHtmlModeCustomPrompt((char as any).htmlModeCustomPrompt || '');
-        setSettingsInputPreferences(inputPreferences);
+        const input = loadChatInputPreferences();
+        setSettingsInputPreferences(input);
+        setSettingsBase({ id: char.id, options: chatOptions(char), input });
     }, [modalType, char?.id]);
 
     // Load all messages when history-manager modal opens
@@ -2130,17 +2142,20 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
     };
 
     const handleReroll = async () => {
-        if (!canReroll || instantChatPending || isSummarizing) return;
+        if (!canReroll || instantChatPending) return;
         if (isTyping || messages.length === 0) return;
 
         const lastTurn = trailingModelReply(messages);
         if (lastTurn.length === 0) return;
-        const toDeleteIds = lastTurn.map(message => message.id);
+        // 上次重新生成失败留下的说明排在旧回复后面，这次成功时一起换掉。
+        const keptCount = messages.indexOf(lastTurn[0]);
+        const replaces = messages.slice(keptCount);
+        const replyIds = new Set(replaces.map(message => message.id));
 
         let skipNext = false;
         if (!inputPreferences.skipRerollConfirm && !(await requestConfirm({
             title: '重新生成上一轮回复？',
-            message: <span>当前最后一轮角色回复（及已合成的语音）将被删除并重新生成。
+            message: <span>新回复生成后，将替换最后一轮角色回复及其已合成的语音。中途停止或生成失败时保留原回复。
                     <span className="mt-4 flex"><DontRemindAgain onChange={next => { skipNext = next; }} /></span>
                 </span>,
             confirmText: '重新生成',
@@ -2149,25 +2164,25 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
         if (activeCharIdRef.current !== char.id || isTypingRef.current || getInstantChatPending(char.id)) return;
         if (skipNext) {
             const prefs = { ...loadChatInputPreferences(), skipRerollConfirm: true };
-            saveChatInputPreferences(prefs);
-            setInputPreferences(prefs);
+            if (saveChatInputPreferences(prefs)) setInputPreferences(prefs);
+            else addToast('偏好未保存，下次仍会询问', 'error');
         }
 
         autoReply.cancel();
-        await DB.deleteMessages(toDeleteIds);
-        discardVoiceForMessages(toDeleteIds);
-        // 重 roll 也删了消息：正常路径下这轮生成结束会再打脏一次，这里先打是兜住
-        // 「触发失败没走到生成收尾」的路径，云端 fire_pack 不能停在删除前。
-        markAmsgStateDirty({ char, userProfile, groups, realtimeConfig });
-        const newHistory = messages.slice(0, messages.length - lastTurn.length);
-        setMessages(newHistory);
-        addToast('回溯对话中...', 'info');
+        if (playingMsgId != null && replyIds.has(playingMsgId)) {
+            stopStreamingVoice();
+            if (chatAudioRef.current) stopVoiceAudio(chatAudioRef.current);
+        }
+        rerolledReplyIds.current = replyIds;
+        const newHistory = messages.slice(0, keptCount);
+        addToast('正在重新生成回复', 'info');
         trackEvent('重新生成回复');
 
         // 重 roll：不注入上一轮残留的情绪 buff 与意识流（innerState），两边独立重新生成。
         triggerAI(newHistory, undefined, {
             skipEmotionInjection: true,
             rerollPrompt: buildChatRerollPrompt(lastTurn),
+            replaces,
         });
     };
 
@@ -2733,7 +2748,14 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
         // 与情绪/意识流强制同步：启用日程时自动启用情绪感知
         const prevEmotion = char.emotionConfig;
         const nextEmotion = { ...(prevEmotion || {}), enabled: true };
-        updateCharacter(char.id, { scheduleStyle: style, emotionConfig: nextEmotion });
+        try {
+            await updateCharacter(char.id, { scheduleStyle: style, emotionConfig: nextEmotion }, {
+                scheduleStyle: char.scheduleStyle, emotionConfig: prevEmotion, scheduleFeatureEnabled: char.scheduleFeatureEnabled,
+            });
+        } catch (error) {
+            addToast(error instanceof SettingsChanged ? error.message : '日程风格保存失败，请重试', 'error');
+            return;
+        }
         // Force regenerate with new style — use updated char object
         const updatedChar = { ...char, scheduleStyle: style, emotionConfig: nextEmotion };
         if (!isScheduleFeatureOn(updatedChar)) return;
@@ -2747,7 +2769,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
     const handleToggleScheduleFeature = async () => {
         if (!char) return;
         const nextEnabled = !isScheduleFeatureOn(char);
-        const patch: any = { scheduleFeatureEnabled: nextEnabled };
+        const patch: Partial<CharacterProfile> = { scheduleFeatureEnabled: nextEnabled };
         if (nextEnabled) {
             // 与 handleScheduleStyleChange 对齐：开日程 = 同步开情绪/意识流。
             // 旧逻辑下，新角色的 emotionConfig 从未初始化（undefined），
@@ -2759,7 +2781,18 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
             patch.buffInjection = '';
             patch.activeBuffs = [];
         }
-        updateCharacter(char.id, patch);
+        if (!nextEnabled && (char.activeBuffs?.length || char.buffInjection) && !await requestConfirm({
+            title: '关闭日程与情绪？', message: '当前情绪状态会清除，已生成的日程会保留。', confirmText: '关闭',
+        })) return;
+        try {
+            await updateCharacter(char.id, patch, {
+                scheduleStyle: char.scheduleStyle, scheduleFeatureEnabled: char.scheduleFeatureEnabled,
+                ...(nextEnabled ? { emotionConfig: char.emotionConfig } : { activeBuffs: char.activeBuffs, buffInjection: char.buffInjection }),
+            });
+        } catch (error) {
+            addToast(error instanceof SettingsChanged ? error.message : '日程设置保存失败，请重试', 'error');
+            return;
+        }
         if (!nextEnabled) {
             addToast('日程与情绪已关闭', 'info');
             return;
@@ -2915,11 +2948,13 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
         }
     };
 
-    const settingsDirty = !!char && (settingsContextLimit !== (char.contextLimit || 500)
-        || settingsContextRangeMode !== resolveContextRangeMode(char)
-        || settingsHideSysLogs !== !!char.hideSystemLogs
-        || settingsHtmlModeCustomPrompt !== (char.htmlModeCustomPrompt || '')
-        || changedChatInputs(inputPreferences, settingsInputPreferences).length > 0);
+    const settingsEdit = char && modalType === 'chat-settings' && settingsBase && settingsBase.id === char.id
+        ? editSettings(settingsBase.options, {
+            contextLimit: settingsContextLimit, contextRangeMode: settingsContextRangeMode,
+            hideSystemLogs: settingsHideSysLogs, htmlModeCustomPrompt: settingsHtmlModeCustomPrompt,
+        }, chatOptions(char)) : undefined;
+    const settingsDirty = !!settingsEdit && !!settingsBase && (Object.keys(settingsEdit.patch).length > 0
+        || changedChatInputs(settingsBase.input, settingsInputPreferences).length > 0);
     const closeSettings = async () => {
         if (savingSettings) return;
         if (settingsDirty && !await requestConfirm({
@@ -2929,48 +2964,54 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
         if (activeCharIdRef.current === char.id) setModalType('none');
     };
     const saveSettings = async () => {
-        if (savingSettings) return false;
+        if (savingSettings || !settingsEdit || !settingsBase) return false;
         setSavingSettings(true);
-        const canUseAdaptiveRange = !!(char.autoArchiveEnabled || char.contextFollowsMemoryPalaceHwm);
-        const nextMode: ContextRangeMode = canUseAdaptiveRange
-            ? settingsContextRangeMode
-            : 'manual';
-        const nextFollowsOneShotWaterline = nextMode === 'adaptive'
-            && !!char.contextFollowsMemoryPalaceHwm;
-        const candidate = {
-            ...char,
-            contextRangePolicyVersion: CONTEXT_RANGE_POLICY_VERSION,
-            contextRangeMode: nextMode,
-            contextLimit: settingsContextLimit,
-            contextFollowsMemoryPalaceHwm: nextFollowsOneShotWaterline,
-        };
-        let nextUserStart = char.contextUserStartMessageId;
         try {
-            const range = await loadCharacterContextRange(candidate);
-            if (range.userBreakpointExpired) nextUserStart = undefined;
-        } catch {
-            // 保存其它设置不应被一次范围检查失败阻断；AI 请求时还会再次做同样的安全钳制。
-        }
-        setSavingSettings(false);
-        if (activeCharIdRef.current !== char.id) return false;
-        const preferences = commitChatInputs(inputPreferences, settingsInputPreferences);
-        if (!preferences) {
-            addToast('输入偏好保存失败，请检查本机存储空间', 'error');
+            const updates: Partial<CharacterProfile> = { ...settingsEdit.patch };
+            if (settingsEdit.conflicts.length) {
+                const labels = { contextLimit: '上下文条数', contextRangeMode: '上下文范围', hideSystemLogs: '系统消息', htmlModeCustomPrompt: 'HTML 提示词' };
+                if (!await requestConfirm({
+                    title: '同一项设置有新修改',
+                    message: settingsEdit.conflicts.map(key => labels[key]).join('、') + '已变化，保留这次编辑？',
+                    confirmText: '保留本次修改', cancelText: '继续编辑', variant: 'warning',
+                })) return false;
+            }
+            const expected: Partial<CharacterProfile> = Object.fromEntries(Object.keys(updates).map(key => [key, char[key as keyof CharacterProfile]]));
+            if ('contextLimit' in updates || 'contextRangeMode' in updates) {
+                const mode = (char.autoArchiveEnabled || char.contextFollowsMemoryPalaceHwm)
+                    ? updates.contextRangeMode ?? resolveContextRangeMode(char) : 'manual';
+                updates.contextRangePolicyVersion = CONTEXT_RANGE_POLICY_VERSION;
+                updates.contextRangeMode = mode;
+                updates.contextFollowsMemoryPalaceHwm = mode === 'adaptive' && !!char.contextFollowsMemoryPalaceHwm;
+                expected.contextRangeMode = char.contextRangeMode;
+                expected.contextFollowsMemoryPalaceHwm = char.contextFollowsMemoryPalaceHwm;
+                expected.autoArchiveEnabled = char.autoArchiveEnabled;
+                if (char.contextUserStartMessageId != null) {
+                    const range = await loadCharacterContextRange({ ...char, ...updates });
+                    expected.contextLimit = char.contextLimit;
+                    expected.contextUserStartMessageId = char.contextUserStartMessageId;
+                    if (range.userBreakpointExpired) updates.contextUserStartMessageId = undefined;
+                }
+            }
+            if (activeCharIdRef.current !== char.id) return false;
+            const preferences = commitChatInputs(settingsBase.input, settingsInputPreferences);
+            if (!preferences) {
+                addToast('输入偏好保存失败，请检查本机存储空间', 'error');
+                return false;
+            }
+            setInputPreferences(preferences);
+            if (Object.keys(updates).length) await updateCharacter(char.id, updates, expected);
+            if (activeCharIdRef.current !== char.id) return false;
+            setModalType('none');
+            if (settingsDirty) addToast('设置已保存', 'success');
+            return true;
+        } catch (error) {
+            addToast(error instanceof SettingsChanged
+                ? error.message : '聊天设置保存失败，请重试', 'error');
             return false;
+        } finally {
+            setSavingSettings(false);
         }
-        updateCharacter(char.id, {
-            contextLimit: settingsContextLimit,
-            contextRangeMode: nextMode,
-            contextRangePolicyVersion: CONTEXT_RANGE_POLICY_VERSION,
-            contextFollowsMemoryPalaceHwm: nextFollowsOneShotWaterline,
-            contextUserStartMessageId: nextUserStart,
-            hideSystemLogs: settingsHideSysLogs,
-            htmlModeCustomPrompt: settingsHtmlModeCustomPrompt,
-        } as any);
-        setInputPreferences(preferences);
-        setModalType('none');
-        addToast('设置已保存', 'success');
-        return true;
     };
 
     const handleToggleContextSuite = () => {
@@ -2990,20 +3031,37 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
         addToast(enabled ? '已开启智能语境' : '已关闭智能语境，回复恢复旧流程', 'success');
     };
 
-    const restoreAdaptiveContext = () => {
+    const restoreAdaptiveContext = async () => {
         if (!char.autoArchiveEnabled && !char.contextFollowsMemoryPalaceHwm) return;
+        if (savingSettings) return;
+        setSavingSettings(true);
+        try {
+            await updateCharacter(char.id, {
+                contextRangePolicyVersion: CONTEXT_RANGE_POLICY_VERSION,
+                contextRangeMode: 'adaptive',
+                contextLimit: 500,
+                contextFollowsMemoryPalaceHwm: !!char.contextFollowsMemoryPalaceHwm,
+                contextUserStartMessageId: undefined,
+            }, {
+                autoArchiveEnabled: char.autoArchiveEnabled,
+                contextRangeMode: char.contextRangeMode,
+                contextLimit: char.contextLimit,
+                contextFollowsMemoryPalaceHwm: char.contextFollowsMemoryPalaceHwm,
+                contextUserStartMessageId: char.contextUserStartMessageId,
+            });
+        } catch (error) {
+            addToast(error instanceof SettingsChanged ? error.message : '上下文设置保存失败，请重试', 'error');
+            return;
+        } finally {
+            setSavingSettings(false);
+        }
+        if (activeCharIdRef.current !== char.id) return;
         trackEvent('恢复自适应上下文', {
             来源: char.autoArchiveEnabled ? '全自动记忆' : '记忆水位线',
         });
         setSettingsContextRangeMode('adaptive');
         setSettingsContextLimit(500);
-        updateCharacter(char.id, {
-            contextRangePolicyVersion: CONTEXT_RANGE_POLICY_VERSION,
-            contextRangeMode: 'adaptive',
-            contextLimit: 500,
-            contextFollowsMemoryPalaceHwm: !!char.contextFollowsMemoryPalaceHwm,
-            contextUserStartMessageId: undefined,
-        });
+        setSettingsBase(prev => prev && { ...prev, options: { ...prev.options, contextRangeMode: 'adaptive', contextLimit: 500 } });
         addToast(
             char.autoArchiveEnabled
                 ? '已恢复全自动记忆的自适应上下文'
@@ -4710,7 +4768,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
                         <div className="flex items-center gap-1.5 text-[#0B1F3A] font-bold">
                             <span className="inline-block w-1.5 h-1.5 rounded-full bg-[#C6A15B] animate-pulse"/>
                             🦌 瑞一杯进行中
-                            {luckinChatRef.current?.cityName && <span className="font-normal text-[#0B1F3A]/60">· {luckinChatRef.current.cityName}</span>}
+                            {luckinChatRef.current?.cityName && <span className="font-normal text-[#0B1F3A]/60">&ensp;{luckinChatRef.current.cityName}</span>}
                         </div>
                         <div className="flex items-center gap-1.5">
                             <button
@@ -4775,10 +4833,11 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
                             if (saveChatInputPreferences(next)) trackEvent('保存常用布局');
                             else {
                                 trackEvent('保存常用布局失败');
-                                addToast('存储空间不足，布局只在本次聊天生效', 'error');
+                                addToast('常用布局保存失败，请检查本机存储空间', 'error');
+                                return false;
                             }
                             setInputPreferences(next);
-                            setSettingsInputPreferences(prev => ({...prev, actionLayout}));
+                            return true;
                         },
                     }}
                     awayMessageOn={!!char?.awayMessage?.enabled}
@@ -4883,7 +4942,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
                             <div className="text-[10px] tracking-[0.25em] uppercase font-semibold" style={{ color: '#6366f1' }}>Memory Palace</div>
                             <p className="text-[17px] font-bold mt-1" style={{ color: '#0f172a' }}>记忆整理完成</p>
                             <p className="text-[11px] text-slate-400 mt-1">
-                                新增 {memoryPalaceResult.stored} 条 · 去重跳过 {memoryPalaceResult.skipped} 条
+                                新增 {memoryPalaceResult.stored} 条&ensp;去重跳过 {memoryPalaceResult.skipped} 条
                                 {memoryPalaceResult.batches.length > 1 && ` · ${memoryPalaceResult.batches.length} 批`}
                             </p>
                             {memoryPalaceResult.batches.some(b => !b.ok) && (
@@ -5075,7 +5134,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
                 setHtmlModeCustomPrompt={setSettingsHtmlModeCustomPrompt}
                 listenSongApiReady={isAudioApiReady(apiConfig.audioApi)}
                 listenSongUserName={userProfile?.name || ''}
-                onChangeListenSong={config => updateCharacter(char.id, { listenSongConfig: config })}
+                onChangeListenSong={config => updateCharacter(char.id, { listenSongConfig: config }, { listenSongConfig: char.listenSongConfig })}
                 chatVoiceEnabled={!!char.chatVoiceEnabled}
                 onToggleChatVoice={() => updateCharacter(char.id, { chatVoiceEnabled: !char.chatVoiceEnabled })}
                 memoEnabled={!!char.memoEnabled}
@@ -5113,21 +5172,8 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
                 setRetainRecentForVectorize={setRetainRecentForVectorize}
                 vectorizeResult={vectorizeResult}
                 onForceVectorize={handleForceVectorize}
-                apiPresets={apiPresets}
-                onAddApiPreset={addApiPreset}
-                onSaveEmotion={(config) => {
-                    // 情绪 API 由 EmotionSettingsPanel 写进全局设置，角色这里只存自己的开关
-                    updateCharacter(char.id, { emotionConfig: { enabled: config.enabled } });
-                }}
-                onClearBuffs={() => {
-                    updateCharacter(char.id, { activeBuffs: [], buffInjection: '' });
-                    addToast('情绪状态已清除', 'info');
-                }}
-                onUpdateCharacter={(patch) => {
-                    updateCharacter(char.id, patch);
-                    addToast('提示词已保存', 'success');
-                }}
-                onScheduleConfigChange={(cfg) => updateCharacter(char.id, { scheduleConfig: cfg })}
+                onUpdateCharacter={(patch, expected) => updateCharacter(char.id, patch, expected)}
+                {...scheduleEditor}
             />
 
             {/* 小剧场播放器：窥视某个日程时段的角色行为演出 */}
@@ -5206,7 +5252,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
                                 </div>
                                 <div className="text-[11px] tracking-[0.2em] uppercase font-semibold" style={{ color: '#059669' }}>Cognitive Digest</div>
                                 <div className="text-[17px] font-bold mt-1" style={{ color: '#0f172a' }}>{char.name} 完成了一次认知消化</div>
-                                <div className="text-[11px] text-slate-400 mt-1">内心整理 · {groups.reduce((s, g) => s + g.items.length, 0)} 项变化</div>
+                                <div className="text-[11px] text-slate-400 mt-1">内心整理&ensp;{groups.reduce((s, g) => s + g.items.length, 0)} 项变化</div>
                             </div>
 
                             {/* 内容列表 */}
@@ -5266,52 +5312,9 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
             })()}
 
 
-            {/* Proactive Settings Modal */}
-            {char && (
-                <ProactiveSettingsModal
-                    isOpen={showProactiveModal}
-                    onClose={() => setShowProactiveModal(false)}
-                    char={char}
-                    isProactiveActive={isProactiveActive}
-                    onSave={(config) => {
-                        updateCharacter(char.id, { proactiveConfig: config });
-                        if (config.enabled) {
-                            startProactiveChat(config.intervalMinutes);
-                            // 界面只给 7 个档，但这个值是从持久化状态读回来的——导入的备份、
-                            // 老版本写进去的都可能是任意整数。收敛到写死的档位，其余归 custom。
-                            trackEvent('启动主动消息', {
-                                intervalMinutes: presetOrCustom(
-                                    String(config.intervalMinutes),
-                                    ['30', '60', '120', '240', '480', '720', '1440'],
-                                    '没设',
-                                ),
-                            });
-                            addToast(`已启动主动消息，每 ${config.intervalMinutes >= 60 ? formatHours(config.intervalMinutes) + ' 小时' : config.intervalMinutes + ' 分钟'}发送一次`, 'success');
-                        } else {
-                            stopProactiveChat();
-                            addToast('已关闭主动消息', 'info');
-                        }
-                    }}
-                    onStop={() => {
-                        stopProactiveChat();
-                        updateCharacter(char.id, { proactiveConfig: { ...char.proactiveConfig!, enabled: false } });
-                        addToast('已停止主动消息', 'info');
-                    }}
-                />
-            )}
-
             {/* 角色级 API 配置聚合 — 加号菜单「API 配置」 */}
-            {char && (
-                <CharApiHubModal
-                    isOpen={showApiHubModal}
-                    onClose={() => setShowApiHubModal(false)}
-                    char={char}
-                    apiConfig={apiConfig}
-                    onSave={(patch) => {
-                        updateCharacter(char.id, patch);
-                        addToast('API 配置已保存', 'success');
-                    }}
-                />
+            {char && showApiHubModal && (
+                <CharApiHubModal key={char.id} onClose={() => setShowApiHubModal(false)} char={char} />
             )}
 
             {/* 上岸计划求职快捷面板 — 加号菜单第 2 页「上岸计划」 */}

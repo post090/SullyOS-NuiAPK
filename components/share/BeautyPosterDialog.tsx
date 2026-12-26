@@ -44,7 +44,7 @@ function BeautyPosterDialog({ code, close }: { code: string; close: () => void }
       {error && <p role="alert" className="beauty-share-error">{error}</p>}
       {!!pack && <BeautyPresetPreview ref={preview} data={pack}/>}
       {!pack && !error && <p role="status">正在读取已发布预设…</p>}
-      {share && <><p><strong>{share.metadata.name}</strong> · {share.metadata.credit}</p><p className="beauty-share-code">{share.code}</p><button disabled={busy || !pack} onClick={save}>{busy ? '正在生成…' : '一键生成并分享预览图'}</button></>}
+      {share && <><p><strong>{share.metadata.name}</strong>&ensp;{share.metadata.credit}</p><p className="beauty-share-code">{share.code}</p><button disabled={busy || !pack} onClick={save}>{busy ? '正在生成…' : '一键生成并分享预览图'}</button></>}
     </div>
   </dialog>;
 }

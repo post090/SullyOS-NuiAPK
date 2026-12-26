@@ -35,7 +35,7 @@ it('does not lose the undo record when the home is full, and restores successive
 it('requires confirmation, supports cancellation, releases an active contact and can undo after closing the panel',()=>{
  const {home}=setup(),host=document.createElement('div');document.body.append(host);
  const stop=vi.fn(),reset=vi.fn(),group=new THREE.Group();
- const system=mountPetSystem({host,scene:new THREE.Scene(),home:()=>home,catalog,templates:new Map(),actors:()=>[],contactBridge:()=>({group,visitor:{rig:{bones:{R_hand:new THREE.Bone(),L_hand:new THREE.Bone(),chest:new THREE.Bone()}}},stop,reset,valid:()=>true,walking:()=>true}),beforeOpen:undefined,changed:vi.fn(),invalidate:vi.fn(),context:()=>({paused:false,edit:false,overview:false}),onEvent:undefined,getHour:undefined});
+ const system=mountPetSystem({host,scene:new THREE.Scene(),home:()=>home,catalog,templates:new Map(),ensureAsset:vi.fn(),actors:()=>[],contactBridge:()=>({group,visitor:{rig:{bones:{R_hand:new THREE.Bone(),L_hand:new THREE.Bone(),chest:new THREE.Bone()}}},stop,reset,valid:()=>true,walking:()=>true}),beforeOpen:undefined,changed:vi.fn(),invalidate:vi.fn(),context:()=>({paused:false,edit:false,overview:false}),onEvent:undefined,getHour:undefined});
  cleanup.push(()=>{system.dispose();host.remove();});
  const pet=system.life.adopt('pet_cat','<团子>'),open=system.open as (id?:string)=>void;system.life.data.autonomy=false;open(pet.id);
  const click=(action:string)=>host.querySelector<HTMLButtonElement>(`[data-pet-action="${action}"]`)!.click();

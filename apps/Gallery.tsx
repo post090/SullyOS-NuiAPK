@@ -391,7 +391,7 @@ CRITICAL: Stay in character. If there's conversation context, your comment shoul
             {characters.map(char => {
                 const count = countFailed ? 0 : albumCounts[char.id] || 0;
                 return (
-                    <button
+                    <button aria-label={"打开" + char.name + "的相册"}
                         key={char.id}
                         disabled={deleting}
                         onClick={event => { if (!event.detail || !longPressed.current) handleCharClick(char.id); }}

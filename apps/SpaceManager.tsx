@@ -171,7 +171,7 @@ export default function SpaceManager(){
             {!busy&&notice&&<p role="alert">{notice}</p>}
         </div>:<>
             <div className="sp-workspace">
-            <div className="sp-summary"><div><strong>{formatBytes(pictureBytes(matches))}</strong><span>{matches.length} {file?'个图片位置':'项'} · 共享文件只计一次</span></div>
+            <div className="sp-summary"><div><strong>{formatBytes(pictureBytes(matches))}</strong><span>{matches.length} {file?'个图片位置':'项'}&ensp;共享文件只计一次</span></div>
                 <AlbumArt/>
             </div>
             <div className="sp-filters">

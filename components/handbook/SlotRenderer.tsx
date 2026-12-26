@@ -174,7 +174,7 @@ const GratitudeSlot: React.FC<{ payload: Extract<SlotPayload, { kind: 'gratitude
                     <li key={i} className="flex items-baseline gap-1.5" style={{
                         ...HANDWRITTEN_STACK, fontSize: 12.5, color: PAPER_TONES.ink, lineHeight: 1.4,
                     }}>
-                        <span style={{ color: pal.accent }}>·</span>
+                        <span style={{ color: pal.accent }}>&ensp;</span>
                         <span className="flex-1">{s}</span>
                     </li>
                 ))}

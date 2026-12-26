@@ -17,7 +17,7 @@ const SullySupportEntry = forwardRef<HTMLButtonElement, { onOpen: () => void }>(
         <button ref={ref} className="support-entry" type="button" onClick={onOpen} aria-label="打开打赏 Sully 页面">
             <span className="gingham entry-gingham" aria-hidden="true" /><span className="paper-tape" aria-hidden="true" />
             <span className="entry-copy">
-                <span className="entry-kicker">SULLY-08 · SNACK STATION</span>
+                <span className="entry-kicker">SULLY-08&ensp;SNACK STATION</span>
                 <strong>打赏 Sully<span className="star small-star" aria-hidden="true" /></strong>
                 <span className="entry-subtitle">给像素猫买点小鱼干</span>
                 <span className="entry-action">去打赏 <SupportIcon name="arrow" /></span>

@@ -1937,7 +1937,7 @@ export const ChristmasVigilSession: React.FC<ChristmasVigilSessionProps> = ({
                                 </button>
                             )}
                             <button type="button" className="xn-link" data-night="album" onClick={()=>showAlbum(true)}>
-                                邮戳册 · {found.length} / 7
+                                邮戳册&ensp;{found.length} / 7
                             </button>
                         </div>
                     </div>
@@ -2008,7 +2008,7 @@ export const ChristmasVigilSession: React.FC<ChristmasVigilSessionProps> = ({
                         <p className="xmas-vigil__dialogue-text">{glass ? dialogue.lines[dialogue.index].replace(/^\*/,'') : dialogue.lines[dialogue.index]}</p>
                         <div className="xmas-vigil__dialogue-next">
                             <span>
-                                {dialogue.index + 1} / {dialogue.lines.length} · 轻触继续
+                                {dialogue.index + 1} / {dialogue.lines.length}&ensp;轻触继续
                             </span>
                         </div>
                     </div>
@@ -2082,7 +2082,7 @@ export const ChristmasVigilSession: React.FC<ChristmasVigilSessionProps> = ({
                             ) : <p className="xmas-vigil__vigil-note">
                                 试试在窗上画一笔，或轻碰一盏烛火
                             </p>}
-                            {saveFailed && <button type="button" className="xn-link" onClick={()=>stored.current && void saveNight(stored.current)}>未能留存 · 重试</button>}
+                            {saveFailed && <button type="button" className="xn-link" onClick={()=>stored.current && void saveNight(stored.current)}>未能留存&ensp;重试</button>}
                             {sessionMode === 'fresh' && onReturnToChat && recordSaved && (
                                 <button
                                     type="button"
@@ -2139,7 +2139,7 @@ export const ChristmasVigilSession: React.FC<ChristmasVigilSessionProps> = ({
                                 : '常规九张牌，集齐线索还有隐藏章。左右划动，或轻点两侧选项。每个选择都会把信送往不同的地方。全程 0 次 API 调用。'}
                         </p>
                         {archive?.replaySnapshot && <p className="xmas-vigil__confirm-desc">走到守夜窗时会替换上次的回放，收集过的结局都保留。</p>}
-                        {apiReady && <button type="button" className="xn-link" data-night="offline" onClick={()=>startFreshVigil(false)}>玩离线版 · 0 次调用</button>}
+                        {apiReady && <button type="button" className="xn-link" data-night="offline" onClick={()=>startFreshVigil(false)}>玩离线版&ensp;0 次调用</button>}
                         <div className="xmas-vigil__confirm-actions">
                             <button
                                 type="button"

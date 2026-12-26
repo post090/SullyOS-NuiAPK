@@ -127,7 +127,7 @@ const HandbookCover: React.FC<CoverProps> = ({
                             color: PAPER_TONES.inkSoft,
                         }}
                     >
-                        PERSONAL · INDEPENDENT
+                        PERSONAL&ensp;INDEPENDENT
                     </div>
                     {/* 大写 Hello, （DM Serif Display）*/}
                     <div
@@ -165,7 +165,7 @@ const HandbookCover: React.FC<CoverProps> = ({
                             letterSpacing: '0.35em',
                         }}
                     >
-                        季節の手帳 · {yearNum(today)}
+                        季節の手帳&ensp;{yearNum(today)}
                     </div>
                     {/* 下一行：卷号 — 季节 */}
                     <div
@@ -196,7 +196,7 @@ const HandbookCover: React.FC<CoverProps> = ({
                         }}
                     >
                         <span style={{ color: PAPER_TONES.accentBlush, marginRight: 6 }}>{sLab.emoji}</span>
-                        {userName} · {sLab.jp}
+                        {userName}&ensp;{sLab.jp}
                         <span style={{ color: PAPER_TONES.accentBlush, marginLeft: 6 }}>{sLab.emoji}</span>
                     </div>
                     <div style={{ flex: 1, height: 1, background: PAPER_TONES.accentRose, opacity: 0.5 }} />
@@ -231,7 +231,7 @@ const HandbookCover: React.FC<CoverProps> = ({
                             color: PAPER_TONES.inkFaint,
                         }}
                     >
-                        DATE · {today.split('-')[1]}/{dayNum(today)} · {monthEn(today)}
+                        DATE&ensp;{today.split('-')[1]}/{dayNum(today)}&ensp;{monthEn(today)}
                     </div>
 
                     <div className="flex items-end gap-4 mt-2">
@@ -345,7 +345,7 @@ const HandbookCover: React.FC<CoverProps> = ({
                         color: PAPER_TONES.inkFaint,
                     }}
                 >
-                    PAST ENTRIES · 回 望
+                    PAST ENTRIES&ensp;回 望
                 </div>
 
                 {otherEntries.length === 0 ? (
@@ -353,7 +353,7 @@ const HandbookCover: React.FC<CoverProps> = ({
                         <Notebook className="w-9 h-9 mx-auto mb-2 opacity-40" weight="thin" />
                         <div className="text-[13px]" style={CUTE_STACK}>之前还没有记过</div>
                         <div className="text-[11px] mt-1 opacity-70" style={CUTE_STACK}>
-                            没关系 · 想翻的时候再翻 ♡
+                            没关系&ensp;想翻的时候再翻 ♡
                         </div>
                     </div>
                 ) : (
@@ -423,7 +423,7 @@ const HandbookCover: React.FC<CoverProps> = ({
                                                     color: PAPER_TONES.inkSoft,
                                                 }}
                                             >
-                                                {monthEn(e.date)} · 周{dayOfWeekZh(e.date)}
+                                                {monthEn(e.date)}&ensp;周{dayOfWeekZh(e.date)}
                                             </span>
                                             <CaretRight className="w-3 h-3 ml-auto" style={{ color: PAPER_TONES.inkSoft }} />
                                         </div>

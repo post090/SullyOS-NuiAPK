@@ -329,12 +329,12 @@ export function FifthSession(props:Props) {
         return <p role="status">{pending?'正在生成'+pending+'…':'等待模型生成…'}</p>;
     }
     const setup=<p>请先在设置中配置对话 API，或给这个角色指定对话 API。</p>;
-    const cost=<small className="fv-cost">约 4 次模型调用 · 沿用角色资料、记忆和近期私聊{char.memoryPalaceEnabled&&<span>记忆宫殿检索可能另计费</span>}</small>;
+    const cost=<small className="fv-cost">约 4 次模型调用&ensp;沿用角色资料、记忆和近期私聊{char.memoryPalaceEnabled&&<span>记忆宫殿检索可能另计费</span>}</small>;
     const cover=<div className="fv-cover">
         <Trim/>
-        <div className="fv-emblem">SULLY　·　CHRISTMAS EVE</div>
+        <div className="fv-emblem">SULLY　&ensp;　CHRISTMAS EVE</div>
         <h1>第五分钟</h1>
-        <div className="fv-year">THE FIFTH MINUTE　·　2026</div>
+        <div className="fv-year">THE FIFTH MINUTE　&ensp;　2026</div>
         <Plane/>
         <div className="fv-cover-actions">
             <p>{current?'你的双人票还在。':'平安夜 · 怪奇圣诞夜市'}</p>
@@ -366,7 +366,7 @@ export function FifthSession(props:Props) {
             {interrupted==='missing'?<><p>这场的候选回忆已经不可用，请重新开始。</p>
                 {btn('new-online','重新开始',()=>popup('replace'))}</>:!current.modelOnly?<><p>上次的进度来自旧版，可能混有预写内容。重新开始可让角色从头创作，已收藏的场次会保留。</p>
                 {btn('new-online','重新开始',()=>popup('replace'))}</>:ready?<>{interruption}
-                {!interrupted&&current.failed.map(slot=>current.issues?.[slot]&&<small key={slot}>{purposes[slot]} · {issueText(current.issues[slot]!)}</small>)}
+                {!interrupted&&current.failed.map(slot=>current.issues?.[slot]&&<small key={slot}>{purposes[slot]}&ensp;{issueText(current.issues[slot]!)}</small>)}
                 <p>本场共 {schedule.window} 步，已尝试 {current.attempted.length} 步。只继续未开始的部分，重试另计。</p>
                 {btn('resume-online','继续这一场',()=>start(current))}</>:setup}
             {current.memory&&btn('revoke',current.sharedContext?'清除本场进度':'撤回本局回忆授权',()=>popup('revoke'),'link')}</>;
@@ -415,7 +415,7 @@ export function FifthSession(props:Props) {
             return <section className="fv-center">
                 <div className="fv-ticket">
                     <Portrait line="opening" mini/>
-                    <div className="fv-kicker">CHRISTMAS EVE　·　12 / 24</div>
+                    <div className="fv-kicker">CHRISTMAS EVE　&ensp;　12 / 24</div>
                     <h2>夜市双人票</h2><span className="fv-seal">✦<br/>双人</span>
                     {n.opening?<><p>{me}，</p><p aria-live="polite">{n.opening}</p>
                         <div className="fv-sign">—— {name}</div></>:waitFor(n,schedule.first)}
@@ -427,7 +427,7 @@ export function FifthSession(props:Props) {
             rest={()=>{illuminate(undefined);rest(true);}} ticket={()=>{illuminate(undefined);showTicket(true);}}/>;
         if(n.stage==='cafe')return <section className="fv-center">
             <div className="fv-kicker">THE CORNER CAFÉ</div><h2>临窗的位子</h2><Postcard ornament={n.ornament}/>
-            <label className="fv-gift">放在树下的礼物　·　选填
+            <label className="fv-gift">放在树下的礼物　&ensp;　选填
                 <input value={gift} maxLength={80} onChange={e=>wrap(e.target.value)} placeholder="一件东西，或者一句话"/>
             </label>
             {online&&<small>继续会将{n.ornament}火漆挂饰和礼物文字交给模型。</small>}
@@ -446,19 +446,19 @@ export function FifthSession(props:Props) {
         </section>;
         if(n.stage==='letter'||reread)return <section className="fv-reading">
             <article><div className="fv-kicker">CHRISTMAS　 /　 2026</div>
-                <p>{letter?.letter}</p><div className="fv-sign">✦　雪街邮局　·　平安夜</div></article>
+                <p>{letter?.letter}</p><div className="fv-sign">✦　雪街邮局　&ensp;　平安夜</div></article>
             {btn('print','保存信纸长图',download,'light')}
             {n.cafe&&<Banter pair={pair} chat={n.cafe} reply={()=>{}}/>}
             {reread?btn('album','回到收藏',()=>unfold(false)):btn('draw','收好信，一起去画窗',()=>advance('draw'))}
             {!reread&&back}
         </section>;
         if(n.stage==='album')return <section className="fv-center">
-            <div className="fv-kicker">DECEMBER 25　·　00:00</div><h2>第五分钟</h2>
+            <div className="fv-kicker">DECEMBER 25　&ensp;　00:00</div><h2>第五分钟</h2>
             {n.drawing.length?<div className="fv-kept"><WindowPrint drawing={n.drawing}/></div>:<Postcard ornament={n.ornament}/>}
             <Garland visited={n.visited}/><p>{n.midnight?.wish}</p>
             {btn('reread','重读圣诞信',()=>unfold(true))}
             {btn('rewatch','再看一次烟花',()=>screen('fireworks'),'light')}
-            <details className="fv-shelf"><summary>重逛那一晚　·　{places.filter(p=>n.shops[p]).length} 家店</summary>
+            <details className="fv-shelf"><summary>重逛那一晚　&ensp;　{places.filter(p=>n.shops[p]).length} 家店</summary>
                 {n.opening&&<button onClick={()=>showTicket(true)}>夜市双人票</button>}
                 {n.lamp&&<button onClick={()=>rest(true)}>路灯下的闲聊</button>}
                 {places.filter(p=>n.shops[p]).map(p=><button key={p} onClick={()=>enter(p)}>{placeNames[p]}　/　{n.items[p]||n.shops[p]!.title} ↗</button>)}

@@ -404,7 +404,7 @@ const HotNewsApp: React.FC = () => {
                         <h1 className="text-[17px] font-bold tracking-[0.15em] leading-tight">今日热点</h1>
                         {snapshot && (
                             <p className="text-[9px] mt-px truncate" style={{ color: theme.sub }}>
-                                {snapshot.slotLabel}版（{SLOT_WINDOW[snapshot.slot] || ''}）· 更新 {fetchedTime} · {snapshot.items.length} 条
+                                {snapshot.slotLabel}版（{SLOT_WINDOW[snapshot.slot] || ''}）&ensp;更新 {fetchedTime}&ensp;{snapshot.items.length} 条
                             </p>
                         )}
                     </div>
@@ -428,7 +428,7 @@ const HotNewsApp: React.FC = () => {
                             <p className="flex items-center gap-1.5 mb-1.5">
                                 <span className="w-1.5 h-1.5 rounded-full" style={{ background: headlineBrand.color }} />
                                 <span className="text-[9.5px] font-bold tracking-[0.2em]" style={{ color: headlineBrand.color }}>
-                                    头条 · {headline.source || '热点'}
+                                    头条&ensp;{headline.source || '热点'}
                                 </span>
                             </p>
                             <TitleLink it={headline} className="block font-bold text-[19px] leading-snug break-words" style={{ color: theme.text }} />
@@ -498,7 +498,7 @@ const HotNewsApp: React.FC = () => {
                                 数据来自 hot_news（news.orz.ai）多平台热榜{rssLabel}
                             </p>
                             <p className="text-center text-[9px] tracking-wide mt-0.5" style={{ color: theme.faint }}>
-                                每天 6 个时段自动更新 · 点右上角可手动真·刷新
+                                每天 6 个时段自动更新&ensp;点右上角可手动真·刷新
                             </p>
                         </div>
                     );

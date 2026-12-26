@@ -1,6 +1,6 @@
 import {expect, it, vi} from 'vitest';
 import {DB} from './db';
-import type {BankTransaction, DiaryEntry} from '../types';
+import type {BankTransaction, DiaryEntry, CharacterProfile} from '../types';
 
 const entry: DiaryEntry = {
     id: 'day', charId:'journal-owner', date:'2026-12-11', timestamp:1, isArchived:false,
@@ -43,6 +43,33 @@ it('交换与重新保存复用一张卡片，删除事务中断时双方都保�
     await DB.deleteDiary(updated);
     expect(await list()).toEqual([]);
     expect(await DB.getMessageById(id)).toBeFalsy();
+});
+
+it('异地换了信纸，回信和聊天卡片都沿用新信纸，已归档标记保留', async () => {
+    await DB.saveCharacter({ id:entry.charId, name:'日记测试', memories:[] } as unknown as CharacterProfile);
+    const base = { ...entry, id:'change-during-reply', charPage: undefined };
+    const latest = { ...base, userPage: { ...base.userPage, paperStyle:'pink' }, isArchived:true };
+    await DB.saveDiary(latest);
+    const saved = await DB.saveDiary({ ...base, charPage:entry.charPage },
+        row => ({...card, userPaperStyle:row.userPage.paperStyle}), {base, reply:true});
+    expect(saved.userPage).toEqual(latest.userPage);
+    expect(saved.isArchived).toBe(true);
+    expect(JSON.parse((await DB.getMessageById(saved.chatCardMessageId!))!.content).userPaperStyle).toBe('pink');
+    await DB.deleteDiary(saved);
+});
+
+it('回复期间原文改变或日记被删，过期的写入不能覆盖或恢复它', async () => {
+    const base = { ...entry, id:'stale-reply', charPage:undefined };
+    const current = { ...base, userPage: { ...base.userPage, text:'我改过啦' } };
+    await DB.saveCharacter({ id:entry.charId, name:'日记测试', memories:[] } as unknown as CharacterProfile);
+    await DB.saveDiary(current);
+    const makeCard = vi.fn(() => card);
+    await expect(DB.saveDiary({ ...base, charPage:entry.charPage },makeCard,{base,reply:true})).rejects.toThrow('已被修改或删除');
+    expect(makeCard).not.toHaveBeenCalled();
+    expect(await list()).toContainEqual(current);
+    await DB.deleteDiary(current);
+    await expect(DB.saveDiary(base, undefined, {base})).rejects.toThrow('已被修改或删除');
+    expect((await list()).some(d=>d.id===base.id)).toBe(false);
 });
 
 it('错误关联到另一个角色的卡片时不会误删或改写', async () => {

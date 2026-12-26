@@ -409,7 +409,7 @@ export default function ChatCamera({ onClose, onGallery, onCapture, character }:
                 </div>}
                 {error && <div className="chat-camera-error" role="alert">{error}{photo ? <button type="button" onClick={() => setError('')}>知道了</button> : <><button type="button" onClick={() => setRetry(n => n + 1)}>重试</button><button type="button" onClick={openGallery}>从相册选择</button></>}</div>}
                 {photo && <fieldset className="chat-camera-editor" disabled={busy}>
-                    {selected !== null && <p className="chat-camera-gesture-hint">单指拖动 · 双指缩放、旋转</p>}
+                    {selected !== null && <p className="chat-camera-gesture-hint">单指拖动&ensp;双指缩放、旋转</p>}
                     <div className="chat-camera-tools" role="tablist" aria-label="照片装饰"><button type="button" role="tab" aria-selected={tool === 'stickers'} onClick={() => setTool('stickers')}><StickerIcon size={20} />贴纸</button><button type="button" role="tab" aria-selected={tool === 'frames'} onClick={() => setTool('frames')}><FrameCorners size={20} />相框</button><button type="button" role="tab" aria-selected={tool === 'filters'} onClick={() => { setTool('filters'); setLivePreview(false); }}><SlidersHorizontal size={20} />滤镜</button></div>
                     {tool === 'stickers' && <>
                     <div className="chat-camera-characters">

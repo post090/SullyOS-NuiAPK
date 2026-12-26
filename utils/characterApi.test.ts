@@ -47,7 +47,7 @@ describe('dialogue routing', () => {
   it('normalizes pasted values and never exposes keys in the status or shared character cards', () => {
     expect(pickDialogueApi({ baseUrl: ' https://role.test/v1/ ', apiKey: ' key ', model: ' role ' }))
       .toEqual({ baseUrl: personal.baseUrl, apiKey: 'key', model: 'role' });
-    expect(describeDialogueApi(personal)).toBe('role.test · role');
+    expect(describeDialogueApi(personal)).toBe('role.test　role');
     expect(describeDialogueApi({ ...personal, baseUrl: 'https://user:secret@role.test/v1?token=secret' })).not.toContain('secret');
     expect(stripSensitiveCardFields({ ...char, name: 'A' })).toEqual({ id: 'a', name: 'A' });
   });

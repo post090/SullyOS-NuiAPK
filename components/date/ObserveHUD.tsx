@@ -256,7 +256,7 @@ const PanelHeader: React.FC<{ theme: Theme; charName?: string; right?: React.Rea
             <span className={`text-[10px] font-bold tracking-[0.34em] shrink-0 ${theme.headerLabelClass}`}>{theme.headerLabel}</span>
             {/* 窄屏只截角色名，「观测协议」四个字保持完整 */}
             <span className={`text-[9px] tracking-[0.2em] shrink-0 ${theme.headerSubClass}`}>观测协议</span>
-            {charName && <span className={`text-[9px] tracking-[0.2em] truncate min-w-0 ${theme.headerSubClass}`}>· {charName}</span>}
+            {charName && <span className={`text-[9px] tracking-[0.2em] truncate min-w-0 ${theme.headerSubClass}`}>&ensp;{charName}</span>}
         </div>
         {right}
     </div>

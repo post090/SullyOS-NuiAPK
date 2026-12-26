@@ -3,7 +3,7 @@
 //
 // 钉住三件事：
 //   1. 首轮回复请求不放行空正文：公共层抛出的错误落进外层 catch，弹出报错自检（完整说明），聊天里只落一句短的
-//      系统消息（outputLimitChatNote）；其它错误照旧存成「[回复处理失败: …]」；
+//      系统消息（outputLimitChatNote）；错误详情不写进聊天记录；
 //   2. 工具循环里后面跟着空回补救的续写轮放行空正文，补救那一跳不放行——攒下的开场白不会被一个报错丢掉，
 //      补救之后还空就明说是上限；
 //   3. 情绪评估遇到上限不再非流式重发一遍（重发只会再空一次、再计一次费）。
@@ -28,13 +28,14 @@ const callFor = (purpose: string): string => {
 describe('私聊：达到输出上限没写出正文', () => {
     it('首轮回复不放行，外层 catch 弹出报错自检，聊天里只落一句短的', () => {
         expect(callFor("'聊天回复'")).not.toContain('__sullyAllowEmptyOutput');
-        expect(src).toContain('showError && (isOutputLimitError(e) || e?.__sullyUpstreamStreamError)');
+        expect(src).toContain('showError && (isOutputLimitError(e) || e?.__sullyUpstreamStreamError || !replyApiFailed)');
         expect(src).toContain("showError('聊天回复失败', errMsg, effectiveApi)");
-        // 输出上限落短句，其它错误照旧
+        // 输出上限和错误恢复标记
         const failure = src.slice(src.indexOf("showError('聊天回复失败'"));
-        expect(failure).toMatch(/if \(isOutputLimitError\(e\)\) \{\s*const content = showError \? outputLimitChatNote\(\) : errMsg;/);
+        expect(failure).toMatch(/if \(isOutputLimitError\(e\)\) \{\s*content = showError \? outputLimitChatNote\(\) : errMsg;/);
         expect(failure.indexOf('outputLimitChatNote()')).toBeLessThan(failure.indexOf('[回复请求失败]'));
-        expect(failure).toContain('`[回复处理失败: ${errMsg}]`');
+        expect(failure).toContain('content, metadata: { replyFailure: true }');
+        expect(failure).not.toContain('`[回复处理失败: ${errMsg}]`');
         // 自检看到的是完整的统一文案
         expect(formatUnknownError(createOutputLimitError({ maxTokens: 2000 }), '')).toContain(OUTPUT_LIMIT_MARKER);
     });
@@ -58,6 +59,6 @@ describe('私聊：达到输出上限没写出正文', () => {
     });
 
     it('情绪评估遇到上限不再非流式重发', () => {
-        expect(src).toContain('if (!api.stream || isOutputLimitError(e)) throw e;');
+        expect(src).toContain('if (!api.stream || isOutputLimitError(e) || !isStreamingRejected(e)) throw e;');
     });
 });

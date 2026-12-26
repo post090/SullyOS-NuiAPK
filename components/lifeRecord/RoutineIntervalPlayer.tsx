@@ -172,7 +172,7 @@ export const RoutineIntervalPlayer: React.FC<RoutineIntervalPlayerProps> = ({
                             跟练打卡完成啦！
                         </h3>
                         <p className="text-xs" style={{ color: 'var(--lf-muted)' }}>
-                            共完成 {moves.length} 组动作 · 约 {Math.max(1, Math.round(routine.totalDurationSec / 60))} 分钟
+                            共完成 {moves.length} 组动作&ensp;约 {Math.max(1, Math.round(routine.totalDurationSec / 60))} 分钟
                         </p>
                     </div>
                 ) : (

@@ -8,7 +8,6 @@ import {dressApprovedWardrobe} from '../apps/room3d/chibi/approvedClothing';
 import {christmasMotions} from '../apps/room3d/chibi/christmasMotions';
 import {createSocialScene} from '../apps/room3d/chibi/selectedSocial';
 import {homeSocialActionAllowed} from '../apps/room3d/homeRomance';
-// @ts-expect-error Runtime JS module.
 import {createPhotoSession} from '../apps/room3d/photoSession.js';
 import type {ChibiVisitor} from '../apps/room3d/chibi/visitor';
 
@@ -83,7 +82,7 @@ it('lifts bridal skirt and roses together, then returns the original garment geo
 it('cleans up props when scrubbing, switching and closing a photo session',async()=>{
  const {visitor,root,body,rig}=resident();
  const camera=new T.OrthographicCamera(-3,3,3,-3);
- const photo=createPhotoSession({actors:[{id:'a',label:'A',person:visitor,root}],camera,controls:{target:new T.Vector3()},invalidate:vi.fn()});
+ const photo=createPhotoSession({canInteract:()=>true,actors:[{id:'a',label:'A',person:visitor,root}],camera,controls:{target:new T.Vector3()},invalidate:vi.fn()});
  const head=rig.bones.head.quaternion.clone();
  expect(photo.actors[0].rigged).toBe(true);
  await photo.pose('a','christmas-gift',2.6);
@@ -104,7 +103,7 @@ it('stages a different photo pose without duplicating the live gift and restores
  await runtime.start('christmas-gift','a');runtime.seek(3.25);
  const gift=body.getObjectByName('ChristmasPresent')!;
  const camera=new T.OrthographicCamera(-3,3,3,-3);
- const photo=createPhotoSession({actors:[{id:'a',label:'A',person:visitor,root}],camera,controls:{target:new T.Vector3()},invalidate:vi.fn()});
+ const photo=createPhotoSession({canInteract:()=>true,actors:[{id:'a',label:'A',person:visitor,root}],camera,controls:{target:new T.Vector3()},invalidate:vi.fn()});
  expect(gift.visible).toBe(true);
  await photo.pose('a','christmas-snow',3.25);
  expect(gift.visible).toBe(false);

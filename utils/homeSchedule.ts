@@ -39,7 +39,8 @@ export function needsHomePosition(slot: ScheduleSlot, rooms: readonly HomeSchedu
 export function hasHomeSchedulePositions(schedule: DailySchedule | null, char: HomeScheduleCharacter): boolean {
     if (schedule?.voyage) return true;
     const rooms = getHomeScheduleRooms(char);
-    return !!schedule?.slots.length && !schedule.slots.some(slot => needsHomePosition(slot, rooms));
+    const daily = schedule?.slots.filter(slot => !slot.contractSourceId);
+    return !!daily?.length && !daily.some(slot => needsHomePosition(slot, rooms));
 }
 
 export function fillHomePositions(schedule: DailySchedule, rooms: readonly HomeScheduleRoom[], rows: unknown) {

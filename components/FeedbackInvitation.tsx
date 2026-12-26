@@ -71,7 +71,7 @@ export function FeedbackInvitationDialog({ onClose }: { onClose: () => void }) {
                 }}>
                 <div className="sully-repo-tape" aria-hidden="true" />
                 <div className="sully-repo-scroll">
-                    <header className="sully-repo-topline"><span>糯米机 · 作者来信</span><span aria-hidden="true">一张小纸条 ↗</span></header>
+                    <header className="sully-repo-topline"><span>糯米机作者来信</span><span aria-hidden="true">一张小纸条 ↗</span></header>
                     <div className="sully-repo-hero">
                         <div>
                             <span className="sully-repo-aside">（悄悄探头）</span>

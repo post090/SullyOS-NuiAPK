@@ -155,7 +155,7 @@ const CustomAppReportPanel: React.FC<{ appId: string; write?: RejectedCustomAppW
           <Row label="版本">{meta.app.version}</Row>
           <Row label="来源">{meta.app.source === 'file' ? '未经审核' : '已审核'}</Row>
           <Row label="指纹"><span className="font-mono break-all">{meta.app.codeSha256}</span></Row>
-          {meta.write && <Row label="被拒的写入">{meta.write.label} · {REPORT_TARGET_TEXT[meta.write.target]}</Row>}
+          {meta.write && <Row label="被拒的写入">{meta.write.label}&ensp;{REPORT_TARGET_TEXT[meta.write.target]}</Row>}
           <Row label="应用版本">{meta.client.version}</Row>
         </dl>
         <textarea

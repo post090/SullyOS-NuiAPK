@@ -1,7 +1,7 @@
 import type { APIConfig, ApiPreset, CharacterProfile, DialogueApiConfig } from '../types';
 import { llmApiType } from './llmEndpoint';
 import { normalizeDialogueSlot } from './apiConfigNormalize';
-import { readStoredPresets, resolveEffectiveSlot, resolveGlobalMainApi } from './apiSlots';
+import { inspectSlotPresetBinding, readStoredPresets, resolveEffectiveSlot, resolveGlobalMainApi } from './apiSlots';
 
 export function normalizeDialogueMaxTokens(value: unknown): number | undefined {
   return typeof value === 'number' && Number.isSafeInteger(value) && value > 0 ? value : undefined;
@@ -45,9 +45,9 @@ export function describeDialogueApi(
 ): string {
   if (!api) return '未设置模型';
   const effective = resolveEffectiveSlot(api, presets) ?? api;
-  const bound = api.presetId ? presets.find((p) => p.id === api.presetId) : undefined;
+  const binding = inspectSlotPresetBinding(api, presets);
   let host = '';
   try { host = new URL(effective.baseUrl).host; } catch { /* Unconfigured/invalid URL. Never display credentials. */ }
-  const detail = [host, effective.model || '未设置模型'].filter(Boolean).join(' · ');
-  return bound ? `预设「${bound.name}」 · ${detail}` : detail;
+  const detail = [host, effective.model || '未设置模型'].filter(Boolean).join('　');
+  return binding.status === 'bound' ? `预设「${binding.preset.name}」　${detail}` : detail;
 }

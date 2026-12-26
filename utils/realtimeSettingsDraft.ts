@@ -30,6 +30,27 @@ function editableValues(config: RealtimeConfig, liteUrl: string) {
     };
 }
 
+type RssSources = NonNullable<RealtimeConfig['rssCustom']>;
+
+export function prepareRssEdit(
+    sources: RssSources, builtIn: readonly { url: string }[], index: number | null,
+    draftName: string, draftUrl: string,
+): { error: string } | { sources: RssSources } {
+    const name = draftName.trim(), url = draftUrl.trim();
+    if (!name || !url) return { error: !name ? '请填写订阅源名称' : '请填写订阅地址' };
+    if (!/^\/rss\/[^\s/]\S*$/i.test(url)) {
+        try {
+            if (!/^https?:\/\//i.test(url) || !new URL(url).hostname) return { error: '请填写有效的网址或 /rss/ 路径' };
+        } catch { return { error: '订阅地址格式不正确' }; }
+    }
+    if (sources.some((item, i) => i !== index && item.url === url) || builtIn.some(item => item.url === url)) {
+        return { error: '这个地址已在订阅源中' };
+    }
+    return { sources: index === null
+        ? [...sources, { name, url }]
+        : sources.map((item, i) => i === index ? { ...item, name, url } : item) };
+}
+
 export function realtimeSettingsChanged(saved: RealtimeConfig, updates: Partial<RealtimeConfig>, liteUrl: string) {
     const before = editableValues(saved, liteUrl);
     const after = editableValues({ ...saved, ...updates }, liteUrl);

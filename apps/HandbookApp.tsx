@@ -369,7 +369,7 @@ const HandbookApp: React.FC = () => {
                 className="flex items-center justify-between px-4 pb-2 shrink-0"
                 style={{ background: 'transparent', paddingTop: 'max(3rem, var(--chrome-top))' }}
             >
-                <button
+                <button aria-label="返回"
                     onClick={handleBack}
                     className="w-9 h-9 flex items-center justify-center rounded-full active:scale-95 transition"
                     style={{ background: 'rgba(253,246,231,0.7)', color: PAPER_TONES.ink }}
@@ -419,7 +419,7 @@ const HandbookApp: React.FC = () => {
                 style={{ top: 'max(var(--chrome-top), 12px)' }}
             >
                 <div className="flex items-center justify-between gap-2 pointer-events-auto">
-                    <button
+                    <button aria-label="返回"
                         onClick={handleBack}
                         className="w-8 h-8 flex items-center justify-center rounded-full active:scale-95 transition shrink-0"
                         style={{
@@ -451,7 +451,7 @@ const HandbookApp: React.FC = () => {
                                     {monthEn(activeDate)}
                                 </span>
                                 <span style={{ fontSize: 12, fontWeight: 700 }}>
-                                    {dayNum(activeDate)} · 周{dayOfWeekZh(activeDate)}
+                                    {dayNum(activeDate)}&ensp;周{dayOfWeekZh(activeDate)}
                                 </span>
                                 {multi && (
                                     <span
@@ -473,7 +473,7 @@ const HandbookApp: React.FC = () => {
                         )}
                     </button>
 
-                    <button
+                    <button aria-label="新建笔记"
                         onClick={handleAddNote}
                         className="w-8 h-8 flex items-center justify-center rounded-full active:scale-95 transition shrink-0"
                         style={{

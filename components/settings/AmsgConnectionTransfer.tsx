@@ -106,7 +106,7 @@ export default function AmsgConnectionTransfer({ config, onApply, receive = fals
         {found?.length ? <div ref={resultsRef} tabIndex={-1} className="amsg-discovery-actions" aria-label="已有后台的下一步">
           <h4>找到 {found.length} 个已有后台</h4>
           {found.length > 1 && <label>选择后台<select aria-label="选择已有后台" disabled={busy || !!pendingRedeploy} value={selectedAccount} onChange={event => setSelectedAccount(event.target.value)}><option value="">请选择账号</option>{found.map(item => <option key={item.account.id} value={item.account.id}>{item.account.name} · {item.scriptName}</option>)}</select></label>}
-          {found.filter(item => item.account.id === selectedAccount).map(item => <div key={item.account.id} className="amsg-discovered-backend"><strong>{item.account.name} · {item.scriptName}</strong>{item.urls.map(url => <p key={url}>{url}</p>)}{item.redeploying && <p>后台已暂停，继续完成上次的重新配置。</p>}</div>)}
+          {found.filter(item => item.account.id === selectedAccount).map(item => <div key={item.account.id} className="amsg-discovered-backend"><strong>{item.account.name}&ensp;{item.scriptName}</strong>{item.urls.map(url => <p key={url}>{url}</p>)}{item.redeploying && <p>后台已暂停，继续完成上次的重新配置。</p>}</div>)}
           {pendingRedeploy ? <div className="amsg-redeploy-confirm" aria-label="重新部署确认">
             <h4>重新部署 {pendingRedeploy.scriptName}？</h4>
             <p>先停止这个后台接收和执行新任务，等待旧任务结束，再换新密钥和数据库。首次等待约 31 分钟，可以关闭页面后回来继续。</p>
@@ -136,7 +136,7 @@ export default function AmsgConnectionTransfer({ config, onApply, receive = fals
           <button type="button" className={MODAL_SECONDARY_BUTTON_CLASS} disabled={busy || !token.trim()} onClick={() => void find(token, scriptName)}>{busy ? '正在查找…' : '查找已有后台'}</button>
           {found && <div role="status" className="amsg-discovery-results">
             <h4>{found.length ? `找到 ${found.length} 个已有后台` : '没有找到可确认的后台'}</h4>
-            {found.map(item => <div key={item.account.id}><strong>{item.account.name} · {item.scriptName}</strong>{item.urls.length ? item.urls.map(url => <p key={url} className="break-all">{url}</p>) : <p>已找到部署，访问地址请从原设备的连接码获取。</p>}</div>)}
+            {found.map(item => <div key={item.account.id}><strong>{item.account.name}&ensp;{item.scriptName}</strong>{item.urls.length ? item.urls.map(url => <p key={url} className="break-all">{url}</p>) : <p>已找到部署，访问地址请从原设备的连接码获取。</p>}</div>)}
             <p>{found.length ? '接下来：在原设备复制连接码，或恢复包含后端连接的个人备份。Cloudflare 不返回已保存的密钥，Token 本身不能恢复原用户身份。' : '请确认 Token 的账号范围、Worker 名称和读取权限。没有找到并不代表原后台已删除。'}</p>
           </div>}
         </div>
@@ -166,7 +166,7 @@ export default function AmsgConnectionTransfer({ config, onApply, receive = fals
       }}>生成连接码</button>
       {exportCode && <><textarea aria-label="本机连接码" readOnly value={exportCode} rows={3} spellCheck={false} />
         <button type="button" className={MODAL_SECONDARY_BUTTON_CLASS} onClick={async () => {
-          try { await navigator.clipboard.writeText(exportCode); setNotice('连接码已复制，请在新设备「后台连接 → 曾使用过或正在使用」中粘贴。'); }
+          try { await navigator.clipboard.writeText(exportCode); setNotice('连接码已复制，请在新设备的「换设备／接回已有后台」粘贴。'); }
           catch { setError('无法自动复制，请长按上方连接码全选复制。'); }
         }}>复制连接码</button><button type="button" className="amsg-text-button" onClick={() => setExportCode('')}>隐藏连接码</button></>}
     </div>}

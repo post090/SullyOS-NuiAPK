@@ -30,7 +30,7 @@ export function Ceremony({ text: s, name, user, onDone, company }: Performance) 
                         <b aria-hidden>{vote === i ? '✓' : '投'}</b>
                     </button>
                     {vote === i && <div className="fs-vote" role="status">
-                        <small>观众票　·　已投给第 {i + 1} 位</small>
+                        <small>观众票　&ensp;　已投给第 {i + 1} 位</small>
                         {[s.evidenceA,s.evidenceB,s.evidenceC][i]}
                     </div>}
                 </div>)}

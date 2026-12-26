@@ -447,7 +447,7 @@ const EndCard: React.FC<{
                             {charName[0]}
                         </div>
                     )}
-                    <div className="text-[10px] font-bold tracking-widest uppercase mb-1" style={{ color: '#9b8a8e' }}>攻略本 · 结算报告</div>
+                    <div className="text-[10px] font-bold tracking-widest uppercase mb-1" style={{ color: '#9b8a8e' }}>攻略本结算报告</div>
                     <div className="text-xl font-black" style={{ color: '#5a4a50' }}>「{title}」</div>
                 </div>
 
@@ -574,9 +574,9 @@ const SessionCard: React.FC<{
                         </div>
                         <div className="flex items-center gap-1.5 mt-0.5">
                             <span className="text-[10px]" style={{ color: '#9b8a8e' }}>{fmtDate(session.createdAt)}</span>
-                            <span className="text-[10px]" style={{ color: '#c0b0b5' }}>·</span>
+                            <span className="text-[10px]" style={{ color: '#c0b0b5' }}>&ensp;</span>
                             <span className="text-[10px]" style={{ color: '#9b8a8e' }}>{session.rounds.length}回合</span>
-                            <span className="text-[10px]" style={{ color: '#c0b0b5' }}>·</span>
+                            <span className="text-[10px]" style={{ color: '#c0b0b5' }}>&ensp;</span>
                             <span className={`text-[10px] font-bold`} style={{ color: session.status === 'ended' ? '#9b8a8e' : '#b89a60' }}>
                                 {session.status === 'ended' ? '已结算' : '进行中'}
                             </span>
@@ -1319,7 +1319,7 @@ const GuidebookApp: React.FC = () => {
                             {/* Header */}
                             <div className="px-5 pt-5 pb-3" style={{ borderBottom: '1px solid rgba(255,255,255,0.06)' }}>
                                 <div className="text-[9px] tracking-[0.3em] text-pink-400/50 mb-1" style={{ fontFamily: 'Georgia, serif' }}>HOW TO PLAY</div>
-                                <div className="text-lg font-bold text-white/90">攻略本 · 玩法说明</div>
+                                <div className="text-lg font-bold text-white/90">攻略本玩法说明</div>
                             </div>
                             {/* Content */}
                             <div className="px-5 py-4 space-y-3.5 max-h-[65vh] overflow-y-auto no-scrollbar">
@@ -1583,7 +1583,7 @@ const GuidebookApp: React.FC = () => {
         return (
             <GameFrame>
                 <GameHeader
-                    title="攻略本 · 开场"
+                    title="攻略本&ensp;开场"
                     subtitle={`${selectedChar?.name} 的攻略之旅`}
                     onBack={handleOpeningDone}
                     affinity={session?.currentAffinity}
@@ -1759,7 +1759,7 @@ const GuidebookApp: React.FC = () => {
 
                             <button onClick={handleEndGame} disabled={isLoading || !session.rounds.length}
                                 className="w-full py-2 bg-white/50 text-xs rounded-xl active:scale-95 transition-transform disabled:opacity-30" style={{ color: '#9b8a8e', border: '1px solid rgba(200,185,190,0.2)' }}>
-                                就到这吧 · 生成结算卡片
+                                就到这吧&ensp;生成结算卡片
                             </button>
                         </div>
                     )}
@@ -1773,7 +1773,7 @@ const GuidebookApp: React.FC = () => {
                         <button onClick={() => selectedChar ? setShowEndCard(true) : addToast('这份存档的角色已不存在，无法发送到聊天', 'error')}
                             className="w-full py-2.5 text-white text-sm font-bold rounded-xl active:scale-95 transition-transform shadow-sm"
                             style={{ background: 'linear-gradient(135deg, #b8909a, #a07880)' }}>
-                            查看结算 · 发送到聊天
+                            查看并发送结算卡片
                         </button>
                     )}
                     <button onClick={backToLobby}

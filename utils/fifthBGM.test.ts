@@ -42,8 +42,8 @@ describe('Fifth Christmas BGM routing', () => {
     it('is silent when inactive (cover or backgrounded)', () => {
         expect(fifthStageToBGMGroup({ active: false, stage: 'ticket' })).toBeNull();
         expect(fifthStageToBGMGroup({ active: false, stage: 'street', inMarketPlay: true })).toBeNull();
-        expect(fifthStageToBGMGroup({ active: false, stage: 'window', phase: 'draw' })).toBeNull();
-        expect(fifthStageToBGMGroup({ active: false, stage: 'window', phase: 'fireworks' })).toBeNull();
+        expect(fifthStageToBGMGroup({ active: false, stage: 'draw', phase: 'draw' })).toBeNull();
+        expect(fifthStageToBGMGroup({ active: false, stage: 'fireworks', phase: 'fireworks' })).toBeNull();
     });
 
     it('plays hearth (01/02) while loading before entering any shop', () => {
@@ -59,17 +59,17 @@ describe('Fifth Christmas BGM routing', () => {
         expect(fifthStageToBGMGroup({ active: true, stage: 'cafe', inMarketPlay: true })).toBe('hearth');
         expect(fifthStageToBGMGroup({ active: true, stage: 'unwrap', inMarketPlay: true })).toBe('hearth');
         expect(fifthStageToBGMGroup({ active: true, stage: 'letter', inMarketPlay: true })).toBe('hearth');
-        expect(fifthStageToBGMGroup({ active: true, stage: 'window', phase: 'draw', inMarketPlay: true })).toBe('hearth');
-        expect(fifthStageToBGMGroup({ active: true, stage: 'window', phase: 'count', inMarketPlay: true })).toBe('hearth');
+        expect(fifthStageToBGMGroup({ active: true, stage: 'draw', phase: 'draw', inMarketPlay: true })).toBe('hearth');
+        expect(fifthStageToBGMGroup({ active: true, stage: 'count', phase: 'count', inMarketPlay: true })).toBe('hearth');
     });
 
     it('is silent during blackout and return countdown', () => {
-        expect(fifthStageToBGMGroup({ active: true, stage: 'window', phase: 'black', inMarketPlay: true })).toBeNull();
-        expect(fifthStageToBGMGroup({ active: true, stage: 'window', phase: 'return', inMarketPlay: true })).toBeNull();
+        expect(fifthStageToBGMGroup({ active: true, stage: 'black', phase: 'black', inMarketPlay: true })).toBeNull();
+        expect(fifthStageToBGMGroup({ active: true, stage: 'return', phase: 'return', inMarketPlay: true })).toBeNull();
     });
 
     it('plays track 03 during fireworks', () => {
-        expect(fifthStageToBGMGroup({ active: true, stage: 'window', phase: 'fireworks', inMarketPlay: true })).toBe('fireworks');
+        expect(fifthStageToBGMGroup({ active: true, stage: 'fireworks', phase: 'fireworks', inMarketPlay: true })).toBe('fireworks');
     });
 
     it('uses hearth in album summary and gaming when revisiting market shops', () => {

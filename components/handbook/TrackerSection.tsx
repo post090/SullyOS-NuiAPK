@@ -56,7 +56,7 @@ const TrackerSection: React.FC<Props> = ({ tracker, onAddToast }) => {
         }
         const v = entry.values[fieldKey];
         if (v === undefined || v === null || v === '') {
-            return <span style={{ color: tracker.color, fontSize: 14, lineHeight: 1 }}>·</span>;
+            return <span style={{ color: tracker.color, fontSize: 14, lineHeight: 1 }}>&ensp;</span>;
         }
         if (field.kind === 'rating' || field.kind === 'options') {
             const choice = field.choices?.find(c => String(c.value) === String(v));
@@ -66,7 +66,7 @@ const TrackerSection: React.FC<Props> = ({ tracker, onAddToast }) => {
         if (field.kind === 'boolean') {
             return v
                 ? <span style={{ color: tracker.color, fontSize: 14, fontWeight: 700, lineHeight: 1 }}>✓</span>
-                : <span style={{ color: PAPER_TONES.inkFaint, fontSize: 14 }}>·</span>;
+                : <span style={{ color: PAPER_TONES.inkFaint, fontSize: 14 }}>&ensp;</span>;
         }
         if (field.kind === 'number') {
             return <span style={{ ...CUTE_STACK, fontSize: 10, color: tracker.color, fontWeight: 700 }}>{v}</span>;
@@ -132,7 +132,7 @@ const TrackerSection: React.FC<Props> = ({ tracker, onAddToast }) => {
                                 className="text-[10px] tracking-[0.4em] mb-0.5"
                                 style={{ ...CUTE_STACK, color: PAPER_TONES.inkSoft }}
                             >
-                                · TRACKER ·
+&ensp;TRACKER&ensp;
                             </div>
                             <div
                                 className="text-xl font-bold"
@@ -169,7 +169,7 @@ const TrackerSection: React.FC<Props> = ({ tracker, onAddToast }) => {
                         renderCell={renderCell}
                         onCellTap={(d) => setOpenDate(d)}
                         accentColor={tracker.color}
-                        title="点格子打卡 · 留白也可以 ♡"
+                        title="点格子打卡&ensp;留白也可以 ♡"
                     />
                 </div>
             )}

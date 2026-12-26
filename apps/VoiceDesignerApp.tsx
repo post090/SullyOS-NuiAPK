@@ -536,7 +536,7 @@ const VoiceDesignerEditor: React.FC = () => {
                 <div className="flex items-center justify-between">
                   <span className="text-[10px] font-bold text-slate-500">声线 #{index + 1}</span>
                   {timberWeights.length > 1 && (
-                    <button onClick={() => removeTimberSlot(index)} className="text-slate-300 hover:text-red-400 p-1">
+                    <button aria-label="移除音色" onClick={() => removeTimberSlot(index)} className="text-slate-300 hover:text-red-400 p-1">
                       <Trash size={14} />
                     </button>
                   )}
@@ -680,7 +680,7 @@ const VoiceDesignerEditor: React.FC = () => {
             <div>配方: {timberWeights.filter(tw => tw.voice_id.trim()).map(tw => `${tw.voice_id}×${tw.weight}`).join(' + ')}</div>
           )}
           {(modifyPitch !== 0 || modifyIntensity !== 0 || modifyTimbre !== 0) && (
-            <div>微调：音调偏移 {modifyPitch} · 强度 {modifyIntensity} · 音色 {modifyTimbre}</div>
+            <div>微调：音调偏移 {modifyPitch}&ensp;强度 {modifyIntensity}&ensp;音色 {modifyTimbre}</div>
           )}
           {soundEffect && <div>音效: {soundEffect}</div>}
           {emotion && <div>情感: {emotion}</div>}

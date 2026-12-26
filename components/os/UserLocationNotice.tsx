@@ -24,7 +24,7 @@ export default function UserLocationNotice({ onDone, onConfigure }: { onDone: ()
     onCancel={event => { event.preventDefault(); finish(onDone); }}>
     <button type="button" className="navigation-ball-notice-close" aria-label="关闭真实定位介绍" onClick={() => finish(onDone)}><X size={20} /></button>
     <div className="navigation-ball-notice-symbol" aria-hidden="true"><MapPin size={30} color="white" /></div>
-    <p className="navigation-ball-notice-eyebrow">糯米机 · 实时感知</p>
+    <p className="navigation-ball-notice-eyebrow">糯米机&ensp;实时感知</p>
     <h2 id={titleId}>真实定位来了</h2>
     <p>让角色知道你现在在哪。默认关闭，可在「设置 → 扩展连接 → 实时感知 → 真实定位」开启。</p>
     <ul>

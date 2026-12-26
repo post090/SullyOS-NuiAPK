@@ -5,7 +5,7 @@ import {presetMatchesConfig} from './apiPresetSwitch';
  *
  * 设计约束（用户明确要求）：
  *   - 底层数据永远是官方格式 ApiPreset[]，导出备份 / 导回官方版零障碍
- *   - 站点信息（改名等）存独立的附加 key (os_api_station_meta)，官方版导入时自动无视
+ *   - 站名是预设的可选字段，旧版忽略。分组用的凭据组合只在内存中计算
  *   - 新界面主导：站点/模型的增删改都在站点视图完成，底层自动生成/删除官方预设
  *
  * 分组规则：baseUrl + apiKey 相同 → 同一站。
@@ -25,42 +25,44 @@ export interface StationModel {
 
 export interface Station {
     key: string;        // 稳定键 = baseUrl|apiKey
-    name: string;       // 展示名（meta 改名优先，否则自动推断）
+    name: string;       // 展示名（改名优先，否则自动推断）
     baseUrl: string;
     apiKey: string;
     models: StationModel[];
 }
 
-interface StationMetaEntry { name?: string }
-type StationMeta = Record<string, StationMetaEntry>;
-
-// ─── meta 存取（附加信息，官方版无视）───────────────────────
+type StationMeta = Record<string, { name?: string }>;
 
 const META_KEY = 'os_api_station_meta';
-// 首次归并确认标记：没确认前 Settings 弹确认清单
-const CONFIRM_KEY = 'os_api_station_confirmed';
 
-export const loadStationMeta = (): StationMeta => {
-    try { return JSON.parse(localStorage.getItem(META_KEY) || '{}'); } catch { return {}; }
-};
-
-export const saveStationMeta = (meta: StationMeta): void => {
-    try { localStorage.setItem(META_KEY, JSON.stringify(meta)); } catch { /* 存不上不炸 */ }
-};
-
-export const renameStationInMeta = (key: string, name: string): void => {
-    const meta = loadStationMeta();
-    meta[key] = { ...meta[key], name };
-    saveStationMeta(meta);
-};
-
-export const isStationViewConfirmed = (): boolean => {
-    try { return localStorage.getItem(CONFIRM_KEY) === '1'; } catch { return false; }
-};
-
-export const markStationViewConfirmed = (): void => {
-    try { localStorage.setItem(CONFIRM_KEY, '1'); } catch { /* ignore */ }
-};
+/** 旧站名表以地址和 Key 为索引。预设写入成功后，才移走找得到归属的旧条目。 */
+export function restoreStationNames(presets: ApiPreset[]) {
+    const raw = localStorage.getItem(META_KEY);
+    if (!raw) return { presets };
+    let meta: StationMeta;
+    try {
+        meta = JSON.parse(raw);
+    } catch {
+        return { presets };
+    }
+    if (!meta || typeof meta !== 'object' || Array.isArray(meta)) return { presets };
+    const remaining = { ...meta };
+    const next = presets.map(preset => {
+        const key = stationKey(preset.config.baseUrl, preset.config.apiKey);
+        const name = meta[key]?.name;
+        if (typeof name !== 'string' || !name.trim()) return preset;
+        delete remaining[key];
+        return preset.stationName ? preset : { ...preset, stationName: name.trim() };
+    });
+    return {
+        presets: next,
+        finish: () => {
+            if (localStorage.getItem(META_KEY) !== raw) return;
+            if (Object.keys(remaining).length) localStorage.setItem(META_KEY, JSON.stringify(remaining));
+            else localStorage.removeItem(META_KEY);
+        },
+    };
+}
 
 // ─── 派生逻辑 ───────────────────────────────────────────────
 
@@ -94,7 +96,6 @@ const inferStationName = (presetNames: string[]): string => {
 
 /** 官方预设 → 站点视图。保持预设首次出现顺序。 */
 export const deriveStations = (presets: ApiPreset[], meta?: StationMeta): Station[] => {
-    const m = meta || loadStationMeta();
     const map = new Map<string, { presets: ApiPreset[] }>();
     for (const p of presets) {
         const key = stationKey(p.config.baseUrl, p.config.apiKey);
@@ -104,7 +105,7 @@ export const deriveStations = (presets: ApiPreset[], meta?: StationMeta): Statio
     const stations: Station[] = [];
     for (const [key, { presets: group }] of map) {
         const names = group.map(p => p.name);
-        const name = m[key]?.name || inferStationName(names);
+        const name = group.find(p => p.stationName)?.stationName || meta?.[key]?.name || inferStationName(names);
         stations.push({
             key,
             name,

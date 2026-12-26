@@ -408,7 +408,7 @@ const QQBridge: React.FC = () => {
                   : '关闭中 — 打开后会立刻连接 NapCat。'}
               </div>
               <div className="text-[10px] text-slate-400 mt-1">
-                收到 {stats.received} 条 · 已回复 {stats.sent} 条
+                收到 {stats.received} 条&ensp;已回复 {stats.sent} 条
               </div>
             </div>
             <button

@@ -151,7 +151,7 @@ function ShareCardDialog({ options, card, onDone }: Props) {
         <div className="sully-share-body">
             <section className="sully-share-preview-pane" aria-label="图片预览"><div ref={preview} className={`sully-share-preview sully-share-preview-${style}`} />
                 <div className="sully-share-preview-bar">
-                    <p>{layouts.find(l => l.value === style)?.label} · {style === 'business' ? '1440 × 960' : '1080 × 1440'}</p>
+                    <p>{layouts.find(l => l.value === style)?.label}&ensp;{style === 'business' ? '1440 × 960' : '1080 × 1440'}</p>
                     <button ref={settingsToggle} type="button" className="sully-share-settings-toggle" aria-expanded={settingsOpen}
                         aria-controls="sully-share-settings" disabled={busy} onClick={() => settingsOpen ? collapseSettings() : setSettingsOpen(true)}>
                         <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round"><path d="M4 7h7m4 0h5M4 17h3m4 0h9M11 4v6M7 14v6" /></svg>
@@ -177,7 +177,7 @@ function ShareCardDialog({ options, card, onDone }: Props) {
                 <div id="sully-share-text-controls" className="sully-share-section" data-mobile-active={settingsTab === 'text'}>
                 <label htmlFor="sully-share-title">作品名称</label><input id="sully-share-title" value={title} maxLength={60} onChange={e => setTitle(e.target.value)} />
                 <label htmlFor="sully-share-author">作者名</label><input id="sully-share-author" value={author} maxLength={32} placeholder="你的署名（可选）" onChange={e => setAuthor(e.target.value)} />
-                <label htmlFor="sully-share-restrictions">使用限制</label><textarea id="sully-share-restrictions" value={restrictions} maxLength={120} rows={3} placeholder="例如：仅限自用 · 禁止商用 · 转载请署名" onChange={e => setRestrictions(e.target.value)} />
+                <label htmlFor="sully-share-restrictions">使用限制</label><textarea id="sully-share-restrictions" value={restrictions} maxLength={120} rows={3} placeholder="例如：仅限自用&ensp;禁止商用&ensp;转载请署名" onChange={e => setRestrictions(e.target.value)} />
                 <div className="sully-share-presets">{['仅限自用', '禁止商用', '转载请署名'].map(term => <button type="button" key={term} onClick={() => setRestrictions(old => old.includes(term) ? old : `${old}${old ? ' · ' : ''}${term}`.slice(0, 120))}>{term} +</button>)}</div>
                 </div>
                 <p className="sully-share-note">图片包含完整的{SHARE_KINDS[card.kind]}内容，可在对应功能的导入入口还原。请发送 PNG 原文件，截图或压缩后可能无法导入。使用限制为作者说明。</p>

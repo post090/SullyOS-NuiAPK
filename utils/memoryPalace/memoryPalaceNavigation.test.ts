@@ -208,13 +208,13 @@ it('远程设置保留上传进度、错误原因和未尝试数量，统计只�
     act(() => host.querySelector<HTMLElement>('[title="记忆宫殿全局配置（API 等）"]')!.click());
     act(() => findClickableByText('同步本地向量到远程').click());
     await act(async () => { await vi.waitFor(() => expect(http).toHaveBeenCalledTimes(2)); });
-    expect(host.querySelector('[role="status"]')?.textContent).toContain('成功 50 · 失败 0 · 上传中 50 · 尚未尝试 1');
+    expect(host.querySelector('[role="status"]')?.textContent).toContain('成功 50 失败 0 上传中 50 尚未尝试 1');
     await act(async () => {
         rejectPage(Response.json({ code: '42501', message: '隐私正文' }, { status: 403 }));
         await vi.waitFor(() => expect(addToast).toHaveBeenCalledWith(expect.stringContaining('同步结束'), 'error'));
     });
     const summary = host.querySelector('[role="status"]')?.textContent;
-    expect(summary).toContain('成功 50 · 失败 50 · 尚未尝试 1');
+    expect(summary).toContain('成功 50 失败 50 尚未尝试 1');
     expect(summary).toContain('42501');
     expect(summary).toContain('读写权限');
     expect(trackEvent.mock.calls.filter(([name]) => name.includes('记忆向量'))).toEqual([

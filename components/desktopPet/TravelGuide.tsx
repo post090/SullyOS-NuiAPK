@@ -125,7 +125,7 @@ export default function TravelGuide({state,id,name,letters,read,page}:GuideProps
             <button onClick={()=>{search('');onlyMissing(false);setSheet(-1);}}>显示全部地标</button></div>}
         {spot&&<dialog ref={dialog} aria-label="图鉴详情" onCancel={e=>{e.preventDefault();pick(null);}}>
             <header><h3>{spot.name}</h3><button aria-label="关闭图鉴详情" onClick={()=>pick(null)}><X weight="bold"/></button></header>
-            <small>{sheetNames[spot.line]} · {spot.regionInfo.name}</small>
+            <small>{sheetNames[spot.line]}&ensp;{spot.regionInfo.name}</small>
             <div className="tg-lines">{editions.map((title,v)=><button key={v} aria-current={v===version?'true':undefined} disabled={v===version} onClick={()=>show(printId(spot.s,v))}>{!marks.has(printId(spot.s,v))&&<LockSimple/>}{title}</button>)}</div>
             {owned?<><Picture station={spot.s} v={version}/><p>{travelStories[spot.id][version]}</p>
                 <small>纪念品　{spot.souvenir}</small>

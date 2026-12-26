@@ -55,7 +55,7 @@ export async function readSlot():Promise<Slot|null>{
 
 
 /** Presets are device-wide. Refresh the inline fallback in each personal DB before a preset disappears. */
-export async function refreshPetPreset(id:string,config:APIConfig){
+export async function refreshPetPresets(changes:ReadonlyMap<string,{config:APIConfig}>){
     for(const space of listUserSpaces()){
         const db=await openSpaceDB(space.id);
         await new Promise<void>((resolve,reject)=>{
@@ -64,8 +64,9 @@ export async function refreshPetPreset(id:string,config:APIConfig){
             req.onsuccess=()=>{
                 if(!req.result)return;
                 try{const slot:Slot|null=JSON.parse(req.result.data);
-                    if(slot?.presetId===id){
-                        prepared=prepareSlot({presetId:id,config:pickDialogueApi(config)},space.id);
+                    const preset=slot?.presetId && changes.get(slot.presetId);
+                    if(slot && preset){
+                        prepared=prepareSlot({presetId:slot.presetId,config:pickDialogueApi(preset.config)},space.id);
                         assets.put({id:PET_API_KEY,data:prepared.data});
                     }
                 }catch{tx.abort();}

@@ -854,6 +854,7 @@ export interface ActiveMsg2InboxMessage {
 
 export interface ApiPreset {
   group?: string;
+  stationName?: string;
   id: string;
   name: string;
   config: APIConfig;
@@ -4172,20 +4173,12 @@ export interface CharacterProfile {
    * 角色独立聊天主 API（覆盖全局 apiConfig；不设/无 baseUrl = 跟随全局默认）。
    * 入口：聊天加号菜单「API 配置」（CharApiHubModal）。分享角色卡时剥离（含 apiKey）。
    */
-  chatApiOverride?: {
-    baseUrl: string;
-    apiKey: string;
-    model: string;
-  };
+  chatApiOverride?: DialogueApiConfig;
   /**
    * 角色级：该角色在上岸计划 App 内对话用的模型（优先于 chatApiOverride 与全局；不设 = 跟随聊天主 API）。
    * 入口：角色 API 中枢（CharApiHubModal）「上岸计划对话」块。分享角色卡时剥离（含 apiKey）。
    */
-  jobHuntApiOverride?: {
-    baseUrl: string;
-    apiKey: string;
-    model: string;
-  };
+  jobHuntApiOverride?: DialogueApiConfig;
   /**
    * READ_NEWS 热点全文阅读时，是否把网页配图一并喂给 AI（多模态 image_url）。
    * 默认关——防止不识图的模型收到 image 段直接报错。开关在「API 配置」面板里。

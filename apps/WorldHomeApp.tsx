@@ -140,8 +140,8 @@ const WorldApiSettings: React.FC<{
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm p-4" onClick={onClose}>
             <div className="w-full max-w-md bg-[#f6f2fb] rounded-3xl p-4 max-h-[82%] overflow-y-auto no-scrollbar shadow-2xl" onClick={e => e.stopPropagation()}>
                 <div className="flex items-center justify-between mb-3">
-                    <h3 className="text-[15px] font-black text-slate-800 font-serif">家园 · API</h3>
-                    <button onClick={onClose} className="p-1.5 rounded-full hover:bg-black/5"><X size={16} weight="bold" className="text-slate-500" /></button>
+                    <h3 className="text-[15px] font-black text-slate-800 font-serif">家园&ensp;API</h3>
+                    <button aria-label="关闭" onClick={onClose} className="p-1.5 rounded-full hover:bg-black/5"><X size={16} weight="bold" className="text-slate-500" /></button>
                 </div>
                 <div className="bg-white rounded-2xl p-4 shadow-sm border border-violet-100">
                     <ApiSlotEditor
@@ -434,7 +434,7 @@ const PhoneModal: React.FC<{
                                 <div className="text-[13px] font-bold text-white truncate">{ownerName} 的手机</div>
                                 <div className="text-[9.5px] text-white/50">{latestBeat ? `${latestBeat.location} · ${latestBeat.mood}` : `${world.name} 居民`}</div>
                             </div>
-                            <button onClick={closePhone} className="ml-auto p-1.5 rounded-full bg-white/10 text-white/70 active:scale-90"><X size={13} weight="bold" /></button>
+                            <button aria-label="关闭手机" onClick={closePhone} className="ml-auto p-1.5 rounded-full bg-white/10 text-white/70 active:scale-90"><X size={13} weight="bold" /></button>
                         </div>
                         {/* Tab */}
                         <div className="px-3 flex gap-1 shrink-0">
@@ -464,7 +464,7 @@ const PhoneModal: React.FC<{
                                                             : <div className="w-6 h-6 rounded-full bg-slate-200 flex items-center justify-center text-[10px] font-bold text-slate-600">{ownerName.slice(0, 1)}</div>}
                                                         <div>
                                                             <div className="text-[10.5px] font-bold text-slate-800 leading-none">{ownerName}</div>
-                                                            <div className="text-[8.5px] text-slate-400 mt-0.5">{f.storyTime} · 来自{f.location}</div>
+                                                            <div className="text-[8.5px] text-slate-400 mt-0.5">{f.storyTime}&ensp;来自{f.location}</div>
                                                         </div>
                                                     </div>
                                                     <p className="text-[11.5px] leading-[1.6] text-slate-700 mt-2 whitespace-pre-wrap">{f.post}</p>
@@ -604,7 +604,7 @@ const PhoneModal: React.FC<{
                                                     </div>
                                                 ) : (
                                                     <div className="text-center text-[9px] text-white/40 font-bold pb-1 flex items-center justify-center gap-1">
-                                                        <span>「{group.name}」 · {group.memberIds.length} 人{world.npcs.length > 0 ? ` + ${world.npcs.length} NPC` : ''}{onEditContent ? ' · 点按消息可编辑/删除' : ''}</span>
+                                                        <span>「{group.name}」&ensp;{group.memberIds.length} 人{world.npcs.length > 0 ? ` + ${world.npcs.length} NPC` : ''}{onEditContent ? ' · 点按消息可编辑/删除' : ''}</span>
                                                         {onRenameGroup && (
                                                             <button onClick={() => setRenamingGroup(group.name || '')} className="text-white/40 active:scale-90" title="修改群名">
                                                                 <NotePencil size={11} />
@@ -665,7 +665,7 @@ const PhoneModal: React.FC<{
                                 <div className="w-full rounded-t-3xl bg-[#f7f3ea] p-4 shadow-2xl" onClick={e => e.stopPropagation()}>
                                     <div className="flex items-center justify-between mb-2">
                                         <h4 className="text-[13px] font-black text-stone-800">{editing.title}</h4>
-                                        <button onClick={editor.cancel} disabled={editor.saving} className="p-1 rounded-full hover:bg-black/5 disabled:opacity-40"><X size={15} weight="bold" className="text-stone-400" /></button>
+                                        <button aria-label="取消编辑" onClick={editor.cancel} disabled={editor.saving} className="p-1 rounded-full hover:bg-black/5 disabled:opacity-40"><X size={15} weight="bold" className="text-stone-400" /></button>
                                     </div>
                                     <textarea autoFocus value={editor.text} readOnly={editor.saving} onChange={e => editor.setText(e.target.value)} rows={4}
                                         className="w-full px-3 py-2 rounded-xl bg-white border border-stone-200 text-[12.5px] leading-relaxed text-stone-800 focus:outline-none focus:border-amber-400 resize-none" />
@@ -836,7 +836,7 @@ const WorldEditor: React.FC<{
             </div>
 
             <div className={sectionCls}>
-                <div className={labelCls}>时间模式（世界开始后不可改，先想清楚）{w.storyClock > 0 && <span className="text-stone-400 normal-case tracking-normal font-medium">　· 已开始，锁定</span>}</div>
+                <div className={labelCls}>时间模式（世界开始后不可改，先想清楚）{w.storyClock > 0 && <span className="text-stone-400 normal-case tracking-normal font-medium">　&ensp;已开始，锁定</span>}</div>
                 {(Object.keys(TIME_MODE_INFO) as WorldTimeMode[]).map(tm => {
                     const on = (w.timeMode || 'real') === tm;
                     const locked = w.storyClock > 0;
@@ -950,7 +950,7 @@ const WorldEditor: React.FC<{
                                 {savedStyles.map((s, i) => (
                                     <span key={i} className={`group flex items-center gap-1 max-w-full text-[10.5px] px-2 py-1 rounded-full border transition-all ${w.narrativeStyleCustom === s ? 'bg-stone-900 border-stone-900 text-white' : 'bg-white border-stone-200 text-stone-600'}`}>
                                         <button onClick={() => upd({ narrativeStyleCustom: s })} className="truncate max-w-[180px] text-left">{s.slice(0, 28)}{s.length > 28 ? '…' : ''}</button>
-                                        <button onClick={() => void removeSavedStyle(s)} className="opacity-50 hover:opacity-100 shrink-0"><X size={11} weight="bold" /></button>
+                                        <button aria-label="删除已存风格" onClick={() => void removeSavedStyle(s)} className="opacity-50 hover:opacity-100 shrink-0"><X size={11} weight="bold" /></button>
                                     </span>
                                 ))}
                             </div>
@@ -1005,7 +1005,7 @@ const WorldEditor: React.FC<{
                             <House size={14} className="text-amber-600 shrink-0" weight="fill" />
                             <input className="flex-1 px-2 py-1 rounded-lg bg-stone-50 border border-stone-100 text-[12px]" value={h.name}
                                 onChange={e => upd({ houses: w.houses.map(x => x.id === h.id ? { ...x, name: e.target.value } : x) })} />
-                            <button onClick={() => upd({ houses: w.houses.filter(x => x.id !== h.id) })} className="p-1 text-stone-400"><X size={14} /></button>
+                            <button aria-label={"移除房屋" + h.name} onClick={() => upd({ houses: w.houses.filter(x => x.id !== h.id) })} className="p-1 text-stone-400"><X size={14} /></button>
                         </div>
                         <div className="flex flex-wrap gap-1.5">
                             {members.map(m => (
@@ -1048,7 +1048,7 @@ const WorldEditor: React.FC<{
                                     </button>
                                 ))}
                             </div>
-                            <button onClick={() => upd({ npcs: w.npcs.filter(x => x.id !== n.id) })} className="p-1 text-stone-400 shrink-0"><X size={14} /></button>
+                            <button aria-label={"移除人物" + n.name} onClick={() => upd({ npcs: w.npcs.filter(x => x.id !== n.id) })} className="p-1 text-stone-400 shrink-0"><X size={14} /></button>
                         </div>
                         <input className="w-full px-2 py-1 rounded-lg bg-stone-50 border border-stone-100 text-[12px]" value={n.persona} placeholder="一句话人设（面包店老板娘，热心肠爱塞吃的）"
                             onChange={e => upd({ npcs: w.npcs.map(x => x.id === n.id ? { ...x, persona: e.target.value } : x) })} />
@@ -1179,7 +1179,7 @@ const ImpulseCard: React.FC<{
     return (
         <div className="mt-2.5 rounded-xl border border-violet-400/40 bg-violet-400/10 p-2.5">
             <div className="text-[9px] font-black text-violet-500 tracking-wider flex items-center gap-1">
-                <Sparkle size={10} weight="fill" />状态背后 · TA 此刻的冲动
+                <Sparkle size={10} weight="fill" />状态背后&ensp;TA 此刻的冲动
             </div>
             <p className={`text-[12px] font-semibold mt-1 ${textMain}`}>{impulse.text}</p>
             {existing ? (
@@ -1202,7 +1202,7 @@ const ImpulseCard: React.FC<{
                         <input value={custom} onChange={e => setCustom(e.target.value)}
                             placeholder="或者，悄悄说点别的…"
                             className="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg bg-white/80 border border-violet-300/50 text-[11px] text-stone-800 focus:outline-none" />
-                        <button disabled={!custom.trim()} onClick={() => { onSend(custom.trim()); setCustom(''); }}
+                        <button aria-label="发送" disabled={!custom.trim()} onClick={() => { onSend(custom.trim()); setCustom(''); }}
                             className="px-2.5 rounded-lg bg-violet-500 text-white disabled:opacity-40 active:scale-95 transition-transform">
                             <PaperPlaneTilt size={13} weight="fill" />
                         </button>
@@ -1256,7 +1256,7 @@ const ResidentDayCard: React.FC<{
                             {b.impulse && <span className="text-[8px] font-black px-1.5 py-0.5 rounded-full bg-violet-400/20 text-violet-500 border border-violet-400/30 flex items-center gap-0.5"><Sparkle size={8} weight="fill" />{hasDirective ? '心声已传' : '有心事'}</span>}
                         </div>
                         <div className={`text-[10px] truncate mt-0.5 flex items-center gap-1 ${t.textSub}`}>
-                            <MapPin size={9} weight="fill" className="text-amber-500 shrink-0" />{b.location} · {teaser}{teaser.length >= 30 ? '…' : ''}
+                            <MapPin size={9} weight="fill" className="text-amber-500 shrink-0" />{b.location}&ensp;{teaser}{teaser.length >= 30 ? '…' : ''}
                         </div>
                     </div>
                     {open ? <CaretDown size={14} className={`${t.textSub} self-center shrink-0`} /> : <CaretRight size={14} className={`${t.textSub} self-center shrink-0`} />}
@@ -1278,7 +1278,7 @@ const ResidentDayCard: React.FC<{
                                         <span className="text-[9.5px] font-black text-amber-500 w-9 shrink-0 text-right">{tl.time}</span>
                                         <span className={`w-1.5 h-1.5 rounded-full shrink-0 translate-y-[-1px] ${tl.shared ? 'bg-emerald-400' : 'bg-rose-400'}`} />
                                         <span className={`text-[11px] leading-snug ${t.textMain} opacity-85`}>
-                                            <b>{tl.place}</b> · {tl.event}
+                                            <b>{tl.place}</b>&ensp;{tl.event}
                                             {!tl.shared && <span className="ml-1 inline-flex items-center gap-0.5 text-[8.5px] font-black text-rose-400"><EyeSlash size={9} weight="bold" />没声张</span>}
                                         </span>
                                     </div>
@@ -1684,7 +1684,7 @@ const WorldView: React.FC<{
                     <div className="w-full max-w-[300px] rounded-2xl bg-[#f7f3ea] shadow-2xl overflow-hidden" onClick={e => e.stopPropagation()}>
                         <div className="px-4 pt-4 pb-3">
                             <div className="text-[14px] font-black text-stone-800 flex items-center gap-1.5"><Trash size={15} weight="fill" className="text-rose-400" />删除第 {pendingDelEp.round} 轮纪事？</div>
-                            <p className="text-[11.5px] text-stone-500 leading-relaxed mt-2">{pendingDelEp.storyTime} · {pendingDelEp.summary.slice(0, 40)}{pendingDelEp.summary.length > 40 ? '…' : ''}</p>
+                            <p className="text-[11.5px] text-stone-500 leading-relaxed mt-2">{pendingDelEp.storyTime}&ensp;{pendingDelEp.summary.slice(0, 40)}{pendingDelEp.summary.length > 40 ? '…' : ''}</p>
                             <p className="text-[10px] text-stone-400 mt-1.5">这一轮的演绎、动态、备忘都会一起删掉，无法恢复；已发到聊天里的卡片不受影响。</p>
                         </div>
                         <div className="flex border-t border-stone-200">
@@ -1814,7 +1814,7 @@ const WorldView: React.FC<{
                 {/* ── sim 模式：结卷进度 + 已归档的卷 ── */}
                 {isSim && (
                     <div>
-                        <div className={`text-[10px] font-black tracking-[0.25em] uppercase px-1 mb-2 flex items-center gap-1.5 ${t.textLabel}`}><Article size={11} weight="fill" />编年史 · 每 {SIM_CHAPTER_DAYS} 天一卷</div>
+                        <div className={`text-[10px] font-black tracking-[0.25em] uppercase px-1 mb-2 flex items-center gap-1.5 ${t.textLabel}`}><Article size={11} weight="fill" />编年史&ensp;每 {SIM_CHAPTER_DAYS} 天一卷</div>
                         <div className={`rounded-2xl border p-3 ${t.panel}`}>
                             <div className="flex items-center justify-between mb-1.5">
                                 <span className={`text-[11px] font-bold ${t.textMain}`}>本卷进度</span>
@@ -1859,10 +1859,10 @@ const WorldView: React.FC<{
                                 })}
                                 {chTotal > 1 && (
                                     <div className="flex items-center justify-center gap-3 pt-1">
-                                        <button onClick={() => setChapterPage(Math.max(0, chPage - 1))} disabled={chPage === 0}
+                                        <button aria-label="上一页" onClick={() => setChapterPage(Math.max(0, chPage - 1))} disabled={chPage === 0}
                                             className={`w-8 h-8 rounded-full flex items-center justify-center disabled:opacity-30 active:scale-90 transition-all ${t.chip}`}><CaretRight size={13} className="rotate-180" weight="bold" /></button>
                                         <span className={`text-[11px] font-bold tabular-nums ${t.textSub}`}>{chPage + 1}/{chTotal}</span>
-                                        <button onClick={() => setChapterPage(Math.min(chTotal - 1, chPage + 1))} disabled={chPage >= chTotal - 1}
+                                        <button aria-label="下一页" onClick={() => setChapterPage(Math.min(chTotal - 1, chPage + 1))} disabled={chPage >= chTotal - 1}
                                             className={`w-8 h-8 rounded-full flex items-center justify-center disabled:opacity-30 active:scale-90 transition-all ${t.chip}`}><CaretRight size={13} weight="bold" /></button>
                                     </div>
                                 )}
@@ -1874,7 +1874,7 @@ const WorldView: React.FC<{
 
                 {/* ── 邻里：各家小屋（去串门） ── */}
                 <div>
-                    <div className={`text-[10px] font-black tracking-[0.25em] uppercase px-1 mb-2 flex items-center gap-1.5 ${t.textLabel}`}><House size={11} weight="fill" />邻里 · 去串门</div>
+                    <div className={`text-[10px] font-black tracking-[0.25em] uppercase px-1 mb-2 flex items-center gap-1.5 ${t.textLabel}`}><House size={11} weight="fill" />邻里&ensp;去串门</div>
                     <div className="space-y-2.5">
                         {visitHouses.map(({ house, residents }) => {
                             const open = openHouseId === house.id;
@@ -1933,7 +1933,7 @@ const WorldView: React.FC<{
                             className={`w-full text-left rounded-2xl border p-3.5 ${t.panel} active:scale-[0.99] transition-transform`}>
                             <div className={`text-[10px] font-black tracking-[0.25em] uppercase flex items-center gap-1.5 mb-2 ${t.textLabel}`}>
                                 <ChatCircleDots size={11} weight="fill" />「{group.name}」
-                                <span className="ml-auto normal-case tracking-normal font-bold text-[9px] opacity-70">{group.messages.length} 条 · 点开看全部</span>
+                                <span className="ml-auto normal-case tracking-normal font-bold text-[9px] opacity-70">{group.messages.length} 条&ensp;点开看全部</span>
                             </div>
                             <div className="space-y-1">
                                 {recent.map(m => (
@@ -1993,7 +1993,7 @@ const WorldView: React.FC<{
                 {(world.seeds || []).length > 0 && (
                     <div className={`rounded-2xl border p-3.5 ${t.panel}`}>
                         <div className={`text-[10px] font-black tracking-[0.25em] uppercase flex items-center gap-1.5 mb-2.5 ${t.textLabel}`}>
-                            <EyeSlash size={11} weight="fill" />伏笔栏 · 只有你看得到<span className="normal-case tracking-normal font-medium opacity-60 ml-1">（长按删除）</span>
+                            <EyeSlash size={11} weight="fill" />伏笔栏&ensp;只有你看得到<span className="normal-case tracking-normal font-medium opacity-60 ml-1">（长按删除）</span>
                         </div>
                         {(() => {
                             const activeSeeds = (world.seeds || []).filter(s => s.status !== 'resolved').slice().reverse();
@@ -2008,7 +2008,7 @@ const WorldView: React.FC<{
                                     onPointerDown={e => startSeedPress(e, seed)} onPointerMove={moveSeedPress} onPointerUp={cancelSeedPress} onPointerLeave={cancelSeedPress} onPointerCancel={cancelSeedPress}>
                                     <div className={`text-[11px] leading-snug ${t.textMain}`}>
                                         <span className="font-black">{seed.charName}</span>
-                                        <span className={`text-[9px] ml-1.5 ${t.textSub}`}>{seed.storyTime} · 瞒着{seed.hideFrom.length > 0 ? seed.hideFrom.join('、') : '所有人'}</span>
+                                        <span className={`text-[9px] ml-1.5 ${t.textSub}`}>{seed.storyTime}&ensp;瞒着{seed.hideFrom.length > 0 ? seed.hideFrom.join('、') : '所有人'}</span>
                                     </div>
                                     <p className={`text-[11.5px] mt-1 ${t.textMain} opacity-90`}>{seed.text}</p>
                                     {seed.status === 'pending' ? (
@@ -2018,7 +2018,7 @@ const WorldView: React.FC<{
                                         </button>
                                     ) : (
                                         <div className="mt-1.5 flex items-center gap-2">
-                                            <span className="text-[10px] font-black text-rose-400 flex items-center gap-1"><Lightning size={11} weight="fill" />已点燃 · 下一轮爆发</span>
+                                            <span className="text-[10px] font-black text-rose-400 flex items-center gap-1"><Lightning size={11} weight="fill" />已点燃&ensp;下一轮爆发</span>
                                             <button onClick={observe} disabled={!!progress}
                                                 className="text-[10px] font-black px-2.5 py-1 rounded-lg bg-rose-500 text-white disabled:opacity-40 active:scale-95 transition-transform">
                                                 立即观测
@@ -2029,10 +2029,10 @@ const WorldView: React.FC<{
                             ))}
                             {sTotal > 1 && (
                                 <div className="flex items-center justify-center gap-3 pt-0.5">
-                                    <button onClick={() => setSeedPage(Math.max(0, sp - 1))} disabled={sp === 0}
+                                    <button aria-label="上一页" onClick={() => setSeedPage(Math.max(0, sp - 1))} disabled={sp === 0}
                                         className={`w-7 h-7 rounded-full flex items-center justify-center disabled:opacity-30 active:scale-90 transition-all ${t.chip}`}><CaretRight size={12} className="rotate-180" weight="bold" /></button>
                                     <span className={`text-[10.5px] font-bold tabular-nums ${t.textSub}`}>{sp + 1}/{sTotal}</span>
-                                    <button onClick={() => setSeedPage(Math.min(sTotal - 1, sp + 1))} disabled={sp >= sTotal - 1}
+                                    <button aria-label="下一页" onClick={() => setSeedPage(Math.min(sTotal - 1, sp + 1))} disabled={sp >= sTotal - 1}
                                         className={`w-7 h-7 rounded-full flex items-center justify-center disabled:opacity-30 active:scale-90 transition-all ${t.chip}`}><CaretRight size={12} weight="bold" /></button>
                                 </div>
                             )}
@@ -2051,7 +2051,7 @@ const WorldView: React.FC<{
                 {latest?.npcScene && (
                     <div className={`rounded-2xl border p-3.5 ${t.panel}`}>
                         <div className={`text-[10px] font-black tracking-[0.25em] uppercase flex items-center gap-1.5 mb-2 ${t.textLabel}`}>
-                            <Sparkle size={11} weight="fill" />镇上的动静 · {latest.storyTime}
+                            <Sparkle size={11} weight="fill" />镇上的动静&ensp;{latest.storyTime}
                             <button onClick={() => setWvEdit({ target: { type: 'npcScene', round: latest.round }, text: latest.npcScene!, title: '编辑镇上的动静' })}
                                 className={`ml-auto p-1 rounded-md active:scale-90 transition-transform ${t.chip}`} title="编辑">
                                 <NotePencil size={12} weight="bold" />
@@ -2083,7 +2083,7 @@ const WorldView: React.FC<{
                                             </div>
                                             <div className="flex-1 min-w-0">
                                                 <div className={`text-[12px] font-black font-serif ${t.textMain}`}>{ep.storyTime}
-                                                    <span className={`text-[9px] font-normal ml-1.5 ${t.textSub}`}>{ep.trigger === 'tick' ? '离线推进' : '观测'} · {new Date(ep.createdAt).toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })}</span>
+                                                    <span className={`text-[9px] font-normal ml-1.5 ${t.textSub}`}>{ep.trigger === 'tick' ? '离线推进' : '观测'}&ensp;{new Date(ep.createdAt).toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })}</span>
                                                 </div>
                                                 {!open && <div className={`text-[10px] truncate mt-0.5 ${t.textSub}`}>{ep.summary}</div>}
                                             </div>
@@ -2115,10 +2115,10 @@ const WorldView: React.FC<{
                                                 {ep.beats.map(b => (
                                                     <div key={b.charId} className={`rounded-xl border p-2.5 ${t.panelSolid}`}>
                                                         <div className="flex items-center gap-2">
-                                                            <span className={`text-[11px] font-black ${t.textMain}`}>{b.charName} · {b.location} · {b.mood}</span>
+                                                            <span className={`text-[11px] font-black ${t.textMain}`}>{b.charName}&ensp;{b.location}&ensp;{b.mood}</span>
                                                             <button onClick={() => setWvEdit({ target: { type: 'beat', round: ep.round, charId: b.charId }, text: b.narrative, title: `编辑 ${b.charName} 这一段` })}
                                                                 className={`ml-auto p-1 rounded-md active:scale-90 shrink-0 ${t.chip}`} title="编辑正文"><NotePencil size={11} weight="bold" /></button>
-                                                            <button onClick={() => setPhoneView({ ownerId: b.charId })} className="p-1 rounded-md bg-slate-900 text-white active:scale-90 shrink-0"><DeviceMobile size={11} weight="fill" /></button>
+                                                            <button aria-label="查看手机" onClick={() => setPhoneView({ ownerId: b.charId })} className="p-1 rounded-md bg-slate-900 text-white active:scale-90 shrink-0"><DeviceMobile size={11} weight="fill" /></button>
                                                         </div>
                                                         <div className="mt-1.5 space-y-1.5">
                                                             {b.narrative.split(/\n+/).filter(Boolean).map((para, i) => (
@@ -2343,7 +2343,7 @@ const WorldHomeApp: React.FC<{ embedded?: boolean; launchWorldId?: string; onLau
                             <button onClick={() => setShowApiSettings(true)} className="p-2 rounded-full hover:bg-black/5 active:scale-90 transition-transform" title="家园 API 设置">
                                 <GearSix size={20} weight="bold" className="text-stone-800" />
                             </button>
-                            <button onClick={startCreate} className="p-2 rounded-full hover:bg-black/5 active:scale-90 transition-transform">
+                            <button aria-label="新建家园" onClick={startCreate} className="p-2 rounded-full hover:bg-black/5 active:scale-90 transition-transform">
                                 <Plus size={20} weight="bold" className="text-stone-800" />
                             </button>
                         </div>
@@ -2377,7 +2377,7 @@ const WorldHomeApp: React.FC<{ embedded?: boolean; launchWorldId?: string; onLau
                         <div className="absolute -bottom-3 -left-4 w-40 h-16 rounded-full bg-white/30 blur-xl pointer-events-none" />
                         <div className="absolute bottom-2 right-6 w-28 h-12 rounded-full bg-white/20 blur-lg pointer-events-none" />
                         <div className="relative">
-                            <div className="text-[9px] font-black tracking-[0.45em] text-white/70 uppercase">World · Home</div>
+                            <div className="text-[9px] font-black tracking-[0.45em] text-white/70 uppercase">World&ensp;Home</div>
                             <div className="text-[26px] font-black text-white font-serif tracking-[0.18em] mt-1" style={{ textShadow: '0 2px 14px rgba(90,60,140,.45)' }}>家　园</div>
                             <p className="text-[10.5px] leading-[1.7] text-white mt-2" style={{ textShadow: '0 1px 6px rgba(60,40,110,.5)' }}>
                                 把同一世界观的角色放进一个世界，让他们在你不看的时候慢慢生活。
@@ -2408,7 +2408,7 @@ const WorldHomeApp: React.FC<{ embedded?: boolean; launchWorldId?: string; onLau
                                     <div className="min-w-0">
                                         <div className="text-[14px] font-black font-serif text-stone-800 truncate">{w.name}</div>
                                         <div className="text-[10px] text-stone-500 mt-0.5">
-                                            {ms.length} 位角色{w.npcs.length > 0 ? ` · ${w.npcs.length} 个NPC` : ''} · {worldTimeLabel(w)}
+                                            {ms.length} 位角色{w.npcs.length > 0 ? ` · ${w.npcs.length} 个NPC` : ''}&ensp;{worldTimeLabel(w)}
                                         </div>
                                     </div>
                                     <CaretRight size={14} className="text-stone-400 shrink-0 ml-auto" />

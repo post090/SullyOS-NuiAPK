@@ -29,7 +29,7 @@ import { ArrowUpRight, CaretRight } from '@phosphor-icons/react';
 import AmsgIntroDemo from './AmsgIntroDemo';
 import { ActiveMsg2GlobalConfig, CharacterGroup, CharacterProfile, RealtimeConfig } from '../../types';
 import {
-  ActiveMsgClient, ActiveMsg2PushStatus, fetchWorkerDiagnostics, fetchWorkerTickReport, readAmsgFailKind,
+  ActiveMsgClient, ActiveMsg2PushStatus, type AmsgPushRegistrationState, fetchWorkerDiagnostics, fetchWorkerTickReport, readAmsgFailKind,
   type AmsgCronTriggerState,
   type AmsgWorkerVersionProbe,
 } from '../../utils/activeMsgClient';
@@ -215,7 +215,7 @@ const REQUIRED_WORKER_VERSION = '4.0.0-next.5';
 // 去重由 bundle 版本把关，旧部署上照原来的写法传，门槛不抬。
 const WORKER_VERSION_LAG_ACK = '4.1.0';
 
-/** 手动部署的图文教程，收在「曾使用过或正在使用 → 手动部署」页里，点开才出现。 */
+/** 手动部署的图文教程，收在「换设备／接回已有后台 → 手动部署」页里，点开才出现。 */
 const MANUAL_SETUP_TUTORIAL_URL = 'https://discord.com/channels/1487742660314923100/1533520151784460449';
 /** workers.dev 在当前网络连不上时怎么直连的教程，挂在 Worker 地址输入框下面。 */
 const DIRECT_CONNECT_TUTORIAL_URL = 'https://discord.com/channels/1487742660314923100/1536968535727677450';
@@ -371,9 +371,8 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
     initialDestinationChosen.current = true;
     if (!(config.initializedAt && config.workerUrl?.trim())) onSelectWorkspace?.('config');
   }, [isOpen, config, workspaceSection, onSelectWorkspace]);
-  /** 「曾使用过或正在使用」：先是「你手上有什么？」选择页，选了哪一行再进对应子页。 */
   const [existingSetup, setExistingSetup] = useState(false);
-  const [existingPage, setExistingPage] = useState<'code' | 'backup' | 'token' | 'manual' | null>(null);
+  const [existingPage, setExistingPage] = useState<'backup' | 'token' | 'manual' | null>(null);
   const openExistingSetup = (page: typeof existingPage = null) => { setExistingSetup(true); setExistingPage(page); };
   /** 首次部署走到「装后端」的第几小步（1 起，见 DEPLOY_SUBSTEPS）；0 表示这次引导不拆小步。 */
   const [deploySubStep, setDeploySubStep] = useState(0);
@@ -469,6 +468,11 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
   const [pauseConfirmOpen, setPauseConfirmOpen] = useState(false);
   const [relayConfirmOpen, setRelayConfirmOpen] = useState(false);
   const [showThirdPartyToken, setShowThirdPartyToken] = useState(false);
+  type PushDestination = NonNullable<ActiveMsg2GlobalConfig['thirdPartyPush']>;
+  const [pushRegistration, setPushRegistration] = useState<AmsgPushRegistrationState | null>(null);
+  const [registrationRevision, setRegistrationRevision] = useState(0);
+  const [registrationError, setRegistrationError] = useState('');
+  const [providerDraft, setProviderDraft] = useState<PushDestination | null>(null);
   useLocalBackHandler(() => { setPauseConfirmOpen(false); return true; }, 60, isOpen && !covered && pauseConfirmOpen);
   const leaveReconfigure = () => {
     const origin = reconfigureOrigin.current;
@@ -494,7 +498,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
   };
   const backWithinSettings = () => {
     if (provisioning || loading) return true;
-    // 子页 → 「你手上有什么？」 → 原来的页面。
+    // 子页 → 「接回已有后台」 → 原来的页面。
     if (existingSetup) {
       if (existingPage) setExistingPage(null);
       else setExistingSetup(false);
@@ -691,6 +695,9 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
   useEffect(() => {
     if (!isOpen) return;
     setConfig(null);
+    setPushRegistration(null);
+    setRegistrationError('');
+    setProviderDraft(null);
     setPushStatus(null);
     setInstantChatSupported(false);
     setView(null);
@@ -799,8 +806,6 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
       workerUrl: config.workerUrl,
       serverToken: config.serverToken,
       instantChatEnabled: config.instantChatEnabled,
-      pushMode: config.pushMode,
-      thirdPartyPush: config.thirdPartyPush,
       // 一键部署生成的 Master Key 也要跟着存：这是本地唯一的一份，Worker 那边读不回来。
       masterKey: config.masterKey,
     });
@@ -849,45 +854,45 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
     else void saveRelay(next);
   };
 
-  const handleSwitchPushMode = async (nextMode: 'web-push' | 'third-party') => {
+  const selectPushChannel = async (mode: 'web-push' | 'third-party', provider?: ThirdPartyPushProvider) => {
     if (!config) return;
     setShowNtfyInfo(false);
     setShowThirdPartyToken(false);
-    // 没配过就预选列表第一项（iOS 包里是 Bark）；已有的配置原样保留。
-    const nextThirdParty = config.thirdPartyPush || { provider: thirdPartyPushProvidersForDisplay()[0].id, token: '' };
-    patchConfig({ pushMode: nextMode, thirdPartyPush: nextThirdParty });
-    await ActiveMsgStore.saveGlobalConfig({
-      instantChatEnabled: config.instantChatEnabled,
-      pushMode: nextMode,
-      thirdPartyPush: nextThirdParty,
-    });
-    if (nextMode === 'web-push' && config.initializedAt) {
-      void ActiveMsgClient.reconcilePushSubscription().catch(() => {});
+    setRegistrationError('');
+    const current = config.thirdPartyPush;
+    const selected = provider ?? current?.provider ?? thirdPartyPushProvidersForDisplay()[0].id;
+    const destination: PushDestination = current?.provider === selected ? current : { provider: selected, token: '' };
+    if (mode === config.pushMode && (mode === 'web-push' || selected === current?.provider)) {
+      if (providerDraft?.provider !== selected || mode === 'web-push') setProviderDraft(null);
+      return;
     }
-    await refreshPushStatus({ ...config, pushMode: nextMode, thirdPartyPush: nextThirdParty });
-  };
-
-  const handleSelectThirdPartyProvider = async (nextProvider: ThirdPartyPushProvider) => {
-    if (!config) return;
-    setShowNtfyInfo(false);
-    setShowThirdPartyToken(false);
-    const prevTp = config.thirdPartyPush || { provider: 'wxpusher' as const, token: '' };
-    const nextThirdParty = {
-      ...prevTp,
-      provider: nextProvider,
-    };
-    patchConfig({ pushMode: 'third-party', thirdPartyPush: nextThirdParty });
-    await ActiveMsgStore.saveGlobalConfig({
-      instantChatEnabled: config.instantChatEnabled,
-      pushMode: 'third-party',
-      thirdPartyPush: nextThirdParty,
-    });
-    await refreshPushStatus({ ...config, pushMode: 'third-party', thirdPartyPush: nextThirdParty });
+    if (mode === 'third-party') {
+      setProviderDraft(destination);
+      return;
+    }
+    const updates = { pushMode: mode, thirdPartyPush: current };
+    setLoading(true);
+    try {
+      await ActiveMsgStore.saveGlobalConfig({ instantChatEnabled: config.instantChatEnabled, ...updates });
+      setProviderDraft(null);
+      patchConfig(updates);
+      setPushRegistration(null);
+      if (config.initializedAt && await ActiveMsgClient.reconcilePushSubscription() === 'failed') {
+        setRegistrationError('已保存在本机，通知登记失败');
+        addToast('通知登记失败，请重新开启', 'error');
+      }
+      setRegistrationRevision(value => value + 1);
+      await refreshPushStatus({ ...config, ...updates });
+    } catch {
+      addToast('通知通道切换未完成，请检查连接', 'error');
+    } finally {
+      setLoading(false);
+    }
   };
 
   const handleSaveThirdPartyPush = async () => {
     if (!config) return;
-    const tp = config.thirdPartyPush || { provider: 'wxpusher' as const, token: '' };
+    const tp = providerDraft ?? config.thirdPartyPush;
     const validation = validateThirdPartyPushConfig(tp);
     if (!validation.ok) {
       addToast(validation.error || '请填写有效的第三方推送配置。', 'error');
@@ -895,16 +900,24 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
     }
 
     setLoading(true);
+    setRegistrationError('');
+    let saved = false;
     try {
       await ActiveMsgStore.saveGlobalConfig({
         instantChatEnabled: config.instantChatEnabled,
         pushMode: 'third-party',
         thirdPartyPush: tp,
       });
+      saved = true;
+      patchConfig({ pushMode: 'third-party', thirdPartyPush: tp });
+      setPushRegistration(null);
+      setShowThirdPartyToken(false);
       if (isAmsg2WorkerActive(config)) {
         await ActiveMsgClient.registerPushSubscription();
-        await refresh();
-        addToast('第三方推送通道已保存并登记到 Worker。', 'success');
+        setPushRegistration('matched');
+        setRegistrationRevision(value => value + 1);
+        await refreshPushStatus({ ...config, pushMode: 'third-party', thirdPartyPush: tp });
+        addToast('通知通道已登记', 'success');
       } else {
         await refreshPushStatus({ ...config, pushMode: 'third-party', thirdPartyPush: tp });
         addToast(
@@ -914,9 +927,12 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
           'success',
         );
       }
+      setProviderDraft(null);
       trackEvent('开启通知与推送订阅', { result: 'ok' });
     } catch (error: any) {
-      addToast(error?.message || '登记第三方推送失败。', 'error');
+      const issue = saved ? '已保存在本机，通知登记失败' : '通知配置未保存，请重试';
+      setRegistrationError(issue);
+      addToast(issue, 'error');
       trackEvent('开启通知与推送订阅', { result: readAmsgFailKind(error) });
     } finally {
       setLoading(false);
@@ -945,6 +961,8 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
       // 只在浏览器建订阅的话云端仍是空的，到点会抛 PUSH_SUBSCRIPTION_MISSING，
       // 而这句 toast 已经报了「准备完成」。
       await ActiveMsgClient.registerPushSubscription();
+      setRegistrationError('');
+      setRegistrationRevision(value => value + 1);
       await refresh();
       addToast(IS_WINDOWS_APP && config?.pushMode !== 'third-party' ? '已开启电脑收信' : '通知权限和推送订阅已准备完成。', 'success');
       trackEvent('开启通知与推送订阅', { result: 'ok' });
@@ -1704,7 +1722,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
   // 建 Token 的教程拆在引导的前几小步里，这里只剩粘 Token 和部署本身。
   const deployCard = config.workerUrl?.trim() && !replacementPlan ? null : (
         <div className={`amsg-deploy-form ${CARD_CLASS} space-y-4 py-5`}>
-          {replacementPlan && <span className="block font-bold text-slate-700">重新部署 · {replacementPlan.scriptName}</span>}
+          {replacementPlan && <span className="block font-bold text-slate-700">重新部署　{replacementPlan.scriptName}</span>}
           {replacementNotice && <p role="status" className="amsg-form-notice">{replacementNotice}</p>}
           <ApiSecretInput
             value={cfToken}
@@ -1970,7 +1988,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
               onClick={() => setServerTokenOpen((prev) => !prev)}
               className={`${COLLAPSE_ROW_CLASS} min-h-[52px]`}
             >
-              <span>共享密钥 · {config.serverToken ? '已填好' : '未填'}</span>
+              <span>共享密钥　{config.serverToken ? '已填好' : '未填'}</span>
               <span className="flex items-center gap-1 text-xs font-medium text-slate-500">{serverTokenOpen ? '收起' : '展开'}<CaretRight size={14} className={`text-slate-400 transition-transform ${serverTokenOpen ? 'rotate-90' : ''}`} aria-hidden="true" /></span>
             </button>
             {serverTokenOpen ? (
@@ -2014,7 +2032,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
               onClick={() => setMasterKeyOpen((prev) => !prev)}
               className={`${COLLAPSE_ROW_CLASS} min-h-[52px]`}
             >
-              <span>主密钥 · {config.masterKey ? '已填好' : '未填'}</span>
+              <span>主密钥　{config.masterKey ? '已填好' : '未填'}</span>
               <span className="flex items-center gap-1 text-xs font-medium text-slate-500">{masterKeyOpen ? '收起' : '展开'}<CaretRight size={14} className={`text-slate-400 transition-transform ${masterKeyOpen ? 'rotate-90' : ''}`} aria-hidden="true" /></span>
             </button>
             {masterKeyOpen ? (
@@ -2218,28 +2236,36 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
   );
 
   // 安卓 App 只能走 ntfy 等第三方接收；iOS 包的系统推送走 APNs，和网页版一样是「系统推送 / 第三方推送 App」二选一。
-  const nativeApp = !IS_IOS_PACKAGE && (detectCapacitorNative() || pushStatus?.transport === 'unified-push' || pushStatus?.transport === 'native-poll');
-  const pushTitle = config.pushMode === 'third-party'
+  const editingThirdParty = Boolean(providerDraft) || config.pushMode === 'third-party';
+  const nativeApp = !IS_WINDOWS_APP && !IS_IOS_PACKAGE && (detectCapacitorNative() || pushStatus?.transport === 'unified-push' || pushStatus?.transport === 'native-poll');
+  const pushTitle = editingThirdParty
     ? '第三方推送 App'
     : IS_WINDOWS_APP ? '电脑收信' : pushStatus?.transport === 'native-poll' ? '内置拉取通知' : pushStatus?.transport === 'unified-push' ? 'UnifiedPush 通知' : '通知与推送通道';
   const pushProviders = thirdPartyPushProvidersForDisplay();
   const nativePermissionMissing = (pushStatus?.transport === 'unified-push' || pushStatus?.transport === 'native-poll' || pushStatus?.transport === 'apns') && pushStatus.permission !== 'granted';
-  const pushStatusText = globallyPaused ? '已暂停' : checkingPush ? '检查中…' : pushCheckError ? '暂时无法检查' : pushStatus?.hasSubscription ? nativePermissionMissing ? '已连接 · 待允许通知' : '已开启' : '未开启';
-  const pushStatusClass = globallyPaused || checkingPush || pushCheckError ? 'text-slate-500' : pushStatus?.hasSubscription && !nativePermissionMissing ? 'text-emerald-700' : 'text-amber-700';
+  const registrationUnverified = editingThirdParty && pushRegistration !== 'matched';
+  const pushStatusText = registrationError ? '未完成' : providerDraft ? '待保存' : globallyPaused ? '已暂停'
+    : checkingPush ? '检查中…' : pushCheckError ? '暂时无法检查' : !pushStatus?.hasSubscription ? '未开启'
+    : nativePermissionMissing ? '已连接，待允许通知'
+    : registrationUnverified ? pushRegistration === 'other-endpoint' ? '其他通道接收'
+      : pushRegistration === 'missing' ? '待登记' : '已配置'
+    : '已开启';
+  const pushStatusClass = registrationError ? 'text-red-700'
+    : providerDraft || globallyPaused || checkingPush || pushCheckError ? 'text-slate-500'
+    : pushStatus?.hasSubscription && !nativePermissionMissing && !registrationUnverified ? 'text-emerald-700' : 'text-amber-700';
   const pushBody = (
     <>
-          <PushModeSelector nativeApp={nativeApp} thirdParty={nativeApp || config.pushMode === 'third-party'} disabled={loading}
-            onSelect={mode => { if (!nativeApp) void handleSwitchPushMode(mode); }} />
+          <PushModeSelector nativeApp={nativeApp} thirdParty={nativeApp || editingThirdParty} disabled={loading}
+            onSelect={mode => { if (!nativeApp) void selectPushChannel(mode); }} />
 
           {nativeApp && <>
-            <p id={`${tabPrefix}-native-push-note`} className="amsg-native-push-note text-xs leading-relaxed text-slate-500">当前为 App 版本。选择 ntfy 时，应用会优先即时接收，未安装 ntfy 时使用内置拉取。</p>
             <div className="amsg-native-provider">
               <label htmlFor={`${tabPrefix}-native-provider`} className={FIELD_LABEL_CLASS}>第三方接收方案</label>
-              <select id={`${tabPrefix}-native-provider`} className={FIELD_CLASS} disabled={loading} value={config.pushMode === 'third-party' ? getThirdPartyPushProviderMeta(config.thirdPartyPush?.provider).id : 'ntfy'} onChange={event => {
+              <select id={`${tabPrefix}-native-provider`} className={FIELD_CLASS} disabled={loading} value={editingThirdParty ? getThirdPartyPushProviderMeta(providerDraft?.provider ?? config.thirdPartyPush?.provider).id : 'ntfy'} onChange={event => {
                 const provider = event.target.value;
                 // ntfy remains on the existing UnifiedPush path. Presentation must not migrate stored pushMode.
-                if (provider === 'ntfy') { if (config.pushMode === 'third-party') void handleSwitchPushMode('web-push'); }
-                else void handleSelectThirdPartyProvider(provider as ThirdPartyPushProvider);
+                if (provider === 'ntfy') void selectPushChannel('web-push');
+                else void selectPushChannel('third-party', provider as ThirdPartyPushProvider);
               }}>
                 <option value="ntfy">{pushStatus?.transport === 'native-poll' ? 'ntfy（当前使用内置拉取）' : 'ntfy（UnifiedPush）'}</option>
                 {pushProviders.map(provider => <option key={provider.id} value={provider.id}>{provider.label}</option>)}
@@ -2247,23 +2273,24 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
             </div>
           </>}
 
-          {config.pushMode === 'third-party' ? (
+          {editingThirdParty ? (
             (() => {
-              const tp = config.thirdPartyPush || { provider: pushProviders[0].id, token: '' };
+              const tp = providerDraft ?? config.thirdPartyPush ?? { provider: pushProviders[0].id, token: '' };
               const providerMeta = getThirdPartyPushProviderMeta(tp.provider);
               const liveValidation = validateThirdPartyPushConfig(tp);
               const savedAndMatched = Boolean(
                 liveValidation.ok
-                && pushStatus?.hasSubscription
+                && !providerDraft && !registrationError && pushRegistration === 'matched' && pushStatus?.hasSubscription
                 && pushStatus?.thirdPartyProvider === providerMeta.id,
               );
-              const liveDetail = !liveValidation.ok
-                ? liveValidation.error
-                : !config.workerUrl?.trim()
-                  ? '请先填写 Worker 地址。'
-                  : savedAndMatched
-                    ? `第三方推送：${providerMeta.shortLabel}`
-                    : `已填写 ${providerMeta.shortLabel} 配置，请点击下方「保存并登记推送」生效。`;
+              const liveDetail = registrationError || (!liveValidation.ok ? liveValidation.error
+                : providerDraft ? '有未保存的修改'
+                : !config.workerUrl?.trim() ? '后台未连接'
+                : globallyPaused ? '已保存，恢复后登记'
+                : savedAndMatched ? providerMeta.shortLabel + ' 已登记'
+                : pushRegistration === 'other-endpoint' ? '后台正在使用其他通知通道'
+                : pushRegistration === 'missing' ? '本机已保存，等待登记'
+                : '本机已保存，尚未确认登记');
               return (
                 <div className="space-y-3">
                   <details className="amsg-disclosure amsg-details">
@@ -2275,7 +2302,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
                     </p>
                   </details>
 
-                  {<div className={CARD_CLASS}>
+                  {!nativeApp && <div className={CARD_CLASS}>
                     <div className={CARD_HEADER_CLASS}>
                       <span className={CARD_TITLE_CLASS}>选择推送平台</span>
                     </div>
@@ -2285,7 +2312,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
                         <button
                           key={item.id}
                           type="button"
-                          onClick={() => void handleSelectThirdPartyProvider(item.id as ThirdPartyPushProvider)}
+                          onClick={() => void selectPushChannel('third-party', item.id)}
                           className={ROW_CLASS}
                         >
                           <ChoiceMark checked={selected} />
@@ -2294,7 +2321,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
                         </button>
                       );
                     })}
-                    {!nativeApp && !IS_IOS_PACKAGE && <button type="button" aria-label="ntfy（APK 自动连接）" aria-pressed={showNtfyInfo} onClick={() => setShowNtfyInfo(true)} className={ROW_CLASS}>
+                    {!nativeApp && !IS_IOS_PACKAGE && !IS_WINDOWS_APP && <button type="button" aria-label="ntfy（APK 自动连接）" aria-pressed={showNtfyInfo} onClick={() => setShowNtfyInfo(true)} className={ROW_CLASS}>
                       <ChoiceMark checked={showNtfyInfo} />
                       <span className={`${ROW_TITLE_CLASS} min-w-0 flex-1`}>ntfy</span><span className={CARD_META_CLASS}>APK 自动连接</span>
                     </button>}
@@ -2326,18 +2353,13 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
                     </div>
                     <ApiSecretInput
                       revealed={showThirdPartyToken}
+                      disabled={loading}
                       value={tp.token || ''}
                       onApply={next => {
                         const nextToken = next;
                         if (!nextToken) setShowThirdPartyToken(false);
-                        patchConfig({
-                          pushMode: 'third-party',
-                          thirdPartyPush: {
-                            ...tp,
-                            provider: providerMeta.id,
-                            token: nextToken,
-                          },
-                        });
+                        setRegistrationError('');
+                        setProviderDraft({ ...tp, token: nextToken });
                       }}
                       placeholder={providerMeta.tokenPlaceholder}
                       className={`${FIELD_CLASS} font-mono`}
@@ -2351,15 +2373,9 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
                       </label>
                       <ApiInput
                         type="text"
+                        disabled={loading}
                         value={tp.serverUrl || ''}
-                        onChange={(e) => patchConfig({
-                          pushMode: 'third-party',
-                          thirdPartyPush: {
-                            ...tp,
-                            provider: providerMeta.id,
-                            serverUrl: e.target.value,
-                          },
-                        })}
+                        onChange={e => { setRegistrationError(''); setProviderDraft({ ...tp, serverUrl: e.target.value }); }}
                         placeholder={providerMeta.defaultServerOrigin || 'https://'}
                         className={`${FIELD_CLASS} font-mono`}
                       />
@@ -2376,12 +2392,12 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
                     <button
                       type="button"
                       onClick={() => void handleSaveThirdPartyPush()}
-                      disabled={loading}
+                      disabled={loading || !liveValidation.ok}
                       className={MODAL_PRIMARY_BUTTON_CLASS}
                     >
-                      {loading ? '处理中...' : '保存并登记推送'}
+                      {loading ? '处理中…' : !isAmsg2WorkerActive(config) ? '保存' : registrationError ? '重试保存并登记' : '保存并登记推送'}
                     </button>
-                    {isConnected && pushStatus?.hasSubscription ? (
+                    {isConnected && savedAndMatched ? (
                       <button
                         type="button"
                         onClick={() => void handleSendTestPush()}
@@ -2400,14 +2416,8 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
             // 说明和两颗按钮放进一张卡片：次要按钮的浅灰底和页面底色几乎一样，直接摆在页面上会看不出是按钮。
             <div className={`${CARD_CLASS} space-y-3 py-4`}>
               {IS_WINDOWS_APP ? null : nativeApp ? (
-                <p className="text-xs leading-relaxed text-slate-500">
-                  保持 ntfy 在后台运行，并允许本 App 发送通知。换设备后，在这里重新连接通知，接收位置会切换到这台设备。
-                </p>
-              ) : pushStatus?.transport === 'native-poll' ? (
-                <p className="text-xs leading-relaxed text-slate-500">
-                  App 没检测到 ntfy，走的是内置定时拉取：每隔约 15 分钟自己去 Worker 取一次主动消息，
-                  消息可能晚到十几分钟（系统省电时更久）。推送跟着「排程时所在的设备」走，换了设备要重新保存排程。
-                  想即时收到，装一个 ntfy 再点下面的按钮就能切过去，也可以切换到上方的「第三方推送 App」。
+                <p id={`${tabPrefix}-native-push-note`} className="amsg-native-push-note text-xs leading-relaxed text-slate-500">
+                  {pushStatus?.transport === 'native-poll' ? '未连接 ntfy，应用约每 15 分钟收取一次消息。' : '连接 ntfy 后，通知会送到这台设备。'}
                 </p>
               ) : IS_IOS_PACKAGE ? (
                 <>
@@ -2449,12 +2459,12 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
               ) : null}
               <div className="flex gap-2">
                 <button
-                  onClick={handleCreateSubscription}
-                  disabled={loading || globallyPaused || !isConnected}
+                  onClick={pushStatus?.otherDevice ? () => void refreshPushStatus(config) : handleCreateSubscription}
+                  disabled={loading || globallyPaused || !isConnected || checkingPush}
                   className={MODAL_PRIMARY_BUTTON_CLASS}
                 >
                   {/* 按钮文案按当前状态写：已经开着时点它是重建一遍订阅，不写成「开启」 */}
-                  {loading ? '处理中…' : IS_WINDOWS_APP ? (pushStatus?.hasSubscription ? '重新连接电脑' : '开启电脑收信') : nativeApp ? (pushStatus?.hasSubscription && !nativePermissionMissing ? '重新连接通知' : '连接 ntfy 并开启通知') : pushStatus?.hasSubscription ? '重新连接通知' : '开启通知与推送'}
+                  {loading ? '处理中…' : IS_WINDOWS_APP ? (pushStatus?.otherDevice ? '刷新接收状态' : pushStatus?.hasSubscription ? '重新连接电脑' : '开启电脑收信') : nativeApp ? (pushStatus?.hasSubscription && !nativePermissionMissing ? '重新连接通知' : '连接 ntfy 并开启通知') : pushStatus?.hasSubscription ? '重新连接通知' : '开启通知与推送'}
                 </button>
                 {isConnected && pushStatus?.hasSubscription && !IS_WINDOWS_APP ? (
                   <button
@@ -2477,7 +2487,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
      置灰而不说原因的话，用户只会反复点它。
      开着但有门没过时状态不能只写「已开启」——那几道门是真的会让这一轮走本地生成的，
      标成绿色的「已开启」就是在骗人：用户以为聊天在云端跑，实际一直在本地。 */
-  const instantStatusText = !instantChatOn ? '私聊未开启' : instantChatBlockedReason ? '私聊已开启 · 暂不生效' : '私聊已开启';
+  const instantStatusText = !instantChatOn ? '私聊未开启' : instantChatBlockedReason ? '私聊已开启，暂不生效' : '私聊已开启';
   const instantStatusClass = !instantChatOn ? 'text-slate-500' : instantChatBlockedReason ? 'text-amber-700' : 'text-emerald-700';
   const instantBody = (
     <>
@@ -2559,7 +2569,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
         ))}
       </div>
       <p className="text-xs font-bold text-primary-text">
-        第 {progressIndex} 步，共 {progressSteps.length} 步 · {progressSteps[progressIndex - 1]}
+        第 {progressIndex} 步，共 {progressSteps.length} 步　{progressSteps[progressIndex - 1]}
       </p>
       <h4 className="text-base font-bold text-slate-800">{title}</h4>
       {desc && <p className="text-xs leading-relaxed text-slate-500">{desc}</p>}
@@ -2670,7 +2680,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
           ) : <>
             {/* 首次部署在第一小步问过网络环境，中转开关在那里；重新部署时就地留一份。 */}
             {deploySubStep === 0 && relayToggle}
-            {/* 首屏已经分开了「第一次用」和「曾使用过或正在使用」，引导里不再放接回入口；只有旧弹窗模式还指去全部设置。 */}
+            {/* 首屏已经分开了「第一次用」和「换设备／接回已有后台」，引导里不再放接回入口；只有旧弹窗模式还指去全部设置。 */}
             {!replacementPlan && !workspaceSection && <button
               type="button"
               onClick={() => setView('panel')}
@@ -2685,8 +2695,8 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
   ) : guideStep === 2 ? (
     <>
       {stepHeader(
-        '让消息能送到手机上',
-        nativeApp ? '连接 ntfy，并在手机系统弹窗中允许 App 发送通知。'
+        IS_WINDOWS_APP ? '在电脑上接收消息' : '让消息能送到手机上',
+        IS_WINDOWS_APP ? '打开时接收，退出后下次补收。' : nativeApp ? '请允许应用发送通知。'
           : IS_IOS_PACKAGE ? '点下面的按钮，系统问要不要允许通知时选「允许」。'
             : '点下面的按钮，浏览器问要不要允许通知时选「允许」。',
       )}
@@ -2741,7 +2751,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
         }`}>
           <div className="min-w-0">
             <div className="text-xs font-bold text-slate-700">
-              主动消息 2.0 总开关 · {globallyEnabled ? '开启' : '已暂停'}
+              主动消息 2.0 总开关　{globallyEnabled ? '开启' : '已暂停'}
             </div>
             <p className="mt-1 text-xs leading-relaxed text-slate-500">
               {globallyEnabled
@@ -2805,13 +2815,9 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
       {reconfigure === 'backend' ? <>
         {subpageHead('重新部署后台')}
         <AmsgConnectionTransfer key="reconfigure-backend" config={config} onApply={handleRestoreConnection} receive intent="redeploy" initialScriptName={replacementHint?.scriptName} onRedeploy={handleRedeploy} active={isOpen && !covered && connectionVisible} />
-      </> : existingSetup && existingPage === 'code' ? <>
-        {subpageHead('原设备还在')}
-        <AmsgConnectionTransfer key="existing-code" part="code" config={config} onApply={handleRestoreConnection} receive active={isOpen && !covered && connectionVisible} />
-        {relayToggle}
       </> : existingSetup && existingPage === 'backup' ? <>
-        {subpageHead('有带后台连接的备份')}
-        <p className="amsg-caption">导出备份时要勾选「包含主动消息 2.0 的后端连接」，恢复时同意恢复连接。</p>
+        {subpageHead('从个人备份恢复')}
+        <p className="amsg-caption">需勾选「包含主动消息 2.0 的后端连接」。要保留新聊天，请返回使用连接码。</p>
         {onRestoreBackup && <button type="button" className={MODAL_PRIMARY_BUTTON_CLASS} onClick={onRestoreBackup}>从备份恢复</button>}
       </> : existingSetup && existingPage === 'token' ? <>
         {subpageHead('用 Cloudflare Token 重新部署')}
@@ -2828,21 +2834,20 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
         {/* workerBody 里已经带着「大陆连接优化」，这里不再另放一份。 */}
         <div className={CARD_CLASS}>{workerBody}</div>
       </> : existingSetup ? <>
-        {/* 每一行只对应一种手上有的东西，选了再进对应的子页。 */}
-        {subpageHead('你手上有什么？')}
-        <section className={`amsg-existing-options ${CARD_CLASS}`} aria-label="你手上有什么">
-          <AmsgNavRow onClick={() => setExistingPage('code')} title="原设备还在" sub="在原设备生成连接码，粘贴到这里" />
-          <AmsgNavRow onClick={() => setExistingPage('backup')} title="有带后台连接的备份" sub="从个人备份恢复后台连接" />
-          <AmsgNavRow onClick={() => setExistingPage('token')} title="记得或能重置 Cloudflare Token" sub="能登录 Cloudflare 账号即可，找到原来的后台后换全部密钥重新部署" />
-          {/* 手动部署的后台也算「装过」：没有连接码、只有地址和共享密钥时从这里填。 */}
-          {!keepsConnectedView && <AmsgNavRow onClick={() => { setExistingPage('manual'); trackEvent('展开 2.0 部署指引', { mode: '直接填地址' }); }} title="手动部署，有地址和共享密钥" sub="填 Worker 地址连接" />}
+        {subpageHead('接回已有后台')}
+        <AmsgConnectionTransfer key="existing-code" part="code" config={config} onApply={handleRestoreConnection} receive active={isOpen && !covered && connectionVisible} />
+        {relayToggle}
+        <section className={`amsg-existing-options ${CARD_CLASS}`} aria-label="其他连接方式">
+          <AmsgNavRow onClick={() => setExistingPage('backup')} title="从个人备份恢复" sub="仅限导出时包含后台连接的备份" />
+          {!keepsConnectedView && <AmsgNavRow onClick={() => { setExistingPage('manual'); trackEvent('展开 2.0 部署指引', { mode: '直接填地址' }); }} title="填写后台地址和密钥" sub="手动部署的 Worker" />}
+          <AmsgNavRow onClick={() => setExistingPage('token')} title="用 Cloudflare Token 重新部署" sub="更换密钥和数据库，不接续旧数据" />
         </section>
       </> : !keepsConnectedView && guideStep === 0 ? <>
         {/* 只问一件事：装没装过。接回、填地址、接不回时的重新部署都在「装过」那边。 */}
         <div>
           <div className={`amsg-start-options ${CARD_CLASS}`}>
-            <AmsgNavRow onClick={startFirstDeploy} title={<>第一次用：一键部署<em className="amsg-option-badge">推荐</em></>} sub="准备一枚 Cloudflare Token，后台自动装好" />
-            <AmsgNavRow onClick={() => openExistingSetup()} title="曾使用过或正在使用" sub="接回原来的后台，或用 Cloudflare Token 重新部署" />
+            <AmsgNavRow onClick={() => openExistingSetup()} title="换设备／接回已有后台" sub="使用连接码、个人备份或后台地址" />
+            <AmsgNavRow onClick={startFirstDeploy} title="第一次用，一键部署" sub="需要 Cloudflare Token" />
           </div>
           <p className={CARD_CAPTION_CLASS}>后台装在你自己的 Cloudflare 账号里，会保存主动消息要用的上下文和 API Key。</p>
         </div>
@@ -2911,7 +2916,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
       <AmsgVisitedPanel active={isOpen && workspaceSection === 'push'}>
       <AmsgConnectionGate connected={isConnected} onConnect={() => onSelectWorkspace?.('config')}>
       <div className="amsg-notification-controls space-y-4">{pushBody}</div>
-      {workspaceSection === 'push' && <PushSubscriptionPanel workspace active={!covered && isConnected} addToast={addToast} testResult={testPushResult}>
+      {workspaceSection === 'push' && <PushSubscriptionPanel workspace registrationRevision={registrationRevision} onRegistration={setPushRegistration} active={!covered && isConnected} addToast={addToast} testResult={testPushResult}>
         <details className="amsg-faq amsg-details border-t border-slate-100"><summary className={`${COLLAPSE_ROW_CLASS} min-h-[56px] text-sm text-slate-700`}>常见问题<AmsgIcon name="chevron" className="amsg-details-chevron ml-auto" /></summary><div className="space-y-1 pb-4 text-xs leading-[18px] text-slate-500"><h5 className="pt-1 text-[13px] font-semibold text-slate-600">显示已连接，为什么没弹通知？</h5><p>先点「发送测试通知」并查看手机通知栏。连接状态只说明配置情况，系统权限、后台运行限制和网络也会影响通知显示。</p><h5 className="pt-3 text-[13px] font-semibold text-slate-600">换设备后，旧设备还会收到吗？</h5><p>同一个身份只登记一个接收位置，后登记的设备会替换之前的。需要切回来时，在原设备重新连接通知即可。</p></div></details>
       </PushSubscriptionPanel>}
       </AmsgConnectionGate>

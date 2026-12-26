@@ -23,7 +23,7 @@ export default function FriendFeedUserAccounts({value,onChange,disabled}:{value:
                 <button className="ff-setting-link" type="button" onClick={()=>setConfirmingRemoveId(account.id)}>移除这个小号</button>
             )}
         </fieldset>)}
-        <button className="ff-setting-button ff-setting-secondary" type="button" disabled={disabled||accounts.length>=3} onClick={()=>onChange({...value,userAccounts:[...accounts,{id:createLocalId(),name:`我的小号 ${accounts.length+1}`,bio:'',purpose:'',tags:[]}]})}>添加我的小号 · {accounts.length}/3</button>
+        <button className="ff-setting-button ff-setting-secondary" type="button" disabled={disabled||accounts.length>=3} onClick={()=>onChange({...value,userAccounts:[...accounts,{id:createLocalId(),name:`我的小号 ${accounts.length+1}`,bio:'',purpose:'',tags:[]}]})}>添加我的小号&ensp;{accounts.length}/3</button>
         <p className="friend-feed-settings-hint">新小号默认没人知道是你，互关也不会自动掉马。保存后到「关注与身份关系」，选中这个账号，设置哪些角色知道。明确自报身份或私聊告知后，角色也能认出。</p>
         <p className="friend-feed-settings-hint">发帖和评论时可选择自己的账号。小号属于当前用户，不另建聊天记忆；移除后保留历史内容。模型不会代替你的任何账号发言。</p>
     </section>;
