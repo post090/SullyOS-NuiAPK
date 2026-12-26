@@ -89,10 +89,18 @@ describe('home schedule positions', () => {
         const messages = JSON.parse(fetch.mock.calls[0][1].body).messages;
         expect(messages.some((message: {content: string}) => message.content.includes('homePosition'))).toBe(false);
     });
+    it('叠加的契约约定不要求房间；只有契约、没有作息的仍算没生成', () => {
+        const pact = {startTime: '15:00', activity: '看展', contractSourceId: 'task:1'};
+        const home = {startTime: '09:00', activity: '早饭', homePosition: {kind: 'home' as const, roomId: char.home3D!.rooms[0].id}};
+        const day = (slots: DailySchedule['slots']) => ({id: 'd', charId: char.id, date: '2026-12-23', generatedAt: 1, slots});
+        expect(hasHomeSchedulePositions(day([home, pact]), char)).toBe(true);
+        expect(hasHomeSchedulePositions(day([home, {...pact, contractReplacedSlots: [{startTime: '15:00', activity: '午睡'}]}]), char)).toBe(false);
+        expect(hasHomeSchedulePositions(day([pact]), char)).toBe(false);
+    });
     it('preserves the old schedule when generation omits positions', async () => {
         const {save} = mockGeneration([{startTime: '09:00', activity: '直播'}]);
         await DB.saveCharacter(char);
-        expect(await requestDailySchedule(char, {name: 'U'} as UserProfile, config, true, 'home')).toBeNull();
+        await expect(requestDailySchedule(char, {name: 'U'} as UserProfile, config, true, 'home')).rejects.toThrow('原日程已保留');
         expect(save).not.toHaveBeenCalled();
     });
 });

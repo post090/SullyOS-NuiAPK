@@ -69,7 +69,7 @@ import { markAmsgStateDirty } from './amsgStateSync';
 import { announceScheduleChanges, applyAssistantScheduleChanges } from './scheduleChange';
 import { isBlobRef } from './blobRef';
 import { consumeSARChatSurfaceChunk, type SARModuleSurfaceMeta } from './vrWorld/sarModuleRuntime';
-import { stripLeakedSourceTags } from './sanitize';
+import { BLANK_REPLY_FALLBACK, bilingualBubbleContent, isBlankReply, stripLeakedSourceTags } from './sanitize';
 import { INSTALLED_APPS } from '../constants';
 import { listLockableApps, type AppLockExecResult } from './appLock';
 import { applyAppLockDirectives } from './appLockActions';
@@ -77,8 +77,10 @@ import { trackAppLockResults } from './appLockAnalytics';
 import { extractAppLockDirectives, formatAppLockTag, type AppLockKind } from './appLockParse';
 import {consumeFriendFeedMainReply} from './friendFeedMain';
 import {consumeHomeVisitReply} from './homeVisitReply';
+import { parseCustomAppShortcutTags, saveCustomAppShortcutCards, type CustomAppShortcutTags } from './customApps/shortcuts';
 import { buildDuplicateToolMessage, buildToolResultMessage, neverRan, toolCallFingerprint, type ToolCallRecord } from './agenticToolFeedback';
 import { TOOL_ROUND_PLACEHOLDER } from './amsg2ToolLoop';
+import { chatPreviewText } from './chatPreviewText';
 // 标签识别、轮数上限、去重阈值和收尾提示直接用云端工具循环那几份（都是不带浏览器依赖的叶子），
 // 本地回连链跟云端不各写一套。
 import { classifyLLMOutput, type DataTagSpec, type ToolCall } from '../worker/amsg/src/classifier';
@@ -103,6 +105,8 @@ export function buildReplySnapshotContent(msg: { type?: string; content: string 
     if (msg.type === 'emoji') return '[表情包]';
     if (msg.type === 'audio') return '[音频]';
     if (msg.type === 'image' || looksLikeMedia) return '[图片]';
+    // 正文是写给模型的整段文字，截前几个字没有意义，用列表里那句摘要
+    if (msg.type === 'social_card' || msg.type === 'social_profile_card') return chatPreviewText({ type: msg.type, content });
     return content.length > 10 ? content.slice(0, 10) + '...' : content;
 }
 
@@ -169,11 +173,8 @@ export const splitSARChatSurfaceBubbles = (raw: string): string[] => {
         const stripEmoji = (value: string) => value.replace(/\[\[SEND_EMOJI:\s*.*?\]\]/g, '').trim();
         const original = ChatParser.sanitize(stripEmoji(match[1]));
         const translated = ChatParser.sanitize(stripEmoji(match[2]));
-        if (original || translated) {
-            chunks.push(original && translated
-                ? `${original}\n%%BILINGUAL%%\n${translated}`
-                : (original || translated));
-        }
+        const pair = bilingualBubbleContent(original, translated);
+        if (pair) chunks.push(pair);
         lastIndex = match.index + match[0].length;
     }
 
@@ -363,6 +364,8 @@ export type PostProcessDirective =
     // 应用内锁：字段同 appLockParse 的 AppLockDirective，拼回标签时交给 formatAppLockTag。
     | { type: 'app_lock'; kind: AppLockKind; target: string; minutes: number; note?: string }
     | { type: 'app_unlock'; kind?: AppLockKind; target?: string }
+    // 自定义 App 的快捷方式。Worker 不核对，拼回标签后和本地回复走同一套核对、去重、落卡片。
+    | { type: 'app_shortcut'; appId: string; shortcutId: string; args: Record<string, string> }
     | { type: 'schedule_message'; time: string; text: string }
     // song 是主动消息 2.0 的定时路径后补的「角色说的是哪首歌」（见 chatParser 的
     // FrozenMusicSong）；标签里只有歌单名带不动它，所以单独走 directive 字段。
@@ -441,6 +444,9 @@ function reconstructDirectiveTags(directives: PostProcessDirective[] | undefined
                 break;
             case 'app_lock':
                 parts.push(formatAppLockTag({ op: 'lock', kind: d.kind, target: d.target, minutes: d.minutes, note: d.note }));
+                break;
+            case 'app_shortcut':
+                parts.push(`[[APP:${[`${d.appId}:${d.shortcutId}`, ...Object.entries(d.args).map(([name, value]) => `${name}=${value}`)].join('|')}]]`);
                 break;
             case 'app_unlock':
                 parts.push(formatAppLockTag({ op: 'unlock', kind: d.kind, target: d.target }));
@@ -659,6 +665,8 @@ export interface PostProcessCtx {
      * 本地私聊传；离开后消息只在最后一段传（截断点只在最后一段）。
      */
     markOutputLimitTruncation?: boolean;
+    /** 调用方在工具轮里已经把开场白落库了：这一轮说过话，最后没字也不补「嗯...」。 */
+    leadInShown?: boolean;
     /**
      * 调用方已经知道这段正文来自一次被截断的输出（手上没有原始响应时用）：云端生成的消息由 Worker 判定后
      * 随最后一条推送带回，离开后消息的后几段拿不到首轮响应。为 true 且这一轮没有回连换掉输出时，
@@ -916,13 +924,22 @@ export async function applyAssistantPostProcessing(
         }
         return parsed.text;
     }
+    // 自定义 App 的快捷方式标签：每一轮正文一粗洗完就取走，日记、重复副作用重建正文这些扫描都碰不到它；
+    // 等这一轮的副作用阶段再核对、落卡片。纯副作用，不回连；后面几轮复述同一次发起时不再落第二张。
+    let shortcutTags: Pick<CustomAppShortcutTags, 'calls' | 'malformed'> = { calls: [], malformed: 0 };
+    const seenShortcutCalls = new Set<string>();
+    const detachShortcuts = (text: string): string => {
+        const parsed = parseCustomAppShortcutTags(text);
+        shortcutTags = parsed;
+        return parsed.text;
+    };
     rawAiContent = detachContracts(replayedTagPrefix + splitInlineThinking(rawAiContent).content);
     rawAiContent = await replyStep(() => consumeHomeVisitReply(char.id, rawAiContent,
         (directives || []).flatMap(d=>d.type==='home_visit_reply'?[d.action]:[])));
     rawAiContent = await replyStep(() => consumeFriendFeedMainReply(char.id, rawAiContent,
         (directives || []).flatMap(d => d.type === 'friend_feed_reply' ? [d.action] : [])));
     let aiContent = rawAiContent;
-    aiContent = normalizeAiContent(aiContent);
+    aiContent = detachShortcuts(normalizeAiContent(aiContent));
     aiContent = stripDisabledMonthlyRecall(aiContent, char);
     // 先于 lead-in / 二轮渲染消费：否则控制标签会作为普通气泡短暂闪给用户看。
     aiContent = await replyStep(async () => consumeScheduleChanges(aiContent, utteranceAt));
@@ -1057,7 +1074,7 @@ export async function applyAssistantPostProcessing(
                     if (!cleaned || !ChatParser.hasDisplayContent(cleaned)) continue;
                     const chunks = ChatParser.chunkText(cleaned);
                     for (const chunk of chunks) {
-                        if (!chunk) continue;
+                        if (!ChatParser.hasDisplayContent(chunk)) continue;
                         const replyData = globalMsgIndex === 0 ? aiReplyTarget : undefined;
                         await replyStep(async () => typingPause(Math.min(Math.max(chunk.length * 50, 500), 2000)));
                         await replyStep(async () => persistMessage({ charId: char.id, role: 'assistant', type: 'text', content: chunk, replyTo: replyData, metadata: takeMeta(mcdInheritMeta, chunk) } as any));
@@ -1080,10 +1097,8 @@ export async function applyAssistantPostProcessing(
                     s.replace(/\[\[SEND_EMOJI:\s*(.*?)\]\]/g, (_m, n) => { inlineEmojis.push(String(n).trim()); return ''; });
                 const originalText = ChatParser.sanitize(stripInlineEmoji(tagMatch[1]).trim());
                 const translatedText = ChatParser.sanitize(stripInlineEmoji(tagMatch[2]).trim());
-                if (originalText || translatedText) {
-                    const biContent = originalText && translatedText
-                        ? `${originalText}\n%%BILINGUAL%%\n${translatedText}`
-                        : (originalText || translatedText);
+                const biContent = bilingualBubbleContent(originalText, translatedText);
+                if (biContent) {
                     const replyData = globalMsgIndex === 0 ? aiReplyTarget : undefined;
                     await replyStep(async () => typingPause(Math.min(Math.max(biContent.length * 30, 400), 2000)));
                     await replyStep(async () => persistMessage({ charId: char.id, role: 'assistant', type: 'text', content: biContent, replyTo: replyData, metadata: takeMeta(mcdInheritMeta, biContent) } as any));
@@ -1166,7 +1181,7 @@ export async function applyAssistantPostProcessing(
     // 首轮的仿卡片文本在 Step 1 就抽走了，交给第一轮展示时落卡。
     let pendingMimickedShares = mimickedXhsShares.shares;
     /** 这次回复里有没有哪一轮展示过正文（整个循环都没话时才补一句）。 */
-    let spokeAny = false;
+    let spokeAny = ctx.leadInShown === true;
     /** 真正执行过工具、回连过模型的轮数。 */
     let toolRounds = 0;
 
@@ -1318,15 +1333,15 @@ export async function applyAssistantPostProcessing(
                 return r;
             }
             case 'xhs_browse': {
-                setXhsStatus('正在刷小红书...');
+                setXhsStatus('正在浏览小红书...');
                 const r = await runXhsBrowse(args, agenticCtx);
-                if (r.ok) addToast(`📕 ${char.name}刷了会儿小红书`, 'info');
+                if (r.ok) addToast(`📕 ${char.name}浏览了小红书`, 'info');
                 return r;
             }
             case 'xhs_my_profile': {
                 setXhsStatus('正在查看小红书主页...');
                 const r = await readOwnXhsProfile();
-                if (r.ok) addToast(`📕 ${char.name}看了看自己的小红书`, 'info');
+                if (r.ok) addToast(`📕 ${char.name}查看了自己的小红书主页`, 'info');
                 return r;
             }
             case 'xhs_detail': {
@@ -1512,7 +1527,7 @@ export async function applyAssistantPostProcessing(
                 charId: char.id,
                 role: 'system',
                 type: 'text',
-                content: `📔 ${char.name}想写日记，但日记服务没连上（未配置或已断开），这篇没写成`,
+                content: `📔 ${char.name}尝试写日记，但日记服务未连接（未配置或已断开），本篇未写入`,
             }));
             aiContent = aiContent.replace(diaryMatch[0], '').trim();
         }
@@ -1606,7 +1621,7 @@ export async function applyAssistantPostProcessing(
                 charId: char.id,
                 role: 'system',
                 type: 'text',
-                content: `📒 ${char.name}想写日记，但日记服务没连上（未配置或已断开），这篇没写成`,
+                content: `📒 ${char.name}尝试写日记，但日记服务未连接（未配置或已断开），本篇未写入`,
             }));
             aiContent = aiContent.replace(fsDiaryMatch[0], '').trim();
         }
@@ -2040,6 +2055,15 @@ export async function applyAssistantPostProcessing(
         const homeTurn: HomeTurn = { at:utteranceAt.getTime(), zone:residentTimeZone(char), events:[] };
         aiContent = await replyStep(async () => ChatParser.parseAndExecuteActions(actionText, char.id, char.name, addToast, musicHooks, taskHooks, resolveCharTimeZone(char), messageTimestamp, mcdInheritMeta, frozenMusicSong, ctx.replyRun, homeTurn));
 
+        // 自定义 App 快捷方式的卡片，和上面的副作用一样排在这一轮的气泡前面。
+        await replyStep(async () => saveCustomAppShortcutCards(
+            shortcutTags,
+            { scene: 'chat.private', characterId: char.id },
+            card => persistMessage({ ...card, charId: char.id, role: 'assistant', metadata: { ...(mcdInheritMeta || {}), ...card.metadata } }),
+            seenShortcutCalls,
+            !!skipSecondPassLLM, // 云端回复才带，同 trackAppLockResults 的 fromCloud
+        ));
+
         // ─── Step 4: thinking chain（这一轮的思考链挂在这一轮的第一条气泡上）───
         let pendingThinkingChain: string | null = roundThinkingChain;
         const mergeAssistantMeta = (base: any): any => {
@@ -2050,6 +2074,7 @@ export async function applyAssistantPostProcessing(
         };
 
         // ─── Step 5: HTML 卡片 ───
+        let htmlCardShown = false;
         if ((char as any).htmlModeEnabled && /\[html\]/i.test(aiContent)) {
             const { blocks, cleanedContent } = extractHtmlBlocks(aiContent);
             for (const blk of blocks) {
@@ -2065,6 +2090,7 @@ export async function applyAssistantPostProcessing(
                             ...(mcdInheritMeta || {}),
                         }),
                     } as any));
+                    htmlCardShown = true;
                     setMessages(await replyStep(readRefreshTail));
                     await replyStep(async () => new Promise(r => setTimeout(r, 300)));
                 } catch (e) {
@@ -2085,7 +2111,9 @@ export async function applyAssistantPostProcessing(
         const sanitizedBody = ChatParser.sanitize(aiContent, { keepCitations: true })
             .replace(/\[\[INNER_STATE:\s*[\s\S]*?\]\]/g, '')
             .trim();
-        if (sanitizedBody) {
+        // 画出来没有字的正文（`*(sighs)*`）落不成气泡，当作没说话。
+        const blankReply = isBlankReply(sanitizedBody);
+        if (sanitizedBody && !blankReply) {
             homeTexts = homeTurn.events.length ? [] : undefined;
             await replyStep(async () => renderAndPersist(aiContent, pendingThinkingChain));
             if (homeTexts?.length) {
@@ -2103,8 +2131,9 @@ export async function applyAssistantPostProcessing(
             ? !!(recallMatch || searchMatch || readDiaryMatch || fsReadDiaryMatch)
             // 本地：回连过模型、整个循环却一句话都没说，至少补一句，避免整轮静默。
             // 只是最后一轮没补话时，前几轮的正文就是输出，不算空回复。
-            : toolRounds > 0 && !spokeAny)) {
-            await replyStep(async () => renderAndPersist('嗯...', pendingThinkingChain));
+            // 云端整轮没有字时由 worker 补（agentic.ts），这里一条推送只是其中一段，不补。
+            : (toolRounds > 0 || (blankReply && !htmlCardShown)) && !spokeAny)) {
+            await replyStep(async () => renderAndPersist(BLANK_REPLY_FALLBACK, pendingThinkingChain));
         } else {
             setMessages(await replyStep(readRefreshTail));
         }
@@ -2200,6 +2229,7 @@ export async function applyAssistantPostProcessing(
                 const openDiaryAt = findOpenDiaryStart(aiContent);
                 if (openDiaryAt >= 0) traceDroppedDiary('duplicate-limit', aiContent.length - openDiaryAt);
                 aiContent = dropRepeatedSideEffects(completeDiaries.join('\n'));
+                shortcutTags = { calls: [], malformed: 0 };
             }
             await replyStep(async () => processRoundText(roundThinkingChain, true));
             break;
@@ -2250,7 +2280,7 @@ export async function applyAssistantPostProcessing(
         }
         updateTokenUsage(roundData, historyMsgCount, calls.map(c => c.function.name).join('+'));
         const roundContent = roundData.choices?.[0]?.message?.content || '';
-        aiContent = normalizeAiContent(await replyStep(async () => consumeHomeVisitReply(char.id, await consumeFriendFeedMainReply(char.id, detachContracts(roundContent)))));
+        aiContent = detachShortcuts(normalizeAiContent(await replyStep(async () => consumeHomeVisitReply(char.id, await consumeFriendFeedMainReply(char.id, detachContracts(roundContent))))));
         // 首轮在 Step 1 剥过的，后面几轮同样要剥；历史里的占位符偶尔会被模型照抄进正文。
         aiContent = stripDisabledMonthlyRecall(aiContent, char).split(TOOL_ROUND_PLACEHOLDER).join('').trim();
         if (diaryCarry) {

@@ -41,6 +41,7 @@ import {
   settleCloudApiCall,
 } from './apiCallLog';
 import { announceEmotionDone } from './chatGenEvents';
+import { isProviderConsentDeclined } from './providerConsent';
 import { dispatchAmsgResult } from './amsgResults';
 import { DB } from './db';
 import type { AmsgEmotionEvalSpec } from '../worker/amsg/src/emotionEval';
@@ -921,7 +922,7 @@ const backfillOutboxEntries = async (
     if (kind === 'result') {
       // 结果的有效期由对应处理器判断。账本留 28 天，换设备 / 重装 PWA 的用户第一次接上账本
       // 会把老结果一次性拉回来。这里不替各种产物定规矩，只把账本上记的时间原样交给认领
-      // 它的那一方，由它按自己的语义判（门牌整理的上限见 PLATE_RESULT_MAX_AGE_MS）。
+      // 它的那一方，由它按自己的语义判（旧格式门牌整理见 memoryPalace/roomPlateCloud.ts）。
       if (await dispatchAmsgResult(push, { createdAt: entry.createdAt })) ackNow.push(entry.messageId);
       continue;
     }
@@ -1090,8 +1091,8 @@ export const failInstantChatPending = async (
       type: 'text',
       metadata: { replyFailure: true },
       content: reason
-        ? `[即时对话没能完成：${reason}。可以重新发一次。]`
-        : '[即时对话没能完成：云端已处理这条消息，但回复没能取回（推送和云端副本都没拿到）。可以重新发一次。]',
+        ? `[即时对话未完成：${reason}。请重新发送。]`
+        : '[即时对话未完成：云端已处理此消息，但无法取回回复（推送和云端副本均未收到）。请重新发送。]',
     });
     window.dispatchEvent(new CustomEvent('active-msg-progress', { detail: { charId } }));
   } catch (error) {

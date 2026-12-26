@@ -101,7 +101,6 @@ describe('secondary confirmation regression guards', () => {
                 characters: [],
                 userName: '用户',
                 editingPageId: 'p1',
-                regenPageId: null,
                 onStartEdit: vi.fn(),
                 onSavePage: vi.fn(),
                 onCancelEdit,

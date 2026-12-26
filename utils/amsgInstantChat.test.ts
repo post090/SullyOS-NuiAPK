@@ -20,6 +20,7 @@ const { reiClient } = vi.hoisted(() => ({
     getKnownServerFeatures: (): string[] | null => null,
     setServerFeatures: () => {},
     putClientState: vi.fn(),
+    syncClientState(entries: any): any { return this.putClientState(entries); },
     getClientState: vi.fn(),
   },
 }));
@@ -424,20 +425,20 @@ describe('POST /instant-chat 的形状', () => {
   it('只剩最新那条还是超预算 → 抛错，不悄悄把当前这轮截断', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     await expect(postOnce([imageMessage('user', 4096, '一张巨图')]))
-      .rejects.toThrow(/图片太大/);
+      .rejects.toThrow(/图片过大/);
     warn.mockRestore();
   });
 
   // ── 超预算的报错要说真话 ──
   // 拍平循环只压得动图片；纯文本本身就超限（长角色卡 + 世界书 + 近史）时它一条也压
   // 不掉。以前这条路也报「图片太大…删掉图片再发」——用户没有图可删，照着做永远修不好。
-  it('纯文本就超预算 → 报「上下文太大」，一个字不提图片', async () => {
+  it('纯文本就超预算 → 报「上下文过大」，一个字不提图片', async () => {
     const err = await postOnce([
       { role: 'system', content: 'A'.repeat(3 * 1024 * 1024) },
       { role: 'user', content: '在吗' },
     ]).catch((e) => e);
     expect(err).toBeInstanceOf(Error);
-    expect(err.message).toContain('上下文太大');
+    expect(err.message).toContain('上下文过大');
     // 回归守卫：旧文案叫用户删图，纯文本轮里没有图可删
     expect(err.message).not.toContain('图片');
   });
@@ -448,7 +449,7 @@ describe('POST /instant-chat 的形状', () => {
       imageMessage('user', 16, '顺手带的小图'),
     ]).catch((e) => e);
     expect(err).toBeInstanceOf(Error);
-    expect(err.message).toContain('上下文太大');
+    expect(err.message).toContain('上下文过大');
     expect(err.message).not.toContain('图片');
   });
 
@@ -589,7 +590,7 @@ describe('即时对话的图片按哈希外置', () => {
     const messages = [imageMessage('user', BLOB_KB, '一', 'F')];
     const keys = await keysOf(messages);
     const posts = mockSequence([missing(keys)]);
-    await expect(send(messages)).rejects.toThrow(/仍然说缺图/);
+    await expect(send(messages)).rejects.toThrow(/仍提示缺少图片/);
     expect(posts).toHaveLength(2);
     expect(uploads).toHaveLength(1);
   });
@@ -610,10 +611,14 @@ describe('即时对话的图片按哈希外置', () => {
 
   // ── 补传撞上 503（免费套餐计算额度用尽，平台回 HTML 错误页）──
 
-  /** 跑一轮会补传的发送，期间把假定时器一路拨到底。 */
-  const sendWithClock = async (messages: Array<{ role: string; content: unknown }>, signal?: AbortSignal) => {
+  // 哈希、加解密走真实的异步，要多久看机器忙不忙：等结果时一轮一轮让出去，直到条件成立，不数次数。
+  const nextTurn = globalThis.setImmediate;
+  const turnUntil = async (ready: () => boolean) => { while (!ready()) await new Promise((resolve) => nextTurn(resolve)); };
+
+  /** 跑一轮会补传的发送；停在退避上才拨假定时器，拨到这次退避结束。 */
+  const sendWithClock = async (messages: Array<{ role: string; content: unknown }>) => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
-    const outcome = send(messages, signal).then((value) => ({ value }), (error) => ({ error }));
+    const outcome = send(messages).then((value) => ({ value }), (error) => ({ error }));
     let done = false;
     void outcome.then(() => { done = true; });
     // 图片哈希和压缩在真实事件循环中完成，退避才由假时钟控制。
@@ -640,7 +645,7 @@ describe('即时对话的图片按哈希外置', () => {
     const posts = mockSequence([missing(keys), accepted]);
     blobReply = () => busyHtml;
     const outcome = await sendWithClock(messages);
-    expect(outcome.error?.message).toContain('云端这会儿处理不过来');
+    expect(outcome.error?.message).toContain('云端暂时无法处理');
     expect(outcome.error?.message).not.toMatch(/HTML|Unexpected token|503|网页/);
     // 首传 + 三次退避，内层不再叠加快速重试
     expect(uploads).toHaveLength(4);
@@ -731,14 +736,14 @@ describe('即时对话的图片按哈希外置', () => {
     expect(uploads.map((e) => e.value).join('')).toBe(url);
   });
 
-  it('换成令牌之后 chat 段仍超 2 MiB（纯文字太多）→ 报上下文太大', async () => {
+  it('换成令牌之后 chat 段仍超 2 MiB（纯文字太多）→ 报上下文过大', async () => {
     mockSequence([accepted]);
     const err = await send([
       { role: 'system', content: 'A'.repeat(3 * MB) },
       imageMessage('user', BLOB_KB, '小图', 'Y'),
     ]).catch((e) => e);
     expect(err).toBeInstanceOf(Error);
-    expect(err.message).toContain('上下文太大');
+    expect(err.message).toContain('上下文过大');
     expect(err.message).toContain('上限 2.0 MB');
   });
 });
@@ -833,11 +838,11 @@ describe('即时对话受理与断线对账', () => {
     expect(getInstantChatPending(CHAR.id)).toBeNull();
   });
 
-  it('上游那一步挂了 → 原因带出来，仍然算没发出去', async () => {
+  it('上游那一步挂了 → 原因带出来，仍然算发送失败', async () => {
     const result = await send(500, {
       success: false,
       error: {
-        code: 'INSTANT_CHAT_STATE_FAILED', message: '云端状态没传上去，这条没发出去',
+        code: 'INSTANT_CHAT_STATE_FAILED', message: '云端状态上传失败，消息未发送',
         step: 'client-state', upstream: { error: { message: 'D1 timeout' } },
       },
     });
@@ -854,7 +859,7 @@ describe('即时对话受理与断线对账', () => {
     const result = await send(400, {
       success: false,
       error: {
-        code: 'INSTANT_CHAT_TASK_FAILED', message: '任务没建起来，这条没发出去',
+        code: 'INSTANT_CHAT_TASK_FAILED', message: '任务创建失败，消息未发送',
         step: 'schedule-message',
         upstream: {
           success: false,
@@ -1590,7 +1595,7 @@ describe('推送丢了的补收（服务端账本）', () => {
 
     await drainOutbox();
 
-    expect(storeState.saved[0].receivedAt, '第一次落到这台设备的时刻不该被抹掉').toBe(swReceivedAt);
+    expect(storeState.saved[0].receivedAt, '第一次落到此设备的时刻不该被抹掉').toBe(swReceivedAt);
   });
 
   it('本地压根没有过的那条，到达时刻才记成现在', async () => {

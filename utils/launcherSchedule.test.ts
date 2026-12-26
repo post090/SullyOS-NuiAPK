@@ -14,13 +14,13 @@ import CharStatusWidget from '../components/launcher/widgets/CharStatusWidget';
 import { DB } from './db';
 import * as daily from './dailySchedule';
 import { getScheduleDateKey } from './scheduleTime';
-import { landDailyScheduleResponse } from './scheduleGenerator';
+import { landDailyScheduleResponse, scheduleSubject } from './scheduleGenerator';
 import { requestHomeVisit } from './homeVisits';
 import { DAILY_SCHEDULE_SAVED } from './scheduleEvents';
 import { putCloudGenJob } from './cloudGen/registry';
 
 const os = vi.hoisted(() => ({
-    openApp:vi.fn(), theme: { skin: '' }, characters: [] as CharacterProfile[], activeCharacterId: '',
+    openApp:vi.fn(), registerBackHandler: () => () => {}, theme: { skin: '' }, characters: [] as CharacterProfile[], activeCharacterId: '',
     activeApp: '' as AppID, isDataLoaded: true, virtualTime: { hours: 12, minutes: 0 },
 }));
 vi.mock('../context/OSContext', () => ({ useOS: () => os, isPaperWallpaper: () => false }));
@@ -101,7 +101,7 @@ describe('常驻桌面的角色日程', () => {
         const slots = plan(first, '去花店').slots;
         await act(async () => {
             const saved = await landDailyScheduleResponse({ choices: [{ message: { content: JSON.stringify({ slots }) } }] },
-                first, { date: getScheduleDateKey(first), generatedAt: Date.now(), homePrompt: false });
+                first, { date: getScheduleDateKey(first), generatedAt: Date.now(), homePrompt: false, beforeSave: () => {} });
             expect(saved?.slots).toMatchObject(slots);
         });
         expect((await DB.getDailySchedule(first.id, getScheduleDateKey(first)))?.slots).toMatchObject(slots);
@@ -222,7 +222,7 @@ describe('常驻桌面的角色日程', () => {
 
     it('云端还在生成和失败时不提示未生成，稍后保存成功立即显示', async () => {
         const job = {
-            jobId: 'job-' + first.id, purpose: 'schedule' as const, charId: first.id, charName: first.name, uuid: first.id,
+            jobId: 'job-' + first.id, purpose: 'schedule' as const, subject: scheduleSubject(getScheduleDateKey(first), first), charId: first.id, charName: first.name, uuid: first.id,
             submittedAt: Date.now(), snapshotAt: Date.now(), notify: false, context: { date: getScheduleDateKey(first) },
         };
         putCloudGenJob({ ...job, status: 'running' });

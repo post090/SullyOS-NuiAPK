@@ -73,9 +73,9 @@ export const describeSupport = (state: BrowserPushState): string => {
   if (state.capacitorNative) return '否（现在跑在 App 里）';
   if (!state.supported) return '否（浏览器缺少推送相关接口）';
   const failure = liveFailureKind(state);
-  if (failure === 'channel-unreachable') return '接口齐全，但连不上推送服务器';
-  if (failure === 'no-subscription') return '接口齐全，但没拿到订阅';
-  if (failure === 'unsupported') return '否（浏览器自称支持，实际建不出订阅）';
+  if (failure === 'channel-unreachable') return '接口齐全，但无法连接推送服务器';
+  if (failure === 'no-subscription') return '接口齐全，但未获取到订阅';
+  if (failure === 'unsupported') return '否（浏览器声明支持，实际无法创建订阅）';
   return '是';
 };
 

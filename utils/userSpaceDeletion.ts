@@ -7,7 +7,9 @@ import { withSharedAssetLock, canCoordinateAssetDeletion } from './sharedAssetLo
 import { retireCloudCharacter } from './amsgCloudRetirement';
 import { ActiveMsgStore } from './activeMsgStore';
 import { clearEmojiOriginals } from './emojiOriginals';
+import { LIFE_REMINDER_MARKS_KEY, parseLifeReminderMarks } from './lifeReminderMarks';
 import { deleteSpaceSafetySnapshots } from './characterSafetySnapshots';
+import { IS_PACKAGED_APP } from './iosPackage';
 
 type Deletion = {
     characters: Array<{ id: string; name: string }>;
@@ -24,8 +26,8 @@ function saveJournal(id: string, value: Deletion) {
 
 /** Requires the UI's two confirmations. Local data is retained until cloud retirement is accepted. */
 export async function deleteUserSpace(id: string, progress: (message: string) => void = () => {}) {
-    if (id === SESSION_SPACE_ID) throw new Error('请先切换到另一个用户，再删除这个用户');
-    if (!canCoordinateAssetDeletion()) throw new Error('此浏览器暂不支持安全删除用户，请使用支持 Web Locks 的浏览器');
+    if (id === SESSION_SPACE_ID) throw new Error('请先切换至其他用户，再删除该用户');
+    if (!canCoordinateAssetDeletion()) throw new Error(IS_PACKAGED_APP ? '此设备暂不支持安全删除用户' : '此浏览器暂不支持安全删除用户，请使用支持 Web Locks 的浏览器');
     const run = () => withSharedAssetLock('exclusive', async () => {
         const spaces = listUserSpaces();
         if (spaces.length <= 1) throw new Error('至少需要保留一个用户');
@@ -82,6 +84,12 @@ export async function deleteUserSpace(id: string, progress: (message: string) =>
             if (result.status === 'accepted') journal.cloudPending ||= !result.completed;
             retired.push(character.id); saveJournal(id, journal);
         }
+        const reminderMarks = parseLifeReminderMarks(readSpaceLocal(id)[LIFE_REMINDER_MARKS_KEY]);
+        if (Object.keys(reminderMarks.reminders).length > 0) {
+            progress('正在关闭用药和饮水提醒…');
+            const { retireLifeReminders } = await import('./lifeReminders');
+            await retireLifeReminders(reminderMarks);
+        }
         // The configured remote memory table is shared: delete only exact character owners.
         const remote = JSON.parse(rawSpaceStorage?.getItem('os_remote_vector_config') || 'null');
         if (remote?.initialized && remote.supabaseUrl && remote.supabaseAnonKey) {
@@ -111,7 +119,7 @@ export async function deleteUserSpace(id: string, progress: (message: string) =>
     });
     const journal = typeof navigator !== 'undefined' && navigator.locks?.request
         ? await navigator.locks.request(userSpaceSessionLock(id), { mode: 'exclusive', ifAvailable: true }, lock => {
-            if (!lock) throw new Error('这个用户还在其他页面打开，请先关闭那些页面再删除');
+            if (!lock) throw new Error('该用户仍在其他页面打开，请先关闭相关页面再删除');
             return run();
         }) : await run();
     // Each deletion takes its own reference lock, so never nest it inside the lease above.

@@ -35,7 +35,7 @@ export async function assertUniqueSpaceCharacters(incoming: Map<string, Array<{ 
     for (const spaceId of spaces) {
         const chars = incoming.get(spaceId) ?? await readSpaceStore(await openSpaceDB(spaceId), 'characters');
         for (const char of chars) {
-            if (owners.has(char.id) && owners.get(char.id) !== spaceId) throw new Error('备份中的角色编号已属于另一个用户空间。恢复原存档请回到原用户；从其他网址或 App 搬来，请使用设置里的「迁入独立用户」，自动新建用户并保留聊天和记忆。');
+            if (owners.has(char.id) && owners.get(char.id) !== spaceId) throw new Error('备份中的角色编号已属于另一个用户空间。恢复原存档请切换至原用户；从其他网址或 App 迁入请使用「设置」中的「迁入独立用户」，将自动新建用户并保留聊天和记忆。');
             owners.set(char.id, spaceId);
         }
     }
@@ -152,6 +152,8 @@ export async function resetAllUserSpaces() {
     for(const space of spaces)await forgetSpacePetFolder(space.id);
     await resetLocalDocuments();
     rawSpaceStorage?.clear();
+    // 随后只是刷新页面，会话存储不会自己清：里面有没完成的送审登录编号、通知要跳去的角色等
+    try { window.sessionStorage.clear(); } catch (error) { console.warn('[reset] 会话存储清理失败', error); }
 }
 export async function switchUserSpace(id: string) {
     if (id === SESSION_SPACE_ID) return;

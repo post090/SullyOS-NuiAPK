@@ -9,6 +9,8 @@ export interface ChatInputPreferences {
     voiceInMenuOnly: boolean;
     skipRerollConfirm?: boolean;
     actionLayout?: ActionLayout;
+    /** 查找聊天记录时用模糊匹配，私聊和群聊共用 */
+    fuzzyHistorySearch?: boolean;
     linkCards?: boolean;
     xhsCards?: boolean;
     linkCardNoticeSeen?: boolean;
@@ -36,6 +38,7 @@ export const normalizeChatInputPreferences = (value: unknown): ChatInputPreferen
     return {
         ...(actionLayout ? {actionLayout} : {}),
         ...(saved.skipRerollConfirm === true ? { skipRerollConfirm: true } : {}),
+        ...(saved.fuzzyHistorySearch === true ? { fuzzyHistorySearch: true } : {}),
         sendButtonGenerates: saved.sendButtonGenerates === true,
         enterToSend: saved.enterToSend !== false,
         autoReply: saved.autoReply === true,

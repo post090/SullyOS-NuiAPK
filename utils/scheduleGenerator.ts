@@ -3,25 +3,29 @@ import { CharacterProfile, UserProfile, DailySchedule, ScheduleSlot, Message, Em
 import { contractSlotsForDay, overlayContractSlots, stripContractSlots } from './contractAppointments';
 import { resolveCharTimeZone } from './timezone';
 import { MIN_FIXED_OUTPUT_TOKENS } from './outputLimit';
-import { startContractActivity } from './contractActivity';
+import { scheduleActivityKey, startContractActivity } from './contractActivity';
 import { ContextBuilder } from './context';
 import { DB } from './db';
-import { safeResponseJson, extractCompleteContent, extractJson } from './safeApi';
-import { resilientFetch } from './resilientFetch';
+import { throwIfAborted } from './abortSignal';
+import { safeFetchJson, extractCompleteContent, extractContent, extractJson } from './safeApi';
 import { injectMemoryPalace } from './memoryPalace/pipeline';
 import { replacePromptPlaceholders } from '../components/chat/ChatConstants';
-import { getDailyScheduleForChar } from './dailySchedule';
+import { getDailyScheduleForChar, scheduleRevision } from './dailySchedule';
 import { getScheduleDateKey, getScheduleWallClock } from './scheduleTime';
 import { loadCharacterContextRange } from './chatContextRange';
 import { ChatPrompts } from './chatPrompts';
 import { cleanApiMessages, flattenImageContentParts } from './promptMessageCleanup';
-import { getFlowNarrativeKey, isScheduleFeatureOn, UNPLANNED_MIDNIGHT_SLOT } from './scheduleFeature';
+import { getFlowNarrativeKey, isScheduleFeatureOn, isScheduleManual, isScheduleStoppedToday, markScheduleStoppedToday, UNPLANNED_MIDNIGHT_SLOT } from './scheduleFeature';
 import { planKey, ScheduleChangedError } from './scheduleVersion';
 import { buildHomeSchedulePrompt, describeHomeScheduleRooms, fillHomePositions, needsHomePosition, hasHomeSchedulePositions, getHomeScheduleRooms, resolveHomeSchedulePlace } from './homeSchedule';
 import { getVoyageDailySchedule } from './voyage/life';
 import type { ApiCallMeta } from './apiCallLog';
 import type { LlmApiType } from './llmEndpoint';
-import { getCloudGenJob, subscribeCloudGenJobs } from './cloudGen/registry';
+import { acceptsCloudGenResult, askCloudGenSlot, cancelCloudGenJob, getCloudGenJob, listCloudGenJobs, subscribeCloudGenJobs } from './cloudGen/registry';
+import { CLOUD_GEN_PURPOSE_META, type CloudGenJobRecord } from './cloudGen/types';
+import { noticeTarget } from './noticeTarget';
+import { relayLlmRetryNotice } from './llmRetryNotice';
+import { isShownInPlace, logShownInPlace, markSignalShownInPlace } from './requestFailure';
 
 export { getFlowNarrativeKey, isScheduleFeatureOn } from './scheduleFeature';
 
@@ -299,10 +303,29 @@ export interface ScheduleCloudContext {
     date: string;
     /** 只保存在本机的登记表，旧任务没有此字段。 */
     expected?: string;
+    /** 用户发起的（重新生成、换风格），失败时在面板里写明原因。 */
     force: boolean;
+    /** 开始生成时这一天的日程是哪一版（scheduleRevision），变了就不写入。 */
+    base?: string;
     /** 这次 prompt 要求了 homePosition，落地时按那一刻的房间校验。 */
     homePrompt: boolean;
 }
+
+/** 云端日程里的「同一件事」：同一天、同一种风格。换了风格就不拿上一份顶替。 */
+export const scheduleSubject = (date: string, char: Pick<CharacterProfile, 'scheduleStyle'>): string => `${date}#${char.scheduleStyle || 'lifestyle'}`;
+
+type ScheduleOwner = Pick<CharacterProfile, 'id' | 'scheduleStyle' | 'customTimezoneEnabled' | 'customTimezone'>;
+/** 现在要的那一份：角色当地今天、现在的风格。 */
+const currentScheduleSubject = (char: ScheduleOwner): string => scheduleSubject(getScheduleDateKey(char), char);
+
+const scheduleCloudJobs = (charId: string): CloudGenJobRecord[] => listCloudGenJobs().filter(r => r.purpose === 'schedule' && r.charId === charId);
+
+/** 今天这份日程的云端登记。别的日期、别的风格的不算：它们落地时会被丢弃，界面也不显示。 */
+export const getScheduleCloudJob = (char: ScheduleOwner | null | undefined): CloudGenJobRecord | null => {
+    if (!char) return null;
+    const subject = currentScheduleSubject(char);
+    return scheduleCloudJobs(char.id).filter(r => r.subject === subject).pop() ?? null;
+};
 
 /** 拼好的一次日程请求。本机直连和交云端用的是同一份。 */
 interface DailyScheduleRequest {
@@ -385,15 +408,19 @@ async function buildDailyScheduleRequest(char: CharacterProfile, userProfile: Us
     };
 }
 
+/** 等结果期间日程被用户或角色改过，或另外生成过一份：这份不写入，现在那份保留。 */
+export { ScheduleChangedError };
+
 /**
  * 把模型响应落成这一天的日程并写库，本机直连和云端代跑共用。
  * `char` 取落地这一刻的角色：家园位置按它当时的房间校验，已删掉的房间不会被写进日程。
+ * 这一天的日程已经不是 `base` 那一版时抛 ScheduleChangedError。beforeSave 在写库前一刻调用，抛错就不写。
  * 返回 null = 这份不能用，原日程保留；写库出错照常抛出，由调用方决定重试还是算失败。
  */
 export async function landDailyScheduleResponse(
     data: unknown,
     char: CharacterProfile,
-    opts: { date: string; homePrompt: boolean; generatedAt: number; expected?: string; fixed?: RequestedAppointment[] },
+    opts: { date: string; homePrompt: boolean; generatedAt: number; expected?: string; base?: string; fixed?: RequestedAppointment[]; beforeSave: () => void },
 ): Promise<DailySchedule | null> {
     // 与主链路对齐：只读完整正文，剥掉内嵌思考，
     // extractJson 负责去围栏 / 从 prose 里抽 {...} / 修截断 + 尾逗号等多重兜底。
@@ -460,6 +487,8 @@ export async function landDailyScheduleResponse(
     if (opts.homePrompt && !hasHomeSchedulePositions(schedule,char)) return null;
     if (await getVoyageDailySchedule(char.id)) return null;
     const {submitScheduleHomeVisits}=await import('./homeVisits');
+    if (opts.base !== undefined && scheduleRevision(await getDailyScheduleForChar(char)) !== opts.base) throw new ScheduleChangedError();
+    opts.beforeSave();
     await submitScheduleHomeVisits(char,schedule.date,parsed.homeVisits,schedule,opts.expected);
     // 以落库时继承的头图为准，避免生成期间的换图或清理被旧值覆盖。
     schedule.coverImage = (await DB.getDailySchedule(char.id, schedule.date))?.coverImage;
@@ -467,51 +496,129 @@ export async function landDailyScheduleResponse(
     return overlayContractSlots(schedule, currentFixed);
 }
 
+/** 请求失败、停止、回复不完整都抛出，原日程不动。 */
 async function runDailyScheduleRequestLocally(
     char: CharacterProfile,
     apiConfig: ApiConfig,
     request: DailyScheduleRequest,
+    base: string,
+    signal: AbortSignal,
     expected: string,
     repair?: DailySchedule,
-): Promise<DailySchedule | null> {
-    const response = await resilientFetch(`${apiConfig.baseUrl.replace(/\/+$/, '')}/chat/completions`, {
+): Promise<DailySchedule> {
+    const data = await safeFetchJson(`${apiConfig.baseUrl.replace(/\/+$/, '')}/chat/completions`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${apiConfig.apiKey || 'sk-none'}` },
+        headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${apiConfig.apiKey}` },
         body: JSON.stringify({ model: apiConfig.model, messages: request.messages, ...request.params }),
-        __sullyMeta: request.meta,
-    } as RequestInit, { timeoutMs: 120_000, retries: 0 });
-
-    if (!response.ok) {
-        console.error('[Schedule] API error:', response.status);
-        return null;
-    }
-    const data = await safeResponseJson(response, undefined, { fixedOutputLimit: true });
+        signal,
+        __sullyFixedOutputLimit: true,
+    }, 0, 0, request.meta);
     const current = await DB.getCharacter(char.id);
-    if (!current || !isScheduleFeatureOn(current) || getScheduleDateKey(current) !== request.date
+    if (!current || !isScheduleFeatureOn(current) || currentScheduleSubject(current) !== scheduleSubject(request.date, char)
         || await getVoyageDailySchedule(char.id)) throw new ScheduleChangedError();
+    throwIfAborted(signal);
     if (repair) {
         const parsed = extractJson(extractCompleteContent(data, true));
         const rooms = getHomeScheduleRooms(current);
         if (!rooms.length) throw new ScheduleChangedError();
         const filled = fillHomePositions(repair, rooms, parsed?.positions);
-        if (!filled) return null;
+        if (!filled) throw new Error('房间位置不完整，已保留原日程。');
         await DB.saveDailySchedule(filled, repair);
-        return getDailyScheduleForChar(current);
+        return filled;
     }
-    return landDailyScheduleResponse(data, current, {
-        date: request.date, homePrompt: request.homePrompt, generatedAt: request.snapshotAt, fixed: request.fixed, expected,
+    const schedule = await landDailyScheduleResponse(data, current, {
+        expected,
+        date: request.date, homePrompt: request.homePrompt, generatedAt: request.snapshotAt, base, fixed: request.fixed, beforeSave: () => throwIfAborted(signal),
     });
+    if (!schedule) throw new Error('返回的日程不完整。原日程已保留，请重新生成。');
+    return schedule;
+}
+
+/**
+ * 只在本机生成（家园设置页这类要当场拿到结果的入口用）。失败、停止原样抛出，原日程保留。
+ * 本机已有今天的一轮在跑时等那一轮的结果，不另发请求；返回 null 表示日程功能已关闭，或云端有一份在飞（用 isScheduleGeneratingFor 分辨）。
+ * signal 由停止键中断，见 waitForRound。
+ */
+export async function generateDailyScheduleForChar(
+    char: CharacterProfile,
+    userProfile: UserProfile,
+    apiConfig: ApiConfig,
+    forceRegenerate: boolean = false,
+    signal?: AbortSignal,
+): Promise<DailySchedule | null> {
+    const running = localGenerating.get(char.id);
+    if (isScheduleFeatureOn(char) && running?.subject === currentScheduleSubject(char)) {
+        return waitForRound(char, running, signal);
+    }
+    return requestDailySchedule(char, userProfile, apiConfig, forceRegenerate, 'home', signal);
 }
 
 // ─── 聊天里的生成：按角色的闸门、失败退避、能交云端就交云端 ───
 
 /**
- * 本机正在生成日程的角色。按角色分开记：聊天组件切角色时是复用的，一个共用标记会让第二个角色直接被跳过。
+ * 本机正在生成日程的角色和那一轮。按角色分开记：聊天组件切角色时是复用的，一个共用标记会让第二个角色直接被跳过。
  * 云端在飞的那份不在这里，看代跑登记表。
  */
-const localGenerating = new Set<string>();
+interface ScheduleRound {
+    subject: string; result: Promise<DailySchedule | null>; waiting: number; shownBy: number; signal: AbortSignal; abandon: () => void;
+    /** 没有人在原处等的那一轮（自动生成）怎么停，见 scheduleStopper。 */
+    stop?: () => void;
+}
+const localGenerating = new Map<string, ScheduleRound>();
 const gateListeners = new Set<() => void>();
 const notifyGate = () => { for (const cb of gateListeners) cb(); };
+
+/** 开始生成今天这份。还没结束的旧日期、旧风格那份用不上了（落地时会被丢弃），本机和云端的一起停掉。 */
+function startRound(charId: string, subject: string, work: (signal: AbortSignal) => Promise<DailySchedule | null>, stop?: () => void): ScheduleRound {
+    localGenerating.get(charId)?.abandon();
+    for (const job of scheduleCloudJobs(charId)) if (job.subject !== subject && acceptsCloudGenResult(job)) void cancelCloudGenJob(job.jobId);
+    const finish = startContractActivity('正在生成角色日程', scheduleActivityKey(charId));
+    const controller = new AbortController();
+    const release = () => {
+        finish();
+        if (localGenerating.get(charId) !== round) return;
+        localGenerating.delete(charId);
+        notifyGate();
+    };
+    const round: ScheduleRound = {
+        subject,
+        result: work(controller.signal).finally(release),
+        waiting: 0,
+        shownBy: 0,
+        signal: controller.signal,
+        abandon: () => { controller.abort(); release(); },
+        stop,
+    };
+    localGenerating.set(charId, round);
+    notifyGate();
+    return round;
+}
+
+/**
+ * 等一轮的结果。同一轮可能有几处在等：停止的那一处立即离开，全都离开了才中断请求。
+ * signal 只由停止键中断，所以离开就记下「今天停止过」。被今天的、新风格的那份取代走 abandon，不记。
+ */
+async function waitForRound(char: CharacterProfile, round: ScheduleRound, signal?: AbortSignal): Promise<DailySchedule | null> {
+    round.waiting++;
+    if (!signal) return round.result;
+    // 用户发起的那一处会在原处写明失败，这一轮的请求跟着标上；只剩自动生成在等时撤掉，失败照常进「查看报错」
+    const shown = isShownInPlace({ signal });
+    if (shown && ++round.shownBy === 1) markSignalShownInPlace(round.signal);
+    relayLlmRetryNotice(round.signal, signal);
+    let leave!: () => void;
+    const left = new Promise<never>((_, reject) => {
+        leave = () => {
+            markScheduleStoppedToday(char);
+            if (--round.waiting === 0) round.abandon();
+            else if (shown && --round.shownBy === 0) markSignalShownInPlace(round.signal, false);
+            reject(signal.reason ?? new DOMException('已停止生成', 'AbortError'));
+        };
+        if (signal.aborted) leave();
+        else signal.addEventListener('abort', leave, { once: true });
+    });
+    try { return await Promise.race([round.result, left]); }
+    finally { signal.removeEventListener('abort', leave); }
+}
 
 /** 自动生成失败后，这么久之内不再自动重试（手动重新生成不受限）。一直失败时每次进聊天都重跑会每次扣费。 */
 export const SCHEDULE_RETRY_BACKOFF_MS = 30 * 60_000;
@@ -534,9 +641,25 @@ export const isScheduleRetryBackedOff = (charId: string, date: string, now: numb
         && now - (job.settledAt ?? 0) < SCHEDULE_RETRY_BACKOFF_MS;
 };
 
-/** 这个角色的日程是不是正在生成（本机在跑，或云端有一份在飞）。 */
-export const isScheduleGeneratingFor = (charId: string | null | undefined): boolean =>
-    !!charId && (localGenerating.has(charId) || getCloudGenJob(charId, 'schedule')?.status === 'running');
+/**
+ * 自动入口能不能替用户生成今天这份：开着日程、生成方式是自动、今天没有停止过、不在失败退避里。
+ * 停止和退避只有这一处判断；用户点的生成不看它。
+ */
+const canAutoGenerateSchedule = (char: CharacterProfile): boolean =>
+    isScheduleFeatureOn(char) && !isScheduleManual(char) && !isScheduleStoppedToday(char) && !isScheduleRetryBackedOff(char.id, getScheduleDateKey(char));
+
+/** 日程面板的停止键：停云端在跑的那份，或本机自动生成的那一轮。没有可停的返回 null；用户在原处等的那一轮由 generationRuns 停。 */
+export const scheduleStopper = (char: CharacterProfile): (() => void) | null => {
+    // 本机那一轮还没结束的先停它：上传途中登记已经写下，只撤登记的话这一轮要等上传返回才算完。它一停，提交口会撤掉云端那份
+    const round = localGenerating.get(char.id);
+    if (round?.stop && round.subject === currentScheduleSubject(char)) return round.stop;
+    const job = getScheduleCloudJob(char);
+    return job?.status === 'running' ? () => { markScheduleStoppedToday(char); void cancelCloudGenJob(job.jobId); } : null;
+};
+
+/** 这个角色今天的日程是不是正在生成（本机在跑，或云端有一份在飞）。 */
+export const isScheduleGeneratingFor = (char: ScheduleOwner | null | undefined): boolean =>
+    !!char && (localGenerating.get(char.id)?.subject === currentScheduleSubject(char) || getScheduleCloudJob(char)?.status === 'running');
 
 export const subscribeScheduleGenerating = (cb: () => void): (() => void) => {
     gateListeners.add(cb);
@@ -547,72 +670,87 @@ export const subscribeScheduleGenerating = (cb: () => void): (() => void) => {
 /**
  * 聊天里的自动生成、手动重新生成和换风格可交云端。家园入口在本机补位置，没有整日安排才生成。
  *
- * 返回此刻就能用的日程：已有的，或本机刚生成的。交了云端、这个角色正在生成、退避中、生成失败都返回 null；
+ * 返回此刻就能用的日程：已有的，或本机刚生成的。交了云端、上一份刚刚落地、今天这份正在生成、这次不该自动生成都返回 null；
  * 云端那份落地后由 SCHEDULE_LANDED_EVENT 通知界面（见 utils/cloudGen/landers/schedule.ts）。
+ * 本机生成失败：手动（force）原样抛出，由界面写明原因；自动只记日志，返回 null。两者都计入退避，停止不计。
+ * signal 由停止键中断。
  */
 export async function requestDailySchedule(
     char: CharacterProfile,
     userProfile: UserProfile,
     apiConfig: ApiConfig,
     force: boolean = false,
-    entry: 'chat' | 'home' = 'chat',
+    signalOrHome?: AbortSignal | 'home',
+    homeSignal?: AbortSignal,
 ): Promise<DailySchedule | null> {
+    const entry = signalOrHome === 'home' ? 'home' : 'chat';
+    const signal = signalOrHome === 'home' ? homeSignal : signalOrHome;
     if (!isScheduleFeatureOn(char)) return getVoyageDailySchedule(char.id);
     const date = getScheduleDateKey(char);
     const existing = await getDailyScheduleForChar(char);
     if (existing?.voyage || !force && existing?.generatedAt) return existing;
-    if (!force && isScheduleRetryBackedOff(char.id, date)) return null;
-    const base = existing?.generatedAt ? stripContractSlots(existing) : null;
-    const repair = entry === 'home' && base ? base : undefined;
+    if (!force && !canAutoGenerateSchedule(char)) return null;
+    const original = existing?.generatedAt ? stripContractSlots(existing) : null;
+    const repair = entry === 'home' && original ? original : undefined;
     if (repair && hasHomeSchedulePositions(repair,char)) return existing;
-    const snapshot = base ?? await DB.getDailySchedule(char.id, date);
-    if (!base && snapshot && getScheduleDateKey(char, new Date(snapshot.generatedAt)) === date) {
+    const snapshot = original ?? await DB.getDailySchedule(char.id, date);
+    if (!original && snapshot && getScheduleDateKey(char, new Date(snapshot.generatedAt)) === date) {
         return getDailyScheduleForChar(char);
     }
     const expected = planKey(snapshot);
-    if (isScheduleGeneratingFor(char.id)) return null;
-    const finish = startContractActivity(repair ? '正在补全日程位置' : '正在生成角色日程');
-    localGenerating.add(char.id);
-    notifyGate();
-    try {
-        const request = await buildDailyScheduleRequest(char, userProfile, repair);
-        if (request.date !== date || date !== getScheduleDateKey(char)) throw new ScheduleChangedError();
-        if (entry === 'chat') {
+    // 判断和占位之间不能有 await，否则两次同时进来会都通过。
+    if (isScheduleGeneratingFor(char)) return null;
+    throwIfAborted(signal);
+    const own = signal ? null : new AbortController();
+    const round = startRound(char.id, currentScheduleSubject(char), async roundSignal => {
+        try {
+            const base = scheduleRevision(existing);
+            const request = await buildDailyScheduleRequest(char, userProfile, repair);
+            if (request.date !== date || date !== getScheduleDateKey(char)) throw new ScheduleChangedError();
+            if (entry === 'home') {
+                throwIfAborted(roundSignal);
+                const previous = await askCloudGenSlot({ purpose: 'schedule', charId: char.id, subject: currentScheduleSubject(char) }, { signal: roundSignal });
+                if (previous) return previous.status === 'landed' ? getDailyScheduleForChar(char) : null;
+                return await runDailyScheduleRequestLocally(char, apiConfig, request, base, roundSignal, expected, repair);
+            }
             const { trySubmitCloudGeneration } = await import('./cloudGen/submit');
-            const context: ScheduleCloudContext = { date: request.date, expected, force, homePrompt: request.homePrompt, ...(request.fixed ? { fixed: request.fixed } : {}) };
+            throwIfAborted(roundSignal);
+            const context: ScheduleCloudContext = { date: request.date, force, base, expected, homePrompt: request.homePrompt, ...(request.fixed ? { fixed: request.fixed } : {}) };
             const outcome = await trySubmitCloudGeneration({
                 purpose: 'schedule',
                 char: { id: char.id, name: char.name },
+                subject: scheduleSubject(request.date, char),
                 messages: request.messages,
                 params: request.params,
                 api: apiConfig,
                 context,
                 apiMeta: request.meta,
+                notifyCopy: { title: char.name, body: `${CLOUD_GEN_PURPOSE_META.schedule.label}已生成`, target: noticeTarget({ kind: 'schedule', charId: char.id }) },
                 snapshotAt: request.snapshotAt,
+                signal: roundSignal,
             }).catch(error => {
                 console.warn('[Schedule] 交云端出错，改在本机生成', error);
                 return null;
             });
-            if (outcome?.route === 'cloud' || outcome?.route === 'busy') return null;
+            if (outcome && outcome.route !== 'local') return null;
             // 交云端中途出错时登记可能已经写下：那份按在飞算，本机不再生成第二份。
-            if (!outcome && getCloudGenJob(char.id, 'schedule')?.status === 'running') return null;
+            if (!outcome && getScheduleCloudJob(char)?.status === 'running') return null;
+            throwIfAborted(roundSignal);
+            return await runDailyScheduleRequestLocally(char, apiConfig, request, base, roundSignal, expected);
+        } catch (error) {
+            if (!repair && !roundSignal.aborted && !(error instanceof ScheduleChangedError)) markScheduleGenerationFailed(char.id, date);
+            throw error;
         }
-        const schedule = await runDailyScheduleRequestLocally(char, apiConfig, request, expected, repair);
-        if (!schedule && !repair) markScheduleGenerationFailed(char.id, date);
-        return schedule;
-    } catch (e) {
-        if (e instanceof ScheduleChangedError) {
-            if (force) throw e;
-            return null;
-        }
-        if (!repair) markScheduleGenerationFailed(char.id, date);
-        if (force) throw e;
-        console.error('[Schedule] Generation failed:', e);
+    }, own ? () => own.abort() : undefined);
+    try {
+        return await waitForRound(char, round, signal ?? own!.signal);
+    } catch (error) {
+        if (force) throw error;
+        if (round.signal.aborted || own?.signal.aborted) return null; // 停止了，或被今天的、新风格的那份取代，不是故障
+        if (error instanceof ScheduleChangedError) { console.warn('[Schedule] 等待期间已有另一份日程，自动生成的这份不写入', { charId: char.id }); return null; }
+        if (isShownInPlace({ signal: round.signal })) logShownInPlace('[Schedule] Generation failed:', error);
+        else console.error('[Schedule] Generation failed:', error);
         return null;
-    } finally {
-        finish();
-        localGenerating.delete(char.id);
-        notifyGate();
     }
 }
 
@@ -685,7 +823,7 @@ ${chatSummary}
 
     const finish = startContractActivity('正在更新角色日程独白');
     try {
-        const response = await fetch(`${apiConfig.baseUrl.replace(/\/+$/, '')}/chat/completions`, {
+        const data = await safeFetchJson(`${apiConfig.baseUrl.replace(/\/+$/, '')}/chat/completions`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${apiConfig.apiKey || 'sk-none'}` },
             body: JSON.stringify({
@@ -694,21 +832,14 @@ ${chatSummary}
                 temperature: 0.85,
                 max_tokens: MIN_FIXED_OUTPUT_TOKENS
             }),
-            __sullyMeta: { appName: '日程系统', charId: char.id, charName: char.name, purpose: '进化意识流' },
-        } as RequestInit);
-
-        if (!response.ok) {
-            console.error('[Schedule/Evolve] API error:', response.status);
-            return null;
-        }
-
-        const data = await safeResponseJson(response, undefined, { fixedOutputLimit: true });
+            __sullyFixedOutputLimit: true,
+        }, 0, 0, { appName: '日程系统', charId: char.id, charName: char.name, purpose: '进化意识流' });
         // extractContent 已剥思维链 + trim（正文为空时返回空串，不拿思考补）；这里只再去掉外层引号包裹
         const content = extractCompleteContent(data, true).replace(/^["']|["']$/g, '').trim();
 
         if (content.length < 10) return null;
 
-        console.log(`🌊 [Schedule/Evolve] Narrative evolved for ${char.name} (${content.length} chars)`);
+        console.log(`🌊 [Schedule/Evolve] Narrative evolved (${char.id}, ${content.length} chars)`);
         return content;
     } catch (e) {
         console.error('[Schedule/Evolve] Failed:', e);

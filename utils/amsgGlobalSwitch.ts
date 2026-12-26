@@ -173,7 +173,7 @@ export async function setAmsg2GlobalEnabled(
           ok: true,
           enabled: false,
           cronPaused: false,
-          cronNotice: '本机已暂停所有云端连接；未能连上 Worker 暂停定时触发，云端已排任务可能仍会按原计划运行。',
+          cronNotice: '本机已暂停所有云端连接；无法连接 Worker 以暂停定时触发，云端已排任务可能仍会按原计划运行。',
         };
       }
     });
@@ -214,7 +214,7 @@ export async function setAmsg2GlobalEnabled(
         return {
           ok: false,
           enabled: false,
-          errorMessage: '网络波动，未能连上云端确认后台状态，主动消息 2.0 未成功开启，请稍后重试。',
+          errorMessage: '网络波动，无法连接云端确认后台状态，主动消息 2.0 未成功开启，请稍后重试。',
         };
       }
 
@@ -258,7 +258,7 @@ export async function setAmsg2GlobalEnabled(
             return {
               ok: false,
               enabled: false,
-              errorMessage: '网络波动，未能连上云端恢复后台定时触发，主动消息 2.0 未成功开启，请稍后重试。',
+              errorMessage: '网络波动，无法连接云端恢复后台定时触发，主动消息 2.0 未成功开启，请稍后重试。',
             };
           }
         }

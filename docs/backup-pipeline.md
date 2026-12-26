@@ -299,9 +299,10 @@ Blob 是否真的占内存，取决于浏览器引擎，而且两家的行为都
     - 媒体备份只带每个 App 的 `id` 和图标，恢复时补到本机已装、`id` 相同的 App 上，其余字段不动，本机没装的忽略，不新建。数据表不进媒体包。这样「文字包 + 媒体包」先后恢复时图标能补回来，恢复一个旧的媒体包也不会把 App 的代码和数据回滚。单用户媒体包用 `customAppIcons` 字段，多用户走 `spaceMediaRow` 和 `MEDIA_MERGE_STORES`。
     - 多用户格式和旧格式迁入时，这几张表除图标外原样进出，不经通用打包、恢复检查、还原和迁入改编号，写入记录的编号按上一条单独改（`userSpaceBackup.ts` 的 `OPAQUE_STORE_ASSET_FIELDS`）。图标有两个字段：显示用的 `icon`，和用户换过图标时包里原图标的留底 `packageIcon`，两个都按图标处理，媒体包里成对带着。通用打包会拆开改写像 JSON 的字符串，恢复检查会把 `{"__spaceDate": …}` 这类对象当成备份标记，App 存一条这样的数据就能让整份备份恢复失败。
     - 单用户格式登记在 `OSContext.tsx` 的 `allStores`、仅媒体清单（只有 `custom_apps`）、`backupArrayFieldByStore`、`noImageStores`（只登记数据表，包那张表要处理图标），`db.ts` 的 `importFullData`，以及 `legacyIndependentUserImport.ts` 的 `tableFields`。
-    - 授权记录（`grants`）、调模型的三个次数上限和召回记忆的每日上限（`modelLimits`）和是否全屏（`fullscreen`）是 `custom_apps` 那一行的字段，跟着包一起进出。授权里记的是角色的标识，迁入为独立用户时角色全部换新标识、这张表原样进出，所以迁入后旧授权指向的角色都不存在：它们不会指到别的角色上，按角色的接口找不到角色一律拒，应用管理把它们显示成已删除的角色、可以收回。
-    - 恢复和迁入时，`custom_apps` 的行先经 `utils/customApps/restoredApps.ts` 清洗再入库（重新校验 manifest，调模型的逐次询问回到询问，写入的「不再询问」（`writeNoAsk`）不带过来，次数上限和配额夹回范围，来源先记成未审、存着的包指纹丢掉，等拉到审核名单再按重新算的指纹核对），被丢掉的 App 的数据行一并不入库；媒体包补来的图标和原来的包图标不同时，同样丢掉指纹、记回未审（`mergeRestoredCustomAppIcon`，两条恢复路径共用）；原因见 [`custom-apps.md`](./custom-apps.md) 的「数据」。新加一条会写这张表的恢复路径也要过它。
+    - 授权记录（`grants`）、用户给 App 填的联网密钥（`secretValues`，键是「密钥 id|主机」）、调模型的三个次数上限和召回记忆的每日上限（`modelLimits`）和是否全屏（`fullscreen`）是 `custom_apps` 那一行的字段，跟着包一起进出；联网密钥是凭据，按下文「API 密钥」处理。授权里记的是角色的标识，迁入为独立用户时角色全部换新标识、这张表原样进出，所以迁入后旧授权指向的角色都不存在：它们不会指到别的角色上，按角色的接口找不到角色一律拒，应用管理把它们显示成已删除的角色、可以收回。
+    - 恢复和迁入时，`custom_apps` 的行先经 `utils/customApps/restoredApps.ts` 清洗再入库（重新校验 manifest，调模型的逐次询问回到询问，写入的「不再询问」（`writeNoAsk`）、识图和语音合成的「不再提醒」（`mediaNoAsk`）、同意过连接的主机（`networkHosts`）不带过来，联网密钥只留登记里 id 和主机都对得上的，空着的位置也留着等填回，次数上限和配额夹回范围，来源先记成未审、存着的包指纹丢掉，等拉到审核名单再按重新算的指纹核对），被丢掉的 App 的数据行一并不入库；媒体包补来的图标和原来的包图标不同时，同样丢掉指纹、记回未审（`mergeRestoredCustomAppIcon`，两条恢复路径共用）；原因见 [`custom-apps.md`](./custom-apps.md) 的「数据」。新加一条会写这张表的恢复路径也要过它。
     - `db.customApps.test.ts`、`userSpaceBackup.test.ts`、`independentUserImport.test.ts`、`backupExportWiring.test.ts`、`utils/customApps/restoredApps.test.ts` 钉住。
+  - 手账打卡照片（`tracker_entries`）和剧场原创人物头像（`story_theater_masks`）存图片池令牌，随整合包和媒体包走。媒体包只带编号和图片，恢复时只补本机同编号记录里空着的图，不新建记录，也不覆盖后来换过的图，规则在 `utils/photoMediaRows.ts`。单用户媒体包用 `trackerPhotos`、`storyMaskAvatars` 两个字段，不用原表的字段名：旧版本遇到原字段名会整表替换。
   - 主库和协同库之外的独立库不进备份。音乐 App 的本地曲库 `sully-local-music` 放的是用户导入的音频文件，可以重新导入，放进备份会让体积膨胀几百 MB，所以单独建库、不进备份，见 [`local-music.md`](./local-music.md)。
 - **本地设置分类表**登记每一个要带走的键，或者带走规则（前缀、正则），并标出它属于哪一类：
   - 普通设置：随备份走；
@@ -312,11 +313,11 @@ Blob 是否真的占内存，取决于浏览器引擎，而且两家的行为都
   - 旅迹照片下载退避（`voyage_photo_cache_retry_v1`）只留在本机的当前用户空间，保存图片引用的摘要、失败次数和下次尝试时间。换设备会重新检查共享图片池里的实物。
   - 旅迹设备配对（`voyage_planner_pairing_v1`）保存在本机当前空间。导出和恢复均忽略此键，迁入独立用户时重新配对。
   - 悬浮球外观 `sully_navigation_ball_appearance_v1` 是按用户空间隔离的设备设置。颜色和本机图片缩略图不进本地设置镜像、文字包、媒体包、整合包或云备份。恢复保留本机外观，迁入独立用户使用默认外观。开关、位置和槽位的备份规则保持原样。
-  - 这次改造新增的本机状态键 `sullyos_notice_restore_damaged_assets_v1`（恢复时跳过的坏图清单，重启后提示一次就清掉）属于设备状态。
+  - 这次改造新增的本机状态键 `sullyos_notice_restore_damaged_assets_v1`（恢复时跳过的坏图清单，和因为应用版本过旧没有恢复的自定义 App 名字，重启后提示一次就清掉）属于设备状态。
   - 导出中断留痕 `sullyos_notice_export_progress_v1`（见第四期）属于设备状态：它描述的是这台设备上一次没走完的导出。
   - 主动消息 2.0 救援模式警告的本机副本 `amsg2_rescue_alert_v1`（Worker 报过的救援留痕和已确认记录，见 `utils/amsgRescueAlert.ts`）属于设备状态：恢复到新设备后，新设备会自己去问 Worker；跟着备份走反而会把旧设备的「已确认」带过去，让新设备少弹一次警告。
   - 主动消息任务行的写入留底 `sullyos_notice_amsg_task_refresh_v1`（上次写成功的内容和云端更新时刻，不含 API Key，见 `utils/amsgTaskRefreshMarks.ts`）属于设备状态：它只说明这台设备写过什么，没有它只是启动时多写一遍任务行。`sullyos_notice_` 前缀让各用户空间共用，多用户导出由 `privateLocalExcluded` 排除，`userSpaceExportStreaming.test.ts` 钉住。
-  - 云端生成的在飞登记表 `amsg2_cloud_gen_jobs_v1` 和已落地底账 `amsg2_cloud_gen_done_v1`（见 `utils/cloudGen/registry.ts`）属于设备状态：它们描述的是这台设备交出去、还没收尾的任务，恢复到新设备上只会挡住新任务或让结果对不上号。现在由 `userSpaceBackup.ts` 的 `privateLocalExcluded` 排除，`userSpaceExportStreaming.test.ts` 钉住。
+  - 云端生成的登记表 `amsg2_cloud_gen_jobs_v1`（见 `utils/cloudGen/registry.ts`）属于设备状态：它描述的是这台设备交出去的任务，恢复到新设备上只会挡住新任务或让结果对不上号。已收到、还没处理完的结果 `amsg2_cloud_gen_pending_v1:<用途>:<角色 id>`（还没看的梦、还没入库的记忆提取正文、还没落库的事件压缩和认知消化结果、`memory-compress-queue` 和 `memory-plate-queue` 两格排队的事件盒与门牌整理，见 `utils/cloudGen/pending.ts`）和「本功能不再提醒」的偏好 `amsg2_cloud_gen_hint_off_v1` 同样算设备状态；没入库的提取丢了，恢复后会从备份里的水位线重新提取；没落库的压缩和消化丢了，盒子和记忆还是原样，下次再整理。现在由 `userSpaceBackup.ts` 的 `privateLocalExcluded` 排除，也不随迁入独立用户带走（登记里是原角色的任务编号，带过去之后删新角色会撤掉原角色的任务）；`mp_plateJob` 开头的键是老用户本机可能还留着的门牌记号，没有代码读写，同样排除；键名由 `cloudGen/types.ts` 的 `isCloudGenStorageKey` 统一认，`userSpaceExportStreaming.test.ts` 钉住。
   - 上岸计划的独立备份由 `utils/jobTransfer.ts` 按条目打包和读取。恢复暂存于 `job_profile` 的 `restore-job/` 编号下，按校验值复用，在同一事务发布独立归档。收件原件保存在 `evidence/`，归档负编号不指向本机消息。原图复用图片池，`job_profile` 登记入引用扫描。转交用的整理包没有这些原件。
   - 上岸计划的分批整理进度 `sully_job_queue/` 只保留在原设备。收件记录与来源仍进备份，包括文件随机编号、段号、页处理结果和确认过的正文，原图依照消息媒体范围。扫描页临时画布、文件对象、未确认的识别草稿不入库。恢复不会重新发起模型请求，迁入独立用户关闭自动整理。
   - 本机生成的在飞标记 `sullyos_notice_local_gen_inflight_v1`（页面进后台时还没回来的本机模型请求的用途，下次启动补报使用统计后清掉，见 `utils/localGenInterruption.ts`）属于设备状态：它只对这台设备上一次页面生命有意义。`sullyos_notice_` 前缀让它成为各用户空间共用的键，重开后进哪个空间都读得到、不随迁入独立用户带走；多用户导出由 `privateLocalExcluded` 排除，单用户导出本来就只带白名单。`localGenInterruption.test.ts` 钉住这三点。
@@ -326,12 +327,15 @@ Blob 是否真的占内存，取决于浏览器引擎，而且两家的行为都
   - 「减弱模糊」开关 `sullyos_reduced_blur_v1`（见 `utils/blurPolicy.ts`）属于设备状态：它是针对这台设备性能做的选择，各用户空间共用，但恢复到另一台设备时不带过去。`blurPolicy.test.ts` 钉住这两点。
   - canary 通道系列状态键（`sullyos_release_channel`、`sullyos_channel_arrival` 及 `sullyos_canary_*`，见 `utils/releaseChannel.ts` 的 `isCanaryDeviceStorageKey`）属于设备状态：各用户空间共用，但不进备份、恢复时也不改写当前设备的通道选择。备份包头用 `releaseChannel` / `canaryOnly` 记录来源通道，正式版恢复时在写库前执行二次确认或破坏性改动拦截（`utils/backupImportPolicy.ts`），由 `canaryBackupGate.test.ts` 钉住。
   - 记忆向量开机扫描的完成记录 `mp_vector_compact_scan_v1`（见 `utils/memoryPalace/db.ts`）属于设备状态：它只说明这台设备上这个用户空间的向量表近期完整扫过一遍。恢复或导入开始写库时所有空间的记录一并作废，7 天后也会自动过期。`vectorCompactScan.test.ts` 钉住。
+  - 今天停止过日程生成的角色 `schedule_generation_stopped_v1`（见 `utils/scheduleFeature.ts` 和 [`character-timezone.md`](./character-timezone.md#什么时候自动生成)）属于设备状态：它记的是在这台设备上点过停止，过一天就作废。按用户空间各存一份，多用户导出由 `privateLocalExcluded` 排除，也不随迁入独立用户带走。`scheduleModePanel.test.ts` 钉住。生成方式本身（`scheduleGenerationMode`）在角色上，照常随备份、角色卡和迁入走。
   - 应用内锁当前的锁 `os_app_locks_v1`（见 [`app-lock.md`](./app-lock.md)）属于设备状态：锁最长 24 小时，恢复到别的设备或别的时刻都没有意义。多用户导出由 `privateLocalExcluded` 排除，恢复时也不改写本机正在生效的锁；单用户导出本来就只带白名单。同一功能的可锁名单 `os_app_lock_settings_v1` 是普通设置，多用户备份默认带上，单用户备份走 `appLockSettings` 字段。`appLockBackup.test.ts` 钉住。
   - 自定义 App 的「运行中」标记 `sullyos_notice_custom_app_running_v1`（见 `utils/customApps/running.ts` 和 [`custom-apps.md`](./custom-apps.md)）属于设备状态：它记的是这台设备上次有没有正常退出。`sullyos_notice_` 前缀让各用户空间共用、不随迁入独立用户带走，多用户导出由 `privateLocalExcluded` 排除。`utils/customApps/running.test.ts` 钉住。
+  - 系统样式的本机状态 `sullyos_system_style_state_v1`（见 `utils/systemStyleState.ts` 和 [`system-style.md`](./system-style.md)）属于设备状态：它记的是这台设备上保存后还没点「保留」的那一次，别的设备没有对应的操作可以退回。每个用户空间各一份，多用户导出由 `privateLocalExcluded` 排除（写字面量），`systemStyleState.test.ts` 钉住。样式本身在主题的 `systemCustomCss` 里，照常备份。
   - iOS 自动备份的设置和状态 `sullyos_auto_backup_v1`（见 [`auto-backup.md`](./auto-backup.md)）属于设备状态：各用户空间共用，多用户导出由 `privateLocalExcluded` 排除；它记的是这台设备文件夹里的备份，带到别的设备上对不上。`autoBackupState.test.ts` 钉住。
   - 自定义 App 调模型的每日计数 `sullyos_notice_custom_app_model_usage_v1`（见 `utils/customApps/modelUsage.ts`）属于设备状态：它记的是这台设备今天每个 App 调了几次，换一天作废，带到别的设备上没有意义。前缀和排除方式同上，`utils/customApps/modelUsage.test.ts` 钉住。
   - 自定义 App 本机存的审核名单 `sullyos_notice_custom_app_review_list_v1` 和撤销提示上确认过的指纹 `sullyos_notice_custom_app_revoke_ack_v1`（见 `utils/customApps/reviewList.ts` 和 [`custom-apps.md`](./custom-apps.md) 的「审核」）属于设备状态：名单下次拉取就有；确认过的撤销恢复到别的设备后再弹一次可以接受。前缀和排除方式同上，`privateLocalExcluded` 里写的是字面量（不为两个键名把带着 iOS 包判断的模块牵进备份模块），`utils/customApps/reviewList.test.ts` 核对两边一致。
-  - 自定义 App「浏览 App」本机存的目录 `sullyos_notice_custom_app_catalog_v1`（见 `utils/customApps/catalog.ts`）属于设备状态：断网时让浏览页有东西可看，下次拉取就有。前缀和排除方式同上（`privateLocalExcluded` 里写字面量），`utils/customApps/catalog.test.ts` 核对。
+  - 应用市场本机存的目录 `sullyos_notice_custom_app_catalog_v1`（见 `utils/customApps/catalog.ts`）属于设备状态：断网时让应用市场有东西可看，下次拉取就有。前缀和排除方式同上（`privateLocalExcluded` 里写字面量），`utils/customApps/catalog.test.ts` 核对。
+  - 应用内送审的登录凭证 `sullyos_notice_custom_app_submit_session_v1`（见 `utils/customApps/submit.ts` 和 [`custom-apps.md`](./custom-apps.md) 的「在应用里送审」）属于设备状态：它等同密码，7 天过期，换设备重新登录即可。前缀和排除方式同上，`utils/customApps/submit.test.ts` 核对。
   - 主库打开登记 `sullyos_notice_db_known_v1` 和待提示的清空记录 `sullyos_notice_db_loss_v1`（见「主库被清空重建时的提示」）属于设备状态：它们描述的是这台设备上的库存在过没有，带到别的设备会把那边的新库误判成被清空。前缀和排除方式同上，`databaseHealth.test.ts` 钉住。
 - **单空间导出仍按清单**：只有一个用户空间时，导出走 `OSContext.tsx` 里的旧格式。表按 `allStores` 清单带；设置键按 `FullBackupData` 里一个个具名字段带，外加 `sullyos_` 开头、不在排除名单里的键。这条路径上新加的表和键不会自动进包，要同时登记进导出清单和 `db.ts` 的 `importFullData`。第三期统一导出格式后它退役，口径随之一致。
 
@@ -356,12 +360,13 @@ Blob 是否真的占内存，取决于浏览器引擎，而且两家的行为都
 | 个人云备份（GitHub / WebDAV） | 始终带：这是自己换机用的 |
 | 设置页本地导出读失败后的抢救包 | 只在原本的导出要带密钥时带。原来选媒体包时不带。抢救包均不带主动消息后端连接 |
 | 故障页抢救导出 | 始终带：本机数据库坏了时自救用，不看偏好 |
+| 年龄说明页的导出（[`age-signal.md`](./age-signal.md)） | 始终带，和故障页同一条路，页面上写明 |
 | 单项分享（角色卡、美化、世界书等） | 不经过这里，各自的导出闸照旧 |
 
 **登记表。** 哪些地方算密钥，全部登记在 `utils/backupSecrets.ts`，导出和恢复都只认这一份：
 
-- 本地设置键（`LOCAL_SECRET_KEYS`，加上按名字规律的 `*_api_config`、`*_api_key`）：要么整个值都是密钥（Brave、Firecrawl、TikHub、解析 Key、瑞幸/麦当劳 token、邮局管理 token、美化作者身份和登录会话、主动消息 2.0 待上传的凭据和凭据指纹），要么按字段名去掉其中几项（各处 API 配置和预设里以 `apiKey` 结尾的字段、实时感知的天气/热点/Notion/飞书/小红书凭据、远程向量的 anon key、云备份的密码和 GitHub token、VAPID 私钥、MCP 服务器的 token/代理 key/自定义请求头的值、音乐登录 cookie、定位的高德/Geoapify Key）。
-- 数据库表（`STORE_SECRETS`）：角色（独立对话 API、情绪 API、向量化、彼方 API）、家园世界、模拟人生、彼方设置的 `api` 行、`assets` 的 `friend_feed_api` 和 `desktop_pet_api` 行、协同工作的设置。
+- 本地设置键（`LOCAL_SECRET_KEYS`，加上按名字规律的 `*_api_config`、`*_api_key`）：要么整个值都是密钥（Brave、Firecrawl、TikHub、解析 Key、瑞幸/麦当劳 token、邮局管理 token、美化作者身份和登录会话、主动消息 2.0 待上传的凭据和凭据指纹），要么按字段名去掉其中几项（各处 API 配置和预设里以 `apiKey` 结尾的字段、实时感知的天气/热点/Notion/飞书/小红书凭据、远程向量的 anon key、云备份的密码和 GitHub token、VAPID 私钥、MCP 服务器的 token/代理 key/自定义请求头的值、自定义 App 联网代理 `sullyos_custom_app_proxy_v1` 的 `key`、音乐登录 cookie、定位的高德/Geoapify Key）。
+- 数据库表（`STORE_SECRETS`）：角色（独立对话 API、情绪 API、向量化、彼方 API）、家园世界、模拟人生、彼方设置的 `api` 行、`assets` 的 `friend_feed_api` 和 `desktop_pet_api` 行、协同工作的设置、自定义 App（`custom_apps`）的 `secretValues`。
 - 单用户格式里按字段名存的设置（`apiConfig`、`realtimeConfig`、`*Local` 等）映射回上面的本地设置键，用同一条规则。
 
 规则按「字段名路径」匹配（数组下标不算），找不到的字段不猜。不按字段名在全库里搜，是因为恢复时要按位置把本机的值填回去，猜出来的位置填不回。`backupSecrets.test.ts` 扫代码里读写本地设置的键名，名字像密钥却没登记、又不是设备状态的会挂；新加存密钥的地方要在登记表里加一行。
@@ -384,6 +389,7 @@ Blob 是否真的占内存，取决于浏览器引擎，而且两家的行为都
 - 定位设置、地图密钥、隐藏地点、角色授权和设备实时位置都不进备份，不受密钥开关影响。恢复保留本机的定位设置。字体文件随整合和媒体备份走，纯文字备份只保留字体引用。见 [定位](./user-location.md) 和 [字体库](./font-library.md)。
 - 美化作者身份没有密码就不成立，整份不带。
 - 绑定了预设的槽位里存着预设指纹（`presetFp`，由地址、密钥、模型算出的 32 位摘要，不可逆），导出时原样保留。恢复到原设备时密钥填回，指纹对得上；恢复到没有密钥的新设备时，用户在预设里重填密钥后，这些槽位不会自动跟着更新，要逐个重填或重新选预设。
+- 自定义 App 的联网代理设置 `sullyos_custom_app_proxy_v1`（`{ url, key }`）是各用户空间共用的普通设置，跟着备份走，不排除；关掉「导出文件包含 API 密钥」时只去掉 `key`，地址照带。单用户格式走 `sullyos_` 开头的键那一条，不用另外登记。
 - 没覆盖的：自定义 App 自己存的数据（`custom_app_data`，内容由 App 决定，猜不到哪些是密钥），角色安全快照库 `SullyOS_CharacterSafety`（不进普通备份）。
 
 `backupSecrets.test.ts` 钉住：两种格式关掉开关导出后整份文件里找不到登记过的密钥、其余设置照常；恢复到有密钥的设备全部保留、到空设备留空、带密钥的备份照旧覆盖、迁入为独立用户不带本机密钥。
@@ -740,7 +746,7 @@ Chromium 将部分较大的 IndexedDB 值存成外部文件；文件缺失时会
 
 - **设置页手动抢救**。普通本地导出重读后仍报上述大记录读取错误时，可以主动生成独立的抢救包。沿用当前用户或全部用户的选择，整合可读的各类数据。只取正常用户列表，故障页才额外查找遗留库。不会自动上传、更新完整备份提醒或修改原库。先核对包内报告，建议迁入独立用户检查。
 
-- **常驻逃生入口**：「暂时无法读取本地数据」故障页提供「紧急抢救导出备份」，不修改或清空本机原库，产出标准的 `sully-user-spaces` 归档包，可直接用于「导入备份」或「迁入独立用户」。
+- **常驻逃生入口**：「暂时无法读取本地数据」故障页提供「紧急抢救导出备份」，不修改或清空本机原库，产出标准的 `sully-user-spaces` 归档包，可直接用于「导入备份」或「迁入独立用户」。iOS 包的年龄说明页（[`age-signal.md`](./age-signal.md)）用同一个导出函数，此时应用同样没有挂载，数据库是正常的。
 - **两步保存交接**：抢救扫描与压缩耗时较长，完成后由用户再次点击「保存抢救备份 (.zip)」在新鲜手势下调用 `shareOrDownloadBlob`（原生壳启用 `nativeChunked` 分块写缓存并拉起系统分享），区分已分享、已下载、取消与失败。
 - **只读连接**：抢救主库、协同库和共享素材时使用不带版本号的连接，不触发旧主库迁移，不写回占位角色；临时文件写满等导出失败直接报告，不当作损坏记录静默跳过。
 - **逐键降级读取**：正常页沿用 `readStorePage` 游标；某页读取报错时自动切换为 `openKeyCursor`（仅扫描 LevelDB 键索引）配合单键独立只读事务 `get(key)`，并捕获单行内嵌二进制或共享素材读取异常，大记录读失败在独立事务重试后仍失败才允许在抢救包中跳过并报告。没有可用记录时拒绝生成误导性的空包。写盘失败、取消等不视作某一行不可读。

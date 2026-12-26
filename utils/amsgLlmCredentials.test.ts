@@ -14,7 +14,7 @@ import {
   buildCharChatCredRow,
   buildCharEmotionCredRow,
   buildCharInstantCredRow,
-  buildCharMemoryCredRow,
+  buildCharGenCredRow,
   charCredId,
   charCredIds,
   chunkCredRows,
@@ -58,11 +58,13 @@ describe('credId 起名', () => {
     expect(charCredId('c1', 'memory')).toBe('char:c1/memory');
     expect(charCredIds('c1')).toEqual([
       'char:c1/chat', 'char:c1/instant', 'char:c1/emotion', 'char:c1/memory',
-      'char:c1/gen-schedule', 'char:c1/gen-persona-sim', 'char:c1/gen-dream',
+      'char:c1/gen-schedule', 'char:c1/gen-persona-sim', 'char:c1/gen-dream', 'char:c1/gen-date', 'char:c1/gen-memory-extract', 'char:c1/gen-memory-compress', 'char:c1/gen-memory-digest', 'char:c1/gen-memory-plate',
+      'char:c1/gen-friend-feed', 'char:c1/gen-friend-reply', 'char:c1/gen-check-phone',
     ]);
     expect(parseCharCredId('char:c1/emotion')).toEqual({ charId: 'c1', purpose: 'emotion' });
     expect(parseCharCredId('char:c1/memory')).toEqual({ charId: 'c1', purpose: 'memory' });
     expect(parseCharCredId('char:c1/gen-persona-sim')).toEqual({ charId: 'c1', purpose: 'gen-persona-sim' });
+    expect(parseCharCredId('char:c1/gen-memory-extract')).toEqual({ charId: 'c1', purpose: 'gen-memory-extract' });
   });
 
   // 回归守卫：删角色时按 charCredIds 清云端凭据行。用途表漏了一档，那一行就永远留在
@@ -161,7 +163,7 @@ describe('凭据行取值', () => {
     const local = { baseUrl: 'http://localhost:11434/v1', apiKey: '', model: 'local' };
     expect(buildCharChatCredRow({ ...CHAR, dialogueApi: local }, undefined, API)).toBeNull();
     expect(buildCharEmotionCredRow(CHAR.id, local, API)).toBeNull();
-    expect(buildCharMemoryCredRow(CHAR.id, local, API)).toBeNull();
+    expect(buildCharGenCredRow(CHAR.id, 'memory-extract', local)).toBeNull();
   });
 
   it('情绪评估那行：配了副 API 用副 API，没配回落全局聊天 API', () => {
@@ -213,11 +215,11 @@ describe('指纹门控', () => {
 });
 
 describe('批量切片', () => {
-  it('按上游单批上限切开（一次 PUT 最多 100 条）', () => {
-    const rows = Array.from({ length: 205 }, (_, i) => ({
+  it('按单批上限切开（一次 PUT 最多 20 条）', () => {
+    const rows = Array.from({ length: 45 }, (_, i) => ({
       credId: `char:c${i}/chat`,
       value: { apiUrl: 'u', apiKey: 'k', primaryModel: 'm' },
     }));
-    expect(chunkCredRows(rows).map((batch) => batch.length)).toEqual([100, 100, 5]);
+    expect(chunkCredRows(rows).map((batch) => batch.length)).toEqual([20, 20, 5]);
   });
 });
