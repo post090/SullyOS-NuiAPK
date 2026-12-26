@@ -148,7 +148,7 @@ describe('小剧场断点播放', () => {
         await act(async () => root.render(React.createElement(LifeLog, {
             targetChar: character, onBack: vi.fn(), onReplay,
         })));
-        expect(host.textContent).toContain('未看完');
+        expect(host.textContent).toContain('上次看到第 2 / 3 段');
         expect(host.textContent).not.toContain(script.summary);
         await act(async () => button('继续上次').click());
         expect(onReplay).toHaveBeenLastCalledWith(log, 'resume');

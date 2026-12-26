@@ -2849,7 +2849,7 @@ const MessageItem = React.memo(({
                         onPointerDown={e => { if (!selectionMode) e.stopPropagation(); }}
                         onContextMenu={e => { if (!selectionMode) e.stopPropagation(); }}
                         style={{WebkitTouchCallout:'default'}}>
-                        {noteUrl ? '轻触查看原帖，长按复制链接' : '这张卡片缺少有效链接，可按标题搜索原帖'}
+                        {noteUrl ? (globalThis.matchMedia?.('(pointer: fine)').matches ? '查看原帖，右键此处复制链接' : '查看原帖，长按此处复制链接') : '这张卡片缺少有效链接，可按标题搜索原帖'}
                     </div>
                 </div>
             </a>

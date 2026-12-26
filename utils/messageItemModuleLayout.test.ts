@@ -66,6 +66,16 @@ describe('MessageItem module layout', () => {
         expect(markup).toContain('rel="noopener noreferrer"');
         expect(markup).toContain('长按此处复制链接');
     });
+    it('小红书卡片按鼠标操作显示链接菜单入口', () => {
+        vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(pointer: fine)' }));
+        try {
+            const markup = renderMessage({...htmlCard(),type:'xhs_card',metadata:{xhsNote:{
+                noteId:'a'.repeat(24),title:'晚饭',xsecToken:'abc+=',xsecSource:'pc_search',
+            }}} as Message);
+            expect(markup).toContain('右键此处复制链接');
+            expect(markup).not.toContain('长按此处复制链接');
+        } finally { vi.unstubAllGlobals(); }
+    });
     const moduleModes = [
         ['center', 'grouped'],
         ['center', 'every_message'],

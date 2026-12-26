@@ -92,7 +92,7 @@ describe('可逆的相对时间补注', () => {
     it('正文界面显示带来源提示的系统补注，关闭后逐字保留原文', () => {
         const memory = node('昨天休假');
         const on = renderToStaticMarkup(createElement(MemoryTimeText, { node: memory, enabled: true }));
-        expect(on).toContain('系统补注 · 参照日 2026-09-16');
+        expect(on).toContain('系统补注\u2002参照日 2026-09-16');
         expect(on).toContain('〔2026年9月15日〕');
         expect(renderToStaticMarkup(createElement(MemoryTimeText, { node: memory, enabled: false }))).toBe(memory.content);
         expect(renderToStaticMarkup(createElement(MemoryTimeText, { node: memory, enabled: false, maxLength: 2 }))).toBe('昨天...');

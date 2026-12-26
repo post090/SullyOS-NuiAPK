@@ -92,7 +92,7 @@ describe('表情面板的记录身份与图片复用', () => {
         await act(async () => clickLabel('刷新与排查全部表情包'));
         const dialog = document.querySelector<HTMLElement>('[role="dialog"]')!;
         const button = (label: string) => Array.from(dialog.querySelectorAll('button')).find(b => b.textContent === label)!;
-        expect(dialog.textContent).toContain('可用 1 张 · 可清理 2 张 · 待重试 1 张');
+        expect(dialog.textContent).toContain('可用 1 张\u2002可清理 2 张\u2002待重试 1 张');
         act(() => button('一键清理（2 张）').click());
         act(() => button('返回').click());
         expect(await DB.getEmojis()).toEqual(expect.arrayContaining(items));

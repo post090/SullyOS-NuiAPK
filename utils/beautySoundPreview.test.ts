@@ -6,7 +6,9 @@ const data=(src:string)=>({format:'sullyos-chat-decoration',version:1,name:'Soun
 describe('notification sound previews',()=>{
  it('uses a lightweight waveform without building a chat preview in cards',()=>{
   const html=renderToStaticMarkup(React.createElement(BeautyPresetPreview,{data:data('ding'),compact:true}));
-  expect(html).toContain('data-thumbnail-part="sound"');expect(html).toContain('点开试听');
+  expect(html).toContain('data-thumbnail-part="sound"');expect(html).toContain('试听提示音');
+  const silent=renderToStaticMarkup(React.createElement(BeautyPresetPreview,{data:data('none'),compact:true}));
+  expect(silent).toContain('静音');expect(silent).not.toContain('试听提示音');
   expect(html).not.toContain('data-beauty-preview-source');expect(html).not.toContain('<button');
  });
  it('offers explicit audition only for audible sound in details',()=>{

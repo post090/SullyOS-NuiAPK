@@ -167,7 +167,7 @@ it('imports files and a downloaded ZIP through the manager controls and only rep
         expect((await DB.getEmojiCategories())[0].allowedCharacterIds).toEqual(['test']);
         await click('选择角色角色私密名称');
         expect(document.querySelectorAll('.st-picker-list button')).toHaveLength(30);
-        await click('按分组筛选 · 全部角色');
+        await click('按分组筛选\u2002全部角色');
         await click('最后一个分组');
         await click('角色私密名称最后一个分组');
         expect(roleGroup.getAttribute('aria-checked')).toBe('false');
