@@ -128,6 +128,7 @@ import { allowsAutomaticVR } from '../utils/vrWorld/participation';
 import { logVRApiCall } from '../utils/vrWorld/vrApi';
 import { VR_DEFAULT_INTERVAL_MIN, getRoom } from '../utils/vrWorld/constants';
 import { WorldScheduler, toTickEntries } from '../utils/worldHome/scheduler';
+import { readAssistantMessage, readAssistantThinking, splitInlineThinking } from '../utils/assistantThinking';
 import { extractSseStreamError, isChatCompletionUrl, isSseResponseText, safeFetchJson } from '../utils/safeApi';
 import { captureApiRequestOnce, getApiCallAmbientContext, recordApiCall, setApiCallAmbientContext, updateApiRequestCaptureUsage } from '../utils/apiCallLog';
 import { beginLocalGen, endLocalGen } from '../utils/localGenInterruption';
@@ -1157,7 +1158,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           type: 'system',
           source: 'Native Runtime',
           message: `后台回复恢复：成功 ${recovered}，失败 ${failed}${running ? `，仍在运行 ${running}` : ''}`,
-          detail: '这是 APK 原生后台任务恢复摘要；不会插入聊天记录。',
+          detail: '已恢复本机后台任务，未写入聊天记录。',
         }, ...prev.slice(0, 49)]);
       })
       .catch(err => console.warn('[NativeRuntime] recover chat jobs failed:', err))
@@ -3516,28 +3517,10 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
               }, 2, 0, { appName: '消息', charId, charName: char.name, purpose: '主动消息' });
 
               // 5. Process & save response
-              let aiContent = data.choices?.[0]?.message?.content || '';
-              aiContent = await consumeFriendFeedMainReply(charId, aiContent, [], friendFeedTask?.id);
-              // 思考链抽取 — 与 useChatAI 保持一致:reasoning_content 字段 + 主 content 里的 <think>/<thinking>/<thought> 块,
-              // 拼接后挂到本回合首条 assistant 消息的 metadata.thinkingChain
-              let pendingThinkingChain: string | null = null;
-              if (payload.flags.thinkingActive) {
-                  const lastReasoning = (data?.choices?.[0]?.message?.reasoning_content || '').trim();
-                  const thinkBlocks: string[] = [];
-                  const thinkPat = /<(think|thinking|thought)>([\s\S]*?)<\/\1>/gi;
-                  let tm: RegExpExecArray | null;
-                  while ((tm = thinkPat.exec(aiContent)) !== null) {
-                      const t = tm[2].trim();
-                      if (t) thinkBlocks.push(t);
-                  }
-                  if (!/<\/(?:think|thinking|thought)>/i.test(aiContent)) {
-                      const openOnly = aiContent.match(/<(?:think|thinking|thought)>([\s\S]*$)/i);
-                      if (openOnly && openOnly[1].trim()) thinkBlocks.push(openOnly[1].trim());
-                  }
-                  const chain = [lastReasoning, ...thinkBlocks].filter(s => !!s).join('\n\n').trim();
-                  if (chain) pendingThinkingChain = chain;
-              }
-              aiContent = aiContent.replace(/<think>[\s\S]*?<\/think>/gi, '').replace(/<think>[\s\S]*$/gi, '');
+              const assistant = data.choices?.[0]?.message;
+              const visible = splitInlineThinking(readAssistantMessage(assistant).content).content;
+              let pendingThinkingChain = payload.flags.thinkingActive ? readAssistantThinking(assistant) : null;
+              let aiContent = await consumeFriendFeedMainReply(charId, visible, [], friendFeedTask?.id);
               aiContent = aiContent.replace(/\[\d{4}[-/年]\d{1,2}[-/月]\d{1,2}.*?\]/g, '');
               aiContent = aiContent.replace(/^[\w一-龥]+:\s*/, '');
               aiContent = aiContent.replace(/\s*\[(?:聊天|通话|约会)\]\s*/g, '\n').trim();

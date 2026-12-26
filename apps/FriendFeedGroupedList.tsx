@@ -40,9 +40,9 @@ export function FriendFeedGroupedList<T extends DirectoryItem>({items, groups = 
         <div className="ff-directory-filters">
             <input type="search" aria-label={searchLabel} placeholder={searchLabel} value={query} disabled={disabled} onChange={e=>update({query:e.target.value,page:0})}/>
             {showGroups&&<select aria-label={`${label}分组`} value={activeGroup} disabled={disabled} onChange={e=>update({group:e.target.value,page:0})}>
-                <option value={ALL}>全部分组 · {items.length}</option>
-                {orderedGroups.map(g=><option key={g.id} value={g.id}>{g.name} · {counts.get(g.id)??0}</option>)}
-                <option value={UNGROUPED}>未分组 · {counts.get(UNGROUPED)??0}</option>
+                <option value={ALL}>全部分组&ensp;{items.length}</option>
+                {orderedGroups.map(g=><option key={g.id} value={g.id}>{g.name}&ensp;{counts.get(g.id)??0}</option>)}
+                <option value={UNGROUPED}>未分组&ensp;{counts.get(UNGROUPED)??0}</option>
             </select>}
         </div>
         {!filtered.length&&<p className="ff-directory-empty">没有匹配的结果</p>}

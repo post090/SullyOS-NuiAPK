@@ -32,6 +32,8 @@ import DialogueApiStatus from '../components/settings/DialogueApiStatus';
 import ModelPicker from '../components/settings/ModelPicker';
 
 import { useFirstUseGuideStep } from '../utils/firstUseGuide';
+import SearchField from '../components/os/SearchField';
+import { matchesSearch } from '../utils/textSearch';
 import React, { useState, useRef, useEffect, useMemo, useCallback, useSyncExternalStore } from 'react';
 import { useOS } from '../context/OSContext';
 import { useOSStatus } from '../context/osStatus';
@@ -1016,7 +1018,7 @@ const Settings: React.FC = () => {
       } else if (res.deadSubscription) {
           trackEvent('发送测试推送（主动消息加速）', { result: 'dead_subscription' });
           trackEvent('发一条测试推送', { result: 'dead-subscription' });
-          setPpStatus('订阅已被浏览器吊销（zombie endpoint）。请点下方"重置订阅"重建一次再测。');
+          setPpStatus('订阅已失效，请重置订阅后再测试。');
       } else {
           trackEvent('发送测试推送（主动消息加速）', { result: 'fail' });
           trackEvent('发一条测试推送', { result: 'failed' });
@@ -2711,7 +2713,7 @@ const Settings: React.FC = () => {
                         <div className="flex items-center justify-between">
                             <div>
                                 <span className="text-[11px] font-bold text-slate-600">自动备份（全量）</span>
-                                <p className="text-[9px] text-slate-400 mt-0.5">错过的备份会在下次打开时补上</p>
+                                <p className="text-[11px] text-slate-500 mt-0.5">错过的备份会在下次打开时补上</p>
                             </div>
                             <Switch size="sm" aria-label="自动全量备份" checked={!!cloudBackupConfig.autoBackupEnabled}
                                 onChange={autoBackupEnabled => saveBackupPreferences({ autoBackupEnabled })} />
@@ -2719,7 +2721,7 @@ const Settings: React.FC = () => {
                         {cloudBackupConfig.autoBackupEnabled && (
                             <div>
                                 <div className="flex items-center justify-between mb-1">
-                                    <span className="text-[10px] text-slate-400">备份间隔</span>
+                                    <span className="text-[10px] text-slate-500">备份间隔</span>
                                     <span className="text-[10px] font-mono font-bold text-primary">{autoBackupLabel(cloudBackupConfig.autoBackupIntervalHours || 24)}</span>
                                 </div>
                                 <input
@@ -2731,7 +2733,7 @@ const Settings: React.FC = () => {
                                     onChange={e => saveBackupPreferences({ autoBackupIntervalHours: AUTO_BACKUP_STEPS[parseInt(e.target.value, 10)] })}
                                     className="w-full h-2 bg-primary/10 rounded-full appearance-none accent-primary"
                                 />
-                                <div className="flex justify-between text-[8px] text-slate-300 px-0.5">
+                                <div className="flex justify-between text-[11px] text-slate-500 px-0.5">
                                     {AUTO_BACKUP_STEPS.map(h => <span key={h}>{autoBackupLabel(h).replace(' ', '')}</span>)}
                                 </div>
                             </div>
@@ -2924,7 +2926,7 @@ const Settings: React.FC = () => {
                     <div className="flex items-center justify-between gap-3">
                         <div>
                             <div className="text-xs font-bold text-slate-600">让角色真的听见</div>
-                            <p className="text-[10px] text-slate-400 mt-1 leading-relaxed">
+                            <p className="text-[10px] text-slate-500 mt-1 leading-relaxed">
                                 需要能收音频输入的模型（如 Gemini 2.5、GPT-4o Audio、Qwen-Omni）。
                             </p>
                         </div>
@@ -2932,7 +2934,7 @@ const Settings: React.FC = () => {
                     </div>
                 </div>
 
-                <p className="text-[10px] text-slate-400 leading-relaxed px-1">
+                <p className="text-[10px] text-slate-500 leading-relaxed px-1">
                     开启后：第一次和角色「一起听」某首歌、或角色自己挑歌来听时，会带着角色人设单独听一遍整首歌（附歌词），写成听歌日记存进音乐 App，下一轮聊天再告诉主模型；单聊里发的本地音频会先识别成
                     <span className="font-semibold text-primary"> [音频：听到的内容] </span>
                     再交给主 API。同一首歌、同一条音频只听一次。
@@ -2963,7 +2965,7 @@ const Settings: React.FC = () => {
                             <option key={option.value} value={option.value}>{option.label}</option>
                         ))}
                     </select>
-                    <p className="text-[9px] text-slate-300 px-1 leading-relaxed">音质越高越费流量和 token。网易云 VIP 歌没登录会员 cookie 时只能拿到约 45 秒试听；本地写的歌不受这个选项影响。</p>
+                    <p className="text-[11px] text-slate-500 px-1 leading-relaxed">音质越高越费流量和 token。网易云 VIP 歌没登录会员 cookie 时只能拿到约 45 秒试听；本地写的歌不受这个选项影响。</p>
                 </div>
 
                 <div className="grid grid-cols-2 gap-2">
@@ -2987,7 +2989,7 @@ const Settings: React.FC = () => {
                 {audioStatusMsg && (
                     <div className="text-[11px] text-center text-primary bg-primary/10 px-3 py-2 rounded-xl">{audioStatusMsg}</div>
                 )}
-                <p className="text-[9px] text-slate-300 px-1">测试会发送一段 0.6 秒的 440Hz 提示音，确认该模型真的能收音频。</p>
+                <p className="text-[11px] text-slate-500 px-1">测试会发送一段 0.6 秒的 440Hz 提示音，确认该模型真的能收音频。</p>
                 {audioTestResult && (
                     <div className={`text-xs px-3 py-2 rounded-xl leading-relaxed ${
                         audioTestResult.startsWith('✅') ? 'bg-emerald-50 text-emerald-700' : 'bg-red-50 text-red-600'
@@ -3014,7 +3016,7 @@ const Settings: React.FC = () => {
                         <option value="high">高清（最长边 1600 像素）</option>
                         <option value="compressed">省流（最长边 600 像素）</option>
                     </select>
-                    <p className="text-[10px] text-slate-400 leading-relaxed">
+                    <p className="text-[10px] text-slate-500 leading-relaxed">
                         选择后立即保存，私聊和群聊共用，未接入独立识图 API 时也生效。原图保留文件画质与格式；高清和省流会缩图并转成 JPEG，GIF 保留动画。
                         只影响之后发送的图片，已压缩的旧图需要重新发送。原图会占用更多存储和上传流量，仍受模型的图片大小限制。
                     </p>
@@ -3114,7 +3116,7 @@ const Settings: React.FC = () => {
                     <button type="button" onClick={() => setExpandedOtherCard(v => v === 'tts' ? null : 'tts')} className="w-full flex items-center justify-between px-4 py-3 text-left">
                         <span>
                             <span className="text-xs font-bold text-slate-700 block">语音合成（TTS）</span>
-                            <span className="text-[11px] text-slate-400 mt-0.5 block">
+                            <span className="text-[11px] text-slate-500 mt-0.5 block">
                                 当前引擎：{localTtsProvider === 'fishaudio' ? '鱼声 Fish' : localTtsProvider === 'elevenlabs' ? 'ElevenLabs' : 'MiniMax'}
                                 {localTtsProvider === 'fishaudio' ? (localFishKey ? ' · Key 已配' : ' · 未配 Key') : localTtsProvider === 'elevenlabs' ? (localElevenLabsKey ? ' · Key 已配' : ' · 未配 Key') : (localMiniMaxKey ? ' · 独立 Key 已配' : ' · 沿用主 Key')}
                             </span>
@@ -3131,7 +3133,7 @@ const Settings: React.FC = () => {
                                     </button>
                                 ))}
                             </div>
-                            <p className="text-[10px] text-slate-400 pl-0.5">切换立即生效；各家的 Key / 模型在下方「详细配置」里填。</p>
+                            <p className="text-[10px] text-slate-500 pl-0.5">切换立即生效；各家的 Key / 模型在下方「详细配置」里填。</p>
                         </div>
                     )}
                 </div>
@@ -3141,7 +3143,7 @@ const Settings: React.FC = () => {
                     <button type="button" onClick={() => setExpandedOtherCard(v => v === 'stt' ? null : 'stt')} className="w-full flex items-center justify-between px-4 py-3 text-left">
                         <span>
                             <span className="text-xs font-bold text-slate-700 block">语音输入（STT）</span>
-                            <span className="text-[11px] text-slate-400 mt-0.5 block">
+                            <span className="text-[11px] text-slate-500 mt-0.5 block">
                                 {localSttCloudMode === 'cloud'
                                     ? `云端识别 · ${localSttModel.trim() || 'FunAudioLLM/SenseVoiceSmall'}${localSttKey ? '' : ' · 未配 Key'}`
                                     : '系统识别（国产 ROM 上可能不稳）'}
@@ -3164,21 +3166,21 @@ const Settings: React.FC = () => {
                             {localSttCloudMode === 'cloud' && (
                                 <>
                                     <div>
-                                        <label className="text-[9px] font-bold text-slate-400 uppercase tracking-widest pl-1 mb-1 block">API Key（硅基流动只需填这个）</label>
+                                        <label className="text-[11px] font-bold text-slate-500 uppercase tracking-widest pl-1 mb-1 block">API Key（硅基流动只需填这个）</label>
                                         <input type="text" spellCheck={false} value={localSttKey} onChange={(e) => setLocalSttKey(e.target.value)} placeholder="sk-… 填了就能用" className="w-full bg-white/50 border border-slate-200/60 rounded-xl px-4 py-2.5 text-sm font-mono focus:bg-white transition-all" />
-                                        <p className="text-[10px] text-slate-400 mt-1 pl-1">🆓 用硅基流动就只填这一个 Key，<b>站点和模型都不用管</b>（默认走 SenseVoice 免费版）。用别的服务再在下面选站/改模型。</p>
+                                        <p className="text-[10px] text-slate-500 mt-1 pl-1">🆓 用硅基流动就只填这一个 Key，<b>站点和模型都不用管</b>（默认走 SenseVoice 免费版）。用别的服务再在下面选站/改模型。</p>
                                     </div>
                                     <div>
-                                        <label className="text-[9px] font-bold text-slate-400 uppercase tracking-widest pl-1 mb-1 block">API 站（选了自动填 URL+Key）</label>
+                                        <label className="text-[11px] font-bold text-slate-500 uppercase tracking-widest pl-1 mb-1 block">API 站（选了自动填 URL+Key）</label>
                                         <GlassSelect compact
                                             value={stations.find(s => s.key === stationKey(localSttBaseUrl, localSttKey))?.key || ''}
                                             placeholder={localSttKey ? '手填配置（详细配置可改）' : '— 选择站点 —'}
                                             options={stations.map(s => ({ value: s.key, label: s.name, sub: s.baseUrl }))}
                                             onChange={(v) => { const st = stations.find(s => s.key === v); if (st) { setLocalSttBaseUrl(st.baseUrl); setLocalSttKey(st.apiKey); } }} />
-                                        <p className="text-[10px] text-slate-400 mt-1 pl-1">站要支持 /audio/transcriptions（如硅基流动）；也可在「详细配置」手填。</p>
+                                        <p className="text-[10px] text-slate-500 mt-1 pl-1">站要支持 /audio/transcriptions（如硅基流动）；也可在「详细配置」手填。</p>
                                     </div>
                                     <div>
-                                        <label className="text-[9px] font-bold text-slate-400 uppercase tracking-widest pl-1 mb-1 block">模型</label>
+                                        <label className="text-[11px] font-bold text-slate-500 uppercase tracking-widest pl-1 mb-1 block">模型</label>
                                         <GlassSelect compact
                                             value={sttModelCustom ? '__custom__' : (['FunAudioLLM/SenseVoiceSmall', 'whisper-large-v3'].includes(localSttModel.trim()) ? localSttModel.trim() : (localSttModel.trim() ? '__custom__' : 'FunAudioLLM/SenseVoiceSmall'))}
                                             options={[
@@ -3191,7 +3193,7 @@ const Settings: React.FC = () => {
                                     {(sttModelCustom || (!!localSttModel.trim() && !['FunAudioLLM/SenseVoiceSmall', 'whisper-large-v3'].includes(localSttModel.trim()))) && (
                                         <input type="text" spellCheck={false} value={localSttModel} onChange={(e) => setLocalSttModel(e.target.value)} placeholder="自定义模型 id" className="w-full bg-white/50 border border-slate-200/60 rounded-xl px-4 py-2.5 text-sm font-mono focus:bg-white transition-all" />
                                     )}
-                                    <p className="text-[10px] text-slate-400 pl-0.5">改完点底部「保存语音与写歌」。</p>
+                                    <p className="text-[10px] text-slate-500 pl-0.5">改完点底部「保存语音与写歌」。</p>
                                 </>
                             )}
                         </div>
@@ -3203,7 +3205,7 @@ const Settings: React.FC = () => {
                     <button type="button" onClick={() => setExpandedOtherCard(v => v === 'minimax' ? null : 'minimax')} className="w-full flex items-center justify-between px-4 py-3 text-left">
                         <span>
                             <span className="text-xs font-bold text-slate-700 block">MiniMax 账号</span>
-                            <span className="text-[11px] text-slate-400 mt-0.5 block">
+                            <span className="text-[11px] text-slate-500 mt-0.5 block">
                                 {localMiniMaxRegion === 'overseas' ? '海外站' : '国服'}&ensp;{localMiniMaxKey ? '独立 Key 已配' : '沿用主 Key'}{localMiniMaxGroupId ? ' · Group ID 已填' : ''}
                             </span>
                         </span>
@@ -3221,7 +3223,7 @@ const Settings: React.FC = () => {
                             </div>
                             <input type="password" name="minimax-api-secret-quick" autoComplete="new-password" spellCheck={false} value={localMiniMaxKey} onChange={(e) => setLocalMiniMaxKey(e.target.value)} placeholder="MiniMax API Secret（留空则复用主 Key）" className="w-full bg-white/50 border border-slate-200/60 rounded-xl px-4 py-2.5 text-sm font-mono focus:bg-white transition-all" />
                             <input type="text" spellCheck={false} value={localMiniMaxGroupId} onChange={(e) => setLocalMiniMaxGroupId(e.target.value)} placeholder="Group ID（部分账号/模型需要）" className="w-full bg-white/50 border border-slate-200/60 rounded-xl px-4 py-2.5 text-sm font-mono focus:bg-white transition-all" />
-                            <p className="text-[10px] text-slate-400 pl-0.5">改完点底部「保存语音与写歌」。</p>
+                            <p className="text-[10px] text-slate-500 pl-0.5">改完点底部「保存语音与写歌」。</p>
                         </div>
                     )}
                 </div>
@@ -3232,14 +3234,14 @@ const Settings: React.FC = () => {
                     <button type="button" onClick={() => setExpandedOtherCard(v => v === 'acestep' ? null : 'acestep')} className="w-full flex items-center justify-between px-4 py-3 text-left">
                         <span>
                             <span className="text-xs font-bold text-slate-700 block">写歌（ACE-Step）</span>
-                            <span className="text-[11px] text-slate-400 mt-0.5 block">{localAceStepKey ? 'Replicate Token 已配' : '未配 Token · 可选'}</span>
+                            <span className="text-[11px] text-slate-500 mt-0.5 block">{localAceStepKey ? 'Replicate Token 已配' : '未配 Token · 可选'}</span>
                         </span>
                         <span className={`shrink-0 ml-2 text-slate-400 transition-transform ${expandedOtherCard === 'acestep' ? 'rotate-180' : ''}`}>▾</span>
                     </button>
                     {expandedOtherCard === 'acestep' && (
                         <div className="px-4 pb-3.5 space-y-2">
                             <input type="password" name="ace-step-api-token-quick" autoComplete="new-password" spellCheck={false} value={localAceStepKey} onChange={(e) => setLocalAceStepKey(e.target.value)} placeholder="r8_xxx（写歌 App 调 ACE-Step 用）" className="w-full bg-white/50 border border-slate-200/60 rounded-xl px-4 py-2.5 text-sm font-mono focus:bg-white transition-all" />
-                            <p className="text-[10px] text-slate-400 pl-0.5">怎么拿 Token 看「详细配置」里的指南；改完点底部保存。</p>
+                            <p className="text-[10px] text-slate-500 pl-0.5">怎么拿 Token 看「详细配置」里的指南；改完点底部保存。</p>
                         </div>
                     )}
                 </div>
@@ -3251,7 +3253,7 @@ const Settings: React.FC = () => {
                 className="w-full flex items-center justify-between rounded-2xl border border-slate-200/70 bg-slate-50/60 px-4 py-3 mt-3 text-left">
                 <span>
                     <span className="text-xs font-bold text-slate-600 block">详细配置（完整表单）</span>
-                    <span className="text-[11px] text-slate-400 mt-0.5 block">所有字段的原始表单——和上面的卡片是同一份数据，改哪边都一样</span>
+                    <span className="text-[11px] text-slate-500 mt-0.5 block">所有字段的原始表单——和上面的卡片是同一份数据，改哪边都一样</span>
                 </span>
                 <span className={`shrink-0 ml-2 text-slate-400 transition-transform ${showOtherDetail ? 'rotate-180' : ''}`}>▾</span>
             </button>
@@ -3454,7 +3456,7 @@ const Settings: React.FC = () => {
                 {/* 语音输入 STT —— 通话页面麦克风转文字用哪家 */}
                 <div className="group rounded-2xl border border-slate-200/70 bg-slate-50/60 p-3">
                     <label className="text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-0.5 block">语音输入（STT 语音转文字）</label>
-                    <p className="text-[11px] text-slate-400 mb-2.5">电话页面点麦克风说话时，用哪家把声音转成文字。</p>
+                    <p className="text-[11px] text-slate-500 mb-2.5">电话页面点麦克风说话时，用哪家把声音转成文字。</p>
                     <div className="flex bg-white/50 border border-slate-200/60 rounded-xl p-1 gap-1">
                         <button
                             type="button"
@@ -3471,7 +3473,7 @@ const Settings: React.FC = () => {
                             云端识别
                         </button>
                     </div>
-                    <p className="text-[11px] text-slate-400 mt-1.5 pl-1 leading-relaxed">
+                    <p className="text-[11px] text-slate-500 mt-1.5 pl-1 leading-relaxed">
                         {localSttCloudMode === 'system'
                             ? '用手机自带的语音识别，边说边出字、不用配 Key。但国产 ROM 上经常反应慢甚至没反应——遇到这种情况建议切「云端识别」。'
                             : '录完一段后上传识别（说完才出字），识别准、不看系统脸色。需要下面配一个 OpenAI 兼容的语音转写 API。'}
@@ -3485,18 +3487,18 @@ const Settings: React.FC = () => {
                                 </p>
                             </div>
                             <div>
-                                <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1.5 block pl-1">STT Base URL（可选）</label>
+                                <label className="text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-1.5 block pl-1">STT Base URL（可选）</label>
                                 <input type="text" spellCheck={false} value={localSttBaseUrl} onChange={(e) => setLocalSttBaseUrl(e.target.value)} placeholder="默认 https://api.siliconflow.cn/v1" className="w-full bg-white/50 border border-slate-200/60 rounded-xl px-4 py-2.5 text-sm font-mono focus:bg-white transition-all" />
-                                <p className="text-[11px] text-slate-400 mt-1 pl-1">任何 OpenAI 兼容的 /audio/transcriptions 接口都行（Groq / OpenAI 等，那两家需要梯子）。</p>
+                                <p className="text-[11px] text-slate-500 mt-1 pl-1">任何 OpenAI 兼容的 /audio/transcriptions 接口都行（Groq / OpenAI 等，那两家需要梯子）。</p>
                             </div>
                             <div>
-                                <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1.5 block pl-1">STT API Key</label>
+                                <label className="text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-1.5 block pl-1">STT API Key</label>
                                 <input type="password" name="stt-api-key" autoComplete="new-password" spellCheck={false} value={localSttKey} onChange={(e) => setLocalSttKey(e.target.value)} placeholder="sk-xxx（不填则云端识别不可用，自动回退系统识别）" className="w-full bg-white/50 border border-slate-200/60 rounded-xl px-4 py-2.5 text-sm font-mono focus:bg-white transition-all" />
                             </div>
                             <div>
-                                <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1.5 block pl-1">STT 模型（可选）</label>
+                                <label className="text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-1.5 block pl-1">STT 模型（可选）</label>
                                 <input type="text" spellCheck={false} value={localSttModel} onChange={(e) => setLocalSttModel(e.target.value)} placeholder="默认 FunAudioLLM/SenseVoiceSmall（硅基流动免费）" className="w-full bg-white/50 border border-slate-200/60 rounded-xl px-4 py-2.5 text-sm font-mono focus:bg-white transition-all" />
-                                <p className="text-[11px] text-slate-400 mt-1 pl-1">用其它家时改成对应模型，如 Groq 的 <span className="font-mono">whisper-large-v3</span>。改完记得点下面「保存语音与写歌」。</p>
+                                <p className="text-[11px] text-slate-500 mt-1 pl-1">用其它家时改成对应模型，如 Groq 的 <span className="font-mono">whisper-large-v3</span>。改完记得点下面「保存语音与写歌」。</p>
                             </div>
                         </div>
                     )}
@@ -3680,7 +3682,7 @@ const Settings: React.FC = () => {
             <div className="flex items-center justify-between bg-slate-50 rounded-xl px-3 py-2.5">
                 <div>
                     <p className="text-[11px] text-slate-600 font-medium">启用 Push 加速</p>
-                    <p className="text-[10px] text-slate-400">关闭则退回纯本地计时器</p>
+                    <p className="text-[10px] text-slate-500">关闭则退回纯本地计时器</p>
                 </div>
                 <Switch size="sm" checked={ppEnabled} aria-label="推送加速" disabled={ppBusy} onChange={() => {
                         if (ppBusy) return;
@@ -3763,7 +3765,7 @@ const Settings: React.FC = () => {
                         />
                         {ppDiag.endpoint && (
                             <div className="pt-2 mt-2 border-t border-slate-200">
-                                <p className="text-[10px] text-slate-400 mb-1">订阅端点（前 60 字符）</p>
+                                <p className="text-[10px] text-slate-500 mb-1">订阅端点（前 60 字符）</p>
                                 <p className={`text-[10px] font-mono break-all leading-relaxed ${ppDiag.endpointDead ? 'text-rose-600' : 'text-slate-500'}`}>{ppDiag.endpoint.slice(0, 60)}…</p>
                             </div>
                         )}
@@ -3791,7 +3793,7 @@ const Settings: React.FC = () => {
                         )}
                     </div>
                 ) : (
-                    <p className="text-[10px] text-slate-400">加载中…</p>
+                    <p className="text-[10px] text-slate-500">加载中…</p>
                 )}
 
                 {(() => {
@@ -3819,7 +3821,7 @@ const Settings: React.FC = () => {
                         </div>
                     );
                 })()}
-                <p className="text-[10px] text-slate-400 mt-2 leading-relaxed">
+                <p className="text-[10px] text-slate-500 mt-2 leading-relaxed">
                     "测试推送"会让 Worker 立刻给你这台设备发一条 push，5 秒内系统通知里出现"推送测试成功"= 链路通。
                     "重置订阅"会清掉旧订阅再建一个，适合订阅失效或换浏览器后用。
                     {ppZombieStreak >= 3 && <><br/>连续几次都没成，已切到"深度重置"——点一下做一次更彻底的清理。</>}
@@ -3851,7 +3853,7 @@ const Settings: React.FC = () => {
         {!showProxyConfig ? (
             <button
                 onClick={() => setShowProxyConfig(true)}
-                className="w-full text-center text-[11px] text-slate-400 hover:text-slate-500 py-1 transition-colors"
+                className="w-full text-center text-[11px] text-slate-500 hover:text-slate-500 py-1 transition-colors"
             >
 &ensp;自定义网络代理&ensp;
             </button>
@@ -4321,7 +4323,7 @@ const Settings: React.FC = () => {
                               }}
                               className="w-full bg-white border border-slate-200 rounded-lg px-3 py-2 text-sm font-bold text-slate-700 focus:outline-primary"
                           />
-                          <p className="text-[10px] font-mono text-slate-400 break-all">{st.baseUrl}</p>
+                          <p className="text-[10px] font-mono text-slate-500 break-all">{st.baseUrl}</p>
                           <div className="flex flex-wrap gap-1">
                               {st.models.map(m => (
                                   <span key={m.presetId} className="text-[10px] bg-white border border-slate-200 text-slate-500 px-2 py-0.5 rounded-full">{m.label}</span>
@@ -4343,18 +4345,18 @@ const Settings: React.FC = () => {
           {stationEdit && (
               <div className="space-y-3">
                   <div>
-                      <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1 block">站名</label>
+                      <label className="text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-1 block">站名</label>
                       <input aria-label="站名" value={stationEdit.name} onChange={e => setStationEdit(s => s && { ...s, name: e.target.value })} className="w-full bg-slate-100 rounded-xl px-4 py-3 text-sm focus:outline-primary" />
                   </div>
                   <div>
-                      <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1 block">URL</label>
+                      <label className="text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-1 block">URL</label>
                       <input aria-label="站点地址" value={stationEdit.baseUrl} onChange={e => setStationEdit(s => s && { ...s, baseUrl: e.target.value })} className="w-full bg-slate-100 rounded-xl px-4 py-3 text-sm font-mono focus:outline-primary" placeholder="https://..." />
                   </div>
                   <div>
-                      <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1 block">Key</label>
+                      <label className="text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-1 block">Key</label>
                       <input type="password" aria-label="站点密钥" value={stationEdit.apiKey} onChange={e => setStationEdit(s => s && { ...s, apiKey: e.target.value })} className="w-full bg-slate-100 rounded-xl px-4 py-3 text-sm font-mono focus:outline-primary" placeholder="sk-..." />
                   </div>
-                  <p className="text-[10px] text-slate-400 leading-relaxed">
+                  <p className="text-[10px] text-slate-500 leading-relaxed">
                       此站共 {stationEdit.original.models.length} 个模型预设
                   </p>
                   <button
@@ -4376,7 +4378,7 @@ const Settings: React.FC = () => {
       >
           <div className="space-y-3">
               <div>
-                  <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1 block">站名</label>
+                  <label className="text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-1 block">站名</label>
                   <input aria-label="站名" value={newStation.name} onChange={e => setNewStation(s => ({ ...s, name: e.target.value }))} className="w-full bg-slate-100 rounded-xl px-4 py-3 text-sm focus:outline-primary" autoFocus placeholder="给这个站点起个名字" />
               </div>
               <div className="api-field-row">
@@ -4385,20 +4387,20 @@ const Settings: React.FC = () => {
                     options={[{ value: 'openai', label: 'OpenAI 兼容' }, { value: 'anthropic', label: 'Anthropic 原生' }]} />
               </div>
               <div>
-                  <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1 block">URL</label>
+                  <label className="text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-1 block">URL</label>
                   <input aria-label="站点地址" value={newStation.baseUrl} onChange={e => setNewStation(s => ({ ...s, baseUrl: e.target.value }))} className="w-full bg-slate-100 rounded-xl px-4 py-3 text-sm font-mono focus:outline-primary" placeholder="https://.../v1" />
               </div>
               <div>
-                  <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1 block">Key</label>
+                  <label className="text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-1 block">Key</label>
                   <input type="password" aria-label="站点密钥" value={newStation.apiKey} onChange={e => setNewStation(s => ({ ...s, apiKey: e.target.value }))} className="w-full bg-slate-100 rounded-xl px-4 py-3 text-sm font-mono focus:outline-primary" placeholder="sk-..." />
               </div>
               <div className="grid grid-cols-2 gap-2">
                   <div>
-                      <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1 block">首个模型</label>
+                      <label className="text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-1 block">首个模型</label>
                       <input aria-label="模型名称" value={newStation.model} onChange={e => setNewStation(s => ({ ...s, model: e.target.value }))} className="w-full bg-slate-100 rounded-xl px-3 py-3 text-xs font-mono focus:outline-primary" placeholder="gpt-4o" />
                   </div>
                   <div>
-                      <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1 block">别名（选填）</label>
+                      <label className="text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-1 block">别名（选填）</label>
                       <input aria-label="模型别名" value={newStation.label} onChange={e => setNewStation(s => ({ ...s, label: e.target.value }))} className="w-full bg-slate-100 rounded-xl px-3 py-3 text-xs focus:outline-primary" placeholder="例如：4o" />
                   </div>
               </div>
@@ -4415,33 +4417,26 @@ const Settings: React.FC = () => {
           {(() => {
               const st = stations.find(s => s.key === modelManageKey);
               if (!st) return <p className="text-xs text-slate-400 text-center py-6">站点已变更，请重新选择</p>;
-              const kw = modelSearch.trim().toLowerCase();
-              const matchKw = (...strs: string[]) => kw === '' || strs.some(s => s.toLowerCase().includes(kw));
+              const matchKw = (...strs: string[]) => matchesSearch(strs.join(' '), modelSearch);
               const filteredModels = st.models.filter(m => matchKw(m.label, m.model));
               const filteredFetched = stationModelList.filter(id => matchKw(id));
               return (
                   <div className="space-y-4">
                       {/* 搜索框 —— 模型一多时好找（同时过滤已保存和拉取的列表） */}
                       {(st.models.length > 6 || stationModelList.length > 6) && (
-                          <div className="relative">
-                              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" className="w-3.5 h-3.5 text-slate-300 absolute left-3 top-1/2 -translate-y-1/2"><path fillRule="evenodd" d="M9 3.5a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11ZM2 9a7 7 0 1 1 12.452 4.391l3.328 3.329a.75.75 0 1 1-1.06 1.06l-3.329-3.328A7 7 0 0 1 2 9Z" clipRule="evenodd" /></svg>
-                              <input
-                                  value={modelSearch}
-                                  onChange={e => setModelSearch(e.target.value)}
-                                  className="w-full bg-slate-100 rounded-xl pl-8 pr-3 py-2 text-xs focus:outline-primary"
-                                  placeholder="搜索模型（id / 别名）"
-                              />
-                          </div>
+                          <SearchField value={modelSearch} onChange={setModelSearch} dismissOutside
+                              inputClassName="w-full bg-slate-100 rounded-xl py-2 text-sm focus:outline-primary"
+                              aria-label="搜索模型" placeholder="搜索模型 ID 或别名" />
                       )}
                       <div className="space-y-2">
                           {filteredModels.map(m => (
                               <div key={m.presetId} className="flex items-center bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 gap-2">
                                   <div className="flex-1 min-w-0">
                                       <p className="text-sm font-bold text-slate-600 break-all">{m.label}</p>
-                                      {m.label !== m.model && <p className="text-[10px] font-mono text-slate-400 break-all">{m.model}</p>}
+                                      {m.label !== m.model && <p className="text-[10px] font-mono text-slate-500 break-all">{m.model}</p>}
                                   </div>
                                   {m.presetId === activeModel?.presetId && (
-                                      <span className="text-[9px] bg-primary/10 text-primary px-2 py-0.5 rounded-full font-bold shrink-0">使用中</span>
+                                      <span className="text-[11px] bg-primary/10 text-primary px-2 py-0.5 rounded-full font-bold shrink-0">使用中</span>
                                   )}
                                   <button
                                       type="button"
@@ -4625,7 +4620,7 @@ const Settings: React.FC = () => {
                           <div className="border-t border-primary/25/50 pt-3 mt-2 space-y-2">
                               <div className="flex items-center justify-between">
                                   <p className="text-[11px] font-bold text-slate-700/90">RSS 订阅源</p>
-                                  <span className="text-[9px] text-slate-400">
+                                  <span className="text-[11px] text-slate-500">
                                       内置 {rtRssUrls.length}　自定义 {rtRssCustom.filter(source => source.enabled !== false).length}
                                   </span>
                               </div>

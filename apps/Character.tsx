@@ -145,11 +145,11 @@ const TierZone: React.FC<{
             <div className="flex items-center gap-1.5 mb-1.5">
                 <span className={`w-2 h-2 rounded-full ${dotClass}`} />
                 <span className="text-[10px] font-bold text-slate-600">{label}</span>
-                <span className="text-[10px] text-slate-400">({sources.length})</span>
+                <span className="text-[10px] text-slate-500">({sources.length})</span>
             </div>
             <div className="flex flex-wrap gap-1.5 min-h-[28px]">
                 {sources.length === 0 ? (
-                    <span className="text-[9px] text-slate-300 italic py-1">拖到这里</span>
+                    <span className="text-[11px] text-slate-500 italic py-1">拖到这里</span>
                 ) : (
                     sources.map(s => <FeedChip key={s.origin} source={s} tier={tierWeight} />)
                 )}
@@ -226,13 +226,13 @@ const FeedPoolEditor: React.FC<{
                         </span>
                     ))}
                     {unsubCount > 0 && (
-                        <span className="inline-flex items-center gap-1 text-[10px] text-slate-300">
+                        <span className="inline-flex items-center gap-1 text-[10px] text-slate-500">
                             <span className="w-1.5 h-1.5 rounded-full bg-slate-300" />
                             未选 {unsubCount}
                         </span>
                     )}
                     {!hasAnySub && (
-                        <span className="text-[10px] text-slate-400 italic">未选任何源 — 该角色不看热点</span>
+                        <span className="text-[10px] text-slate-500 italic">未选任何源 — 该角色不看热点</span>
                     )}
                 </div>
             ) : (
@@ -247,7 +247,7 @@ const FeedPoolEditor: React.FC<{
                     onDragEnd={(e) => { onDragEnd(e); setDraggingSource(null); }}
                     onDragCancel={() => setDraggingSource(null)}
                 >
-                    <div className="text-[10px] text-slate-400 mt-2 mb-2 leading-relaxed space-y-0.5">
+                    <div className="text-[10px] text-slate-500 mt-2 mb-2 leading-relaxed space-y-0.5">
                         <p>长按拖动源到不同档位。只有选了的源才会注入热点；全拖回未选 = 该角色不看热点。</p>
                         <p className="text-slate-400/70">
                             <span className="text-rose-400">必看</span>×4 占比最高&ensp;
@@ -1804,7 +1804,7 @@ ${isInitialGeneration ? `
                                            <div className="flex items-center justify-between gap-3">
                                                <div className="min-w-0">
                                                    <p className="text-xs font-bold text-slate-700">睡眠时间</p>
-                                                   <p className="text-[10px] text-slate-400 mt-0.5 leading-relaxed">角色的生物钟。睡着时不发主动消息（思念攒满除外）、不自主去逛彼方（需在彼方开「睡着时不去逛」）。支持跨日。</p>
+                                                   <p className="text-[10px] text-slate-500 mt-0.5 leading-relaxed">角色的生物钟。睡着时不发主动消息（思念攒满除外）、不自主去逛彼方（需在彼方开「睡着时不去逛」）。支持跨日。</p>
                                                </div>
                                                <button
                                                    onClick={() => writeSleep(!sleepOn, startMin, endMin)}
@@ -1851,7 +1851,7 @@ ${isInitialGeneration ? `
                            <div className="bg-white rounded-3xl p-4 shadow-sm border border-slate-100 space-y-4">
                                <div>
                                    <label className="text-[10px] font-bold text-emerald-500 uppercase tracking-widest block">地区与热点</label>
-                                   <p className="text-[11px] text-slate-400 mt-1 leading-relaxed">
+                                   <p className="text-[11px] text-slate-500 mt-1 leading-relaxed">
                                        角色级覆盖。热点只在「订阅池」里选了源才会注入——不选 = 该角色不看热点。天气照常走全局。
                                        {!realtimeConfig.weatherEnabled && !realtimeConfig.newsEnabled && (
                                            <span className="text-amber-500"> ⚠️ 当前全局未开启天气 / 热点，配置先存着，开启后才会生效。</span>
@@ -1862,7 +1862,7 @@ ${isInitialGeneration ? `
                                {/* 1. 角色所在城市 */}
                                <div className="border-t border-slate-100 pt-3">
                                    <p className="text-xs font-bold text-slate-700">角色所在城市</p>
-                                   <p className="text-[10px] text-slate-400 mt-0.5 leading-relaxed">
+                                   <p className="text-[10px] text-slate-500 mt-0.5 leading-relaxed">
                                        设置后每轮聊天除「对方所在城市」的实时天气外，也会告诉角色 TA 自己所在城市的天气——异国 / 异地恋场景用。留空则只注入一份天气。
                                    </p>
                                    <input
@@ -1887,7 +1887,7 @@ ${isInitialGeneration ? `
                                    <div className="flex items-center justify-between gap-3">
                                        <div className="min-w-0">
                                            <p className="text-xs font-bold text-slate-700">天气模糊感知</p>
-                                           <p className="text-[10px] text-slate-400 mt-0.5 leading-relaxed">
+                                           <p className="text-[10px] text-slate-500 mt-0.5 leading-relaxed">
                                                开启后角色不再像气象台一样知道精确数值，只有「二十度上下、有点闷」这种日常体感；真需要精确数据时 TA 会自己掏手机查天气 App（一次查齐你和 TA 两地）。
                                            </p>
                                        </div>
@@ -1916,7 +1916,7 @@ ${isInitialGeneration ? `
                                                    <div key={opt.key} className="flex items-center justify-between gap-3">
                                                        <div className="min-w-0">
                                                            <p className="text-[11px] font-bold text-slate-600">{opt.label}</p>
-                                                           <p className="text-[10px] text-slate-400 mt-0.5 leading-relaxed">{opt.desc}</p>
+                                                           <p className="text-[10px] text-slate-500 mt-0.5 leading-relaxed">{opt.desc}</p>
                                                        </div>
                                                        <button
                                                            onClick={() => {

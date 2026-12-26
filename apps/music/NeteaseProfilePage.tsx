@@ -102,7 +102,7 @@ const LocalAlbumCard: React.FC<LocalAlbumCardProps> = ({ songs, expanded, setExp
             style={{ color: C.primary, fontFamily: `'Georgia', 'Noto Serif SC', serif` }}>
             一起写的歌
           </span>
-          <span className="text-[8px] px-1.5 py-[1px] rounded-full font-bold"
+          <span className="text-[11px] px-1.5 py-[1px] rounded-full font-bold"
             style={{
               background: `linear-gradient(135deg, ${C.sakura}, ${C.lavender})`,
               color: 'white',
@@ -147,7 +147,7 @@ const LocalAlbumCard: React.FC<LocalAlbumCardProps> = ({ songs, expanded, setExp
                   <div className="text-[12px] truncate" style={{ color: active ? C.primary : C.text, fontWeight: active ? 600 : 400 }}>
                     {s.name}
                   </div>
-                  <div className="text-[9.5px] truncate" style={{ color: C.muted }}>
+                  <div className="text-[11px] truncate" style={{ color: C.muted }}>
                     {s.artists}
                   </div>
                 </div>
@@ -580,11 +580,11 @@ const NeteaseProfilePage: React.FC<Props> = ({ onBack, onOpenPlayer, onOpenSearc
                 {profile.signature || '—'}
               </div>
               <div className="flex items-center gap-1.5 mt-1.5">
-                <span className="text-[9px] px-2 py-0.5 rounded-full text-white font-medium"
+                <span className="text-[11px] px-2 py-0.5 rounded-full text-white font-medium"
                   style={{ background: `linear-gradient(135deg, ${C.vip}, #e0b88a)`, letterSpacing: '0.05em' }}>
                   {vipLabel}
                 </span>
-                <span className="text-[9px] px-2 py-0.5 rounded-full" style={{ color: C.muted, border: `1px solid ${C.faint}40` }}>
+                <span className="text-[11px] px-2 py-0.5 rounded-full" style={{ color: C.muted, border: `1px solid ${C.faint}40` }}>
                   UID&ensp;{profile.userId}
                 </span>
               </div>
@@ -717,7 +717,7 @@ const NeteaseProfilePage: React.FC<Props> = ({ onBack, onOpenPlayer, onOpenSearc
                         </div>
                       )}
                       {!initialized && (
-                        <div className="absolute -bottom-1 -right-1 w-4 h-4 rounded-full flex items-center justify-center text-[8px] font-bold"
+                        <div className="absolute -bottom-1 -right-1 w-4 h-4 rounded-full flex items-center justify-center text-[11px] font-bold"
                           style={{ background: C.bg, color: C.muted, border: `1px solid ${C.faint}60` }}>
                           +
                         </div>
@@ -861,7 +861,7 @@ const NeteaseProfilePage: React.FC<Props> = ({ onBack, onOpenPlayer, onOpenSearc
                   <div className="text-sm truncate" style={{ color: C.text }}>{r.song.name}</div>
                   <div className="text-[10px] truncate" style={{ color: C.muted }}>{r.song.artists}</div>
                 </div>
-                <div className="text-[9px] shrink-0 text-right" style={{ color: C.accent }}>
+                <div className="text-[11px] shrink-0 text-right" style={{ color: C.accent }}>
                   <div>×{r.playCount}</div>
                   <div className="opacity-60">{Math.round(r.score)}°</div>
                 </div>
@@ -953,7 +953,7 @@ const NeteaseProfilePage: React.FC<Props> = ({ onBack, onOpenPlayer, onOpenSearc
                         {c.musicProfile?.bio || '音乐角落已开启'}
                       </div>
                     </div>
-                    <div className="shrink-0 px-2 py-0.5 rounded-full text-[9px]"
+                    <div className="shrink-0 px-2 py-0.5 rounded-full text-[11px]"
                       style={{ background: `${C.primary}15`, color: C.primary }}>互相关注</div>
                   </button>
                 );
@@ -979,7 +979,7 @@ const StatCell: React.FC<{ label: string; value: number; onClick?: () => void }>
     className={`rounded-xl py-1.5 shizuku-glass text-center ${onClick ? 'active:scale-95 transition-transform cursor-pointer' : 'cursor-default'}`}
   >
     <div className="text-base font-light" style={{ color: C.primary, fontFamily: `'Noto Serif', serif` }}>{value}</div>
-    <div className="text-[9px] tracking-wider" style={{ color: C.muted }}>{label}</div>
+    <div className="text-[11px] tracking-wider" style={{ color: C.muted }}>{label}</div>
   </button>
 );
 

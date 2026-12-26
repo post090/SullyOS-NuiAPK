@@ -141,6 +141,29 @@ describe('safeFetchJson streaming', () => {
         expect(cancelled).toHaveBeenCalledOnce();
     });
 
+    it('模型思考期间停顿超过一分钟后继续接收同一条流', async () => {
+        vi.useFakeTimers();
+        try {
+            const fetcher = vi.fn(async () => new Response(new ReadableStream<Uint8Array>({
+                start(controller) {
+                    setTimeout(() => {
+                        controller.enqueue(new TextEncoder().encode('data: {"choices":[{"delta":{"content":"想好了"},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n'));
+                        controller.close();
+                    }, 75_000);
+                },
+            }), { headers: { 'Content-Type': 'text/event-stream' } }));
+            vi.stubGlobal('fetch', fetcher);
+            const pending = safeFetchJson('https://api.test/v1/chat/completions',
+                { method: 'POST', body: '{}' }, 0, 120_000, undefined, {onDelta: vi.fn()});
+            await vi.advanceTimersByTimeAsync(75_001);
+            expect((await pending).choices[0].message.content).toBe('想好了');
+            expect(fetcher).toHaveBeenCalledTimes(1);
+        } finally {
+            vi.useRealTimers();
+            vi.unstubAllGlobals();
+        }
+    });
+
     it('tool_calls 分片按 index 合并，不因流式丢失', async () => {
         const events = [
             'data: {"choices":[{"delta":{"tool_calls":[{"index":0,"id":"call_1","type":"function","function":{"name":"propose_cart_items","arguments":"{\\"items\\""}}]}}]}\n\n',

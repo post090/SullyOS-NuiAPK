@@ -14,7 +14,7 @@ const { os, shell } = vi.hoisted(() => {
             theme: { bootAnimationEnabled: false, wallpaper: '' }, customIcons: {}, isLocked: false, activeApp: 'launcher', isDataLoaded: true,
             virtualTime: { hours: 9, minutes: 0 }, unreadMessages: {}, characters: [], groups: [], toasts: [],
             suspendedCall: null, suspendedDate: null, activeCharacterId: null, activeCustomAppId: null,
-            apiConfig: {}, memoryPalaceConfig: { embedding: {}, lightLLM: {} },
+            apiConfig: {}, apiPresets: [], memoryPalaceConfig: { embedding: {}, lightLLM: {} },
             unlock: vi.fn(), openApp: vi.fn(), closeApp: vi.fn(), handleBack: vi.fn(), openAppManagerToInstallLink: vi.fn(),
         },
     };

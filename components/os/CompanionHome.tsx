@@ -2861,7 +2861,7 @@ const CompanionHome: React.FC<{covered?: boolean}> = ({covered=false}) => {
                   <div className="flex items-center gap-2">
                     <Sparkle size={14} weight="fill" style={{ color: uiTint }} />
                     <h3 className="text-[12px] font-semibold tracking-wide text-white">开场演出</h3>
-                    <span className="border border-white/12 px-1.5 py-0.5 text-[7px] tracking-[0.16em] text-white/45">HOME INTRO</span>
+                    <span className="border border-white/12 px-1.5 py-0.5 text-[11px] tracking-[0.16em] text-white/65">HOME INTRO</span>
                   </div>
                   <div className="mt-1 flex items-center gap-1.5 text-[9px] text-white/48">
                     <span>{startupEnabled ? '已开启' : '未开启'}&ensp;{startupLine.trim() ? '已填写开场演出' : '点击展开设置'}</span>
@@ -3497,7 +3497,7 @@ const CompanionHome: React.FC<{covered?: boolean}> = ({covered=false}) => {
                 <div className="flex items-center gap-2 text-[13px] font-semibold tracking-[0.16em] text-white">
                   <Sparkle size={15} weight="fill" style={{ color: uiTint }} /> 功能星盘
                 </div>
-                <div className="mt-0.5 text-[8px] tracking-[0.18em] text-white/35">SullyOS·糯米机 · 全部真实功能</div>
+                <div className="mt-0.5 text-[11px] tracking-[0.18em] text-white/65">SullyOS 糯米机</div>
               </div>
               <button onClick={() => setAppStarOpen(false)} className="h-7 w-7 border border-white/15 text-[12px] text-white/60 active:scale-90">×</button>
             </div>
@@ -3613,7 +3613,7 @@ const CompanionHome: React.FC<{covered?: boolean}> = ({covered=false}) => {
               <header className="flex items-center justify-between gap-2">
                 <div>
                   <div className="flex items-center gap-1.5 text-[12px] font-semibold tracking-[0.12em]"><Crop size={14} weight="bold" style={{ color: uiTint }} />角色构图</div>
-                  <div className="mt-0.5 text-[8px] tracking-[0.13em] text-white/36">CHARACTER INSPECTOR</div>
+                  <div className="mt-0.5 text-[11px] tracking-[0.13em] text-white/65">CHARACTER INSPECTOR</div>
                 </div>
                 <div className="flex items-center gap-1.5">
                   <button

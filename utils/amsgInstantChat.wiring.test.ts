@@ -297,7 +297,7 @@ describe('useChatAI 的分流接缝', () => {
 
   it('受理成功那一轮不再打脏重传 fire_pack', () => {
     expect(branchSrc()).toContain('instantChatAccepted = true');
-    expect(chatAiSrc).toMatch(/if \(!instantChatAccepted\) \{[\s\S]{0,200}markAmsgStateDirty\(/);
+    expect(chatAiSrc).toMatch(/if \(!instantChatAccepted \|\| replaces\.length\) \{[\s\S]{0,300}markAmsgStateDirty\(/);
   });
 
   // 情绪评估跟着这一轮一起上云：用户发完就能关页面，评估在 worker 里跑完，结果随

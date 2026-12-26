@@ -304,9 +304,9 @@ const JobHuntPanelModal: React.FC<JobHuntPanelModalProps> = ({
                                         className="w-full text-left rounded-xl border border-slate-200 bg-white px-3 py-2.5 active:scale-[0.99] transition-transform"
                                     >
                                         <div className="flex items-center gap-2">
-                                            <span className="shrink-0 text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-indigo-50 text-indigo-500">{NOTE_KIND_LABEL[n.kind] || n.kind}</span>
+                                            <span className="shrink-0 text-[11px] font-bold px-1.5 py-0.5 rounded-full bg-indigo-50 text-indigo-500">{NOTE_KIND_LABEL[n.kind] || n.kind}</span>
                                             <span className="text-[12px] font-semibold text-slate-700 truncate flex-1">{n.title}</span>
-                                            <span className="text-[9px] text-slate-300">{open ? '收起' : '全文'}</span>
+                                            <span className="text-[11px] text-slate-500">{open ? '收起' : '全文'}</span>
                                         </div>
                                         {open && (
                                             <p className="text-[11px] leading-5 text-slate-500 mt-2 whitespace-pre-wrap max-h-52 overflow-y-auto no-scrollbar">{n.content}</p>
@@ -338,7 +338,7 @@ const JobHuntPanelModal: React.FC<JobHuntPanelModalProps> = ({
                             {resumes.map(r => (
                                 <div key={r.id} className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2.5">
                                     <span className="text-[12px] font-semibold text-slate-700 truncate flex-1">{r.name}</span>
-                                    <span className="text-[9px] text-slate-300 shrink-0">{new Date(r.createdAt).toLocaleDateString('zh-CN')}</span>
+                                    <span className="text-[11px] text-slate-500 shrink-0">{new Date(r.createdAt).toLocaleDateString('zh-CN')}</span>
                                     <button
                                         onClick={() => setPreview(r)}
                                         className="shrink-0 text-[10px] font-bold px-2.5 py-1 rounded-lg bg-sky-500 text-white active:scale-95 transition-transform"

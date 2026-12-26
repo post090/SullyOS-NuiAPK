@@ -372,11 +372,11 @@ const PlaylistDetailPage: React.FC<Props> = ({ source, onBack, onOpenPlayer, onO
                 </div>
                 <div className="text-[10px] mt-1 truncate" style={{ color: C.muted }}>{meta.byline}</div>
                 <div className="flex items-center gap-1.5 mt-1.5">
-                  <span className="text-[9px] px-2 py-0.5 rounded-full shizuku-glass" style={{ color: C.primary }}>
+                  <span className="text-[11px] px-2 py-0.5 rounded-full shizuku-glass" style={{ color: C.primary }}>
                     {meta.count} 首
                   </span>
                   {!isChar && (
-                    <span className="text-[9px] px-2 py-0.5 rounded-full" style={{ color: C.faint, border: `1px solid ${C.faint}30` }}>
+                    <span className="text-[11px] px-2 py-0.5 rounded-full" style={{ color: C.faint, border: `1px solid ${C.faint}30` }}>
                       只读
                     </span>
                   )}
@@ -495,7 +495,7 @@ const PlaylistDetailPage: React.FC<Props> = ({ source, onBack, onOpenPlayer, onO
                       {checked && <Check size={10} weight="bold" color="white" />}
                     </span>
                   ) : (
-                    <span className="text-[9px] w-6 text-center shrink-0 tabular-nums"
+                    <span className="text-[11px] w-6 text-center shrink-0 tabular-nums"
                       style={{ color: active ? C.primary : C.faint }}>
                       {active ? '▶' : i + 1}
                     </span>
@@ -509,10 +509,10 @@ const PlaylistDetailPage: React.FC<Props> = ({ source, onBack, onOpenPlayer, onO
                         {s.name}
                       </span>
                       {s.fee === 1 && (
-                        <span className="text-[8px] px-1 rounded shrink-0" style={{ color: C.vip, border: `1px solid ${C.vip}50` }}>VIP</span>
+                        <span className="text-[11px] px-1 rounded shrink-0" style={{ color: C.vip, border: `1px solid ${C.vip}50` }}>VIP</span>
                       )}
                     </div>
-                    <div className="text-[9.5px] truncate mt-0.5" style={{ color: C.muted }}>
+                    <div className="text-[11px] truncate mt-0.5" style={{ color: C.muted }}>
                       {onOpenArtist ? (
                         <ArtistLinks
                           artists={s.artists}
@@ -524,7 +524,7 @@ const PlaylistDetailPage: React.FC<Props> = ({ source, onBack, onOpenPlayer, onO
                       {s.album ? ` · ${s.album}` : ''}
                     </div>
                   </div>
-                  <span className="text-[9px] shrink-0 tabular-nums" style={{ color: C.faint }}>{fmtTime(s.duration)}</span>
+                  <span className="text-[11px] shrink-0 tabular-nums" style={{ color: C.faint }}>{fmtTime(s.duration)}</span>
                 </button>
                 {!selecting && (
                   <button
@@ -561,7 +561,7 @@ const PlaylistDetailPage: React.FC<Props> = ({ source, onBack, onOpenPlayer, onO
             </div>
           )}
           {visibleCount < filtered.length && (
-            <div className="text-center text-[9px] py-2" style={{ color: C.faint }}>
+            <div className="text-center text-[11px] py-2" style={{ color: C.faint }}>
               已显示 {visibleCount} / {filtered.length} 首&ensp;继续下滑加载
             </div>
           )}
@@ -703,10 +703,10 @@ const AddSongPanel: React.FC<{
                 <div className="flex items-center gap-1.5">
                   <span className="text-[12px] truncate" style={{ color: C.text }}>{s.name}</span>
                   {s.fee === 1 && (
-                    <span className="text-[8px] px-1 rounded shrink-0" style={{ color: C.vip, border: `1px solid ${C.vip}50` }}>VIP</span>
+                    <span className="text-[11px] px-1 rounded shrink-0" style={{ color: C.vip, border: `1px solid ${C.vip}50` }}>VIP</span>
                   )}
                 </div>
-                <div className="text-[9.5px] truncate mt-0.5" style={{ color: C.muted }}>
+                <div className="text-[11px] truncate mt-0.5" style={{ color: C.muted }}>
                   {s.artists}{s.album ? ` · ${s.album}` : ''}
                 </div>
               </div>

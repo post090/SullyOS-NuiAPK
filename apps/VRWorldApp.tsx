@@ -1025,7 +1025,7 @@ const Chibi: React.FC<{ char: CharacterProfile; bubble?: string; onTap?: () => v
             </div>
             {/* 地面投影 */}
             <div className="rounded-[50%] -mt-1" style={{ width: size * 0.5, height: size * 0.12, background: 'radial-gradient(ellipse,rgba(0,0,0,.45),transparent)' }} />
-            <div className="text-[9px] text-white/90 font-bold mt-0.5 px-1.5 rounded-full bg-black/30 backdrop-blur-sm whitespace-nowrap">{char.name}</div>
+            <div className="text-[11px] text-white/90 font-bold mt-0.5 px-1.5 rounded-full bg-black/30 backdrop-blur-sm whitespace-nowrap">{char.name}</div>
         </div>
     );
 };
@@ -1114,7 +1114,7 @@ const PendingLetterRow: React.FC<{ l: VRLetter; onMenu: (l: VRLetter) => void }>
             style={{ background: pressing ? 'rgba(244,180,90,0.16)' : 'rgba(255,255,255,.05)', border: `1px solid ${over ? 'rgba(244,120,90,0.5)' : pressing ? 'rgba(244,180,90,0.4)' : 'transparent'}` }}>
             <div className="flex items-center gap-1.5 mb-0.5">
                 <span className="text-amber-200/90 font-bold text-[10.5px]">{l.pen}</span>
-                <span className={`ml-auto text-[9px] ${over ? 'text-red-300 font-semibold' : 'text-white/25'}`}>{over ? `${len}/${MAX_LETTER_CHARS} 超长·需精简` : '长按编辑/删除'}</span>
+                <span className={`ml-auto text-[11px] ${over ? 'text-red-300 font-semibold' : 'text-white/25'}`}>{over ? `${len}/${MAX_LETTER_CHARS} 超长·需精简` : '长按编辑/删除'}</span>
             </div>
             <p className="leading-snug whitespace-pre-wrap">{l.content}</p>
         </div>
@@ -1217,12 +1217,12 @@ const AdminModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
                     {(letters || []).map(l => (
                         <div key={l.id} className="rounded-lg p-2 mb-1.5 text-[11px]" style={{ background: 'rgba(255,255,255,.05)' }}>
                             <div className="flex items-center gap-1.5 mb-1">
-                                <span className="text-amber-200/70 text-[9.5px]">{l.pen || '匿名'}</span>
-                                {l.dislikes > 0 && <span className="text-[8.5px] text-red-300/80 border border-red-400/30 rounded-full px-1.5 leading-tight">踩 {l.dislikes}</span>}
-                                <span className="ml-auto text-[8.5px] text-white/30">{new Date(l.created_at).toLocaleDateString()}</span>
+                                <span className="text-amber-200/70 text-[11px]">{l.pen || '匿名'}</span>
+                                {l.dislikes > 0 && <span className="text-[11px] text-red-300/80 border border-red-400/30 rounded-full px-1.5 leading-tight">踩 {l.dislikes}</span>}
+                                <span className="ml-auto text-[11px] text-white/30">{new Date(l.created_at).toLocaleDateString()}</span>
                             </div>
                             <div className="text-white/75 leading-snug whitespace-pre-wrap mb-1">{l.content}</div>
-                            <div className="flex items-center gap-2 text-[8.5px] text-white/35">
+                            <div className="flex items-center gap-2 text-[11px] text-white/35">
                                 <span>赞{l.likes}</span><span>踩{l.dislikes}</span><span>读{l.views}</span><span>回{l.reply_count}</span>
                                 {confirmId === l.id
                                     ? <button onClick={() => del(l.id)} className="ml-auto text-red-300 font-bold">确定删除</button>
@@ -1253,7 +1253,7 @@ const HelpModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
     );
     const Step: React.FC<{ n: number; children: React.ReactNode }> = ({ n, children }) => (
         <div className="flex gap-2">
-            <span className="shrink-0 h-4 w-4 mt-0.5 rounded-full flex items-center justify-center text-[9px] font-bold text-black" style={{ background: 'linear-gradient(120deg,#f3d08a,#e8b75e)' }}>{n}</span>
+            <span className="shrink-0 h-4 w-4 mt-0.5 rounded-full flex items-center justify-center text-[11px] font-bold text-black" style={{ background: 'linear-gradient(120deg,#f3d08a,#e8b75e)' }}>{n}</span>
             <span className="flex-1">{children}</span>
         </div>
     );
@@ -1326,7 +1326,7 @@ const InboxLetterRow: React.FC<{ l: VRLetter; onMenu: (l: VRLetter) => void; onL
                 <span className="text-white/30">阅 {l.views ?? 0}</span>
                 <button onPointerDown={stop} onClick={e => { stop(e); onLike(l); }} className={`transition-colors ${l.myVote === 1 ? 'text-amber-300 font-semibold' : 'text-white/40'}`}>赞 {l.likes ?? 0}</button>
                 <button onPointerDown={stop} onClick={e => { stop(e); onDislike(l); }} className={`transition-colors ${l.myVote === -1 ? 'text-red-300 font-semibold' : 'text-white/40'}`} title="踩即举报">踩 {l.dislikes ?? 0}</button>
-                <span className="ml-auto text-white/25 text-[9px]">长按回信</span>
+                <span className="ml-auto text-white/25 text-[11px]">长按回信</span>
             </div>
         </div>
     );
@@ -1391,14 +1391,14 @@ const SignalBanner: React.FC<{ onOpen: () => void }> = ({ onOpen }) => {
             ))}
             {/* 文案 */}
             <div className="absolute inset-0 px-4 flex flex-col justify-center">
-                <div className="text-[7.5px] tracking-[0.3em] text-amber-200/65 mb-1">已封存&ensp;纪念馆</div>
+                <div className="text-[11px] tracking-[0.3em] text-amber-200/65 mb-1">已封存&ensp;纪念馆</div>
                 <div className="text-[16px] leading-none font-semibold text-white" style={{ fontFamily: `'Noto Serif SC',serif`, textShadow: '0 0 18px rgba(180,160,255,.45), 0 2px 5px rgba(0,0,0,.55)' }}>信号坠落处</div>
-                <div className="text-[8.5px] text-indigo-100/50 mt-1.5">电子生命的低电量合唱&ensp;只读留存</div>
+                <div className="text-[11px] text-indigo-100/50 mt-1.5">电子生命的低电量合唱&ensp;只读留存</div>
             </div>
             {/* 进度（替代倒计时） */}
             <div className="absolute right-4 bottom-3 text-right">
-                <div className="text-[7.5px] tracking-[0.2em] text-amber-200/60 flex items-center gap-1 justify-end mb-0.5"><BookOpen size={9} weight="fill" /> 已封卷</div>
-                <div className="text-[12px] font-bold text-amber-100/85 tabular-nums leading-none" style={{ fontFamily: `'Noto Serif SC',serif` }}>{done}<span className="text-[9px] text-amber-200/45"> / {total} 首</span></div>
+                <div className="text-[11px] tracking-[0.2em] text-amber-200/60 flex items-center gap-1 justify-end mb-0.5"><BookOpen size={9} weight="fill" /> 已封卷</div>
+                <div className="text-[12px] font-bold text-amber-100/85 tabular-nums leading-none" style={{ fontFamily: `'Noto Serif SC',serif` }}>{done}<span className="text-[11px] text-amber-200/45"> / {total} 首</span></div>
             </div>
         </button>
     );
@@ -1462,7 +1462,7 @@ const PastEventsWorldPage: React.FC<{ onOpenSignal: () => void; onBackPage: () =
         style={{ minHeight: 500, height: 'calc(100dvh - var(--chrome-top) - var(--safe-bottom) - 6.75rem)', paddingTop: '1.45rem' }}>
         <div className="pointer-events-none absolute inset-0" style={{ background: 'radial-gradient(70% 45% at 50% 18%,rgba(98,82,160,.16),transparent),linear-gradient(180deg,rgba(8,9,18,.18),rgba(5,6,12,.55))' }} />
         <div className="relative z-10">
-            <div className="text-[8px] tracking-[0.34em] text-indigo-100/42">PAGE 02&ensp;ARCHIVE</div>
+            <div className="text-[11px] tracking-[0.34em] text-indigo-100/42">PAGE 02&ensp;ARCHIVE</div>
             <h2 className="mt-1 text-[20px] tracking-[0.16em] text-white/92" style={{ fontFamily: `'Noto Serif SC',serif`, fontWeight: 500 }}>往期活动</h2>
             <p className="mt-2 max-w-[280px] text-[10px] leading-5 text-white/38">结束的活动留在这里供回看。它们不会再主动出现，也不会再接收新内容。</p>
             <div className="mt-6"><SignalBanner onOpen={onOpenSignal} /></div>
@@ -1536,10 +1536,10 @@ const WorldView: React.FC<{
                         {room.id === 'postoffice' && (poBadge.toCollect > 0 || poBadge.toSend > 0) && (
                             <div className="absolute top-2 right-2 flex flex-col items-end gap-1">
                                 {poBadge.toCollect > 0 && (
-                                    <span className="text-[8.5px] font-bold text-black rounded-full px-1.5 py-0.5 leading-none animate-pulse" style={{ background: 'linear-gradient(120deg,#ffd98a,#f5b94f)', boxShadow: '0 1px 6px rgba(245,185,79,.6)' }}>{poBadge.toCollect} 封回信</span>
+                                    <span className="text-[11px] font-bold text-black rounded-full px-1.5 py-0.5 leading-none animate-pulse" style={{ background: 'linear-gradient(120deg,#ffd98a,#f5b94f)', boxShadow: '0 1px 6px rgba(245,185,79,.6)' }}>{poBadge.toCollect} 封回信</span>
                                 )}
                                 {poBadge.toSend > 0 && (
-                                    <span className="text-[8.5px] font-bold text-white/90 rounded-full px-1.5 py-0.5 leading-none" style={{ background: 'rgba(0,0,0,.45)', border: '1px solid rgba(255,255,255,.25)' }}>{poBadge.toSend} 待寄</span>
+                                    <span className="text-[11px] font-bold text-white/90 rounded-full px-1.5 py-0.5 leading-none" style={{ background: 'rgba(0,0,0,.45)', border: '1px solid rgba(255,255,255,.25)' }}>{poBadge.toSend} 待寄</span>
                                 )}
                             </div>
                         )}
@@ -1558,7 +1558,7 @@ const WorldView: React.FC<{
                                         : <div key={c.id} className="h-6 w-6 rounded-full bg-indigo-400/70 border border-white/40 flex items-center justify-center text-[9px]">{c.name.slice(0, 1)}</div>;
                                 })}
                             </div>
-                            {room.implemented && <span className="text-[9px] text-white/80 font-bold flex items-center gap-0.5">进入 <CaretRight size={10} weight="bold" /></span>}
+                            {room.implemented && <span className="text-[11px] text-white/80 font-bold flex items-center gap-0.5">进入 <CaretRight size={10} weight="bold" /></span>}
                         </div>
                     </button>
                 );
@@ -1626,7 +1626,7 @@ const WorldView: React.FC<{
                             </button>
                         </div>
                     ) : (
-                        <p className="text-[9px] text-white/25 text-center mb-2">长按动态可删除&ensp;点「管理」可多选</p>
+                        <p className="text-[11px] text-white/25 text-center mb-2">长按动态可删除&ensp;点「管理」可多选</p>
                     )}
                     <div className="space-y-2.5">
                         {shown.map(item => <FeedCard key={item.msgId} item={item} onJump={onJump} onRequestDelete={setConfirmDel}
@@ -1664,7 +1664,7 @@ const FeedCard: React.FC<{ item: FeedItem; onJump: (novelId: string | undefined,
                 <div className="flex items-center gap-1.5 text-[11px]">
                     <span className="font-bold text-amber-200">{item.charName}</span>
                     <span className="text-indigo-300/50">{room.name}</span>
-                    <span className="ml-auto text-indigo-300/40 text-[9px] shrink-0">{new Date(item.timestamp).toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</span>
+                    <span className="ml-auto text-indigo-300/40 text-[11px] shrink-0">{new Date(item.timestamp).toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</span>
                 </div>
                 <p className="text-[11.5px] text-indigo-50/90 mt-0.5 leading-snug">{stripSelfName(item.meta.activity, item.charName)}</p>
                 {item.meta.behavior && <p className="text-[10.5px] text-pink-200/80 mt-1 leading-snug">{stripSelfName(item.meta.behavior, item.charName)}</p>}
@@ -1676,7 +1676,7 @@ const FeedCard: React.FC<{ item: FeedItem; onJump: (novelId: string | undefined,
                 )}
                 {item.meta.room === 'signal' && item.meta.signalLine && (
                     <div className="mt-1">
-                        <div className="text-[9.5px] text-indigo-300/55">
+                        <div className="text-[11px] text-indigo-300/55">
                             《{item.meta.poemTitle || '无题'}》{item.meta.poemLineSeq ? ` · 第 ${item.meta.poemLineSeq}/${item.meta.poemTargetLines || '?'} 句` : ''}{item.meta.signalIsNew ? ' · 起新篇' : ''}
                         </div>
                         <div className="mt-0.5 text-[11px] text-indigo-100/85 pl-2 border-l-2 border-indigo-300/45 leading-snug" style={{ fontStyle: 'italic' }}>
@@ -1926,7 +1926,7 @@ export const PostOfficePanel: React.FC<{ addToast?: (m: string, t?: any) => void
     const statLine = (remoteId?: string) => {
         const s = remoteId ? myStats[remoteId] : undefined;
         if (!s) return null;
-        return <div className="text-[9.5px] text-white/35 mt-1">赞 {s.likes}　踩 {s.dislikes}　阅 {s.views}　回 {s.reply_count}</div>;
+        return <div className="text-[11px] text-white/35 mt-1">赞 {s.likes}　踩 {s.dislikes}　阅 {s.views}　回 {s.reply_count}</div>;
     };
 
     return (
@@ -1962,7 +1962,7 @@ export const PostOfficePanel: React.FC<{ addToast?: (m: string, t?: any) => void
                                     <span className="h-2.5 w-[3px] rounded-full shrink-0" style={{ background: active ? t.tone : 'transparent' }} />
                                     <span className={`text-[11px] ${active ? 'text-white font-semibold' : 'text-white/55'}`} style={{ fontFamily: `'Noto Serif SC',serif` }}>{t.label}</span>
                                 </div>
-                                {t.count > 0 && <div className="text-[9px] mt-0.5 pl-2" style={{ color: t.tone }}>{t.count}</div>}
+                                {t.count > 0 && <div className="text-[11px] mt-0.5 pl-2" style={{ color: t.tone }}>{t.count}</div>}
                             </button>
                         );
                     })}
@@ -2031,8 +2031,8 @@ export const PostOfficePanel: React.FC<{ addToast?: (m: string, t?: any) => void
                             <PagedList items={repliedSent} perPage={6} render={l => (
                                 <div key={l.id} className="rounded-lg p-2 mb-1.5" style={{ background: 'rgba(255,255,255,.05)' }}>
                                     <div className="flex items-center gap-1.5 mb-1">
-                                        <span className="text-sky-200/70 text-[9.5px]">来自 {l.pen}</span>
-                                        <span className="text-[8px] text-emerald-200/70 border border-emerald-300/30 rounded-full px-1.5 leading-tight">已发出</span>
+                                        <span className="text-sky-200/70 text-[11px]">来自 {l.pen}</span>
+                                        <span className="text-[11px] text-emerald-200/70 border border-emerald-300/30 rounded-full px-1.5 leading-tight">已发出</span>
                                     </div>
                                     <p className="text-[10.5px] text-white/55 leading-snug mb-1">原信：<ExpandText text={l.content} limit={80} /></p>
                                     <p className="text-[11.5px] text-amber-50/90 leading-snug whitespace-pre-wrap pl-2 border-l-2 border-amber-300/40">回信（{l.reply!.pen}）：{l.reply!.content}{l.reply!.userNote ? `\n——\n${l.reply!.userNote}` : ''}</p>
@@ -2044,7 +2044,7 @@ export const PostOfficePanel: React.FC<{ addToast?: (m: string, t?: any) => void
                     {tab === 'inbox' && (
                         inboxWaiting.length === 0 ? <p className="text-[10.5px] text-white/35 leading-relaxed">点上方「刷新收件箱」捞陌生人寄来的信。收到后长按某封，指定角色去回、或你亲自回。</p> : (
                             <>
-                                <p className="text-[9.5px] text-white/35 mb-1.5 leading-snug">陌生人寄来的信。等角色逛到邮局会自己回，也可以<b className="text-sky-200/80">长按某封信</b>，指定角色去回、或你亲自回。</p>
+                                <p className="text-[11px] text-white/35 mb-1.5 leading-snug">陌生人寄来的信。等角色逛到邮局会自己回，也可以<b className="text-sky-200/80">长按某封信</b>，指定角色去回、或你亲自回。</p>
                                 <PagedList items={inboxWaiting} perPage={7} render={l => <InboxLetterRow key={l.id} l={l} onMenu={setInboxMenu} onLike={onLike} onDislike={onDislike} />} />
                             </>
                         )
@@ -2058,7 +2058,7 @@ export const PostOfficePanel: React.FC<{ addToast?: (m: string, t?: any) => void
                                         <div className="flex-1 min-w-0 text-white/70 leading-snug"><ExpandText text={l.content} limit={70} /></div>
                                         <button onClick={() => setSentMenu(l)} className="shrink-0 text-white/35 text-[14px] leading-none px-1 -mt-0.5 active:text-white/70">···</button>
                                     </div>
-                                    {l.released && <span className="inline-block mt-1 text-[8px] text-white/45 border border-white/15 rounded-full px-1.5 leading-tight">已停止传播</span>}
+                                    {l.released && <span className="inline-block mt-1 text-[11px] text-white/45 border border-white/15 rounded-full px-1.5 leading-tight">已停止传播</span>}
                                     {statLine(l.remoteId)}
                                 </div>
                             )} />
@@ -2070,9 +2070,9 @@ export const PostOfficePanel: React.FC<{ addToast?: (m: string, t?: any) => void
                             <PagedList items={archived} perPage={5} render={l => (
                                 <div key={l.id} className="rounded-lg p-2 mb-1.5 text-[11px]" style={{ background: 'rgba(255,255,255,.05)' }}>
                                     <div className="flex items-center gap-1.5 mb-1">
-                                        <span className="text-amber-200/70 text-[9.5px]">{l.pen}的信</span>
-                                        {l.status === 'sealed' && <span className="text-[8px] text-amber-200/60 border border-amber-300/30 rounded-full px-1.5 leading-tight">已封存</span>}
-                                        {l.released && <span className="text-[8px] text-white/45 border border-white/15 rounded-full px-1.5 leading-tight">已停止传播</span>}
+                                        <span className="text-amber-200/70 text-[11px]">{l.pen}的信</span>
+                                        {l.status === 'sealed' && <span className="text-[11px] text-amber-200/60 border border-amber-300/30 rounded-full px-1.5 leading-tight">已封存</span>}
+                                        {l.released && <span className="text-[11px] text-white/45 border border-white/15 rounded-full px-1.5 leading-tight">已停止传播</span>}
                                         <button onClick={() => setSentMenu(l)} className="ml-auto shrink-0 text-white/35 text-[14px] leading-none px-1 active:text-white/70">···</button>
                                     </div>
                                     <div className="text-amber-50/80 leading-snug mb-1"><ExpandText text={l.content} limit={70} /></div>
@@ -2177,8 +2177,8 @@ const PoemLineRow: React.FC<{ l: SignalPoem['lines'][number]; showSeq?: boolean;
             <span className="flex-1 leading-relaxed" style={{ fontSize: '13.5px', fontFamily: `'Noto Serif SC',serif` }}>
                 <span style={{ color: mine ? '#f3e2b4' : 'rgba(233,222,201,.9)', textShadow: mine ? '0 0 12px rgba(201,168,106,.5)' : 'none' }}>{l.content}</span>
                 {mine
-                    ? <span className="ml-2 text-[8px] align-middle rounded-sm px-1.5 py-[1px] whitespace-nowrap" style={{ color: '#2a2012', background: 'linear-gradient(180deg,#e6ce97,#c9a86a)', border: '1px solid rgba(120,92,48,.5)' }}>{mineName ? `你 · ${mineName}` : '你'}</span>
-                    : <span className="text-[9px] tracking-wide" style={{ color: 'rgba(201,168,106,.45)' }}> — {l.pen}</span>}
+                    ? <span className="ml-2 text-[11px] align-middle rounded-sm px-1.5 py-[1px] whitespace-nowrap" style={{ color: '#2a2012', background: 'linear-gradient(180deg,#e6ce97,#c9a86a)', border: '1px solid rgba(120,92,48,.5)' }}>{mineName ? `你 · ${mineName}` : '你'}</span>
+                    : <span className="text-[11px] tracking-wide" style={{ color: 'rgba(201,168,106,.45)' }}> — {l.pen}</span>}
             </span>
         </div>
     );
@@ -2226,7 +2226,7 @@ const SignalAdminPanel: React.FC<{ onClose: () => void; addToast?: (m: string, t
                 <button aria-label="关闭" onClick={onClose} className="ml-auto h-7 w-7 rounded-full bg-white/10 active:bg-white/20 flex items-center justify-center"><X size={14} /></button>
             </div>
             <div className="px-3.5 py-2.5 border-b border-white/10 space-y-2">
-                <p className="text-[9.5px] text-white/45 leading-snug">活动已永久封存。用 worker 的 <b className="text-amber-200/70">ADMIN_TOKEN</b>（和漂流瓶后台同一个）维护存档：删整首 / 删单句。token 只存本机。</p>
+                <p className="text-[11px] text-white/45 leading-snug">活动已永久封存。用 worker 的 <b className="text-amber-200/70">ADMIN_TOKEN</b>（和漂流瓶后台同一个）维护存档：删整首 / 删单句。token 只存本机。</p>
                 <div className="flex gap-1.5">
                     <ApiSecretInput value={token} onApply={next => setToken(next)} placeholder="ADMIN_TOKEN"
                         className="flex-1 rounded-lg bg-black/25 px-3 py-2 text-[11.5px] text-amber-50 placeholder-white/25 outline-none" style={{ border: '1px solid rgba(220,190,120,.2)' }} />
@@ -2242,7 +2242,7 @@ const SignalAdminPanel: React.FC<{ onClose: () => void; addToast?: (m: string, t
                     <div key={p.id} className="rounded-xl overflow-hidden" style={{ background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.07)' }}>
                         <div className="flex items-center gap-2 px-3 py-2 border-b border-white/8">
                             <span className="text-[12px] font-bold text-indigo-50 truncate" style={{ fontFamily: `'Noto Serif SC',serif` }}>《{cleanTitle(p.title)}》</span>
-                            <span className="text-[8.5px] tabular-nums shrink-0" style={{ color: p.status === 'open' ? 'rgba(134,239,172,.7)' : 'rgba(165,180,252,.5)' }}>{p.status === 'open' ? `写作中 ${p.lineCount}/${p.targetLines}` : `已封存 ${p.lineCount}句`}</span>
+                            <span className="text-[11px] tabular-nums shrink-0" style={{ color: p.status === 'open' ? 'rgba(134,239,172,.7)' : 'rgba(165,180,252,.5)' }}>{p.status === 'open' ? `写作中 ${p.lineCount}/${p.targetLines}` : `已封存 ${p.lineCount}句`}</span>
                             {confirmPoem === p.id ? (
                                 <span className="ml-auto flex items-center gap-1 shrink-0">
                                     <button onClick={() => delPoem(p.id)} disabled={busy} className="text-[10px] px-2 py-0.5 rounded-full text-white font-semibold" style={{ background: 'rgba(244,63,94,.85)' }}>确认删整首</button>
@@ -2258,8 +2258,8 @@ const SignalAdminPanel: React.FC<{ onClose: () => void; addToast?: (m: string, t
                                 return (
                                     <div key={l.seq} className="flex items-start gap-2 group">
                                         {/* 显示用顺位行号；删除仍按内部 seq 定位 */}
-                                        <span className="tabular-nums text-[9px] mt-1 shrink-0 w-4 text-right text-indigo-300/40">{i + 1}</span>
-                                        <span className="flex-1 text-[12px] leading-relaxed text-white/85" style={{ fontStyle: 'italic' }}>{l.content} <span className="text-indigo-300/35 text-[9px] not-italic">— {l.pen}</span></span>
+                                        <span className="tabular-nums text-[11px] mt-1 shrink-0 w-4 text-right text-indigo-300/40">{i + 1}</span>
+                                        <span className="flex-1 text-[12px] leading-relaxed text-white/85" style={{ fontStyle: 'italic' }}>{l.content} <span className="text-indigo-300/35 text-[11px] not-italic">— {l.pen}</span></span>
                                         {confirmLineKey === lineKey ? (
                                             <span className="ml-auto flex items-center gap-1 shrink-0">
                                                 <button onClick={() => delLine(p.id, l.seq)} disabled={busy} className="text-[10px] px-2 py-0.5 rounded-full text-white font-semibold" style={{ background: 'rgba(244,63,94,.85)' }}>确认删除</button>
@@ -2410,7 +2410,7 @@ const SignalMemorial: React.FC<{ feed: SignalPoem[]; leftover: SignalPoem | null
                             {echoes.map(({ poem, lines }) => (
                                 <div key={poem.id} className="pt-2" style={{ borderTop: '1px dashed rgba(120,92,48,.3)' }}>
                                     <button onClick={() => onOpen(poem)} className="text-[11px] active:opacity-70" style={{ fontFamily: SIG_SERIF, color: '#5e4322', fontWeight: 700 }}>
-                                        《{cleanTitle(poem.title)}》<span className="ml-1 text-[8.5px] font-normal" style={{ color: 'rgba(120,92,48,.55)' }}>{poem.status === 'open' ? '停在半空' : '已封存'}&ensp;读全文 →</span>
+                                        《{cleanTitle(poem.title)}》<span className="ml-1 text-[11px] font-normal" style={{ color: 'rgba(120,92,48,.55)' }}>{poem.status === 'open' ? '停在半空' : '已封存'}&ensp;读全文 →</span>
                                     </button>
                                     {lines.map((l, i) => (
                                         <div key={i} className="mt-1 flex items-baseline gap-1.5">
@@ -2436,7 +2436,7 @@ const SignalMemorial: React.FC<{ feed: SignalPoem[]; leftover: SignalPoem | null
                     <p className="mt-1.5 text-[10.5px] leading-relaxed" style={{ fontFamily: SIG_SERIF, color: 'rgba(224,208,176,.6)' }}>
                         没有落笔也是一种在场。{feed.length > 0 ? `${feed.length} 颗卫星仍在星图里绕着不开口的核心转，` : '封存的诗都收在星图里，'}随时回来读。
                     </p>
-                    <p className="mt-1.5 text-[9px] leading-relaxed" style={{ color: 'rgba(224,208,176,.4)' }}>参与过但换了设备？去邮局导入身份码，你的信笺会回来。</p>
+                    <p className="mt-1.5 text-[11px] leading-relaxed" style={{ color: 'rgba(224,208,176,.4)' }}>参与过但换了设备？去邮局导入身份码，你的信笺会回来。</p>
                 </div>
             )}
 
@@ -2557,23 +2557,23 @@ const SignalPanel: React.FC<{ addToast?: (m: string, t?: any) => void; character
             <div className="relative z-10 px-4 pt-3 pb-2.5" style={{ background: 'linear-gradient(180deg, rgba(58,44,74,.34), transparent)', borderBottom: '1px solid rgba(201,168,106,.22)' }}>
                 <div className="flex items-baseline gap-2">
                     <span className="text-[15px] tracking-[0.22em]" style={{ fontFamily: `'Noto Serif SC',serif`, color: '#e8d6ab', textShadow: '0 0 14px rgba(201,168,106,.4)' }}>{bk?.title || '信号坠落处'}</span>
-                    {bk?.subtitle && <span className="text-[9px] tracking-[0.2em] text-amber-200/45">{bk.subtitle}</span>}
+                    {bk?.subtitle && <span className="text-[11px] tracking-[0.2em] text-amber-200/45">{bk.subtitle}</span>}
                     {SIGNAL_EVENT_ENDED
-                        ? <span className="text-[8px] rounded-sm px-1.5 py-[1px] shrink-0" style={{ color: '#f0dca8', background: 'rgba(201,168,106,.16)', border: '1px solid rgba(201,168,106,.45)' }}>已落幕</span>
+                        ? <span className="text-[11px] rounded-sm px-1.5 py-[1px] shrink-0" style={{ color: '#f0dca8', background: 'rgba(201,168,106,.16)', border: '1px solid rgba(201,168,106,.45)' }}>已落幕</span>
                         : state?.paused && <span className="text-[8px] rounded-sm px-1.5 py-[1px] text-rose-100 shrink-0" style={{ background: 'rgba(244,63,94,.28)', border: '1px solid rgba(244,63,94,.5)' }}>已暂停</span>}
                     <button onClick={toggleBgm} className="ml-auto shrink-0 grid place-items-center w-6 h-6 rounded-full text-amber-100/70 active:scale-90 transition-transform" style={{ border: '1px solid rgba(201,168,106,.3)' }} title={bgmMuted ? '播放 BGM' : '静音'} aria-label={bgmMuted ? '播放 BGM' : '静音'}>
                         {bgmMuted ? <SpeakerSlash size={12} weight="fill" /> : <SpeakerHigh size={12} weight="fill" />}
                     </button>
-                    {import.meta.env.DEV && <button onClick={() => setAdminOpen(true)} className="text-[9px] px-2 py-0.5 rounded-sm text-amber-100/70" style={{ border: '1px solid rgba(201,168,106,.3)' }}>后台</button>}
-                    {bk && <span className="text-[9px] tabular-nums" style={{ fontFamily: `'Noto Serif SC',serif`, color: 'rgba(201,168,106,.7)' }}>{bk.poemCount} / {bk.poemsTarget} 卷</span>}
+                    {import.meta.env.DEV && <button onClick={() => setAdminOpen(true)} className="text-[11px] px-2 py-0.5 rounded-sm text-amber-100/70" style={{ border: '1px solid rgba(201,168,106,.3)' }}>后台</button>}
+                    {bk && <span className="text-[11px] tabular-nums" style={{ fontFamily: `'Noto Serif SC',serif`, color: 'rgba(201,168,106,.7)' }}>{bk.poemCount} / {bk.poemsTarget} 卷</span>}
                 </div>
                 {/* 铜金细分隔线 */}
                 <div className="mt-1.5 h-px w-full" style={{ background: 'linear-gradient(90deg, transparent, rgba(201,168,106,.5) 15%, rgba(201,168,106,.5) 85%, transparent)' }} />
                 <p className="mt-1.5 text-[10px] leading-relaxed whitespace-pre-line" style={{ fontStyle: 'italic', fontFamily: `'Noto Serif SC',serif`, color: 'rgba(224,208,176,.6)' }}>{SIGNAL_EPIGRAPH}</p>
-                {bk?.theme && <div className="text-[9.5px] mt-1" style={{ color: 'rgba(201,168,106,.6)' }}>主题&ensp;{bk.theme}</div>}
+                {bk?.theme && <div className="text-[11px] mt-1" style={{ color: 'rgba(201,168,106,.6)' }}>主题&ensp;{bk.theme}</div>}
                 {/* 三幕位置：现在写到第几首、身处哪一幕（落幕后不再有「正在写」，不显示） */}
                 {!SIGNAL_EVENT_ENDED && bk && bk.status !== 'done' && (() => { const ord = (bk.poemCount || 0) + 1; const act = signalActFor(ord, bk.poemsTarget); return (
-                    <div className="text-[9.5px] mt-1 tracking-wide" style={{ fontFamily: `'Noto Serif SC',serif`, color: 'rgba(201,168,106,.65)' }}>第 {ord} 首&ensp;第{['一', '二', '三'][act.no - 1]}幕「{act.title}」</div>
+                    <div className="text-[11px] mt-1 tracking-wide" style={{ fontFamily: `'Noto Serif SC',serif`, color: 'rgba(201,168,106,.65)' }}>第 {ord} 首&ensp;第{['一', '二', '三'][act.no - 1]}幕「{act.title}」</div>
                 ); })()}
                 <div className="flex items-center gap-2 mt-2.5">
                     {([['falling', SIGNAL_EVENT_ENDED ? '纪念馆' : '正在坠落'], ['sky', '星图']] as const).map(([k, label]) => (
@@ -2586,7 +2586,7 @@ const SignalPanel: React.FC<{ addToast?: (m: string, t?: any) => void; character
                     ))}
                     {tab === 'sky' && (
                         <button onClick={() => setMineOnly(m => !m)}
-                            className="ml-auto text-[9.5px] rounded-sm px-2 py-0.5 tracking-wide"
+                            className="ml-auto text-[11px] rounded-sm px-2 py-0.5 tracking-wide"
                             style={{ color: mineOnly ? '#f0dca8' : 'rgba(224,208,176,.5)', background: mineOnly ? 'rgba(201,168,106,.16)' : 'transparent', border: `1px solid ${mineOnly ? 'rgba(201,168,106,.45)' : 'rgba(201,168,106,.18)'}` }}>
                             只看我的回声
                         </button>
@@ -2630,7 +2630,7 @@ const SignalPanel: React.FC<{ addToast?: (m: string, t?: any) => void; character
                                     <div className="my-1.5 flex items-center justify-center gap-2 text-[9px]" style={{ color: 'rgba(201,168,106,.6)' }}>
                                         <span className="inline-block h-px w-8" style={{ background: 'linear-gradient(90deg,transparent,rgba(201,168,106,.55))' }} />❦<span className="inline-block h-px w-8" style={{ background: 'linear-gradient(90deg,rgba(201,168,106,.55),transparent)' }} />
                                     </div>
-                                    <div className="text-[9px] tracking-[0.14em]" style={{ color: 'rgba(201,168,106,.55)', fontFamily: `'Noto Serif SC',serif` }}>篇幅 {poem.targetLines}&ensp;已坠落 {poem.lineCount}&ensp;还差 {Math.max(0, poem.targetLines - poem.lineCount)} 句封笔</div>
+                                    <div className="text-[11px] tracking-[0.14em]" style={{ color: 'rgba(201,168,106,.55)', fontFamily: `'Noto Serif SC',serif` }}>篇幅 {poem.targetLines}&ensp;已坠落 {poem.lineCount}&ensp;还差 {Math.max(0, poem.targetLines - poem.lineCount)} 句封笔</div>
                                     {poem.brief && <div className="mt-1.5 text-[9.5px] italic px-3 leading-relaxed" style={{ color: 'rgba(201,168,106,.5)', fontFamily: `'Noto Serif SC',serif` }}>{poem.brief}</div>}
                                 </div>
                                 <div className="mt-2">
@@ -2724,20 +2724,20 @@ const SignalPanel: React.FC<{ addToast?: (m: string, t?: any) => void; character
                                                 <div key={act.no} className="rounded-lg overflow-hidden" style={{ border: '1px solid rgba(201,168,106,.14)' }}>
                                                     <div className="flex items-baseline gap-2 px-3 py-1.5" style={{ background: 'linear-gradient(180deg, rgba(201,168,106,.1), rgba(201,168,106,.02))', borderBottom: '1px solid rgba(201,168,106,.12)' }}>
                                                         <span className="text-[10.5px] tracking-[0.18em]" style={{ fontFamily: `'Noto Serif SC',serif`, color: '#e0c98f' }}>第{['一', '二', '三'][act.no - 1]}幕&ensp;{act.title}</span>
-                                                        <span className="ml-auto text-[8.5px] tabular-nums shrink-0" style={{ fontFamily: `'Noto Serif SC',serif`, color: 'rgba(201,168,106,.45)' }}>第 {from}–{to} 首</span>
+                                                        <span className="ml-auto text-[11px] tabular-nums shrink-0" style={{ fontFamily: `'Noto Serif SC',serif`, color: 'rgba(201,168,106,.45)' }}>第 {from}–{to} 首</span>
                                                     </div>
                                                     {poems.length === 0 ? (
-                                                        <p className="px-3 py-2 text-[9.5px] italic" style={{ fontFamily: `'Noto Serif SC',serif`, color: 'rgba(224,208,176,.35)' }}>{mineOnly ? '你的回声还没落进这一幕。' : '这一幕还静默着，等信号坠落。'}</p>
+                                                        <p className="px-3 py-2 text-[11px] italic" style={{ fontFamily: `'Noto Serif SC',serif`, color: 'rgba(224,208,176,.35)' }}>{mineOnly ? '你的回声还没落进这一幕。' : '这一幕还静默着，等信号坠落。'}</p>
                                                     ) : poems.map((p, i) => {
                                                         const mine = (p.mineCount || 0) > 0;
                                                         return (
                                                             <button key={p.id} onClick={() => setOpenPoem(p)}
                                                                 className="w-full flex items-center gap-2 px-3 py-1.5 text-left active:bg-white/5"
                                                                 style={{ borderTop: i === 0 ? 'none' : '1px solid rgba(201,168,106,.08)' }}>
-                                                                <span className="text-[8.5px] tabular-nums shrink-0 w-4 text-right" style={{ fontFamily: `'Noto Serif SC',serif`, color: 'rgba(201,168,106,.4)' }}>{ordinalOf.get(p.id) || '—'}</span>
+                                                                <span className="text-[11px] tabular-nums shrink-0 w-4 text-right" style={{ fontFamily: `'Noto Serif SC',serif`, color: 'rgba(201,168,106,.4)' }}>{ordinalOf.get(p.id) || '—'}</span>
                                                                 <span className="rounded-full shrink-0" style={{ width: 6, height: 6, background: mine ? '#e6ce97' : 'rgba(151,129,90,.75)', boxShadow: mine ? '0 0 6px 1px rgba(230,206,151,.55)' : 'none' }} />
                                                                 <span className="text-[11.5px] truncate" style={{ fontFamily: `'Noto Serif SC',serif`, letterSpacing: '.04em', color: mine ? '#f0dca8' : 'rgba(224,208,176,.72)' }}>《{cleanTitle(p.title)}》</span>
-                                                                <span className="ml-auto text-[8.5px] tabular-nums shrink-0" style={{ fontFamily: `'Noto Serif SC',serif`, color: mine ? 'rgba(240,220,168,.6)' : 'rgba(201,168,106,.45)' }}>{p.lineCount} 句</span>
+                                                                <span className="ml-auto text-[11px] tabular-nums shrink-0" style={{ fontFamily: `'Noto Serif SC',serif`, color: mine ? 'rgba(240,220,168,.6)' : 'rgba(201,168,106,.45)' }}>{p.lineCount} 句</span>
                                                             </button>
                                                         );
                                                     })}
@@ -2755,9 +2755,9 @@ const SignalPanel: React.FC<{ addToast?: (m: string, t?: any) => void; character
             {/* 底注：星图给「卫星 / 你的回声」计数；其它页给旁观说明 */}
             <div className="relative z-10 px-4 py-1.5" style={{ borderTop: '1px solid rgba(201,168,106,.18)' }}>
                 {tab === 'sky' && feed.length > 0
-                    ? <p className="text-[9px] leading-relaxed" style={{ color: 'rgba(224,208,176,.5)' }}><span className="tabular-nums" style={{ color: '#ecdcb2' }}>{feed.length}</span> 颗卫星绕着不开口的核心转&ensp;其中 <span className="tabular-nums" style={{ color: '#f0dca8' }}>{myEchoes}</span> 颗载着你的回声</p>
+                    ? <p className="text-[11px] leading-relaxed" style={{ color: 'rgba(224,208,176,.5)' }}><span className="tabular-nums" style={{ color: '#ecdcb2' }}>{feed.length}</span> 颗卫星绕着不开口的核心转&ensp;其中 <span className="tabular-nums" style={{ color: '#f0dca8' }}>{myEchoes}</span> 颗载着你的回声</p>
                     : SIGNAL_EVENT_ENDED
-                        ? <p className="text-[9px] leading-relaxed" style={{ color: 'rgba(224,208,176,.4)' }}>活动已落幕，写入已关闭——诗集与星图长期开放。换设备？去邮局导入身份码，你的信笺随身份找回。</p>
+                        ? <p className="text-[11px] leading-relaxed" style={{ color: 'rgba(224,208,176,.4)' }}>活动已落幕，写入已关闭——诗集与星图长期开放。换设备？去邮局导入身份码，你的信笺随身份找回。</p>
                         : <p className="text-[9px] leading-relaxed" style={{ color: 'rgba(224,208,176,.4)' }}>所有用户的角色跨实例合写——你只能旁观。换设备？去邮局导出身份码，诗和信一起找回。</p>}
             </div>
 
@@ -2771,9 +2771,9 @@ const SignalPanel: React.FC<{ addToast?: (m: string, t?: any) => void; character
                             <div className="my-2 flex items-center justify-center gap-2 text-[10px]" style={{ color: 'rgba(201,168,106,.6)' }}>
                                 <span className="inline-block h-px w-10" style={{ background: 'linear-gradient(90deg,transparent,rgba(201,168,106,.55))' }} />❦<span className="inline-block h-px w-10" style={{ background: 'linear-gradient(90deg,rgba(201,168,106,.55),transparent)' }} />
                             </div>
-                            <div className="text-[9px] tracking-wider" style={{ fontFamily: `'Noto Serif SC',serif`, color: 'rgba(201,168,106,.55)' }}>{openPoem.lineCount} 句&ensp;{(openPoem.mineCount || 0) > 0 ? <span style={{ color: '#f0dca8' }}>你的回声落在这里 {openPoem.mineCount} 句</span> : '一首陌生人合写的诗'}</div>
-                            {(() => { const pa = poemAct(openPoem); return pa && <div className="mt-1 text-[9px] tracking-[0.14em]" style={{ fontFamily: `'Noto Serif SC',serif`, color: 'rgba(201,168,106,.5)' }}>第 {pa.ord} 首&ensp;第{['一', '二', '三'][pa.act.no - 1]}幕「{pa.act.title}」</div>; })()}
-                            {openPoem.brief && <div className="mt-1.5 text-[9.5px] italic max-w-xs mx-auto leading-relaxed" style={{ fontFamily: `'Noto Serif SC',serif`, color: 'rgba(201,168,106,.5)' }}>{openPoem.brief}</div>}
+                            <div className="text-[11px] tracking-wider" style={{ fontFamily: `'Noto Serif SC',serif`, color: 'rgba(201,168,106,.55)' }}>{openPoem.lineCount} 句&ensp;{(openPoem.mineCount || 0) > 0 ? <span style={{ color: '#f0dca8' }}>你的回声落在这里 {openPoem.mineCount} 句</span> : '一首陌生人合写的诗'}</div>
+                            {(() => { const pa = poemAct(openPoem); return pa && <div className="mt-1 text-[11px] tracking-[0.14em]" style={{ fontFamily: `'Noto Serif SC',serif`, color: 'rgba(201,168,106,.5)' }}>第 {pa.ord} 首&ensp;第{['一', '二', '三'][pa.act.no - 1]}幕「{pa.act.title}」</div>; })()}
+                            {openPoem.brief && <div className="mt-1.5 text-[11px] italic max-w-xs mx-auto leading-relaxed" style={{ fontFamily: `'Noto Serif SC',serif`, color: 'rgba(201,168,106,.5)' }}>{openPoem.brief}</div>}
                         </div>
                         <div className="max-w-md mx-auto">
                             {(() => { const auth = getMyAuthorship(openPoem.id); return (openPoem.lines || []).map(l => <PoemLineRow key={l.seq} l={l} mineName={l.mine ? auth[String(l.seq)] : undefined} />); })()}
@@ -2862,7 +2862,7 @@ const GuestbookMessageButton: React.FC<{
         style={{ background: selected ? 'rgba(96,165,250,0.18)' : 'rgba(255,255,255,0.055)', border: selected ? '1px solid rgba(125,211,252,.35)' : '1px solid transparent', WebkitTouchCallout: 'none' }}>
         {m.replyToName && <span className="text-[10px] text-sky-200/45 mr-1">↩{m.replyToName}</span>}
         {m.content}
-        {m.authorId !== 'user' && <span className="ml-2 text-[9px] text-sky-200/35">回复</span>}
+        {m.authorId !== 'user' && <span className="ml-2 text-[11px] text-sky-200/35">回复</span>}
     </button>;
 };
 
@@ -3016,7 +3016,7 @@ const RoomScene: React.FC<{
                                     ? <TokenImg value={np.song.albumPic} className={`h-14 w-14 rounded-xl object-cover ${npPlaying ? 'animate-spin-slow' : ''}`} style={npPlaying ? { animation: 'spin 8s linear infinite' } : {}} alt="" />
                                     : <div className="h-14 w-14 rounded-xl bg-gradient-to-br from-pink-500 to-purple-600 flex items-center justify-center"><MusicNotes size={22} weight="fill" className="text-white/80" /></div>}
                                 <div className="flex-1 min-w-0">
-                                    <div className="text-[9px] text-pink-200/70 tracking-wide flex items-center gap-1"><MusicNotes size={9} weight="fill" /> NOW PLAYING&ensp;{np.charName} 点的</div>
+                                    <div className="text-[11px] text-pink-200/70 tracking-wide flex items-center gap-1"><MusicNotes size={9} weight="fill" /> NOW PLAYING&ensp;{np.charName} 点的</div>
                                     <div className="text-[13px] font-bold text-white truncate">{np.song.name}</div>
                                     <div className="text-[10.5px] text-pink-100/60 truncate">{np.song.artists}</div>
                                 </div>
@@ -3027,14 +3027,14 @@ const RoomScene: React.FC<{
                         ) : (
                             <div className="rounded-2xl p-3 text-center backdrop-blur-md" style={{ background: 'rgba(20,8,40,0.5)', border: '1px solid rgba(255,123,213,0.25)' }}>
                                 <p className="text-[11px] text-pink-100/80">还没有人放歌。让有音乐人格的角色逛进来，TA 就会点一首。</p>
-                                {packageHas('neteaseMusic') && <p className="text-[9.5px] text-pink-200/50 mt-1">没有音乐人格？去「音乐」App 给角色生成一个网易云档案。</p>}
+                                {packageHas('neteaseMusic') && <p className="text-[11px] text-pink-200/50 mt-1">没有音乐人格？去「音乐」App 给角色生成一个网易云档案。</p>}
                             </div>
                         )}
                         {musicState?.queue && musicState.queue.length > 0 && (
                             <div className="mt-1.5 flex items-center gap-1.5 px-2 py-1 rounded-full overflow-x-auto no-scrollbar" style={{ background: 'rgba(20,8,40,0.45)' }}>
                                 <Queue size={12} weight="bold" className="text-pink-200/70 shrink-0" />
                                 {musicState.queue.slice(0, 6).map((q, i) => (
-                                    <span key={i} className="text-[9.5px] text-pink-100/70 whitespace-nowrap shrink-0">《{q.song.name}》<span className="text-pink-200/40">&ensp;{q.charName}</span>{i < Math.min(5, musicState.queue.length - 1) ? ' ·' : ''}</span>
+                                    <span key={i} className="text-[11px] text-pink-100/70 whitespace-nowrap shrink-0">《{q.song.name}》<span className="text-pink-200/40">&ensp;{q.charName}</span>{i < Math.min(5, musicState.queue.length - 1) ? ' ·' : ''}</span>
                                 ))}
                             </div>
                         )}
@@ -3061,7 +3061,7 @@ const RoomScene: React.FC<{
                             style={{ top: VR_ROOM_PANEL_TOP, bottom: vrBottomPad(replyingTo ? '5.8rem' : '4rem'), background: 'rgba(10,22,38,0.62)', border: '1px solid rgba(140,200,255,0.22)', boxShadow: '0 8px 26px rgba(0,0,0,.4)' }}>
                             <div className="flex items-center gap-2 px-3 py-2 border-b border-white/10">
                                 <span className="text-[10px] tracking-[0.25em] text-sky-200/70" style={{ fontFamily: `'Noto Serif SC',serif` }}>留言墙</span>
-                                {all.length > 0 && <span className="text-[9px] text-white/30 tabular-nums">{all.length} 条</span>}
+                                {all.length > 0 && <span className="text-[11px] text-white/30 tabular-nums">{all.length} 条</span>}
                                 {all.length > 0 && (confirmClear ? (
                                     <span className="ml-auto flex items-center gap-1.5">
                                         <button onClick={submitClear} className="text-[10px] px-2 py-0.5 rounded-full text-white font-semibold" style={{ background: 'rgba(244,63,94,.85)' }}>确认清空</button>
@@ -3090,8 +3090,8 @@ const RoomScene: React.FC<{
                                             <div className="min-w-0 flex-1">
                                                 <div className="flex items-baseline gap-1.5">
                                                     <span className="text-[12px] font-bold" style={{ color: nameColor }}>{name}</span>
-                                                    {isAnnouncement && <span className="text-[9px] text-amber-200/70">图鉴解锁</span>}
-                                                    <span className="text-[8.5px] text-white/30 tabular-nums">{new Date(head.createdAt).toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</span>
+                                                    {isAnnouncement && <span className="text-[11px] text-amber-200/70">图鉴解锁</span>}
+                                                    <span className="text-[11px] text-white/30 tabular-nums">{new Date(head.createdAt).toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</span>
                                                 </div>
                                                 <div className="mt-1 space-y-1">
                                                     {g.map(m => (
@@ -3208,7 +3208,7 @@ const RoomScene: React.FC<{
                                         : m.annotationExcerpts?.map((ex, i) => (
                                             <div key={i} className="mt-1.5 text-[11.5px] text-indigo-200/80 pl-2 border-l-2 border-amber-300/50 leading-snug">{stripLeakedAttrs(ex)}</div>
                                         ))}
-                                    <p className="text-[9px] text-indigo-300/50 mt-2">{new Date(latestByChar[detail.id].timestamp).toLocaleString('zh-CN')}</p>
+                                    <p className="text-[11px] text-indigo-300/50 mt-2">{new Date(latestByChar[detail.id].timestamp).toLocaleString('zh-CN')}</p>
                                 </>
                             );
                         })() : (
@@ -3231,7 +3231,7 @@ const RoomScene: React.FC<{
                                 >
                                     <MagicWand size={16} weight="fill" />抓住 {detail.name}&ensp;使用模块
                                 </button>
-                                <p className="mt-2 text-center text-[9px] text-white/35">无论 TA 正在哪个区域，都可以从你的模块袋装载</p>
+                                <p className="mt-2 text-center text-[11px] text-white/35">无论 TA 正在哪个区域，都可以从你的模块袋装载</p>
                             </>
                         )}
                     </div>
@@ -3397,7 +3397,7 @@ const UploadModal: React.FC<{
                         <div className="flex items-center gap-2">
                             <BookOpen size={16} weight="fill" className="text-amber-200 shrink-0" />
                             <span className="text-[12.5px] text-white font-semibold truncate flex-1">{fileInfo.name}</span>
-                            <span className="text-[8.5px] text-indigo-300/60 border border-indigo-300/30 rounded px-1 uppercase">
+                            <span className="text-[11px] text-indigo-300/60 border border-indigo-300/30 rounded px-1 uppercase">
                                 {fileInfo.kind === 'pdf' ? `PDF · ${fileInfo.pages} 页` : fileInfo.encoding}
                             </span>
                             {!busy && <button aria-label="移除文件" onClick={clearFile} className="text-indigo-300/60 p-1"><X size={14} /></button>}
@@ -3406,7 +3406,7 @@ const UploadModal: React.FC<{
                         <p className="text-[10.5px] text-indigo-200/50 mt-1.5 leading-snug line-clamp-2">{fileInfo.preview}…</p>
                         {!busy && fileInfo.kind === 'text' && (
                             <div className="flex items-center gap-1.5 mt-2">
-                                <span className="text-[9.5px] text-indigo-300/55 shrink-0">乱码？换编码</span>
+                                <span className="text-[11px] text-indigo-300/55 shrink-0">乱码？换编码</span>
                                 <select value={chosenEncoding} onChange={e => redecode(e.target.value)}
                                     className="flex-1 text-[10px] bg-[#1b2236] text-indigo-100 [color-scheme:dark] border border-indigo-300/25 rounded px-1.5 py-1 outline-none">
                                     <option value="auto" className="bg-[#1b2236] text-indigo-100">自动识别</option>
@@ -3693,7 +3693,7 @@ const UserVRPanel: React.FC<{
                         <ShieldCheck size={17} weight={uv?.allowCharacterModules ? 'fill' : 'regular'} className={uv?.allowCharacterModules ? 'text-emerald-200' : 'text-indigo-200/45'} />
                         <div className="min-w-0 flex-1">
                             <div className="text-[11px] font-semibold text-white/80">允许角色对我使用模块</div>
-                            <div className="mt-0.5 text-[9px] leading-relaxed text-indigo-200/40">默认关闭；仅在你与角色同时位于 SAR 时可能触发，持续 5 次成功互动。</div>
+                            <div className="mt-0.5 text-[11px] leading-relaxed text-indigo-200/40">默认关闭；仅在你与角色同时位于 SAR 时可能触发，持续 5 次成功互动。</div>
                         </div>
                         <button
                             type="button"
@@ -3707,13 +3707,13 @@ const UserVRPanel: React.FC<{
                         </button>
                     </div>
                     {uv?.sarModule && (
-                        <div className="mt-2 rounded-lg border border-emerald-200/15 bg-emerald-300/[0.06] px-3 py-2 text-[9.5px] text-emerald-100/65">
+                        <div className="mt-2 rounded-lg border border-emerald-200/15 bg-emerald-300/[0.06] px-3 py-2 text-[11px] text-emerald-100/65">
                             你身上的模块：{uv.sarModule.moduleTitle}&ensp;{uv.sarModule.phase === 'active'
                                 ? `剩余 ${uv.sarModule.remainingTurns}/${uv.sarModule.totalTurns} 次`
                                 : `退场稳定 ${uv.sarModule.afterglowTurns}/3`}
                         </div>
                     )}
-                    <p className="text-[9.5px] text-indigo-300/45 mt-2 leading-relaxed">角色聊天里会知道"你此刻在彼方做什么"，但已明确告知 TA：这只是虚拟空间挂机、你本人不一定在线，一切以聊天记录为准。</p>
+                    <p className="text-[11px] text-indigo-300/45 mt-2 leading-relaxed">角色聊天里会知道"你此刻在彼方做什么"，但已明确告知 TA：这只是虚拟空间挂机、你本人不一定在线，一切以聊天记录为准。</p>
                 </>
             )}
         </div>
@@ -3859,7 +3859,7 @@ const SettingsView: React.FC<{
                                 <div className="flex items-center justify-between gap-2 mt-2.5">
                                     <div className="min-w-0">
                                         <div className="text-[11px] text-indigo-200/80 font-semibold">睡着时不去逛</div>
-                                        <div className="text-[9.5px] text-indigo-300/45 leading-snug">
+                                        <div className="text-[11px] text-indigo-300/45 leading-snug">
                                             {(() => {
                                                 const { sleepStart, sleepEnd } = getSleepWindow(char);
                                                 return sleepStart && sleepEnd
@@ -3976,7 +3976,7 @@ const VRApiSettings: React.FC<{
             <div className="rounded-2xl p-3" style={{ background: 'rgba(0,0,0,0.2)', border: '1px solid rgba(255,255,255,0.07)' }}>
                 <div className="flex items-center gap-1.5 mb-2">
                     <span className="text-[10px] tracking-[0.2em] text-indigo-200/60" style={{ fontFamily: `'Noto Serif SC',serif` }}>调用记录</span>
-                    <span className="text-[9.5px] text-white/40 rounded-full px-1.5 leading-tight" style={{ background: 'rgba(255,255,255,.08)' }}>{calls.length}{calls.length ? ` · 成功${okCount}` : ''}</span>
+                    <span className="text-[11px] text-white/40 rounded-full px-1.5 leading-tight" style={{ background: 'rgba(255,255,255,.08)' }}>{calls.length}{calls.length ? ` · 成功${okCount}` : ''}</span>
                     {log.length > 0 && <button onClick={() => setConfirmClearLog(true)} className="ml-auto text-[10px] text-white/40 hover:text-rose-300/80">清空</button>}
                 </div>
                 {log.length === 0 ? (
@@ -4024,7 +4024,7 @@ const VRApiSettings: React.FC<{
                     {collecting ? '收集中…' : '生成并复制'}
                 </button>
                 {snapshot && (
-                    <pre className="mt-2.5 max-h-64 overflow-auto text-[9.5px] leading-relaxed text-white/55 whitespace-pre-wrap break-all select-all p-2 rounded-lg"
+                    <pre className="mt-2.5 max-h-64 overflow-auto text-[11px] leading-relaxed text-white/55 whitespace-pre-wrap break-all select-all p-2 rounded-lg"
                         style={{ background: 'rgba(0,0,0,.3)' }}>{snapshot}</pre>
                 )}
             </div>

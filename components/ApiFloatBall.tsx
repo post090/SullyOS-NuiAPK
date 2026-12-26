@@ -307,7 +307,7 @@ const ApiFloatBall: React.FC = () => {
                         ) : (
                             <div className="space-y-2.5">
                                 <div>
-                                    <label className="text-[9px] font-bold text-slate-400 uppercase tracking-widest pl-1 mb-1 block">API 站</label>
+                                    <label className="text-[11px] font-bold text-slate-500 uppercase tracking-widest pl-1 mb-1 block">API 站</label>
                                     <GlassSelect
                                         compact
                                         value={active?.key || ''}
@@ -317,7 +317,7 @@ const ApiFloatBall: React.FC = () => {
                                     />
                                 </div>
                                 <div>
-                                    <label className="text-[9px] font-bold text-slate-400 uppercase tracking-widest pl-1 mb-1 block">模型</label>
+                                    <label className="text-[11px] font-bold text-slate-500 uppercase tracking-widest pl-1 mb-1 block">模型</label>
                                     <GlassSelect
                                         compact
                                         disabled={!active}

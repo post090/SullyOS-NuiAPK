@@ -61,7 +61,7 @@ const CharRecentPage: React.FC<Props> = ({ charId, charName, onBack, onOpenPlaye
                   onClick={() => playSong(s, { replaceQueue: songs, startIdx: i })}
                   className="flex-1 flex items-center gap-2.5 min-w-0 text-left px-2 py-1.5"
                 >
-                  <span className="text-[9px] w-5 shrink-0 text-center tabular-nums"
+                  <span className="text-[11px] w-5 shrink-0 text-center tabular-nums"
                     style={{ color: active ? C.primary : C.faint }}>
                     {active ? '▶' : i + 1}
                   </span>
@@ -78,7 +78,7 @@ const CharRecentPage: React.FC<Props> = ({ charId, charName, onBack, onOpenPlaye
                     <div className="text-[12px] truncate" style={{ color: active ? C.primary : C.text, fontWeight: active ? 600 : 400 }}>
                       {s.name}
                     </div>
-                    <div className="text-[9.5px] truncate mt-0.5" style={{ color: C.muted }}>
+                    <div className="text-[11px] truncate mt-0.5" style={{ color: C.muted }}>
                       {s.artists}{s.album ? ` · ${s.album}` : ''}
                     </div>
                   </div>

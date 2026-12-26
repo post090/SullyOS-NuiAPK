@@ -201,7 +201,7 @@ export const ScheduleCardView: React.FC<ScheduleCardProps & {theme:OSTheme;previ
                         {!previewNow&&!useLightSurface&&<ScheduleAppearanceButton compact />}
                     </div>
                     {charTzName && (
-                        <span className="text-[9px] font-bold opacity-40 tracking-wide">
+                        <span className="text-[11px] font-bold opacity-65 tracking-wide">
                             {charTzName}
                         </span>
                     )}
@@ -224,7 +224,7 @@ export const ScheduleCardView: React.FC<ScheduleCardProps & {theme:OSTheme;previ
                             className="text-[10px] font-bold px-2 py-0.5 rounded-full border transition-all active:scale-95 disabled:opacity-30"
                             style={{ background: accentBg, borderColor: palette.line }}
                         >
-                            {isGenerating ? '生成中...' : '↻ 重新生成'}
+                            {isGenerating ? '生成中…' : schedule.generatedAt ? '↻ 重新生成' : '生成今日日程'}
                         </button>
                     )}
                 </div>
@@ -325,7 +325,7 @@ export const ScheduleCardView: React.FC<ScheduleCardProps & {theme:OSTheme;previ
                                             {slot.startTime}
                                         </span>
                                         {isCurrent && (
-                                            <span className="text-[8px] font-bold px-1.5 py-0.5 rounded-full mt-0.5 animate-pulse" style={{ background: accentHsl, color: cardBg }}>
+                                            <span className="text-[11px] font-bold px-1.5 py-0.5 rounded-full mt-0.5 animate-pulse" style={{ background: accentHsl, color: cardBg }}>
                                                 此刻
                                             </span>
                                         )}
@@ -353,7 +353,7 @@ export const ScheduleCardView: React.FC<ScheduleCardProps & {theme:OSTheme;previ
                                             {/* ⑦ 修订角标：点开展开改动前后对比 + 原因气泡 */}
                                             {slotRevs.length > 0 && (
                                                 <button
-                                                    className="flex-shrink-0 text-[9px] font-bold px-1 py-0.5 rounded-md border border-white/20 active:scale-90 transition-all"
+                                                    className="flex-shrink-0 text-[11px] font-bold px-1 py-0.5 rounded-md border border-white/20 active:scale-90 transition-all"
                                                     style={{
                                                         background: openRevKey === slot.startTime ? accentHsl : 'rgba(255,255,255,0.08)',
                                                         color: openRevKey === slot.startTime ? cardBg : contentColor,
@@ -371,7 +371,7 @@ export const ScheduleCardView: React.FC<ScheduleCardProps & {theme:OSTheme;previ
                                             )}
                                             {/* ⑧ 日程完成度：过去的时段没被事件动过 = 按计划完成 ✓ */}
                                             {isPast && slotRevs.length === 0 && (
-                                                <span className="flex-shrink-0 text-[9px] opacity-60" title="按计划完成">✓</span>
+                                                <span className="flex-shrink-0 text-[11px] opacity-60" title="按计划完成">✓</span>
                                             )}
                                         </div>
                                         {slot.contractSourceId && <p className="text-[11px] opacity-70 mt-1">时光契约</p>}
@@ -400,7 +400,7 @@ export const ScheduleCardView: React.FC<ScheduleCardProps & {theme:OSTheme;previ
                                                 <div key={rev.id}>
                                                     <div className="flex items-center gap-1 mb-1">
                                                         <span className="text-[10px]">{REVISION_SOURCE_ICON[rev.source]}</span>
-                                                        <span className="text-[9px] opacity-50">
+                                                        <span className="text-[11px] opacity-50">
                                                             {REVISION_SOURCE_LABEL[rev.source]}{rev.sourceLabel ? `　${rev.sourceLabel}` : ''}　{new Date(rev.at).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })}
                                                         </span>
                                                     </div>
@@ -409,7 +409,7 @@ export const ScheduleCardView: React.FC<ScheduleCardProps & {theme:OSTheme;previ
                                                             {c.before && (
                                                                 <p className="line-through opacity-40">{c.before.startTime} {c.before.emoji || ''}{c.before.activity}{c.before.description ? `（${c.before.description}）` : ''}</p>
                                                             )}
-                                                            {c.before && c.after && <p className="opacity-30 text-[9px] pl-1">↓</p>}
+                                                            {c.before && c.after && <p className="opacity-30 text-[11px] pl-1">↓</p>}
                                                             {c.after && (
                                                                 <p className="font-bold" style={{ color: c.type === 'add' ? '#86efac' : accentHsl }}>
                                                                     {c.type === 'add' ? '+ ' : ''}{c.after.startTime} {c.after.emoji || ''}{c.after.activity}{c.after.description ? `（${c.after.description}）` : ''}
@@ -432,7 +432,7 @@ export const ScheduleCardView: React.FC<ScheduleCardProps & {theme:OSTheme;previ
                         <div className="py-12 text-center">
                             <p className="text-xs opacity-60">{emptyLabel}</p>
                             {onReroll && !schedule?.voyage && (
-                                <button disabled={isGenerating} onClick={onReroll} className="mt-2 text-xs font-bold opacity-50 hover:opacity-80 transition-opacity" style={{ color: accentHsl }}>
+                                <button disabled={isGenerating} onClick={onReroll} className="mt-2 rounded-full border px-4 py-2 text-xs font-bold hover:opacity-80 active:scale-95 focus-visible:ring-2 focus-visible:ring-current disabled:opacity-50 transition" style={{ color: accentHsl }}>
                                     生成今日日程
                                 </button>
                             )}
@@ -447,7 +447,7 @@ export const ScheduleCardView: React.FC<ScheduleCardProps & {theme:OSTheme;previ
                                 onClick={() => setShowRevLog(v => !v)}
                             >
                                 <span>↷ 今日变动 {schedule.revisions!.length}</span>
-                                <span className="text-[8px]">{showRevLog ? '▲' : '▼'}</span>
+                                <span className="text-[11px]">{showRevLog ? '▲' : '▼'}</span>
                             </button>
                             {showRevLog && (
                                 <div className="mt-1.5 space-y-1.5">
@@ -455,8 +455,8 @@ export const ScheduleCardView: React.FC<ScheduleCardProps & {theme:OSTheme;previ
                                         <div key={rev.id} className="px-3 py-2 rounded-xl border border-white/10" style={{ background: 'rgba(255,255,255,0.04)' }}>
                                             <div className="flex items-center gap-1.5 mb-0.5">
                                                 <span className="text-[10px]">{REVISION_SOURCE_ICON[rev.source]}</span>
-                                                <span className="text-[9px] font-bold opacity-60">{REVISION_SOURCE_LABEL[rev.source]}{rev.sourceLabel ? `　${rev.sourceLabel}` : ''}</span>
-                                                <span className="text-[9px] opacity-35 ml-auto">{new Date(rev.at).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })}</span>
+                                                <span className="text-[11px] font-bold opacity-60">{REVISION_SOURCE_LABEL[rev.source]}{rev.sourceLabel ? `　${rev.sourceLabel}` : ''}</span>
+                                                <span className="text-[11px] opacity-65 ml-auto">{new Date(rev.at).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })}</span>
                                             </div>
                                             <p className="text-[10px] opacity-70 leading-snug mb-1">「{rev.reason}」</p>
                                             {rev.changes.map((c, ci) => (
@@ -493,7 +493,7 @@ export const ScheduleCardView: React.FC<ScheduleCardProps & {theme:OSTheme;previ
                     <path d="M10 0l2.5 7.5H20l-6 4.5 2.5 7.5L10 15l-6.5 4.5L6 12 0 7.5h7.5z"/>
                 </svg>
             </div>
-            <div className="absolute bottom-2 left-5 opacity-5 pointer-events-none text-[8px] font-mono tracking-widest">
+            <div className="absolute bottom-2 left-5 opacity-5 pointer-events-none text-[11px] font-mono tracking-widest">
                 DESIGN: NOI
             </div>
             {confirmDialog}

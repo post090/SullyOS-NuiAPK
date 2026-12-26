@@ -56,7 +56,7 @@ beforeEach(async () => {
     document.body.append(host);
     root = createRoot(host);
     const initial = await readBook();
-    useOS.mockReturnValue({ addToast: toast, characterGroups: [] });
+    useOS.mockReturnValue({ registerBackHandler: () => () => {}, addToast: toast, characterGroups: [] });
     function App() {
         const [novels, setNovels] = React.useState([initial]);
         const updateNovel = (id: string, patch: NovelUpdate) => {
@@ -64,7 +64,7 @@ beforeEach(async () => {
             return pending;
         };
         const addNovel = (b: NovelBook) => pending = DB.saveNovel(b).then(() => setNovels([b, ...novels]));
-        useOS.mockReturnValue({ novels, updateNovel, addNovel, characters: [], worldbooks: [], characterGroups: [], addToast: toast });
+        useOS.mockReturnValue({ registerBackHandler: () => () => {}, novels, updateNovel, addNovel, characters: [], worldbooks: [], characterGroups: [], addToast: toast });
         return React.createElement(NovelApp);
     }
     await act(async () => root.render(React.createElement(App)));

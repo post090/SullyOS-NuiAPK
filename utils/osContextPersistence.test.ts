@@ -109,6 +109,7 @@ it('改桌面装饰只读装饰键，图片没变不重写', async () => {
     const image = 'data:image/png;base64,YQ==';
     const deco = { id: 'd1', type: 'image', content: image, x: 10, y: 10, scale: 1, rotation: 0, opacity: 1, zIndex: 1 } as any;
     await DB.saveAsset('deco_old', 'data:image/png;base64,Yg==');
+    await DB.saveAsset('decoration_origin_my-preset', 'keep');
     await act(async () => { await ref.os.updateTheme({ desktopDecorations: [deco] }); });
     expect(await DB.getAsset('deco_d1')).toBe(image);
     expect(await DB.getAsset('deco_old')).toBeNull();
@@ -118,4 +119,8 @@ it('改桌面装饰只读装饰键，图片没变不重写', async () => {
     await act(async () => { await ref.os.updateTheme({ desktopDecorations: [{ ...deco, x: 60 }] }); });
     expect(readAll).not.toHaveBeenCalled();
     expect(save.mock.calls.filter(([key]) => String(key).startsWith('deco_'))).toEqual([]);
+    expect(await DB.getAsset('deco_d1')).toBe(image);
+    await act(async () => { await ref.os.updateTheme({ desktopDecorations: [] }); });
+    expect(await DB.getAsset('deco_d1')).toBeNull();
+    expect(await DB.getAsset('decoration_origin_my-preset')).toBe('keep');
 });

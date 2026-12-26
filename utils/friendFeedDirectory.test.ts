@@ -28,13 +28,13 @@ it('pages 125 character weights by existing group, searches across every page an
     await render(React.createElement(Editor));
     const list=()=>host.querySelector('[aria-label="角色权重"]')!;
     expect(list().querySelectorAll('input[type=number]')).toHaveLength(10);
-    expect(list().textContent).toContain('1 / 13 页 · 125 项');
+    expect(list().textContent).toContain('1 / 13 页\u2002125 项');
     await change('角色000的抽取权重','0');await click('角色权重下一页');
     expect(list().querySelector('[aria-label="角色000的抽取权重"]')).toBeNull();
     await change('角色010的抽取权重','88');await click('角色权重上一页');
     expect((list().querySelector('[aria-label="角色000的抽取权重"]') as HTMLInputElement).value).toBe('0');
     await change('角色权重分组','b');
-    expect(list().textContent).toContain('1 / 6 页 · 60 项');
+    expect(list().textContent).toContain('1 / 6 页\u200260 项');
     expect(list().querySelector('[aria-label="角色060的抽取权重"]')).not.toBeNull();
     await change('搜索角色','角色119');
     expect(list().querySelectorAll('input[type=number]')).toHaveLength(1);
@@ -63,7 +63,7 @@ it('clamps a deleted last page and keeps orphaned group members under ungrouped'
     expect(host.textContent).toContain('13 / 13 页');
     await render(draw(characters.slice(0,12),[]));
     expect(host.textContent).toContain('2 / 2 页');expect(host.querySelectorAll('[data-character]')).toHaveLength(2);
-    await change('测试角色分组','__ungrouped__');expect(host.textContent).toContain('1 / 2 页 · 12 项');
+    await change('测试角色分组','__ungrouped__');expect(host.textContent).toContain('1 / 2 页\u200212 项');
 });
 
 it('restores the group and page when returning from a child page in the same app',async()=>{

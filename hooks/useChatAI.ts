@@ -47,7 +47,7 @@ import { beginChatSendProgress } from '../utils/chatSendProgress';
 import { prepareInboxBeforeChat } from '../utils/activeMsgRuntime';
 import { hasUnansweredUserTurn, withChatContinuation } from '../utils/chatContinuation';
 import { isModelReply } from '../utils/customApps/chatMessage';
-import { assertChatHasDialogue } from '../utils/chatRequestGuard';
+import { assertChatHasDialogue, NoChatDialogue } from '../utils/chatRequestGuard';
 import { applyAssistantPostProcessing, type XhsCaches } from '../utils/applyAssistantPostProcessing';
 import { markChatJobConsumed } from '../utils/runtime/chatJobs';
 import {
@@ -2692,7 +2692,9 @@ export const useChatAI = ({
             }
             // 错误详情只在本机自检里展示，不把服务商的原始响应写进会同步的聊天记录。
             let content: string;
-            if (isOutputLimitError(e)) {
+            if (e instanceof NoChatDialogue) {
+                content = e.message;
+            } else if (isOutputLimitError(e)) {
                 content = showError ? outputLimitChatNote() : errMsg;
             } else if (luckinChatRef?.current?.active && /\b400\b|tool|function[_\s-]?call/i.test(errMsg)) {
                 content = '[瑞一杯失败] 请确认当前模型和中转支持工具调用。';

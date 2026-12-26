@@ -543,7 +543,7 @@ const OneShotCapturePanel: React.FC<{
                             {section.path || (section.messageIndex != null ? `messages[${section.messageIndex}]` : '请求体')}
                         </span>
                     </span>
-                    <span className="mt-0.5 shrink-0 text-[11px] text-slate-400" aria-hidden="true">{expanded ? '▲' : '▼'}</span>
+                    <span className="mt-0.5 shrink-0 text-[11px] text-slate-500" aria-hidden="true">{expanded ? '▲' : '▼'}</span>
                 </button>
                 {expanded && (
                     <CaptureSectionContent
@@ -730,7 +730,7 @@ const OneShotCapturePanel: React.FC<{
                                 >
                                     <span className="shrink-0 rounded-md bg-slate-800 px-1.5 py-0.5 text-[11px] font-semibold text-white">原始</span>
                                     <span className="min-w-0 flex-1 truncate text-xs font-semibold text-slate-700">完整请求 JSON（核对所有字段）</span>
-                                    <span className="shrink-0 text-[11px] text-slate-400" aria-hidden="true">{expandedSectionId === rawId ? '▲' : '▼'}</span>
+                                    <span className="shrink-0 text-[11px] text-slate-500" aria-hidden="true">{expandedSectionId === rawId ? '▲' : '▼'}</span>
                                 </button>
                                 {expandedSectionId === rawId && (
                                     <CaptureSectionContent
@@ -870,13 +870,13 @@ const PromptBreakdownView: React.FC<{ blocks: PromptBlockStat[]; promptTokens?: 
                             onClick={hasDetail ? (ev) => { ev.stopPropagation(); setExpandedMod(open ? null : r.module); } : undefined}
                         >
                             <div className="flex items-baseline gap-1.5 min-w-0">
-                                <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded-full shrink-0 ${color.bg} ${color.text}`}>{name}</span>
-                                <span className="text-[9px] text-slate-300 truncate" title={r.source}>{r.source}{r.count > 1 ? ` · ${r.count} 块` : ''}</span>
+                                <span className={`text-[11px] font-bold px-1.5 py-0.5 rounded-full shrink-0 ${color.bg} ${color.text}`}>{name}</span>
+                                <span className="text-[11px] text-slate-500 truncate" title={r.source}>{r.source}{r.count > 1 ? ` · ${r.count} 块` : ''}</span>
                                 {hasDetail && (
-                                    <span className="text-[9px] text-slate-300 shrink-0">{open ? '▲' : '▼'}</span>
+                                    <span className="text-[11px] text-slate-500 shrink-0">{open ? '▲' : '▼'}</span>
                                 )}
                             </div>
-                            <span className="text-[10px] font-mono text-slate-400 shrink-0">
+                            <span className="text-[10px] font-mono text-slate-500 shrink-0">
                                 {estTok != null ? `~${fmt(estTok)} tok · ${pct < 1 ? '<1' : Math.round(pct)}%` : `${fmt(r.chars)} 字 · ${pct < 1 ? '<1' : Math.round(pct)}%`}
                             </span>
                         </div>
@@ -949,8 +949,8 @@ const RecalledMemoriesView: React.FC<{ items: RecalledMemorySnapshot[] }> = ({ i
     return (
         <div className="mt-1.5 mb-1 rounded-lg bg-slate-50/70 border border-slate-100 p-2 space-y-1" onClick={(ev) => ev.stopPropagation()}>
             <div className="flex items-baseline justify-between">
-                <span className="text-[10px] font-bold text-slate-400">🏰 向量记忆召回&ensp;共 {items.length} 条</span>
-                <span className="text-[9px] text-slate-300">按综合得分排序&ensp;点展全文</span>
+                <span className="text-[10px] font-bold text-slate-500">🏰 向量记忆召回&ensp;共 {items.length} 条</span>
+                <span className="text-[11px] text-slate-500">按综合得分排序&ensp;点展全文</span>
             </div>
             {sorted.map((m, i) => {
                 const roomLabel = ROOM_LABELS[m.room] || m.room;
@@ -965,11 +965,11 @@ const RecalledMemoriesView: React.FC<{ items: RecalledMemorySnapshot[] }> = ({ i
                         onClick={() => setOpenId(open ? null : rowKey)}>
                         <div className="flex items-center justify-between gap-2 min-w-0 mb-0.5">
                             <div className="flex items-center gap-1 min-w-0">
-                                <span className="text-[9px] font-mono text-slate-400 shrink-0">#{i + 1}</span>
-                                <span className="text-[9px] font-bold px-1.5 py-0.5 rounded-full shrink-0 bg-slate-200 text-slate-500">{roomLabel}</span>
-                                <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded-full shrink-0 ${typeClass}`}>{typeLabel}</span>
+                                <span className="text-[11px] font-mono text-slate-500 shrink-0">#{i + 1}</span>
+                                <span className="text-[11px] font-bold px-1.5 py-0.5 rounded-full shrink-0 bg-slate-200 text-slate-500">{roomLabel}</span>
+                                <span className={`text-[11px] font-bold px-1.5 py-0.5 rounded-full shrink-0 ${typeClass}`}>{typeLabel}</span>
                             </div>
-                            <span className="text-[9px] font-mono text-slate-400 shrink-0">
+                            <span className="text-[11px] font-mono text-slate-500 shrink-0">
                                 {m.isPinned ? '—' : `分 ${m.score}`}&ensp;重要 {m.importance}
                             </span>
                         </div>

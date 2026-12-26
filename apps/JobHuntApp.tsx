@@ -13,6 +13,8 @@ import {useConfirmDialog} from '../hooks/useConfirmDialog';
 // 定位：聊天是过程，沉淀下来的岗位进展/面试评价/简历建议才是资产。视觉像备忘录。
 // 对话流是文档流而非气泡（参照 StudyApp 骨架）：角色发言=完整 markdown 块，用户发言=浅色引用条。
 // 隐私两道闸：公司代号制（companyNameLocal 永不进 prompt）+ 简历/入记忆文本本地脱敏。
+import SearchField from '../components/os/SearchField';
+import { matchesSearch } from '../utils/textSearch';
 import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import { useOS } from '../context/OSContext';
 import { useBackGuard } from '../hooks/useBackGuard';
@@ -238,7 +240,7 @@ const renderProfileTide = (p: JobProfile | null, compact: boolean) => {
                 <div className="w-[78px] h-[78px] rounded-full p-[2px] shadow-md bg-gradient-to-br from-sky-500 via-sky-400 to-amber-200">
                     <div className="w-full h-full rounded-full bg-white flex flex-col items-center justify-center px-1.5">
                         <Compass className="w-5 h-5 text-sky-500" weight="duotone" />
-                        <span className="text-[9px] text-slate-500 mt-0.5 text-center leading-tight line-clamp-2">{dir || '设定方向'}</span>
+                        <span className="text-[11px] text-slate-500 mt-0.5 text-center leading-tight line-clamp-2">{dir || '设定方向'}</span>
                     </div>
                 </div>
             </div>
@@ -1358,13 +1360,12 @@ const JobWorkspace: React.FC<{plans: JobPlans; onChange: (plans: JobPlans) => vo
 
     // 笔记本 tab：筛选(类型+标签+搜索) → 排序 → 分组
     const noteGroups = useMemo<{ key: string; label: string; notes: JobNote[] }[]>(() => {
-        const q = noteSearch.trim().toLowerCase();
+        const q = noteSearch.trim();
         const filtered = notes.filter(n => {
             if (noteKindFilter.size && !noteKindFilter.has(n.kind)) return false;
             if (noteTagFilter.size && !(n.tags || []).some(t => noteTagFilter.has(t))) return false;
             if (q) {
-                const hay = `${n.title}\n${n.content}\n${(n.tags || []).join(' ')}`.toLowerCase();
-                if (!hay.includes(q)) return false;
+                if (!matchesSearch([n.title, n.content, ...(n.tags || [])].join(' '), q)) return false;
             }
             return true;
         });
@@ -1748,12 +1749,11 @@ const JobWorkspace: React.FC<{plans: JobPlans; onChange: (plans: JobPlans) => vo
 
     // 岗位/竞争力档案相关 hooks 必须放在下面聊天视图早 return 之前，否则进入聊天视图时少跑这几个 hook 会触发 React #300。
     const filteredPositions = useMemo(() => {
-        const q = posSearch.trim().toLowerCase();
+        const q = posSearch.trim();
         let list = positions.filter(p => {
             if (posStageFilter.size > 0 && !posStageFilter.has(p.stage)) return false;
             if (!q) return true;
-            return [p.code, p.title, p.companyNameLocal, p.projectName, p.location, p.jd, p.notes]
-                .some(f => (f || '').toLowerCase().includes(q));
+            return matchesSearch([p.code, p.title, p.companyNameLocal, p.projectName, p.location, p.jd, p.notes].join(' '), q);
         });
         list = [...list].sort((a, b) => {
             if (posSort === 'stage') return (STAGE_ORDER[a.stage] - STAGE_ORDER[b.stage]) || (b.updatedAt - a.updatedAt);
@@ -2115,7 +2115,7 @@ const JobWorkspace: React.FC<{plans: JobPlans; onChange: (plans: JobPlans) => vo
                                 {cockpit.funnel.map(f => (
                                     <div key={f.st} className="flex-1 text-center py-0.5">
                                         <div className="text-[13px] font-bold text-white leading-none">{f.count}</div>
-                                        <div className="text-[9px] text-white/85 mt-0.5 truncate">{f.label}</div>
+                                        <div className="text-[11px] text-white/85 mt-0.5 truncate">{f.label}</div>
                                     </div>
                                 ))}
                             </div>
@@ -2210,9 +2210,9 @@ const JobWorkspace: React.FC<{plans: JobPlans; onChange: (plans: JobPlans) => vo
                         {/* 浏览工具条：搜索 + 阶段多选 chips + 排序 + 分组开关（纯前端） */}
                         {positions.length > 0 && (
                             <div className="space-y-2">
-                                <input value={posSearch} onChange={e => setPosSearch(e.target.value)}
-                                    placeholder="搜索代号 / 岗位 / 公司 / 项目 / JD / 笔记"
-                                    className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-sky-200" />
+                                <SearchField value={posSearch} onChange={setPosSearch} dismissOutside aria-label="搜索岗位"
+                                    placeholder="搜索岗位、公司、项目或资料"
+                                    inputClassName="w-full bg-white border border-slate-200 rounded-xl py-2 text-sm outline-none focus:ring-2 focus:ring-sky-200" />
                                 <div className="flex flex-wrap gap-1.5">
                                     {(Object.keys(STAGE_ORDER) as JobStage[]).map(st => {
                                         const on = posStageFilter.has(st);
@@ -2419,9 +2419,9 @@ const JobWorkspace: React.FC<{plans: JobPlans; onChange: (plans: JobPlans) => vo
                         )}
                         {notes.length > 0 && (
                             <div className="space-y-2 mb-3">
-                                <input value={noteSearch} onChange={e => setNoteSearch(e.target.value)}
-                                    placeholder="搜索标题 / 正文 / 标签"
-                                    className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-sky-200" />
+                                <SearchField value={noteSearch} onChange={setNoteSearch} dismissOutside aria-label="搜索笔记"
+                                    placeholder="搜索标题、正文或标签"
+                                    inputClassName="w-full bg-white border border-slate-200 rounded-xl py-2 text-sm outline-none focus:ring-2 focus:ring-sky-200" />
                                 <div className="flex flex-wrap gap-1.5">
                                     {(['eval', 'resume_advice', 'analysis', 'note'] as JobNoteKind[]).map(k => {
                                         const on = noteKindFilter.has(k);

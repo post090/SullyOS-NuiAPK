@@ -59,8 +59,8 @@ function saveLocal(json: string) {
 }
 
 // 所有图片转换都在开事务前完成。同步写设置失败时中止素材事务，事务未提交时撤回本次写入的设置。
-async function writeTheme(json: string, assets: Assets, prefixes: string[], bubbles: ChatTheme[]) {
-    if (!assets.size && !prefixes.length && !bubbles.length) return saveLocal(json);
+async function writeTheme(json: string, assets: Assets, prefixes: string[], bubbles: ChatTheme[], decorationKeys?: Set<IDBValidKey>) {
+    if (!assets.size && !prefixes.length && !bubbles.length && !decorationKeys) return saveLocal(json);
     const db = await openDB();
     const prior = localStorage.getItem('os_theme');
     const replaced = new Set<string>();
@@ -84,6 +84,12 @@ async function writeTheme(json: string, assets: Assets, prefixes: string[], bubb
         };
         try {
             for (const prefix of prefixes) store.delete(IDBKeyRange.bound(prefix, prefix + '\uffff'));
+            if (decorationKeys) {
+                const keys = store.getAllKeys(IDBKeyRange.bound('deco_', 'deco_\uffff'));
+                keys.onsuccess = () => {
+                    for (const key of keys.result) if (!decorationKeys.has(key)) store.delete(key);
+                };
+            }
             for (const [id, data] of assets) {
                 if (id === 'wallpaper' || id === 'lock_wallpaper') {
                     const request = store.get(id);
@@ -144,16 +150,14 @@ export async function saveThemeChange(previous: OSTheme, patch: Partial<OSTheme>
         }
         next.launcherWidgets = Object.keys(widgets).length ? widgets : undefined;
     }
+    let decorationKeys: Set<IDBValidKey> | undefined;
     if (replace || 'desktopDecorations' in patch) {
         const old = new Map((previous.desktopDecorations || []).map(d => [d.id, d.content]));
-        if (replace) prefixes.push('deco_');
+        decorationKeys = new Set();
         for (const item of next.desktopDecorations || []) {
             if (item.type !== 'image' || !item.content?.startsWith('data:')) continue;
             if (replace || old.get(item.id) !== item.content) assets.set('deco_' + item.id, item.content);
-            old.delete(item.id);
-        }
-        if (!replace) for (const [id, content] of old) {
-            if (content?.startsWith('data:')) assets.set('deco_' + id, null);
+            decorationKeys.add('deco_' + item.id);
         }
     }
     if (replace || 'customFont' in patch) {
@@ -188,7 +192,7 @@ export async function saveThemeChange(previous: OSTheme, patch: Partial<OSTheme>
                 assets.set(wallpapers[key], null);
             }
         }
-        await writeTheme(serializeTheme(next), assets, prefixes, bubbles);
+        await writeTheme(serializeTheme(next), assets, prefixes, bubbles, decorationKeys);
     } catch (error) {
         for (const url of created) URL.revokeObjectURL(url);
         throw error;

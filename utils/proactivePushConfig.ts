@@ -157,7 +157,7 @@ export async function getOrCreateSubscription(vapidPublicKey: string): Promise<S
       const perm = await Notification.requestPermission();
       if (perm !== 'granted') return { sub: null, reason: '通知权限未授予' };
     } else if (Notification.permission === 'denied') {
-      return { sub: null, reason: '通知权限已被拒绝（请到浏览器站点设置里手动开启）' };
+      return { sub: null, reason: '请在此站点的权限设置中允许通知' };
     }
     const fresh = await subscribeWithRetry(reg, vapidPublicKey, '[ProactivePush]');
     if (!fresh.sub) return { sub: null, reason: fresh.failure?.text };
@@ -328,7 +328,7 @@ export async function ensureSubscribed(): Promise<SubscribeResult> {
     const perm = await Notification.requestPermission();
     if (perm !== 'granted') return { ok: false, reason: '通知权限未授予' };
   } else if (Notification.permission === 'denied') {
-    return { ok: false, reason: '通知权限已被拒绝（请到浏览器站点设置里手动开启）' };
+    return { ok: false, reason: '请在此站点的权限设置中允许通知' };
   }
 
   const { sub, reason: subReason } = await getOrCreateSubscription(cfg.vapidPublicKey);
@@ -371,7 +371,7 @@ export async function sendTestPush(): Promise<{ ok: boolean; status?: number; re
     return {
       ok: false,
       deadSubscription: true,
-      reason: '订阅已被浏览器吊销（permanently-removed.invalid），点"重置订阅"重建一次',
+      reason: '推送订阅已失效，请重置订阅',
     };
   }
 

@@ -182,7 +182,7 @@ const SourceCard: React.FC<CardProps> = ({ source, items, theme, onMore }) => {
                 <BrandBadge source={source} />
                 <div className="flex-1 min-w-0">
                     <h3 className="font-bold text-[12.5px] leading-tight truncate" style={{ color: theme.text }}>{source}</h3>
-                    <p className="text-[9px] mt-px" style={{ color: theme.faint }}>{items.length} 条更新</p>
+                    <p className="text-[11px] mt-px" style={{ color: theme.faint }}>{items.length} 条更新</p>
                 </div>
             </div>
             <div className="px-3 pb-1">
@@ -403,7 +403,7 @@ const HotNewsApp: React.FC = () => {
                     <div className="flex-1 text-center min-w-0">
                         <h1 className="text-[17px] font-bold tracking-[0.15em] leading-tight">今日热点</h1>
                         {snapshot && (
-                            <p className="text-[9px] mt-px truncate" style={{ color: theme.sub }}>
+                            <p className="text-[11px] mt-px truncate" style={{ color: theme.sub }}>
                                 {snapshot.slotLabel}版（{SLOT_WINDOW[snapshot.slot] || ''}）&ensp;更新 {fetchedTime}&ensp;{snapshot.items.length} 条
                             </p>
                         )}
@@ -427,7 +427,7 @@ const HotNewsApp: React.FC = () => {
                         <div className="px-4 pt-3 pb-4">
                             <p className="flex items-center gap-1.5 mb-1.5">
                                 <span className="w-1.5 h-1.5 rounded-full" style={{ background: headlineBrand.color }} />
-                                <span className="text-[9.5px] font-bold tracking-[0.2em]" style={{ color: headlineBrand.color }}>
+                                <span className="text-[11px] font-bold tracking-[0.2em]" style={{ color: headlineBrand.color }}>
                                     头条&ensp;{headline.source || '热点'}
                                 </span>
                             </p>
@@ -494,10 +494,10 @@ const HotNewsApp: React.FC = () => {
                     const rssLabel = totalRss > 0 ? ` + RSS 订阅源 ${totalRss} 个${customCount > 0 ? `（含自定义 ${customCount}）` : ''}` : '';
                     return (
                         <div className="mx-3 mt-6">
-                            <p className="text-center text-[9px] tracking-wide" style={{ color: theme.faint }}>
+                            <p className="text-center text-[11px] tracking-wide" style={{ color: theme.faint }}>
                                 数据来自 hot_news（news.orz.ai）多平台热榜{rssLabel}
                             </p>
-                            <p className="text-center text-[9px] tracking-wide mt-0.5" style={{ color: theme.faint }}>
+                            <p className="text-center text-[11px] tracking-wide mt-0.5" style={{ color: theme.faint }}>
                                 每天 6 个时段自动更新&ensp;点右上角可手动真·刷新
                             </p>
                         </div>
@@ -516,7 +516,7 @@ const HotNewsApp: React.FC = () => {
                         <BrandBadge source={detail.source} size={32} />
                         <div className="flex-1 min-w-0">
                             <h2 className="text-[15px] font-bold truncate leading-tight">{detail.source}</h2>
-                            <p className="text-[9px]" style={{ color: theme.sub }}>{detail.items.length} 条更新</p>
+                            <p className="text-[11px]" style={{ color: theme.sub }}>{detail.items.length} 条更新</p>
                         </div>
                     </div>
                     <div className="flex-1 overflow-y-auto overflow-x-hidden no-scrollbar px-3 py-3 pb-24">
@@ -546,7 +546,7 @@ const HotNewsApp: React.FC = () => {
                                 </div>
                             ))}
                         </div>
-                        <p className="text-center text-[9px] tracking-widest mt-4" style={{ color: theme.faint }}>— 完 —</p>
+                        <p className="text-center text-[11px] tracking-widest mt-4" style={{ color: theme.faint }}>— 完 —</p>
                     </div>
                 </div>
             )}

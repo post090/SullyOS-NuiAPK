@@ -18,7 +18,7 @@ const RevBadge: React.FC<{ schedule: DailySchedule | null; slot: ScheduleSlot | 
     if (revs.length === 0) return null;
     const src = revs[revs.length - 1].source;
     return (
-        <span className="text-[9px] shrink-0 opacity-80 leading-none" title="该时段被事件修订过">
+        <span className="text-[11px] shrink-0 opacity-80 leading-none" title="该时段被事件修订过">
             ↷{REVISION_SOURCE_ICON[src]}
         </span>
     );
@@ -115,7 +115,7 @@ export const ScheduleSquareWidget: React.FC<ScheduleSquareWidgetProps> = ({
             {/* Top row: NOW badge + time */}
             <div className="sully-schedule-header absolute top-0 left-0 right-0 flex items-center justify-between pl-3 pr-11 pt-3 z-10">
                 <span
-                    className="text-[8.5px] font-bold tracking-[0.22em] uppercase px-1.5 py-0.5 rounded-full"
+                    className="text-[11px] font-bold tracking-[0.22em] uppercase px-1.5 py-0.5 rounded-full"
                     style={{
                         background: currentSlot ? accentSoft : 'rgba(255,255,255,0.14)',
                         color: currentSlot ? accentHsl : contentColor,
@@ -131,7 +131,7 @@ export const ScheduleSquareWidget: React.FC<ScheduleSquareWidgetProps> = ({
 
             {/* Decorative label */}
             <div className="absolute top-9 left-3 z-10 flex items-center gap-1.5">
-                <span className="text-[9px] font-bold tracking-[0.2em] uppercase opacity-55">日程</span>
+                <span className="text-[11px] font-bold tracking-[0.2em] uppercase opacity-55">日程</span>
                 <div className="h-px w-5 opacity-30" style={{ background: contentColor }}></div>
             </div>
 
@@ -147,13 +147,13 @@ export const ScheduleSquareWidget: React.FC<ScheduleSquareWidgetProps> = ({
                     <RevBadge schedule={schedule} slot={currentSlot} />
                 </div>
                 {nextSlot ? (
-                    <div className="sully-schedule-description text-[9.5px] opacity-55 truncate leading-tight">
+                    <div className="sully-schedule-description text-[11px] opacity-55 truncate leading-tight">
                         <span className="opacity-70 mr-1">→ {nextSlot.startTime}</span>
                         {nextSlot.activity}
                         <RevBadge schedule={schedule} slot={nextSlot} />
                     </div>
                 ) : (
-                    <div className="text-[9.5px] opacity-40 truncate tracking-widest uppercase">
+                    <div className="text-[11px] opacity-65 truncate tracking-widest uppercase">
                         {character?.name || '—'}
                     </div>
                 )}
@@ -268,12 +268,12 @@ export const ScheduleHomeWidget: React.FC<ScheduleHomeWidgetProps> = ({
                         </div>
                         <div className="flex-1 min-w-0">
                             <div className="flex items-center gap-1.5 mb-1">
-                                <span className="text-[9px] font-extrabold tracking-wide px-2 py-0.5 rounded-full"
+                                <span className="text-[11px] font-extrabold tracking-wide px-2 py-0.5 rounded-full"
                                     style={{ background: currentSlot ? '#dff0c8' : '#efe7d4', color: currentSlot ? '#5a9e1e' : '#9f927d' }}>
                                     {currentSlot ? '现在' : '休息'}
                                 </span>
                                 <span className="sully-schedule-time text-[10px] font-bold" style={{ color: '#9f927d' }}>{currentSlot ? currentSlot.startTime : timeLabel}</span>
-                                <span className="text-[9px] ml-auto shrink-0 truncate max-w-[40%] font-bold" style={{ color: '#b3a88e' }}>{character?.name || '—'}</span>
+                                <span className="text-[11px] ml-auto shrink-0 truncate max-w-[40%] font-bold" style={{ color: '#b3a88e' }}>{character?.name || '—'}</span>
                             </div>
                             <div className="flex items-center gap-1.5 min-w-0">
                                 {currentSlot?.emoji && <span className="text-base shrink-0">{currentSlot.emoji}</span>}
@@ -298,7 +298,7 @@ export const ScheduleHomeWidget: React.FC<ScheduleHomeWidgetProps> = ({
                                 return (
                                     <div key={i} className="flex-1 min-w-0 flex flex-col items-center gap-1">
                                         <div className="w-full rounded-full transition-all" style={{ height: '4px', background: isCur ? '#6fba2c' : isPast ? '#cdbfa0' : '#e8e2d6' }} />
-                                        <span className="text-[8px] font-bold" style={{ color: isCur ? '#5a9e1e' : '#b3a88e' }}>{slot.startTime.slice(0, 5)}</span>
+                                        <span className="text-[11px] font-bold" style={{ color: isCur ? '#5a9e1e' : '#b3a88e' }}>{slot.startTime.slice(0, 5)}</span>
                                     </div>
                                 );
                             })}
@@ -375,7 +375,7 @@ export const ScheduleHomeWidget: React.FC<ScheduleHomeWidgetProps> = ({
 
             <div className="relative flex flex-col justify-center h-full p-4 gap-3">
                 {/* Header row: label + character name + time */}
-                <div className="sully-schedule-header flex items-center gap-2 pr-8 text-[9px] tracking-[0.22em] uppercase opacity-60">
+                <div className="sully-schedule-header flex items-center gap-2 pr-8 text-[11px] tracking-[0.22em] uppercase opacity-60">
                     <span className="font-bold">今日日程</span>
                     <div className="h-px flex-1" style={{ background: contentColor, opacity: 0.25 }}></div>
                     <span className="sully-schedule-time font-mono tracking-wider opacity-80">{timeLabel}</span>
@@ -408,7 +408,7 @@ export const ScheduleHomeWidget: React.FC<ScheduleHomeWidgetProps> = ({
                     <div className="flex-1 min-w-0">
                         <div className="flex items-center gap-1.5 mb-1">
                             <span
-                                className="text-[9px] font-bold tracking-[0.22em] uppercase px-1.5 py-0.5 rounded-full"
+                                className="text-[11px] font-bold tracking-[0.22em] uppercase px-1.5 py-0.5 rounded-full"
                                 style={{
                                     background: currentSlot ? accentSoft : effectivePaper ? 'rgba(91,72,51,0.07)' : 'color-mix(in srgb, var(--schedule-text) 14%, transparent)',
                                     color: currentSlot ? accentHsl : undefined,
@@ -420,7 +420,7 @@ export const ScheduleHomeWidget: React.FC<ScheduleHomeWidgetProps> = ({
                             <span className="text-[10px] font-mono opacity-60 tracking-wider">
                                 {currentSlot ? currentSlot.startTime : timeLabel}
                             </span>
-                            <span className="text-[9px] opacity-40 tracking-widest uppercase ml-auto shrink-0 truncate max-w-[40%]">
+                            <span className="text-[11px] opacity-65 tracking-widest uppercase ml-auto shrink-0 truncate max-w-[40%]">
                                 {character?.name || '—'}
                             </span>
                         </div>
@@ -475,7 +475,7 @@ export const ScheduleHomeWidget: React.FC<ScheduleHomeWidgetProps> = ({
                                         }}
                                     ></div>
                                     <span
-                                        className="text-[8px] font-mono tracking-wider"
+                                        className="text-[11px] font-mono tracking-wider"
                                         style={{
                                             opacity: isCurrent ? 0.9 : isPast ? 0.35 : 0.5,
                                             color: isCurrent ? accentHsl : contentColor,

@@ -5280,8 +5280,10 @@ export const DB = {
               if (!existing) { putApiCallRow(store, entry); return; }
               // A delayed pending/legacy aggregate must not overwrite an already split model call.
               const metadataKeys = ['appId', 'appName', 'charId', 'charName', 'model', 'baseUrl', 'presetName', 'promptBreakdown'];
+              const lateStart = existing.pending === false && entry.pending === true;
+              const metadataOnly = lateStart || (existing.cloudCallIndex != null && entry.cloudCallIndex == null);
               const defined = Object.fromEntries(Object.entries(entry).filter(([key, value]) =>
-                  value !== undefined && (existing.cloudCallIndex == null || entry.cloudCallIndex != null || metadataKeys.includes(key))));
+                  value !== undefined && (!metadataOnly || metadataKeys.includes(key))));
               putApiCallRow(store, { ...existing, ...defined, id: existing.id });
               if (existing.cloudCallIndex === 1 && entry.cloudCallIndex == null) {
                   // Pending registration can finish after a very fast cloud response. Its local API

@@ -37,7 +37,7 @@ it('keeps the list open while loading and after failure, allowing retry',async()
  pose.mockResolvedValue(undefined);await click('挥手');expect(browser().hidden).toBe(true);
 });
 it('previews both residents together and retains the selected category',async()=>{
- const {interaction}=setup();await click('双人互动 · 1');await click('拥抱');expect(interaction).toHaveBeenCalledWith('home-hug','a','b',1);expect(browser().hidden).toBe(true);
- await click('选择动作');expect(host.querySelector('.photo-options [aria-pressed=true]')?.textContent).toBe('双人互动 · 1');
+ const {interaction}=setup();await click('双人互动\u20021');await click('拥抱');expect(interaction).toHaveBeenCalledWith('home-hug','a','b',1);expect(browser().hidden).toBe(true);
+ await click('选择动作');expect(host.querySelector('.photo-options [aria-pressed=true]')?.textContent).toBe('双人互动\u20021');
 });
-it('hides intimate photo poses for an unconfirmed pair',async()=>{const {interaction}=setup(undefined,false);await click('双人互动 · 0');expect(host.querySelector('.photo-action-grid')?.textContent).not.toContain('拥抱');expect(interaction).not.toHaveBeenCalled();});
+it('hides intimate photo poses for an unconfirmed pair',async()=>{const {interaction}=setup(undefined,false);await click('双人互动\u20020');expect(host.querySelector('.photo-action-grid')?.textContent).not.toContain('拥抱');expect(interaction).not.toHaveBeenCalled();});

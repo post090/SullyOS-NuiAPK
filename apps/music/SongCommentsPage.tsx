@@ -119,7 +119,7 @@ const SongCommentsPage: React.FC<Props> = ({ song, onBack }) => {
       <div className="flex-1 min-w-0">
         <div className="flex items-center justify-between gap-2">
           <span className="text-[10px] truncate" style={{ color: C.muted }}>{c.nickname}</span>
-          <span className="flex items-center gap-0.5 text-[9px] shrink-0" style={{ color: C.faint }}>
+          <span className="flex items-center gap-0.5 text-[11px] shrink-0" style={{ color: C.faint }}>
             <Heart size={9} weight="fill" color={c.likedCount > 0 ? C.sakura : C.faint} />
             {fmtLikes(c.likedCount)}
           </span>
@@ -133,7 +133,7 @@ const SongCommentsPage: React.FC<Props> = ({ song, onBack }) => {
             <span style={{ color: C.accent }}>@{b.nickname}：</span>{b.content}
           </div>
         ))}
-        <div className="text-[9px] mt-1" style={{ color: C.faint }}>{fmtCmtTime(c.time)}</div>
+        <div className="text-[11px] mt-1" style={{ color: C.faint }}>{fmtCmtTime(c.time)}</div>
       </div>
     </div>
   );
@@ -164,7 +164,7 @@ const SongCommentsPage: React.FC<Props> = ({ song, onBack }) => {
             <div className="text-[10px] truncate mt-0.5" style={{ color: C.muted }}>{song.artists}</div>
           </div>
           {total > 0 && (
-            <span className="text-[9px] px-2 py-0.5 rounded-full shrink-0 shizuku-glass" style={{ color: C.primary }}>
+            <span className="text-[11px] px-2 py-0.5 rounded-full shrink-0 shizuku-glass" style={{ color: C.primary }}>
               {total > 10000 ? `${(total / 10000).toFixed(1)}万` : total} 条
             </span>
           )}
@@ -206,7 +206,7 @@ const SongCommentsPage: React.FC<Props> = ({ song, onBack }) => {
           </div>
         )}
 
-        <div className="text-center text-[9px] mt-4" style={{ color: C.faint }}>
+        <div className="text-center text-[11px] mt-4" style={{ color: C.faint }}>
           只读&ensp;评论来自网易云
         </div>
       </div>

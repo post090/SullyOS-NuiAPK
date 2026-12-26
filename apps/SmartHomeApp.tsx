@@ -281,7 +281,7 @@ const SmartHomeApp: React.FC = () => {
                                         {item.note && <div className="text-[10px] text-slate-400 truncate mt-0.5">{item.note}</div>}
                                     </div>
                                     {d != null && (
-                                        <span className={`px-2 py-0.5 rounded-full text-[9px] font-bold shrink-0 ${d < 0 ? 'bg-rose-100 text-rose-500' : d <= 14 ? 'bg-amber-100 text-amber-600' : 'bg-slate-100 text-slate-400'}`}>
+                                        <span className={`px-2 py-0.5 rounded-full text-[11px] font-bold shrink-0 ${d < 0 ? 'bg-rose-100 text-rose-500' : d <= 14 ? 'bg-amber-100 text-amber-600' : 'bg-slate-100 text-slate-500'}`}>
                                             {d < 0 ? `过期 ${Math.abs(d)} 天` : `${item.expiryDate} 到期`}
                                         </span>
                                     )}
@@ -420,7 +420,7 @@ const SmartHomeApp: React.FC = () => {
                                                         <div className="text-xs font-bold text-slate-600 truncate">{s.name}</div>
                                                         <div className="text-[10px] text-slate-500 truncate mt-0.5">{estimate ? `在家使用约 ${estimate.days} 天` : s.note}</div>
                                                     </div>
-                                                    <span className={`px-2 py-0.5 rounded-full text-[9px] font-bold shrink-0 ${meta.cls}`}>{meta.text}</span>
+                                                    <span className={`px-2 py-0.5 rounded-full text-[11px] font-bold shrink-0 ${meta.cls}`}>{meta.text}</span>
                                                     <button className="rounded-xl bg-teal-50 px-2 py-1.5 font-bold text-[11px] text-teal-700 hover:bg-teal-100 active:scale-95" onClick={() => {
                                                         openEventEditor('restock', s.name);
                                                         setTarget(s.id); setAudit(s.level); setCycle(dailySupply(s));

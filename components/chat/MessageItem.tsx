@@ -96,8 +96,8 @@ const NewsCardBubble: React.FC<{ m: Message; charName?: string }> = ({ m, charNa
                     {/* 报头 */}
                     <div className="px-3 pt-2 pb-1.5 border-b-2 border-double border-stone-500/60">
                         <div className="flex items-center justify-between text-stone-500">
-                            <span className="text-[8.5px] tracking-[0.3em] uppercase font-bold">SullyOS Daily</span>
-                            <span className="text-[8.5px] tracking-wide">{dateStr}&ensp;号外</span>
+                            <span className="text-[11px] tracking-[0.3em] uppercase font-bold">SullyOS Daily</span>
+                            <span className="text-[11px] tracking-wide">{dateStr}&ensp;号外</span>
                         </div>
                     </div>
                     {/* 配图（RSS / 抓到的封面才有） */}
@@ -136,14 +136,14 @@ const NewsCardBubble: React.FC<{ m: Message; charName?: string }> = ({ m, charNa
                     </div>
                     {/* 页脚 */}
                     <div className="px-3 py-1.5 flex items-center justify-between border-t border-stone-400/50">
-                        <span className="text-[9px] text-stone-500 italic">
+                        <span className="text-[11px] text-stone-500 italic">
                             {fullread ? `${charName || 'Ta'} 自己点开看的` : `${charName || 'Ta'} 转给你看`}
                         </span>
                         {fullread && readerText
                             ? <span className="text-[10px] text-red-700 font-bold tracking-wide">读全文 ›</span>
                             : url
                                 ? <span className="text-[10px] text-red-700 font-bold tracking-wide">查看原文 ›</span>
-                                : <span className="text-[9px] text-stone-400">热点速读</span>}
+                                : <span className="text-[11px] text-stone-500">热点速读</span>}
                     </div>
                 </div>
             </div>
@@ -157,7 +157,7 @@ const NewsCardBubble: React.FC<{ m: Message; charName?: string }> = ({ m, charNa
                         style={{ background: 'linear-gradient(170deg,#faf6ec 0%,#f3ecdb 100%)', fontFamily: `'Noto Serif','Songti SC','Georgia',serif` }}
                     >
                         <div className="px-4 pt-3 pb-2 border-b-2 border-double border-stone-500/60 flex items-center justify-between flex-shrink-0">
-                            <span className="text-[9px] tracking-[0.3em] uppercase font-bold text-stone-500">SullyOS Daily&ensp;全文</span>
+                            <span className="text-[11px] tracking-[0.3em] uppercase font-bold text-stone-500">SullyOS Daily&ensp;全文</span>
                             <button
                                 onClick={() => setReaderOpen(false)}
                                 className="w-7 h-7 rounded-full bg-stone-200/80 text-stone-600 flex items-center justify-center text-sm font-bold active:scale-90 transition-transform"
@@ -2109,7 +2109,7 @@ const MessageItem = React.memo(({
                                                     <div key={i} className="flex items-center gap-1.5">
                                                         <span className={`inline-block w-1.5 h-1.5 rounded-full shrink-0 ${c.created ? 'bg-sky-400' : 'bg-violet-400'}`} />
                                                         <span className={`text-[10px] font-bold ${c.created ? 'text-sky-600' : 'text-violet-500'}`}>[{c.created ? '建卡' : '进展'}]</span>
-                                                        {c.stageLabel && <span className="shrink-0 text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-violet-500/10 text-violet-600 border border-violet-200/70">{c.stageLabel}</span>}
+                                                        {c.stageLabel && <span className="shrink-0 text-[11px] font-bold px-1.5 py-0.5 rounded-full bg-violet-500/10 text-violet-600 border border-violet-200/70">{c.stageLabel}</span>}
                                                         {c.nextStep && <span className="text-[11px] text-slate-500 truncate">下一步：{c.nextStep}</span>}
                                                     </div>
                                                 );
@@ -2150,7 +2150,7 @@ const MessageItem = React.memo(({
                                                         <span className="inline-block w-1.5 h-1.5 rounded-full shrink-0 bg-cyan-400" />
                                                         <span className="text-[10px] font-bold text-cyan-600">[环节]</span>
                                                         <span className="text-[12px] text-slate-600">{c.roundKindLabel}第{c.roundIndex}轮</span>
-                                                        {c.roundStatusLabel && <span className="shrink-0 text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-cyan-500/10 text-cyan-600 border border-cyan-200/70">{c.roundStatusLabel}</span>}
+                                                        {c.roundStatusLabel && <span className="shrink-0 text-[11px] font-bold px-1.5 py-0.5 rounded-full bg-cyan-500/10 text-cyan-600 border border-cyan-200/70">{c.roundStatusLabel}</span>}
                                                         {c.timeText && <span className="text-[11px] text-slate-500 truncate">{c.timeText}</span>}
                                                     </div>
                                                 );
@@ -2590,8 +2590,8 @@ const MessageItem = React.memo(({
                         <svg width="10" height="10" viewBox="0 0 24 24" fill="currentColor" style={{ color: '#c20c0c' }}>
                             <path d="M12 3v10.55A4 4 0 1 0 14 17V7h4V3h-6z" />
                         </svg>
-                        <span className="text-[9px]" style={{ color: '#999' }}>来自网易云音乐</span>
-                        <span className="ml-auto text-[9px]" style={{ color: '#bbb' }}>{isUser ? '分享歌词给Ta' : '分享歌词'}</span>
+                        <span className="text-[11px]" style={{ color: '#737373' }}>来自网易云音乐</span>
+                        <span className="ml-auto text-[11px]" style={{ color: '#737373' }}>{isUser ? '分享歌词给Ta' : '分享歌词'}</span>
                     </div>
                 </div>
             );
@@ -2636,8 +2636,8 @@ const MessageItem = React.memo(({
                         <svg width="10" height="10" viewBox="0 0 24 24" fill="currentColor" style={{ color: '#c20c0c' }}>
                             <path d="M12 3v10.55A4 4 0 1 0 14 17V7h4V3h-6z" />
                         </svg>
-                        <span className="text-[9px]" style={{ color: '#999' }}>来自网易云音乐</span>
-                        <span className="ml-auto text-[9px]" style={{ color: '#bbb' }}>{isUser ? '分享给Ta' : '分享'}</span>
+                        <span className="text-[11px]" style={{ color: '#737373' }}>来自网易云音乐</span>
+                        <span className="ml-auto text-[11px]" style={{ color: '#737373' }}>{isUser ? '分享给Ta' : '分享'}</span>
                     </div>
                 </div>
             );

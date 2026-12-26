@@ -126,7 +126,7 @@ export async function readCustomAppPackage(file: Blob): Promise<CustomAppPackage
   const { default: JSZip } = await import('jszip');
   let zip: InstanceType<typeof JSZip>;
   try {
-    zip = await JSZip.loadAsync(await file.arrayBuffer());
+    zip = await JSZip.loadAsync(new Uint8Array(await file.arrayBuffer()));
   } catch {
     throw new Error('App 包打不开，文件可能已经损坏');
   }

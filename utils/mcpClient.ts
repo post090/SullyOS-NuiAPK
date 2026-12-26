@@ -345,7 +345,7 @@ const targetFor = (server: McpServerConfig): McpTransportTarget => ({
     // 直连时 fetch 抛 TypeError 十有八九是 CORS，把排查方向直接告诉用户
     fetchErrorHint: server.proxyUrl
         ? '请检查代理 URL 是否可访问、代理密钥是否正确。'
-        : '很可能是浏览器 CORS 限制。请在这个服务器的「代理 URL」里配置代理（本地 node scripts/mcp-proxy.mjs 或自部署 worker/mcp-proxy）。',
+        : isNativePlatform() ? '请检查服务器地址与网络连接。' : '请检查服务器地址和跨域设置，或为此服务器填写代理 URL。',
     // 原生平台注入 CapacitorHttp 传输；web 侧留空走 core 的全局 fetch
     ...(isNativePlatform() ? { fetchImpl: nativeMcpFetch } : {}),
 });

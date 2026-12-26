@@ -1,5 +1,7 @@
 
 import { IS_IOS_PACKAGE } from '../../utils/iosPackage';
+import SearchField from '../os/SearchField';
+import { matchesSearch } from '../../utils/textSearch';
 import React, { useRef, useState } from 'react';
 import Modal, { MODAL_DANGER_BUTTON_CLASS, MODAL_PRIMARY_BUTTON_CLASS, MODAL_SECONDARY_BUTTON_CLASS } from '../os/Modal';
 import TokenImg from '../os/TokenImg';
@@ -443,8 +445,8 @@ const ChatModals: React.FC<ChatModalsProps> = ({
             >
                 {subtitleSettingsOpen && <SubtitleSettingsDialog key={activeCharacter.id} value={subtitleSettings} appearanceFonts={appearanceFonts} appearanceFontId={appearanceFontId} onChange={settings => onSetSubtitleSettings?.(settings)} onClose={() => setSubtitleSettingsOpen(false)} />}
                 <fieldset disabled={savingSettings} className="min-w-0 space-y-3 border-0 p-0">
-                    <input type="text" aria-label="搜索聊天设置" value={settingsTerm} onChange={e => setSettingsTerm(e.target.value)}
-                        placeholder="搜索聊天设置" className="w-full rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-700 outline-none placeholder:text-slate-400 focus:border-primary"/>
+                    <SearchField aria-label="搜索聊天设置" value={settingsTerm} onChange={setSettingsTerm} dismissOutside
+                        placeholder="搜索聊天设置" inputClassName="w-full rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-700 outline-none placeholder:text-slate-400 focus:border-primary"/>
                     <div className="space-y-3 [&:has(>section:not([hidden]))>p]:hidden">
                     <ChatSettingsSection query={search} keywords="群聊共用 语音 麦克风 生成按钮 闪电 重新生成 确认 私聊 链接 卡片 发送" title="输入与发送" summary="表情联想、回车与自动回复">
                         <ChatInputSettings value={settingsInputPreferences} onChange={setSettingsInputPreferences} />
@@ -704,7 +706,7 @@ const ChatModals: React.FC<ChatModalsProps> = ({
                         <ChatSettingsSection key={group} query={search} title={group} summary={links.map(row => row[1]).join('、')} keywords={links.map(row => row[2]).join(' ')}>
                             <div className="divide-y divide-slate-100">
                                 {links.map(([id,label,aliases]) => (
-                                    <button key={id} type="button" hidden={!!search && !(group+label+aliases).toLowerCase().includes(search.toLowerCase())}
+                                    <button key={id} type="button" hidden={!!search && !matchesSearch(group+label+aliases, search)}
                                         onClick={() => openFromSettings(() => openSetting(id))} className="flex w-full items-center justify-between rounded-xl py-3 px-2 text-left text-xs font-bold text-slate-700 hover:bg-slate-50 [&[hidden]]:hidden active:scale-[.99] focus-visible:outline-primary">
                                         {label}<span className="text-[11px] font-medium text-slate-500">{settingsDirty ? '保存并打开' : '打开'} ›</span>
                                     </button>

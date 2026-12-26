@@ -104,7 +104,7 @@ const CanaryChannelControl: React.FC<{ unlocked: boolean }> = ({ unlocked }) => 
     const leave = async () => {
         const confirmed = await requestConfirm({
             title: '回到正式版',
-            message: bundledAndroid ? '重新打开正式版，继续使用这台设备上的聊天和存档。' : '会切回正式版并刷新页面。开着主动消息 2.0 的话，Worker 也会一起换回正式版。',
+            message: bundledAndroid ? '重新打开正式版，继续使用这台设备上的聊天和存档。' : '将重新载入正式版。已连接的主动消息 2.0 后台也会切回正式版。',
             confirmText: '回到正式版',
             variant: 'info',
         });

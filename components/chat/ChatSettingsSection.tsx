@@ -1,3 +1,4 @@
+import { matchesSearch } from '../../utils/textSearch';
 import React, { useId, useState } from 'react';
 import { CaretDown } from '@phosphor-icons/react';
 
@@ -11,7 +12,7 @@ export default function ChatSettingsSection({ title, summary, children, query = 
 }) {
     const [expanded, setOpen] = useState(false);
     const contentId = useId();
-    const match = !query || (title + summary + keywords).toLowerCase().includes(query.toLowerCase());
+    const match = !query || matchesSearch(title + summary + keywords, query);
     const open = expanded || !!query;
     return (
         <section hidden={!match} className="rounded-2xl border border-slate-200/80 bg-white" data-chat-settings-section={title}>

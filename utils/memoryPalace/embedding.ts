@@ -212,10 +212,6 @@ async function callEmbeddingAPI(
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 180_000);
     try {
-        // 记忆宫殿维护模式：排队等前面的请求跑完再发。
-        // 30s 超时：弱网/切后台瞬断时裸 fetch 会无限挂起，拖死整条向量化流水线。
-        // 重试不在这里做（retries:0）——下面 catch 里已有自己的网络错误/5xx/429 重试。
-        await waitForPalaceRequest();
         const response = await fetchWithTimeout(url, {
             method: 'POST',
             signal: controller.signal,

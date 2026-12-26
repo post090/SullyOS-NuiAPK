@@ -147,7 +147,7 @@ const WalletApp: React.FC = () => {
                         <div className="text-sm font-bold text-white/95 truncate">{p.name}</div>
                         {p.note && <div className="text-[10px] text-white/40 truncate mt-0.5">{p.note}</div>}
                     </div>
-                    <span className={`px-2 py-0.5 rounded-full text-[9px] font-bold shrink-0 ${modeTint}`}>{modeText}</span>
+                    <span className={`px-2 py-0.5 rounded-full text-[11px] font-bold shrink-0 ${modeTint}`}>{modeText}</span>
                 </div>
                 {/* 租约 / 贷款明细行 */}
                 {p.mode === 'renting' && (
@@ -324,7 +324,7 @@ const WalletApp: React.FC = () => {
                                                 </div>
                                                 <div className="text-right shrink-0">
                                                     <div className={`text-sm font-black tabular-nums ${a.type === 'credit' ? 'text-rose-300' : 'text-white/95'}`}>{fmt(a.type === 'credit' ? -a.balance : a.balance)}</div>
-                                                    {a.type === 'credit' && a.creditLimit != null && <div className="text-[9px] text-white/35 tabular-nums">额度 {fmt(a.creditLimit)}</div>}
+                                                    {a.type === 'credit' && a.creditLimit != null && <div className="text-[11px] text-white/35 tabular-nums">额度 {fmt(a.creditLimit)}</div>}
                                                 </div>
                                             </div>
                                         );

@@ -421,6 +421,7 @@ export interface StreamHooks {
 async function readBodyWithStreaming(
     response: Response,
     hooks: StreamHooks,
+    stallMs: number,
     timing?: { firstDeltaMs?: number },
     startedAt?: number,
 ): Promise<any> {
@@ -458,20 +459,15 @@ async function readBodyWithStreaming(
         for (const line of complete.split(/\r?\n/)) emit(asm.feedLine(line));
     };
 
-    // stall 超时：SSE 流如果超过 60s 没有新数据 chunk，视为连接 stall（网络波动 /
-    // LLM 卡住 / 中转 hang 住），主动 cancel reader 让上层重试。没有这个保护的话
-    // reader.read() 会永远挂住 → safeFetchJson 的 await 不返回 → triggerAI 的 finally
-    // 不跑 → "正在回应"横幅消失不了（只能等 6 分钟 TTL，APK 后台 TTL sweeper 还会被冻结）。
-    const STALL_MS = 60_000;
+    // 思考期间可能长时间没有正文或心跳。只计算连续无数据的时间。
     let stalled = false;
     while (true) {
         const stallTimer = setTimeout(() => {
             stalled = true;
             reader.cancel().catch(() => {});
-        }, STALL_MS);
-        const { done, value } = await reader.read();
-        clearTimeout(stallTimer);
-        if (stalled) throw new Error('SSE stream stalled (no data for 60s)');
+        }, stallMs);
+        const { done, value } = await reader.read().finally(() => clearTimeout(stallTimer));
+        if (stalled) throw new Error(`流式回复已连续 ${Math.round(stallMs / 1000)} 秒没有新数据`);
         if (done) break;
         const textChunk = decoder.decode(value, { stream: true });
         raw += textChunk;
@@ -808,7 +804,7 @@ export async function safeFetchJson(
 
             const timing: { firstDeltaMs?: number } = {};
             const data = streamHooks
-                ? await readBodyWithStreaming(response, streamHooks, timing, attemptStartedAt)
+                ? await readBodyWithStreaming(response, streamHooks, Math.max(180_000, timeoutMs), timing, attemptStartedAt)
                 : await readResponseBody(response, options.__sullyResponseInfo);
             if (isChatCompletionUrl(urlStr)) {
                 // TTFT 拆分埋点：headers = 首包响应头到达（≈排队+prefill 起点），

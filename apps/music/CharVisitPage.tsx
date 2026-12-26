@@ -400,7 +400,7 @@ const CharVisitPage: React.FC<Props> = ({ charId, onBack, onOpenPlayer, onOpenPl
               <MusicBio key={char.id} bio={profile?.bio} />
               <div className="flex items-center gap-1.5 mt-1.5 flex-wrap">
                 {(profile?.genreTags || []).slice(0, 4).map(tag => (
-                  <span key={tag} className="text-[9px] px-2 py-0.5 rounded-full"
+                  <span key={tag} className="text-[11px] px-2 py-0.5 rounded-full"
                     style={{ background: `${C.accent}22`, color: C.primary, border: `1px solid ${C.accent}30` }}>
                     #{tag}
                   </span>
@@ -562,7 +562,7 @@ const CharVisitPage: React.FC<Props> = ({ charId, onBack, onOpenPlayer, onOpenPl
                       )}
                     </div>
                     <div className="text-[10px] mt-2 max-w-[72px] truncate" style={{ color: C.muted }}>{s.title}</div>
-                    <div className="text-[8px] tracking-wider" style={{ color: C.muted, opacity: 0.6 }}>{typeLabel(s.type)}</div>
+                    <div className="text-[11px] tracking-wider" style={{ color: C.muted, opacity: 0.6 }}>{typeLabel(s.type)}</div>
                   </div>
                 ))}
               </div>
@@ -594,7 +594,7 @@ const CharVisitPage: React.FC<Props> = ({ charId, onBack, onOpenPlayer, onOpenPl
                     <div className="text-[10px] truncate mt-0.5" style={{ color: C.muted }}>
                       {pl.description || '—'}
                     </div>
-                    <div className="text-[9px] mt-0.5 flex items-center gap-1" style={{ color: C.faint }}>
+                    <div className="text-[11px] mt-0.5 flex items-center gap-1" style={{ color: C.faint }}>
                       <span>{pl.songs.length > 0 ? `${pl.songs.length} 首` : '（空歌单）'}</span>
                       {pl.mood && <span>&ensp;{pl.mood}</span>}
                       {pl.language && <LangBadge lang={pl.language} />}
@@ -631,12 +631,12 @@ const CharVisitPage: React.FC<Props> = ({ charId, onBack, onOpenPlayer, onOpenPl
                   )}
                   <div className="flex-1 min-w-0">
                     <div className="text-xs truncate" style={{ color: C.text }}>{r.song.name}</div>
-                    <div className="text-[9px] truncate" style={{ color: C.muted }}>
+                    <div className="text-[11px] truncate" style={{ color: C.muted }}>
                       {r.song.artists}&ensp;{new Date(r.at).toLocaleString([], { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })}
                     </div>
                   </div>
                   {r.context && (
-                    <div className="text-[9px] italic max-w-[40%] truncate" style={{ color: C.faint }}>
+                    <div className="text-[11px] italic max-w-[40%] truncate" style={{ color: C.faint }}>
                       "{r.context}"
                     </div>
                   )}
@@ -673,7 +673,7 @@ const CharVisitPage: React.FC<Props> = ({ charId, onBack, onOpenPlayer, onOpenPl
                   <div className="text-xs leading-relaxed" style={{ color: C.text, fontFamily: `'Noto Serif', serif` }}>
                     {rv.content}
                   </div>
-                  <div className="text-[9px] mt-1" style={{ color: C.faint }}>
+                  <div className="text-[11px] mt-1" style={{ color: C.faint }}>
                     {new Date(rv.createdAt).toLocaleDateString()}
                   </div>
                 </TapOrHoldButton>
@@ -690,7 +690,7 @@ const CharVisitPage: React.FC<Props> = ({ charId, onBack, onOpenPlayer, onOpenPl
                   style={{ color: C.primary, background: `${C.primary}14`, border: `1px solid ${C.primary}30` }}>下一页 ›</button>
               </div>
             )}
-            <p className="text-[9px] text-center mt-1.5" style={{ color: C.faint }}>共 {sortedReviews.length} 条&ensp;长按一条可编辑或删除</p>
+            <p className="text-[11px] text-center mt-1.5" style={{ color: C.faint }}>共 {sortedReviews.length} 条&ensp;长按一条可编辑或删除</p>
           </div>
         )}
 
@@ -779,7 +779,7 @@ const CharVisitPage: React.FC<Props> = ({ charId, onBack, onOpenPlayer, onOpenPl
 const StatCell: React.FC<{ label: string; value: number | string }> = ({ label, value }) => (
   <div className="flex flex-col items-center py-1">
     <div className="text-sm font-semibold" style={{ color: C.primary, fontFamily: `'Noto Serif', serif` }}>{value}</div>
-    <div className="text-[9px] mt-0.5" style={{ color: C.muted }}>{label}</div>
+    <div className="text-[11px] mt-0.5" style={{ color: C.muted }}>{label}</div>
   </div>
 );
 
@@ -942,7 +942,7 @@ const EditNameModal: React.FC<{
             </button>
           )}
         </div>
-        <p className="text-[9px] mt-2 leading-relaxed" style={{ color: C.faint }}>
+        <p className="text-[11px] mt-2 leading-relaxed" style={{ color: C.faint }}>
           改名保存后旧的匹配图片会清掉。点「匹配图片」会根据当前名字去网易云搜头像/封面。
         </p>
       </div>
@@ -1046,7 +1046,7 @@ const NewPlaylistModal: React.FC<{
           <Check size={12} weight="bold" className="inline mr-1" />
           创建并去加歌
         </button>
-        <p className="text-[9px] mt-2 leading-relaxed" style={{ color: C.faint }}>
+        <p className="text-[11px] mt-2 leading-relaxed" style={{ color: C.faint }}>
           建好后会直接打开歌单详情页，在那里搜歌加进去。
         </p>
       </div>
@@ -1062,7 +1062,7 @@ const LangBadge: React.FC<{ lang: string }> = ({ lang }) => {
   const label = LANG_LABELS[lang] || lang;
   return (
     <span
-      className="px-1 py-0 rounded-full text-[8px] font-medium leading-[1.4]"
+      className="px-1 py-0 rounded-full text-[11px] font-medium leading-[1.4]"
       style={{
         background: `${C.primary}18`,
         color: C.primary,

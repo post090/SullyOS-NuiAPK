@@ -161,7 +161,7 @@ const ChatSearchModal: React.FC<ChatSearchModalProps> = ({ isOpen, onClose, char
                             >
                                 <div className="flex items-center justify-between mb-1">
                                     <span className={`text-[10px] font-bold ${m.role === 'user' ? 'text-blue-500' : 'text-violet-500'}`}>{who}</span>
-                                    <span className="text-[9px] text-slate-400">{time}&ensp;第 {floor} 层</span>
+                                    <span className="text-[11px] text-slate-500">{time}&ensp;第 {floor} 层</span>
                                 </div>
                                 <p className="text-xs text-slate-600 leading-relaxed break-all">
                                     {snip.before}

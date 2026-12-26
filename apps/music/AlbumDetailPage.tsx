@@ -165,10 +165,10 @@ const AlbumDetailPage: React.FC<Props> = ({ album, onBack, onOpenPlayer, onOpenA
                   {year ? ` · ${year}` : ''}
                 </div>
                 <div className="flex items-center gap-1.5 mt-1.5">
-                  <span className="text-[9px] px-2 py-0.5 rounded-full shizuku-glass" style={{ color: C.primary }}>
+                  <span className="text-[11px] px-2 py-0.5 rounded-full shizuku-glass" style={{ color: C.primary }}>
                     {songs.length || album.trackCount || 0} 首
                   </span>
-                  <span className="text-[9px] px-2 py-0.5 rounded-full" style={{ color: C.faint, border: `1px solid ${C.faint}30` }}>
+                  <span className="text-[11px] px-2 py-0.5 rounded-full" style={{ color: C.faint, border: `1px solid ${C.faint}30` }}>
                     专辑
                   </span>
                 </div>
@@ -213,7 +213,7 @@ const AlbumDetailPage: React.FC<Props> = ({ album, onBack, onOpenPlayer, onOpenA
                     onClick={() => playAt(s)}
                     className="flex-1 flex items-center gap-2.5 min-w-0 text-left"
                   >
-                    <span className="text-[9px] w-6 text-center shrink-0 tabular-nums"
+                    <span className="text-[11px] w-6 text-center shrink-0 tabular-nums"
                       style={{ color: active ? C.primary : C.faint }}>
                       {active ? '▶' : i + 1}
                     </span>
@@ -224,9 +224,9 @@ const AlbumDetailPage: React.FC<Props> = ({ album, onBack, onOpenPlayer, onOpenA
                       {s.name}
                     </span>
                     {s.fee === 1 && (
-                      <span className="text-[8px] px-1 rounded shrink-0" style={{ color: C.vip, border: `1px solid ${C.vip}50` }}>VIP</span>
+                      <span className="text-[11px] px-1 rounded shrink-0" style={{ color: C.vip, border: `1px solid ${C.vip}50` }}>VIP</span>
                     )}
-                    <span className="text-[9px] shrink-0 tabular-nums ml-auto" style={{ color: C.faint }}>{fmtTime(s.duration)}</span>
+                    <span className="text-[11px] shrink-0 tabular-nums ml-auto" style={{ color: C.faint }}>{fmtTime(s.duration)}</span>
                   </button>
                   {onOpenComments && (
                     <button
@@ -244,7 +244,7 @@ const AlbumDetailPage: React.FC<Props> = ({ album, onBack, onOpenPlayer, onOpenA
                     artists={s.artists}
                     artistIds={s.artistIds}
                     onOpenArtist={onOpenArtist}
-                    style={{ fontSize: '9.5px' }}
+                    style={{ fontSize: '11px' }}
                   />
                 </div>
               </div>

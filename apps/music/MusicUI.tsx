@@ -246,7 +246,7 @@ export const SongRow: React.FC<{
       <div className="flex-1 min-w-0 text-left">
         <div className="flex items-center gap-1.5 text-sm truncate" style={{ color: C.text }}>
           {isVip && (
-            <span className="text-[8px] px-1.5 py-[1px] rounded-full text-white font-medium shrink-0"
+            <span className="text-[11px] px-1.5 py-[1px] rounded-full text-white font-medium shrink-0"
               style={{ background: `linear-gradient(135deg, ${C.vip}, #e0b88a)`, letterSpacing: '0.05em' }}>VIP</span>
           )}
           <span className="truncate font-normal">{name}</span>
@@ -375,7 +375,7 @@ export const TogetherHeader: React.FC<{
         <TinyAvatar avatar={undefined} name="" size={24} ring={C.sakura} />
       )}
       {extraCount > 0 && (
-        <span className="ml-0.5 text-[9px] px-1.5 py-0.5 rounded-full"
+        <span className="ml-0.5 text-[11px] px-1.5 py-0.5 rounded-full"
           style={{ background: `${C.lavender}33`, color: C.primary, border: `1px solid ${C.lavender}55` }}>
           +{extraCount}
         </span>
@@ -491,7 +491,7 @@ export const MiniPlayer: React.FC<{
     </div>
     {/* 同款歌单提示 */}
     {(!companions || companions.length === 0) && charsWithSong && charsWithSong.length > 0 && (
-      <div className="mt-1.5 text-[9px] italic truncate" style={{ color: C.muted }}>
+      <div className="mt-1.5 text-[11px] italic truncate" style={{ color: C.muted }}>
         🎵 {charsWithSong[0].name} 的《{charsWithSong[0].playlistTitle}》里也有
         {charsWithSong.length > 1 && ` · 还有 ${charsWithSong.length - 1} 位`}
       </div>
@@ -556,7 +556,7 @@ export const VinylDisc: React.FC<{
 
     {/* 比特率徽章 (chip) */}
     {bitrate && (
-      <div className="absolute -bottom-2 -right-2 px-2 py-0.5 rounded-sm text-[9px] tracking-[0.2em] shizuku-glass-strong"
+      <div className="absolute -bottom-2 -right-2 px-2 py-0.5 rounded-sm text-[11px] tracking-[0.2em] shizuku-glass-strong"
         style={{
           color: C.primary,
           fontFamily: `'Space Grotesk', 'SF Mono', monospace`,
@@ -580,7 +580,7 @@ export const VinylDisc: React.FC<{
 
 /* ══════════ 时间 / 元数据 chip ══════════ */
 export const MetaChip: React.FC<{ children: React.ReactNode; className?: string }> = ({ children, className = '' }) => (
-  <span className={`px-2 py-0.5 text-[9px] tracking-[0.15em] ${className}`}
+  <span className={`px-2 py-0.5 text-[11px] tracking-[0.15em] ${className}`}
     style={{
       color: C.primary,
       background: 'rgba(255,255,255,0.55)',
@@ -613,7 +613,7 @@ export const SubActions: React.FC<{
       className="flex flex-col items-center gap-1 transition-opacity active:scale-95"
       style={{ opacity: active ? 1 : 0.5 }}>
       <div className="flex items-center justify-center w-8 h-8">{icon}</div>
-      <span className="text-[8px] uppercase tracking-[0.15em]"
+      <span className="text-[11px] uppercase tracking-[0.15em]"
         style={{ color: C.primary, fontFamily: `'Space Grotesk', 'SF Mono', monospace` }}>{label}</span>
     </button>
   );
@@ -800,7 +800,7 @@ export const GlassProgress: React.FC<{
           </div>
           <div className="absolute pointer-events-none transition-[left] duration-75"
             style={{ left: `${displayPct}%`, transform: 'translateX(-50%)', bottom: '14px' }}>
-            <div className="px-1.5 py-0.5 rounded-md text-[9px] tracking-wider whitespace-nowrap"
+            <div className="px-1.5 py-0.5 rounded-md text-[11px] tracking-wider whitespace-nowrap"
               style={{
                 background: C.primary, color: 'white',
                 fontFamily: 'monospace',
@@ -812,8 +812,8 @@ export const GlassProgress: React.FC<{
         </>
       )}
       <div className="relative flex justify-between mt-1.5 px-0.5">
-        <span className="text-[9px] tracking-wider" style={{ color: C.muted, fontFamily: 'monospace' }}>{dragging ? fmtTime(bubbleTime) : fmtTime(progress)}</span>
-        <span className="text-[9px] tracking-wider" style={{ color: C.muted, fontFamily: 'monospace' }}>{fmtTime(duration)}</span>
+        <span className="text-[11px] tracking-wider" style={{ color: C.muted, fontFamily: 'monospace' }}>{dragging ? fmtTime(bubbleTime) : fmtTime(progress)}</span>
+        <span className="text-[11px] tracking-wider" style={{ color: C.muted, fontFamily: 'monospace' }}>{fmtTime(duration)}</span>
       </div>
     </div>
   );

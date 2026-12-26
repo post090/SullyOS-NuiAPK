@@ -492,7 +492,7 @@ const JournalAppearanceButton: React.FC<JournalAppearanceButtonProps> = ({
 #sully-journal-preview-rescue *{box-sizing:border-box!important;visibility:visible!important;opacity:1!important;pointer-events:auto!important;}
 #sully-journal-preview-rescue .preview-copy{display:flex!important;min-width:0!important;align-items:center!important;gap:8px!important;}
 #sully-journal-preview-rescue .preview-copy span{display:block!important;white-space:nowrap!important;overflow:hidden!important;text-overflow:ellipsis!important;font-size:12px!important;font-weight:800!important;color:white!important;}
-#sully-journal-preview-rescue .preview-copy small{display:block!important;margin-top:2px!important;white-space:nowrap!important;overflow:hidden!important;text-overflow:ellipsis!important;font-size:9px!important;color:rgba(255,255,255,.62)!important;}
+#sully-journal-preview-rescue .preview-copy small{display:block!important;margin-top:2px!important;white-space:nowrap!important;overflow:hidden!important;text-overflow:ellipsis!important;font-size:11px!important;color:rgba(255,255,255,.78)!important;}
 #sully-journal-preview-rescue .preview-actions{display:flex!important;flex:none!important;gap:6px!important;}
 #sully-journal-preview-rescue button{display:block!important;position:static!important;min-width:0!important;height:32px!important;margin:0!important;padding:0 10px!important;border:0!important;border-radius:10px!important;font-size:10px!important;font-weight:800!important;line-height:32px!important;transform:none!important;}
 #sully-journal-preview-rescue .preview-edit{background:rgba(255,255,255,.12)!important;color:white!important;}

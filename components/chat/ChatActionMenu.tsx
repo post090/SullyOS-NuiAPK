@@ -1,3 +1,5 @@
+import SearchField from '../os/SearchField';
+import { matchesSearch } from '../../utils/textSearch';
 import React, { useRef, useState } from 'react';
 import { actions, actionGroups, defaultActions, swapActions, type ActionLayout } from '../../utils/chatActionLayout';
 import { editSettings } from '../../utils/settingsEdit';
@@ -70,7 +72,7 @@ export default function ChatActionMenu({tiles, charId, binding, dark, acnh}: {
     const button = 'px-3 py-2 rounded-xl text-xs font-bold transition-colors hover:opacity-80 active:scale-95 disabled:opacity-40 focus-visible:ring-2 focus-visible:ring-primary';
     const grid = 'sully-chat-action-page grid grid-cols-4 gap-x-1 gap-y-4 px-2 py-3';
     const selected = dark ? 'bg-white/15 text-white' : acnh ? 'bg-white/70 text-[#725d42]' : 'bg-slate-500/10 text-primary';
-    const term = query.trim().toLowerCase().replace(/\s/g,'');
+    const term = query.trim();
     const pages = pageCount > 1 && <div className="flex items-center" role="group" aria-label="常用分页">
         {Array.from({length: pageCount}, (_, index) => (
             <button key={index} type="button" aria-label={`第 ${index + 1} 页`} aria-current={page === index ? 'page' : undefined}
@@ -167,10 +169,10 @@ export default function ChatActionMenu({tiles, charId, binding, dark, acnh}: {
                     </div>)}
                 </div>
             </>}
-            <input className="mx-3 rounded-xl bg-slate-400/10 px-3 py-2 text-xs text-inherit placeholder:text-slate-400 focus:ring-2 focus:ring-primary outline-none" aria-label="搜索功能" placeholder="搜索功能" value={query} onChange={e => setQuery(e.target.value)} />
+            <SearchField className="mx-3 shrink-0" inputClassName="rounded-xl bg-slate-400/10 py-2 text-sm text-inherit placeholder:text-slate-400 focus:ring-2 focus:ring-primary outline-none" aria-label="搜索功能" placeholder="搜索功能" value={query} onChange={setQuery} dismissOutside />
             <div key={term} className="min-h-0 overflow-y-auto no-scrollbar pb-2">
                 {actionGroups.map(([title, keys]) => {
-                    const matches = keys.filter(k => byKey.has(k) && (title + actions[k]).toLowerCase().replace(/\s/g,'').includes(term));
+                    const matches = keys.filter(k => byKey.has(k) && matchesSearch(title + actions[k], term));
                     if (!matches.length) return null;
                     return <section key={title}>
                         <div className="pt-3 px-4 text-[11px] font-bold opacity-75">{title}</div>

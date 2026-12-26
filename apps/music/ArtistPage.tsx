@@ -399,7 +399,7 @@ const ArtistPage: React.FC<Props> = ({ artistId, artistName, onBack, onOpenPlaye
                     <div className="text-[10px] mt-1 leading-snug line-clamp-2" style={{ color: C.text }}>
                       {a.name}
                     </div>
-                    <div className="text-[9px]" style={{ color: C.faint }}>{a.trackCount ?? ''}首</div>
+                    <div className="text-[11px]" style={{ color: C.faint }}>{a.trackCount ?? ''}首</div>
                   </button>
                 ))}
               </div>

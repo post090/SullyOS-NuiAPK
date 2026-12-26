@@ -3,7 +3,7 @@ import * as T from 'three';
 import pairs from '../apps/room3d/chibi/photoPairCatalog.json';
 const mocks=vi.hoisted(()=>({load:vi.fn(),create:vi.fn(),social:vi.fn()}));
 vi.mock('../apps/room3d/chibi/photoPairPose',async()=>({photoPairs:(await import('../apps/room3d/chibi/photoPairCatalog.json')).default,createPhotoPairPose:mocks.create}));
-vi.mock('../apps/room3d/chibi/selectedSocial',()=>({createSocialScene:mocks.social}));
+vi.mock('../apps/room3d/chibi/selectedSocial',()=>({createSocialScene:mocks.social,pauseChristmasForPhoto:()=>vi.fn()}));
 vi.mock('../apps/room3d/photoLibrary',()=>({photoLibrary:[{id:'social-wave',duration:2,participants:1}],loadPhotoClip:mocks.load}));
 import {createPhotoSession} from '../apps/room3d/photoSession.js';
 afterEach(()=>vi.clearAllMocks());

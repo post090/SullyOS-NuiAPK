@@ -514,7 +514,7 @@ const MusicApp: React.FC = () => {
                   <div className="text-[10px] tracking-[0.2em] text-white font-semibold" style={{ fontFamily: 'Georgia, serif' }}>
                     正在重录
                   </div>
-                  <div className="text-[9px] text-white/80 truncate max-w-[120px]" style={{ fontFamily: 'monospace' }}>
+                  <div className="text-[11px] text-white/80 truncate max-w-[120px]" style={{ fontFamily: 'monospace' }}>
                     {regeneratingStatus || '处理中…'}
                   </div>
                 </div>
@@ -752,13 +752,13 @@ const MusicApp: React.FC = () => {
               <span className="flex items-center gap-1.5"><Sparkle size={6} color={C.glow} delay={0} /> 服务地址</span>
               {!followsCentral && (
                 <button onClick={() => setDraft({ workerUrl: '' })}
-                  className="text-[9px] underline" style={{ color: C.muted }}>改回跟随中心</button>
+                  className="text-[11px] underline" style={{ color: C.muted }}>改回跟随中心</button>
               )}
             </div>
             <input className="w-full rounded-xl px-3 py-2 outline-none text-xs shizuku-glass" value={cfg.workerUrl}
               onChange={e => setDraft({ workerUrl: e.target.value })} placeholder={effectiveWorkerUrl}
               style={{ color: C.text, border: FIELD_BORDER }} />
-            <div className="text-[9px] mt-1.5 italic" style={{ color: C.faint }}>
+            <div className="text-[11px] mt-1.5 italic" style={{ color: C.faint }}>
               {followsCentral
                 ? <>跟随「设置 → 网络代理」：{effectiveWorkerUrl}</>
                 : <>只在音乐里用这个地址，「设置 → 网络代理」改了也不跟</>}
@@ -795,7 +795,7 @@ const MusicApp: React.FC = () => {
                 style={{ color: C.text, fontFamily: 'monospace', resize: 'none', border: FIELD_BORDER }}
               />
             )}
-            <div className="text-[9px] mt-1.5 italic" style={{ color: C.faint }}>
+            <div className="text-[11px] mt-1.5 italic" style={{ color: C.faint }}>
               也可以在「我的」页面里扫码 / 手机号登录，自动填入 cookie
             </div>
           </div>
@@ -817,7 +817,7 @@ const MusicApp: React.FC = () => {
                 >{label}</button>
               ))}
             </div>
-            <div className="text-[9px] mt-1.5 italic" style={{ color: C.faint }}>无损 / Hi-Res 需要黑胶 SVIP</div>
+            <div className="text-[11px] mt-1.5 italic" style={{ color: C.faint }}>无损 / Hi-Res 需要黑胶 SVIP</div>
           </div>
           <div className="rounded-2xl p-3.5 shizuku-glass" style={{ boxShadow: `0 2px 16px ${C.glow}08` }}>
             <div className="text-[10px] mb-2 tracking-wider flex items-center gap-1.5" style={{ color: C.muted }}>
@@ -826,7 +826,7 @@ const MusicApp: React.FC = () => {
             <div className="flex items-center justify-between">
               <div className="min-w-0 pr-3">
                 <div className="text-[11px]" style={{ color: C.text }}>在音乐 App 外显示悬浮球</div>
-                <div className="text-[9px] mt-0.5 italic" style={{ color: C.faint }}>含桌面；后台放歌时可快捷控制播放</div>
+                <div className="text-[11px] mt-0.5 italic" style={{ color: C.faint }}>含桌面；后台放歌时可快捷控制播放</div>
               </div>
               <button
                 onClick={() => setMusicBallEnabled(!miniBallOn)}
@@ -852,7 +852,7 @@ const MusicApp: React.FC = () => {
               className="w-full mt-2.5 py-2 rounded-xl text-[10px] tracking-wider shizuku-glass transition-all"
               style={{ color: C.muted, border: '1px solid rgba(255,255,255,0.3)' }}
             >恢复默认位置（球不见了点这里）</button>
-            <div className="text-[9px] mt-1.5 italic" style={{ color: C.faint }}>
+            <div className="text-[11px] mt-1.5 italic" style={{ color: C.faint }}>
               会把球拉回右下角，并解除长按隐藏。拖到屏幕外、长按误触都能用它救回来
             </div>
           </div>
@@ -1076,7 +1076,7 @@ const MusicApp: React.FC = () => {
                           boxShadow: isActive ? `0 2px 12px ${C.glow}30` : 'none',
                         }}
                       >
-                        <span className="text-[9px] tabular-nums w-5 text-center shrink-0" style={{ color: C.faint }}>{i + 1}</span>
+                        <span className="text-[11px] tabular-nums w-5 text-center shrink-0" style={{ color: C.faint }}>{i + 1}</span>
                         <button
                           onClick={() => tapCurrent(i)}
                           className="w-9 h-9 rounded-full flex items-center justify-center shrink-0 active:scale-90 transition-all"
@@ -1094,20 +1094,20 @@ const MusicApp: React.FC = () => {
                             {l.text}
                           </div>
                           <div className="flex items-center gap-1.5 mt-0.5">
-                            <span className="text-[9px] tabular-nums" style={{ color: C.muted, fontFamily: 'monospace' }}>{fmt(t)}</span>
+                            <span className="text-[11px] tabular-nums" style={{ color: C.muted, fontFamily: 'monospace' }}>{fmt(t)}</span>
                             <button
                               onClick={() => setLineTime(i, t - 0.2)}
-                              className="text-[9px] px-1 rounded"
+                              className="text-[11px] px-1 rounded"
                               style={{ color: C.faint }}
                             >−.2s</button>
                             <button
                               onClick={() => setLineTime(i, t + 0.2)}
-                              className="text-[9px] px-1 rounded"
+                              className="text-[11px] px-1 rounded"
                               style={{ color: C.faint }}
                             >+.2s</button>
                             <button
                               onClick={() => seek(duration > 0 ? t / duration : 0)}
-                              className="text-[9px] px-1 rounded ml-auto"
+                              className="text-[11px] px-1 rounded ml-auto"
                               style={{ color: C.accent }}
                             >跳到此处</button>
                           </div>
@@ -1339,7 +1339,7 @@ const MusicApp: React.FC = () => {
             {/* 歌词预览（小卡片，让用户确认分享内容） */}
             <div className="rounded-2xl p-2.5 mb-3 max-h-24 overflow-y-auto shizuku-scrollbar"
               style={{ background: 'rgba(255,255,255,0.5)', fontFamily: `'Noto Serif','Georgia',serif` }}>
-              <div className="text-[9px] tracking-wider mb-1" style={{ color: C.muted }}>
+              <div className="text-[11px] tracking-wider mb-1" style={{ color: C.muted }}>
                 {current?.name || '这首歌'}{current?.artists ? ` · ${current.artists}` : ''}
               </div>
               <p className="text-[12px] leading-relaxed whitespace-pre-wrap" style={{ color: C.text }}>{selectedLyricText}</p>
@@ -1366,7 +1366,7 @@ const MusicApp: React.FC = () => {
                           ? <img src={c.avatar} alt="" className="w-full h-full rounded-full object-cover" />
                           : c.name.slice(0, 1)}
                       </div>
-                      <div className="text-[9px] mt-1 max-w-[52px] truncate" style={{ color: selected ? C.primary : C.muted }}>{c.name}</div>
+                      <div className="text-[11px] mt-1 max-w-[52px] truncate" style={{ color: selected ? C.primary : C.muted }}>{c.name}</div>
                     </button>
                   );
                 })}

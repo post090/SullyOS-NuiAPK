@@ -427,7 +427,7 @@ CRITICAL: Stay in character. If there's conversation context, your comment shoul
                                 旧的 base64 / http 图原样透传，两种都显示得出来 */}
                             <TokenImg value={img.url} className="w-full h-full object-cover hover:scale-105 transition-transform duration-300" loading="lazy" />
                             {img.review && <div className="absolute top-1.5 right-1.5 w-2 h-2 bg-primary rounded-full ring-2 ring-white shadow-sm"></div>}
-                            {img.savedDate && <div className="absolute bottom-0 left-0 right-0 bg-gradient-to-t from-black/50 to-transparent px-1.5 pb-1 pt-3"><span className="text-[8px] text-white/80 font-mono">{img.savedDate}</span></div>}
+                            {img.savedDate && <div className="absolute bottom-0 left-0 right-0 bg-gradient-to-t from-black/50 to-transparent px-1.5 pb-1 pt-3"><span className="text-[11px] text-white/80 font-mono">{img.savedDate}</span></div>}
                         </button>
                     ))}
                 </div>
@@ -510,7 +510,7 @@ CRITICAL: Stay in character. If there's conversation context, your comment shoul
                         {/* Chat context expandable */}
                         {showChatContext && selectedImage.chatContext && (
                             <div className="mt-2 shrink-0 bg-white/5 rounded-xl p-3 space-y-1.5 max-h-[min(7rem,15dvh)] overflow-y-auto overscroll-contain [overflow-wrap:anywhere]">
-                                <div className="text-[9px] text-white/30 uppercase tracking-wider mb-2 font-bold">拍照时的对话记录</div>
+                                <div className="text-[11px] text-white/30 uppercase tracking-wider mb-2 font-bold">拍照时的对话记录</div>
                                 {selectedImage.chatContext.map((line, i) => (
                                     <div key={i} className="text-[11px] text-white/50 leading-relaxed">{line}</div>
                                 ))}
@@ -537,7 +537,7 @@ CRITICAL: Stay in character. If there's conversation context, your comment shoul
                         )}
                         {showChatContext && selectedImage.chatContext && (
                             <div className="w-full bg-white/5 rounded-xl p-3 space-y-1.5 max-h-40 overflow-y-auto">
-                                <div className="text-[9px] text-white/30 uppercase tracking-wider mb-2 font-bold">拍照时的对话记录</div>
+                                <div className="text-[11px] text-white/30 uppercase tracking-wider mb-2 font-bold">拍照时的对话记录</div>
                                 {selectedImage.chatContext.map((line, i) => (
                                     <div key={i} className="text-[11px] text-white/50 leading-relaxed">{line}</div>
                                 ))}

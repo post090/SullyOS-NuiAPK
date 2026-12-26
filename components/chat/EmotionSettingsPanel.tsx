@@ -200,7 +200,7 @@ const EmotionSettingsPanel: React.FC<EmotionSettingsPanelProps> = ({
                     >
                         <span className="text-xs font-bold text-slate-700 flex items-center gap-1.5">
                             📝 提示词自定义
-                            {hasCustom && <span className="text-[9px] bg-primary-fill/10 text-primary-text px-1.5 py-0.5 rounded-full">已自定义</span>}
+                            {hasCustom && <span className="text-[11px] bg-primary-fill/10 text-primary-text px-1.5 py-0.5 rounded-full">已自定义</span>}
                         </span>
                         <span className="text-[10px] text-slate-400">{showPromptEditor ? '收起 ▲' : '展开 ▼'}</span>
                     </button>

@@ -44,7 +44,7 @@ const ApiConnectionPicker: React.FC<ApiConnectionPickerProps> = ({
     value, onChange, followLabel, followSub, compact, hint, tone = 'light',
 }) => {
     const dark = tone === 'dark';
-    const labelClass = `text-[9px] font-bold uppercase tracking-widest pl-1 mb-1 block ${dark ? 'text-indigo-200/55' : 'text-slate-400'}`;
+    const labelClass = `text-[11px] font-bold uppercase tracking-widest pl-1 mb-1 block ${dark ? 'text-indigo-200/55' : 'text-slate-500'}`;
     const { apiPresets } = useOS();
     const stations = React.useMemo(() => deriveStations(apiPresets), [apiPresets]);
 

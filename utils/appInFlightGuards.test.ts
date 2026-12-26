@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 
 // 几个 App 的「请求进行中」守卫：连点不重复发、结果回来时界面已经换了就不串台、不把清掉的进度写回。
 
-const read = (file: string) => readFileSync(path.resolve(__dirname, '..', file), 'utf8');
+const read = (file: string) => readFileSync(path.resolve(__dirname, '..', file), 'utf8').replace(/\r\n/g, '\n');
 const between = (source: string, start: string, end: string) => {
   const from = source.indexOf(start);
   expect(from).toBeGreaterThanOrEqual(0);
@@ -51,9 +51,17 @@ describe('跑团', () => {
 describe('交换日记', () => {
   it('生成回来时只在还停在同一角色同一篇时刷新界面', () => {
     const exchange = between(read('apps/JournalApp.tsx'), 'const handleExchange = async', 'const handleArchiveDiary');
-    expect(exchange).toContain('const stillOnSameChar = selectedCharIdRef.current === selectedChar.id;');
-    expect(exchange).toMatch(/if \(stillOnSameChar && currentEntryIdRef\.current === currentEntry\.id\) \{\s*setCurrentEntry\(synced\);/);
-    expect(exchange).toContain('if (stillOnSameChar) await loadDiaries(selectedChar.id);');
+    expect(exchange).toContain('const isCurrent = () => isCurrentJournalEdit(edit.current, started, currentEntry)');
+    const saved = exchange.indexOf('const synced = await DB.saveDiary');
+    expect(saved).toBeGreaterThan(0);
+    const guard = exchange.indexOf('if (!isCurrent()) return;', saved);
+    expect(guard).toBeGreaterThan(saved);
+    expect(exchange.indexOf('setCurrentEntry(prev', saved)).toBeGreaterThan(guard);
+    const refresh = exchange.indexOf('await loadDiaries(selectedChar.id)', saved);
+    expect(refresh).toBeGreaterThan(guard);
+    const latest = exchange.indexOf('if (!isCurrent()) return;', refresh);
+    expect(latest).toBeGreaterThan(refresh);
+    expect(exchange.indexOf("setActiveTab('char')", refresh)).toBeGreaterThan(latest);
   });
 });
 

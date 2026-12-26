@@ -1,3 +1,5 @@
+export class NoChatDialogue extends Error {}
+
 type ChatRequestMessage = { role: string; content?: unknown };
 
 /** 只验证本轮可见消息，不扩张用户范围，也不伪造用于绕过上游校验的用户消息。 */
@@ -14,6 +16,6 @@ export function assertChatHasDialogue(messages: readonly ChatRequestMessage[]): 
         });
     });
     if (!hasDialogue) {
-        throw new Error('暂时没有找到可以回复的聊天内容，请再发一条消息。已有聊天和记忆均保留。');
+        throw new NoChatDialogue('暂时没有找到可以回复的聊天内容，请再发一条消息。已有聊天和记忆均保留。');
     }
 }

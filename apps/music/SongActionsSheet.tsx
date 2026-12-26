@@ -51,7 +51,7 @@ const MenuRow: React.FC<{
       {icon}
     </span>
     <span className="text-[13px] flex-1 min-w-0 truncate">{label}</span>
-    {hint && <span className="text-[9px] shrink-0" style={{ color: C.faint }}>{hint}</span>}
+    {hint && <span className="text-[11px] shrink-0" style={{ color: C.faint }}>{hint}</span>}
   </button>
 );
 
@@ -416,7 +416,7 @@ const SongActionsSheet: React.FC<Props> = ({ song, onClose, onOpenComments, onOp
                           c.name.slice(0, 1)
                         )}
                       </div>
-                      <div className="text-[9px] mt-1 max-w-[52px] truncate" style={{ color: shareCharId === c.id ? C.primary : C.muted }}>
+                      <div className="text-[11px] mt-1 max-w-[52px] truncate" style={{ color: shareCharId === c.id ? C.primary : C.muted }}>
                         {c.name}
                       </div>
                     </button>

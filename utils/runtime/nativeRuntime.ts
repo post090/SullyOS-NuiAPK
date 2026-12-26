@@ -143,7 +143,7 @@ export async function setPersistentNativeRuntimeUserEnabled(enabled: boolean, { 
   if (changingRuntime) throw new Error('后台运行正在切换，请稍后再试');
   changingRuntime = true;
   try {
-    if (!(await isNativeRuntimeAvailable())) throw new Error('暂时无法连接安卓服务');
+    if (!(await isNativeRuntimeAvailable())) throw new Error('暂时无法连接后台服务');
     const previous = getPersistentNativeRuntimeUserEnabled();
     await NativeRuntime.setPersistentEnabled({ enabled });
     try {

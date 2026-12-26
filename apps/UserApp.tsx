@@ -77,11 +77,11 @@ const UserApp: React.FC = () => {
                             </div>
                         </div>
                         <input type="file" ref={fileInputRef} className="hidden" accept="image/*" onChange={handleAvatarChange} />
-                        <p className="mt-2 text-center text-[10px] text-slate-400">整体头像：所有聊天的默认。专属头像与额外信息可在下面「在 TA 面前的我」中设置。</p>
+                        <p className="mt-2 text-center text-[10px] text-slate-500">整体头像：所有聊天的默认。专属头像与额外信息可在下面「在 TA 面前的我」中设置。</p>
 
                         {/* Name field */}
                         <div className="mt-4">
-                            <label className="text-[11px] font-bold text-slate-400 tracking-widest block text-center mb-1">你的名字</label>
+                            <label className="text-[11px] font-bold text-slate-500 tracking-widest block text-center mb-1">你的名字</label>
                             <div className="relative">
                                 <input
                                     value={userProfile.name}
@@ -122,7 +122,7 @@ const UserApp: React.FC = () => {
                         </span>
                         <h2 className="text-sm font-bold text-slate-700">关于我 / 设定</h2>
                     </div>
-                    <p className="text-[11px] text-slate-400 mb-3 leading-relaxed">这些信息会发送给 AI，以便它更好地了解你（例如：大学生、喜欢吃辣、性格内向）。</p>
+                    <p className="text-[11px] text-slate-500 mb-3 leading-relaxed">这些信息会发送给 AI，以便它更好地了解你（例如：大学生、喜欢吃辣、性格内向）。</p>
                     <textarea
                         value={userProfile.bio}
                         onChange={(e) => updateUserProfile({ bio: e.target.value })}
@@ -142,7 +142,7 @@ const UserApp: React.FC = () => {
                         </span>
                         <h2 className="text-sm font-bold text-slate-700">我的时区</h2>
                     </div>
-                    <p className="text-[11px] text-slate-400 mb-3 leading-relaxed">如果你人在国外或跨时区生活，选一下你所在的时区。角色感知时间时会同时知道你那边几点，聊天更贴心。默认跟随手机本机时区。</p>
+                    <p className="text-[11px] text-slate-500 mb-3 leading-relaxed">如果你人在国外或跨时区生活，选一下你所在的时区。角色感知时间时会同时知道你那边几点，聊天更贴心。默认跟随手机本机时区。</p>
                     <SettingsSelect
                         label="我的时区"
                         value={userProfile.timezone || ''}

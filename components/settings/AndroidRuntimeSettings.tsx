@@ -93,9 +93,9 @@ export default function AndroidRuntimeSettings({ addToast }: {
         <button type="button" disabled={checking || busy} className={action} onClick={() => void refresh(true)}>{checking ? '检查中' : '刷新'}</button>
       </div>
       {available === false && <div className="flex items-center justify-between gap-2 text-xs text-amber-700" role="alert">
-        {getNativeRuntimeUserEnabled() ? '未连接安卓服务' : <>安卓服务已停用<button type="button" className={action} onClick={() => {
+        {getNativeRuntimeUserEnabled() ? '后台服务未连接' : <>后台服务已停用<button type="button" className={action} onClick={() => {
           try { setNativeRuntimeUserEnabled(true); void refresh(true); }
-          catch { addToast('未能启用安卓服务', 'error'); }
+          catch { addToast('未能启用后台服务', 'error'); }
         }}>启用服务</button></>}
       </div>}
       {mismatch && !busy && <div className="flex items-center justify-between gap-2 text-xs text-amber-700" role="alert">
@@ -127,7 +127,7 @@ export default function AndroidRuntimeSettings({ addToast }: {
     </div>
     <details className="rounded-xl px-1 text-xs leading-relaxed text-slate-500">
       <summary className="cursor-pointer rounded-lg py-2 font-semibold text-primary-text hover:underline focus-visible:ring-2 focus-visible:ring-primary-text">锁屏后哪些功能能继续运行？</summary>
-      <p>后台运行可让主动消息、彼方和家园定时任务在锁屏后继续。开启主聊天原生请求，支持的对话接口可由安卓接收回复。省电和自启动限制可能让通知延迟。</p>
+      <p>后台运行可让主动消息、彼方和家园定时任务在锁屏后继续。开启主聊天原生请求，支持的对话可在后台接收回复。省电和自启动限制可能让通知延迟。</p>
     </details>
   </div>;
 }
