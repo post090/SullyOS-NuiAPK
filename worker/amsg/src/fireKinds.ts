@@ -16,7 +16,7 @@
 
 import { readTaskKind } from '../../../utils/amsgTaskKinds';
 import { PLATE_CONSOLIDATE_KIND } from '../../../utils/amsgPlateJob';
-import { CLOUD_GEN_KIND } from '../../../utils/amsgCloudGenJob';
+import { CLOUD_GEN_KIND, type CloudGenMessage } from '../../../utils/amsgCloudGenJob';
 import { plateConsolidateHandler } from './plateFire';
 import { cloudGenHandler } from './cloudGenFire';
 import { reproductionHandler } from './reproduction';
@@ -45,7 +45,7 @@ export type KindStoreAttachment = (
  * 反过来再 import 类型就成了循环。字段是 FireCtx 的子集，结构上天然兼容。
  */
 export interface KindTransport {
-  readState?: (namespace: string, options?: {key: string}) => Promise<Array<{key: string; value: string}>>;
+  readState?: (namespace: string, options?: { key?: string; keys?: string[] }) => Promise<Array<{key: string; value: string}>>;
   writeState?: KindWriteState;
   scheduleTask?: (options: { firstSendTime: string; recurrenceType: string; messageType: string; messageSubtype: string;
     metadata: Record<string,unknown>; uuid:string; tzId:string }) => Promise<{created:boolean}>;
@@ -88,9 +88,7 @@ export interface KindSessionCtx extends KindTransport {
 export type KindFirePlan =
   | { skip: true; reason: string }
   | {
-      messages: Array<{ role: 'system' | 'user' | 'assistant'; content: string | Array<
-        {type:'text';text:string} | {type:'image_url';image_url:{url:string}}
-      > }>;
+      messages: CloudGenMessage[];
       /** 跨到 onLLMOutput 的上下文，库把它原样挂在 scratch 上带过去 */
       state: unknown;
       /** 这一次 fire 单独放宽超时（要同步调 claimLeaseMs 的那个值，库自己管） */

@@ -27,12 +27,12 @@ it('图库首次读取失败和重试期间不显示空库，成功读取空数�
     read.mockRejectedValueOnce(new Error()).mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
     await act(async () => root.render(React.createElement(XhsStockApp)));
     expect(host.textContent).toContain('图库读取失败');
-    expect(host.textContent).not.toContain('还没有囤图');
+    expect(host.textContent).not.toContain('暂无图片');
     await act(async () => host.querySelector<HTMLButtonElement>('[role=status] button')!.click());
     expect(host.textContent).toContain('正在读取图库');
-    expect(host.textContent).not.toContain('还没有囤图');
+    expect(host.textContent).not.toContain('暂无图片');
     await act(async () => finish([]));
-    expect(host.textContent).toContain('还没有囤图');
+    expect(host.textContent).toContain('暂无图片');
     expect(read).toHaveBeenCalledTimes(2);
 });
 

@@ -2,6 +2,7 @@ import type {CharacterProfile, DailySchedule, ScheduleSlot} from '../types';
 import type {Home3DRoom} from '../apps/room3d/types';
 import {STARTER_ROOMS} from '../apps/room3d/starterRooms.js';
 import {UNPLANNED_MIDNIGHT_SLOT} from './scheduleFeature';
+import {stripContractSlots} from './contractAppointments';
 
 export type HomeScheduleCharacter = Pick<CharacterProfile, 'home3D' | 'chibiStudio'>;
 export type HomeScheduleRoom = Pick<Home3DRoom, 'id' | 'name' | 'level'>;
@@ -39,7 +40,7 @@ export function needsHomePosition(slot: ScheduleSlot, rooms: readonly HomeSchedu
 export function hasHomeSchedulePositions(schedule: DailySchedule | null, char: HomeScheduleCharacter): boolean {
     if (schedule?.voyage) return true;
     const rooms = getHomeScheduleRooms(char);
-    const daily = schedule?.slots.filter(slot => !slot.contractSourceId);
+    const daily = schedule && stripContractSlots(schedule).slots;
     return !!daily?.length && !daily.some(slot => needsHomePosition(slot, rooms));
 }
 

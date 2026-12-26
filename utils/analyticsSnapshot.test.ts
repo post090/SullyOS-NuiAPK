@@ -13,10 +13,10 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 
 // 连续使用提醒只在 iOS 安装包里上报，用可切换的假值覆盖两种构建。
-const ios = vi.hoisted(() => ({ on: false }));
-vi.mock('./iosPackage', () => ({ get IS_IOS_PACKAGE() { return ios.on; }, packageHas: () => !ios.on }));
+const ios = vi.hoisted(() => ({ on: false, store: false }));
+vi.mock('./iosPackage', () => ({ get IS_IOS_PACKAGE() { return ios.on; }, get IS_PACKAGED_APP() { return ios.on; }, packageHas: (feature: string) => !ios.on || (feature === 'customApps' && !ios.store) }));
 // 自定义 App 的安装列表：快照只读内存里已经加载好的那份，用可切换的假值代替。
-const installedApps = vi.hoisted(() => ({ snapshot: { apps: [] as Array<{ grants: Record<string, unknown> }>, loaded: false } }));
+const installedApps = vi.hoisted(() => ({ snapshot: { apps: [] as Array<{ grants: Record<string, unknown>; permissions: string[]; shortcuts: unknown[] }>, loaded: false } }));
 vi.mock('./customApps/installed', () => ({ getInstalledCustomAppsSnapshot: () => installedApps.snapshot }));
 it('陪伴快照只报固定选项，场景正文与私人预设名称不会外发', () => {
     const char = { id: 'c', dateActionChoicesEnabled: true, dateEntryBackground: 'https://PRIVATE_ENTRY', dateStyleConfig: { style: 'PRIVATE_STYLE', tone: 'PRIVATE_TONE', pov: 'PRIVATE_POV', sceneSeed: 'PRIVATE_SCENE', extra: 'PRIVATE_EXTRA' },
@@ -31,6 +31,20 @@ it('陪伴快照只报固定选项，场景正文与私人预设名称不会外�
     expect(snapshot).toMatchObject({ 见面轻阅读: '都没开·自定义入口', 观测协议: '有人开', 观测HUD样式: 'custom', 见面离开提醒: '有人开' });
     expect(collectCharSettings([{ ...char, dateLeaveReminder: { enabled: 'PRIVATE_FLAG' } } as unknown as CharacterProfile], 'c').见面离开提醒).toBe('都没开');
     expect(collectCharSettings([{ ...char, dateActionChoicesEnabled: 'PRIVATE_FLAG' } as unknown as CharacterProfile], 'c').见面体验配置).toBe('预设与场景');
+});
+it('生活记录注入在 iOS 包里带上 Apple 健康的四态，存着别的内容也只报写死的字面量', () => {
+    const chars = [{ id: 'c', lifeRecordEnabled: true } as unknown as CharacterProfile];
+    localStorage.setItem('sullyos_apple_health_v1', JSON.stringify({ connected: true, shareWithCharacters: 'PRIVATE', steps: 4321, note: 'PRIVATE' }));
+    try {
+        expect(collectCharSettings(chars, 'c').生活记录注入).toBe('有人开');
+        ios.on = true;
+        const snapshot = collectCharSettings(chars, 'c');
+        expect(snapshot.生活记录注入).toBe('有人开·健康仅显示');
+        expect(JSON.stringify(snapshot)).not.toMatch(/PRIVATE|4321/);
+    } finally {
+        ios.on = false;
+        localStorage.removeItem('sullyos_apple_health_v1');
+    }
 });
 import type { APIConfig, CharacterProfile, CloudBackupConfig, OSTheme, RealtimeConfig } from '../types';
 import {
@@ -54,6 +68,8 @@ import { freshFamiliarity } from './vrWorld/sarFamiliarity/storageTypes';
 import { USER_LOCATION_STORAGE_KEY } from './userLocationPrivacy';
 import { REDUCED_BLUR_PREF_KEY } from './blurPolicy';
 import { APP_LOCK_SETTINGS_KEY } from './appLock';
+import { DISABLED_APPS_KEY } from './disabledApps';
+import { AppID } from '../types';
 import { NAV_APPEARANCE_KEY, NAV_ENABLED_KEY } from './floatingSettings';
 import { DB } from './db';
 
@@ -440,6 +456,17 @@ describe('当前功能启用 · 三态不能塌成两态', () => {
         expect(collectFeatureFlags(poisonedSources({ amsg2Global: { ...connected, enabled: false } })).云端生成).toBe('关');
     });
 
+    it('见面、哔哔、查手机、记忆整理合占一格，不带空格，字数不超过 12', () => {
+        const connected = { workerUrl: 'https://w.example', initializedAt: 1 };
+        const of = (amsg2Global: object) => collectFeatureFlags(poisonedSources({ amsg2Global } as never)).其他云端生成;
+        expect(of(connected)).toBe('见通刷通接通机通忆开'); // 缺省云端生成开、完成时通知；记忆整理没有通知
+        expect(of({ ...connected, cloudGen: { date: { notify: false }, 'friend-reply': { enabled: false }, memory: { enabled: false } } })).toBe('见开刷通接关机通忆关');
+        // 存档里被塞了别的值，也只报写死的字
+        expect(of({ ...connected, cloudGen: { memory: { enabled: POISON.myName, notify: POISON.myName } } })).toBe('见通刷通接通机通忆开');
+        expect(of({ ...connected, enabled: false })).toBe('关');
+        expect(of({ workerUrl: 'https://w.example' })).toBe('关');
+    });
+
     it('「即时对话」那格只看私聊，不随日程等功能的云端生成开关变', () => {
         const flags = collectFeatureFlags(poisonedSources({
             amsg2Global: {
@@ -633,6 +660,13 @@ describe('当前外观 · 不泄漏用户自己捏的东西', () => {
         const dirty = collectAppearance({ launcherWidgetInstances: POISON.url, launcherCustomWidgets: POISON.url, launcherWidgetCss: 42 } as unknown as OSTheme, undefined);
         expectNoLeak(dirty);
         expect(dirty).toMatchObject({ 桌面加的组件: '0', 桌面自制模板: '0', 桌面组件样式: '没用' });
+        // 系统样式只在同一格后面加固定后缀，不出现内容
+        for (const [launcherWidgetCss, value] of [[undefined, '没用·系统样式'], [POISON.css, '用了·系统样式']]) {
+            const withSystem = collectAppearance({ launcherWidgetCss, systemCustomCss: POISON.css } as unknown as OSTheme, undefined);
+            expect(withSystem.桌面组件样式).toBe(value);
+            expectNoLeak(withSystem);
+        }
+        expect(collectAppearance({ systemCustomCss: 42 } as unknown as OSTheme, undefined).桌面组件样式).toBe('没用');
     });
 
     it('没设过的项报默认值，不缺席也不报 undefined', () => {
@@ -679,6 +713,14 @@ describe('当前角色设置 · 不泄漏角色内容', () => {
             'c1',
         );
         expect(quiet.离开后消息).toBe('有人开·带勿扰');
+    });
+
+    it('日程生成方式并在「日程与情绪」一格，只报固定取值；关着日程的角色不算', () => {
+        const report = (...extra: Record<string, unknown>[]) => collectCharSettings(extra.map(x => poisonedChar(x)), 'c1').日程与情绪;
+        expect(report({ scheduleGenerationMode: 'manual' })).toBe('都没开');
+        expect(report({ scheduleFeatureEnabled: true }, { scheduleGenerationMode: 'manual' })).toBe('有人开');
+        expect(report({ scheduleFeatureEnabled: true }, { scheduleFeatureEnabled: true, scheduleGenerationMode: 'manual' })).toBe('有人开·有人手动生成');
+        expect(report({ scheduleFeatureEnabled: true, scheduleGenerationMode: POISON.key })).toBe('有人开');
     });
 
     it('世界书限定场景只报有没有，不带条目标题、正文或场景令牌', () => {
@@ -968,6 +1010,7 @@ describe('快照事件的属性宽度', () => {
         // iOS 包多「连续使用提醒」和「自动备份」两格，比网页宽两格（iOS 包装得上过审的自定义 App，那两格也报）。这一组没有留余量，再加先腾格子。
         // 47：鱼声 S3 表演指引默认开，主动关掉的比例要靠这一格当分母，没有可腾的格子，加一格。
         // 加「大陆连接优化」时腾掉了「同行保持亮屏」（18 天里 6500 多个会话全是「开」），总数不变。
+        // 48：见面、哔哔、查手机、记忆整理的云端生成合占一格，「云端生成」那一格的字数已放不下第四项。
         installedApps.snapshot = { apps: [], loaded: true };
         try {
             // 48，当前轮次的关心总开关占一格，仅统计是否启用。
@@ -975,6 +1018,14 @@ describe('快照事件的属性宽度', () => {
         } finally {
             installedApps.snapshot = { apps: [], loaded: false };
         }
+    });
+
+    it('停用的内置应用只报个数档位，接在自定义 App 数后面，不占新的一格', () => {
+        const before = collectFeatureFlags(poisonedSources());
+        localStorage.setItem(DISABLED_APPS_KEY, JSON.stringify([AppID.Study, AppID.VRWorld, POISON.url]));
+        const after = collectFeatureFlags(poisonedSources());
+        expect(Object.keys(after)).toEqual(Object.keys(before));
+        expect(after.自定义App数).toBe(`${before.自定义App数}·停用内置2-3`);
     });
 
     it('当前功能启用按整份上报量算，连同最后合进来的桌宠各格', async () => {
@@ -985,11 +1036,11 @@ describe('快照事件的属性宽度', () => {
             const { 单聊求职关心, ...web } = await collectFeatureFlagsAsync(src);
             expect(单聊求职关心).toBe('关');
             expect(web).toHaveProperty('桌宠启用');
-            expect(Object.keys(web).length).toBeLessThanOrEqual(57);
+            expect(Object.keys(web).length).toBeLessThanOrEqual(58);
             ios.on = true;
             const { 单聊求职关心: iosJob, ...iosFlags } = await collectFeatureFlagsAsync(src);
             expect(iosJob).toBe(单聊求职关心);
-            expect(Object.keys(iosFlags).length).toBeLessThanOrEqual(59);
+            expect(Object.keys(iosFlags).length).toBeLessThanOrEqual(60);
         } finally {
             ios.on = false;
             installedApps.snapshot = { apps: [], loaded: false };
@@ -1147,11 +1198,11 @@ it('关了调模型逐次询问的自定义 App 只报档位，安装列表没�
         installedApps.snapshot = {
             loaded: true,
             apps: [
-                { grants: { modelNoAsk: true, characters: [POISON.myName] } },
-                { grants: { modelNoAsk: POISON.token } },
-                { grants: {} },
-                { grants: { modelNoAsk: true } },
-            ],
+                { modelNoAsk: true, characters: [POISON.myName] },
+                { modelNoAsk: POISON.token },
+                {},
+                { modelNoAsk: true },
+            ].map((grants) => ({ grants, permissions: [], shortcuts: [] })),
         };
         const flags = collectFeatureFlags(poisonedSources());
         expect(flags.调模型不询问的App数).toBe('2-3');
@@ -1180,6 +1231,27 @@ it('栖居只汇总当前角色的自动补记开关，物品、消息进度和�
     } finally {read.mockRestore();}
 });
 
+it('「供角色使用」打开了没有接在自定义 App 个数后面，只报固定的几种，不带角色、群和快捷方式', () => {
+    const value = (loaded: boolean, ...apps: { grants?: Record<string, unknown>; permissions?: string[]; shortcuts?: unknown[] }[]) => {
+        installedApps.snapshot = { loaded, apps: apps.map((app) => ({ grants: {}, permissions: [], shortcuts: [], ...app })) };
+        const flags = collectFeatureFlags(poisonedSources({ customAppCount: 3 }));
+        expectNoLeak(flags);
+        return flags.自定义App数;
+    };
+    const shortcuts = [{ id: POISON.key, label: POISON.myName }];
+    const shortcutCharacters = [POISON.dbId], shortcutGroups = [POISON.token];
+    try {
+        expect(value(false, { shortcuts, grants: { shortcutCharacters } })).toBe('2-3');
+        expect(value(true, {})).toBe('2-3');
+        expect(value(true, { shortcuts, grants: { shortcutCharacters: [] } })).toBe('2-3·供角色没开');
+        expect(value(true, { permissions: ['status'], grants: { shortcutGroups } })).toBe('2-3·供角色群聊');
+        expect(value(true, {}, { shortcuts, grants: { shortcutCharacters } })).toBe('2-3·供角色私聊');
+        expect(value(true, { shortcuts, grants: { shortcutCharacters } }, { shortcuts, grants: { shortcutGroups } })).toBe('2-3·供角色都开');
+    } finally {
+        installedApps.snapshot = { apps: [], loaded: false };
+    }
+});
+
 it('自定义 App 数用 count() 取，不把带代码的包整表读出来', async () => {
     const count = vi.spyOn(DB, 'countStoreRows').mockResolvedValue(5);
     const getAll = vi.spyOn(DB, 'getCustomApps');
@@ -1188,7 +1260,15 @@ it('自定义 App 数用 count() 取，不把带代码的包整表读出来', as
         expect((await collectFeatureFlagsAsync(src)).自定义App数).toBe('4+');
         expect(count).toHaveBeenCalledWith('custom_apps');
         expect(getAll).not.toHaveBeenCalled();
+        // App Store 构建不带自定义 App：备份带来的不算，也不报调模型那一格
+        ios.on = ios.store = true;
+        installedApps.snapshot = { apps: [{ grants: { shortcutCharacters: ['c1'] }, permissions: ['status'], shortcuts: [] }], loaded: true };
+        const store = await collectFeatureFlagsAsync(src);
+        expect(store.自定义App数).toBe('0');
+        expect('调模型不询问的App数' in store).toBe(false);
     } finally {
+        ios.on = ios.store = false;
+        installedApps.snapshot = { apps: [], loaded: false };
         count.mockRestore();
         getAll.mockRestore();
     }

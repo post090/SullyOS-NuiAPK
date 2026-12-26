@@ -122,7 +122,7 @@ const CanaryChannelControl: React.FC<{ unlocked: boolean }> = ({ unlocked }) => 
             setLeaveStage(null);
             setBusy(false);
             skipWait.current = null;
-            setNote('没能打开正式版，请再点一次「正式版」。');
+            setNote('无法打开正式版，请再次点击「正式版」。');
         }
     };
 
@@ -194,7 +194,7 @@ const CanaryChannelControl: React.FC<{ unlocked: boolean }> = ({ unlocked }) => 
                 </>)}
             </div>
             {inCanary && (
-                <div className="flex items-center gap-2 text-[11px] text-slate-500">
+                <div className="flex items-center gap-2 text-xs text-slate-500">
                     <span>右下角显示 canary 黄点</span>
                     <Switch size="sm" aria-label="右下角显示 canary 黄点" checked={!dotHidden} onChange={next => {
                         writeCanaryDotHidden(!next);
@@ -204,13 +204,13 @@ const CanaryChannelControl: React.FC<{ unlocked: boolean }> = ({ unlocked }) => 
             )}
             <div role="status" aria-live="polite" aria-atomic="true" className="max-w-xs text-center text-sm text-slate-700 dark:text-slate-200">
                 {leaveStage && <>
-                    {leaveStage === 'worker' ? '正在等主动消息 2.0 的 Worker 切回正式版…'
-                        : leaveStage === 'opening' ? '正在打开正式版…' : '正在准备切回正式版…'}
-                    {waiting && slow && <p>你可以继续等，也可以先回正式版，稍后再检查后台。</p>}
+                    {leaveStage === 'worker' ? '正在等待主动消息 2.0 的 Worker 切换回正式版…'
+                        : leaveStage === 'opening' ? '正在打开正式版…' : '正在准备切换回正式版…'}
+                    {waiting && slow && <p>可以继续等待，也可以先返回正式版，稍后再检查后台。</p>}
                 </>}
                 {note}
             </div>
-            {waiting && slow && <button type="button" className="min-h-12 rounded-lg px-4 text-sm font-medium underline" onClick={() => skipWait.current?.abort()}>先回正式版</button>}
+            {waiting && slow && <button type="button" className="min-h-12 rounded-lg px-4 text-sm font-medium underline" onClick={() => skipWait.current?.abort()}>先返回正式版</button>}
             {glowing && <CanaryJoinGlow />}
             {leaveStage && <CanaryLeaveFlight />}
             {confirmDialog}

@@ -29,6 +29,12 @@ if (typeof window !== 'undefined') {
   }
   Object.assign(globalThis, { Blob: NodeBlob, File: NodeFile, FileReader: StorageFileReader });
 }
+import { vi } from 'vitest';
+
+// vi.waitFor 默认只等 1 秒。它等的是条件成立，成立就立刻返回，这个数只决定多久算失败；
+// 全量并行时一次模块加载或读库就可能超过 1 秒，条件还没成立就被判失败。单处另写了时限的照旧。
+const waitFor = vi.waitFor;
+vi.waitFor = ((callback, options) => waitFor(callback, typeof options === 'number' ? options : { timeout: 20_000, ...options })) as typeof vi.waitFor;
 
 // jsdom does not implement native dialog methods. Match the open/close contract
 // for component tests; real top-layer layout/focus is verified in browser fixtures.

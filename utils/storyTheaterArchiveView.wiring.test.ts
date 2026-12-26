@@ -13,10 +13,10 @@ const archivedBlock = source.slice(
 );
 
 it('emits only fixed outcome labels for branch, date and review actions', () => {
-    const surfaces = ['StoryTheater', 'StoryTheaterSession', 'StoryTimelinePanel', 'StoryReviewPanel'];
+    const surfaces = ['StoryTheater', 'StoryTheaterSession', 'StoryTimelinePanel', 'StoryReviewPanel', 'StoryPresetMergeDialog'];
     const calls = surfaces.flatMap(name => {
         const text = readFileSync(new URL('../components/date/story/' + name + '.tsx', import.meta.url), 'utf8');
-        return [...text.matchAll(/trackEvent\('(创建剧情分支|标注剧情时间|确认剧情归档|打开剧情分支时间轴|切换剧情分支|生成剧情校对草稿失败)'([^)]*)\)/g)]
+        return [...text.matchAll(/trackEvent\('(创建剧情分支|标注剧情时间|确认剧情归档|打开剧情分支时间轴|切换剧情分支|生成剧情校对草稿失败|打开剧情预设合并|合并剧情预设)'([^)]*)\)/g)]
             .map(match => [match[1], match[2]]);
     });
     for (const event of ['创建剧情分支', '标注剧情时间', '确认剧情归档']) {
@@ -24,7 +24,10 @@ it('emits only fixed outcome labels for branch, date and review actions', () => 
             ", { 结果: '失败' }", ", { 结果: '成功' }",
         ]);
     }
-    for (const event of ['打开剧情分支时间轴', '切换剧情分支', '生成剧情校对草稿失败']) {
+    expect(calls.filter(([name]) => name === '合并剧情预设').map(([, args]) => args).sort()).toEqual([
+        ", { 结果: '取消' }", ", { 结果: '失败', 原因: '保存副本' }", ", { 结果: '成功' }",
+    ]);
+    for (const event of ['打开剧情分支时间轴', '切换剧情分支', '生成剧情校对草稿失败', '打开剧情预设合并']) {
         const matches = calls.filter(([name]) => name === event);
         expect(matches.length).toBeGreaterThan(0);
         expect(matches.every(([, args]) => args === '')).toBe(true);
@@ -59,7 +62,7 @@ describe('剧情正常记忆归档原文入口', () => {
         expect(archivedBlock).toContain('<details key={message.id} {...pressHandlersFor(message)}');
         expect(archivedBlock).toContain("data-story-archive-summary=''");
         expect(archivedBlock).toContain('suppressNextSummaryClickRef.current');
-        expect(archivedBlock).toContain('操作这一层');
+        expect(archivedBlock).toContain('操作此楼层');
         expect(source).toContain("summary:not([data-story-archive-summary])");
         expect(source).toContain('runStoryAutoArchive(entry.id');
         expect(source).not.toContain('archives: [...entry.archives');
@@ -68,6 +71,6 @@ describe('剧情正常记忆归档原文入口', () => {
         expect(source).toContain("trackEvent('删除剧情后续楼层', { 起点: '事件盒', 结果: '成功' })");
         expect(source).toContain('拆开事件盒 {menuActionState.boxNumber}');
         expect(source).toContain('删除事件盒 {menuActionState.boxNumber} 及之后全部');
-        expect(source).toContain('删除这一层及之后全部');
+        expect(source).toContain('删除此楼层及之后全部');
     });
 });

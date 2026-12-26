@@ -793,7 +793,7 @@ describe('space backup and asset ownership', () => {
         const error = await importUserSpaces(zip, false, { onBeforeWrite, onDamagedAsset }).catch(e => e);
         expect(error).toBeInstanceOf(DOMException);
         expect(error.name).toBe('NotReadableError');
-        expect(error.message).toContain('备份文件已经读不出来了');
+        expect(error.message).toContain('备份文件已无法读取');
         expect(onDamagedAsset).not.toHaveBeenCalled();
         expect(onBeforeWrite).not.toHaveBeenCalled();
         expect((await DB.getCharacter('c'))?.name).toBe('live');
@@ -1271,7 +1271,9 @@ describe('自定义 App 在多用户备份里原样进出', () => {
         const zip = await openBackupZip(await exportUserSpaces('full', 'current'));
         try {
             await commitSpaceRows(await openSpaceDB('default'), { custom_apps: [], custom_app_data: [], custom_app_writes: [] }, true);
-            const [space] = await importUserSpaces(zip, false, { asNewUsers });
+            const onOutdatedCustomApps = vi.fn();
+            const [space] = await importUserSpaces(zip, false, { asNewUsers, onOutdatedCustomApps });
+            expect(onOutdatedCustomApps.mock.calls).toEqual([[[app.manifest.name]]]);
             const { apps, data, writes: restoredWrites } = await restored(space.id);
             expect(apps).toEqual([{ ...app, grants: { characters: ['c1'] }, modelLimits: { autoPerDay: 200, userPerMinute: 5 } }]);
             expect(sortRows(data)).toEqual(sortRows(rows));
@@ -1512,6 +1514,7 @@ describe('随行桌宠按用户空间导出和恢复',()=>{
     it.each(['text_only','full'] as const)('%s 往返保留阵容、API 与矢量工程，其他空间独立',async mode=>{
         const {emptyPets,parsePets,togglePet}=await import('./desktopPet/state');
         const state=emptyPets();togglePet(state,'pet-a');state.enabled=true;
+        state.theme='#1e7ab6';
         // 旧版存档没有收回名单，放出时仍应显示全部出勤成员。
         delete state.recalledIds;
         const {depart,buyGear,pack}=await import('./desktopPet/raising');
@@ -1552,6 +1555,7 @@ describe('随行桌宠按用户空间导出和恢复',()=>{
         const restored=await DB.getAsset('desktop_pet_v1');
         expect(JSON.parse(restored!)).toEqual(state);
         expect(releasedPets(parsePets(restored))).toEqual(state.active);
+        expect(parsePets(restored).theme).toBe('#1e7ab6');
         expect(JSON.parse((await DB.getAsset('desktop_pet_api'))!).presetId).toBe('fixture');
         const cards=(await DB.getMessagesByCharId('pet-a')).filter(m=>m.type==='score_card');
         expect(cards.map(m=>[m.role,m.metadata?.scoreCard])).toEqual([['user',cardData],['assistant',quoteData]]);

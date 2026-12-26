@@ -100,7 +100,7 @@ export function resolveLifeAiEndpoint(apiConfig: APIConfig, needsVision: boolean
     const apiKey = (dialogue?.apiKey ?? apiConfig.apiKey ?? '').trim();
     if (!baseUrl || !model || (!apiKey && !isLocalEndpoint(baseUrl))) {
         throw new Error(needsVision
-            ? '请先在「设置 → API 配置」填写识图 API 或支持看图的主对话模型'
+            ? '请先在「设置 → API 配置」填写识图 API 或支持识图的主对话模型'
             : '请先在「设置 → API 配置」配置可用的对话模型');
     }
     return {
@@ -119,8 +119,15 @@ export async function callLifeAiCompletion(opts: {
     prompt: string;
     imageUrls?: string[];
     timeoutMs?: number;
+    signal?: AbortSignal;
 }): Promise<string> {
     const endpoint = resolveLifeAiEndpoint(opts.apiConfig, opts.needsVision);
+    if (endpoint.model === 'fake/demo') {
+        // 应用内演示模式：结果会存进健康记录，看图的不编数据（见 utils/demoLifeAi.ts）
+        const { DEMO_NO_VISION, demoLifeAiReply } = await import('./demoLifeAi');
+        if (opts.needsVision) throw new Error(DEMO_NO_VISION);
+        return demoLifeAiReply(opts.purpose, opts.prompt);
+    }
     if (endpoint.model.startsWith('fake/')) {
         return buildFakeLifeAiReply(opts.purpose, opts.prompt);
     }
@@ -150,6 +157,7 @@ export async function callLifeAiCompletion(opts: {
             max_tokens: MIN_FIXED_OUTPUT_TOKENS,
             stream: endpoint.stream ?? false,
         }),
+        signal: opts.signal,
         __sullyFixedOutputLimit: true,
         __sullyMeta: { ...callMeta, slotStream: endpoint.stream ?? false },
     } as RequestInit, 1, opts.timeoutMs ?? 60_000, callMeta);
@@ -215,11 +223,12 @@ export async function parseMealWithAi(opts: {
     text?: string;
     imageUrl?: string;
     apiConfig: APIConfig;
+    signal?: AbortSignal;
 }): Promise<ParsedMealResult> {
     const desc = (opts.text || '').trim();
     const hasImage = Boolean(opts.imageUrl);
     if (!desc && !hasImage) {
-        throw new Error('请先输入吃了什么，或选一张餐食照片');
+        throw new Error('请先输入饮食内容，或选择一张餐食照片');
     }
     const prompt = `你是一位温和、务实的日常饮食记录助手。请根据${hasImage ? '图片' : ''}${desc && hasImage ? '与' : ''}${desc ? '文字描述' : ''}识别这顿饭的内容，并粗略估算常见营养素（按常规一人份合理估算，不苛求精确克重）。
 ${desc ? `用户描述：${desc}\n` : ''}
@@ -240,6 +249,7 @@ ${desc ? `用户描述：${desc}\n` : ''}
 }`;
 
     const raw = await callLifeAiCompletion({
+        signal: opts.signal,
         apiConfig: opts.apiConfig,
         needsVision: hasImage,
         purpose: '饮食营养估算',
@@ -275,6 +285,7 @@ export async function parseNutritionLabelWithAi(opts: {
     nameHint?: string;
     barcodeHint?: string;
     apiConfig: APIConfig;
+    signal?: AbortSignal;
 }): Promise<ParsedNutritionLabelResult> {
     if (!opts.imageUrl) throw new Error('请先选择食品包装或营养成分表照片');
     const prompt = `请识别这张食品包装照片中的「营养成分表」或包装信息（重点兼容中国国标 GB 28050 每100克/每100毫升/每份 + 千焦 kJ 标注，以及海外 Nutrition Facts）。
@@ -304,6 +315,7 @@ ${opts.nameHint ? `用户提示品名：${opts.nameHint}\n` : ''}${opts.barcodeH
 }`;
 
     const raw = await callLifeAiCompletion({
+        signal: opts.signal,
         apiConfig: opts.apiConfig,
         needsVision: true,
         purpose: '包装营养成分表与条码识读',
@@ -311,7 +323,7 @@ ${opts.nameHint ? `用户提示品名：${opts.nameHint}\n` : ''}${opts.barcodeH
         imageUrls: [opts.imageUrl],
     });
     const parsed = extractLooseJson<Record<string, any>>(raw);
-    if (!parsed) throw new Error('未能看清包装营养成分表，请靠近营养表重拍或使用一键拍餐食估算');
+    if (!parsed) throw new Error('未能识别包装营养成分表，请靠近营养表重新拍摄，或返回后使用「拍餐食」进行估算');
 
     const rawMetrics = (parsed.metrics && typeof parsed.metrics === 'object') ? { ...parsed.metrics } : {};
     const kcalDirect = Number(parsed.energyKcal ?? rawMetrics.kcal);
@@ -354,6 +366,7 @@ export async function parseBandScreenshotWithAi(opts: {
     imageUrl: string;
     today: string;
     apiConfig: APIConfig;
+    signal?: AbortSignal;
 }): Promise<ParsedBandSummary> {
     if (!opts.imageUrl) throw new Error('请先选择手环或健康 App 的截图');
     const prompt = `请识别这张运动手环 / 健康 App 截图中的数据（兼容小米运动健康、华为运动健康、Apple 健身/健康、Zepp、Keep、三星健康等）。
@@ -373,6 +386,7 @@ export async function parseBandScreenshotWithAi(opts: {
 }`;
 
     const raw = await callLifeAiCompletion({
+        signal: opts.signal,
         apiConfig: opts.apiConfig,
         needsVision: true,
         purpose: '运动健康截图识别',

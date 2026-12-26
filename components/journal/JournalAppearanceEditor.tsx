@@ -1,3 +1,6 @@
+import { AppID } from '../../types';
+import { ElementPickOrigin, usePickReopen } from '../../utils/elementPickSession';
+import CssCodeEditor from '../chat/CssCodeEditor';
 import { useAppearanceEditor } from '../../hooks/useAppearanceEditor';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -25,6 +28,7 @@ import {
 } from '../../utils/journalAppearance';
 import { runCssRenderabilityCheck, validateScopedCss } from '../../utils/scopedCss';
 import { shareOrDownloadFile } from '../../utils/shareExport';
+import { BeautyImportCancelledError, confirmImportedCss } from '../../utils/importedCssGate';
 import { readShareText } from '../../utils/pngShare';
 import { JournalThemeThumbnail } from './JournalThemeArtwork';
 import BeautyConfirmDialog from '../share/BeautyConfirmDialog';
@@ -103,7 +107,17 @@ interface JournalAppearanceButtonProps {
     onCancelPreview: () => void;
 }
 
-const JournalAppearanceButton: React.FC<JournalAppearanceButtonProps> = ({
+const JournalAppearanceButton: React.FC<JournalAppearanceButtonProps> = props => {
+    const { addToast } = useOS();
+    const [open, setOpen] = useState(false);
+    const round = usePickReopen(AppID.Journal, () => true, () => setOpen(true));
+    return <ElementPickOrigin.Provider key={round} value={{ appId: AppID.Journal, close: () => setOpen(false), onError: message => addToast(message, 'error') }}>
+        <JournalEditor {...props} open={open} setOpen={setOpen} />
+    </ElementPickOrigin.Provider>;
+};
+
+const JournalEditor: React.FC<JournalAppearanceButtonProps & { open: boolean; setOpen: (value: boolean) => void }> = ({
+    open, setOpen,
     tone = 'light',
     compact = false,
     previewAppearance,
@@ -112,8 +126,8 @@ const JournalAppearanceButton: React.FC<JournalAppearanceButtonProps> = ({
     onCancelPreview,
 }) => {
     const { theme, commitTheme, addToast } = useOS();
-    const { open, begin, draft, setDraft, replace, saving, save: persist, confirmation,
-        closePanel, openLibrary, finish } = useAppearanceEditor('journal', normalizeAppearance(previewAppearance || theme.journalAppearance));
+    const { begin, draft, setDraft, replace, saving, save: persist, confirmation,
+        closePanel, openLibrary, finish } = useAppearanceEditor('journal', normalizeAppearance(previewAppearance || theme.journalAppearance), open, setOpen);
     const [copied, setCopied] = useState(false);
     const appearanceButtonRef = useRef<HTMLButtonElement>(null);
     const [savedStyleBlocksButton, setSavedStyleBlocksButton] = useState(false);
@@ -267,9 +281,11 @@ const JournalAppearanceButton: React.FC<JournalAppearanceButtonProps> = ({
                 addToast(renderability.message, 'error');
                 return;
             }
-            replace({ preset: 'original', customCss: css });
-        } catch {
-            addToast('CSS 文件读取失败', 'error');
+            await confirmImportedCss([{ category: 'journal', css }]);
+            if (request === importSequence.current) replace({ preset: 'original', customCss: css });
+        } catch (error) {
+            if (request !== importSequence.current || error instanceof BeautyImportCancelledError) return;
+            addToast(error instanceof Error ? error.message : 'CSS 文件读取失败', 'error');
         } finally {
             event.target.value = '';
         }
@@ -417,9 +433,10 @@ const JournalAppearanceButton: React.FC<JournalAppearanceButtonProps> = ({
                             </button>
                         </OverflowRow>
 
-                        <textarea aria-label="日记自定义 CSS"
+                        <CssCodeEditor aria-label="日记自定义 CSS" disabled={saving} pick={{ editor: 'journal', field: 'journal-css' }}
+                            title="日记 CSS" validationErrors={validation.isValid ? undefined : validation.errors.slice(0, 1)}
                             value={draft.customCss || ''}
-                            onChange={event => setDraft(current => ({ ...current, customCss: event.target.value }))}
+                            onChange={customCss => setDraft(current => ({ ...current, customCss }))}
                             rows={12}
                             spellCheck={false}
                             className="w-full no-scrollbar [color-scheme:dark] resize-y rounded-2xl border border-stone-200 bg-[#171513] p-4 font-mono text-[11px] leading-5 text-amber-100 outline-none focus:border-amber-500"

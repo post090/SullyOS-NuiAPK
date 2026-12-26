@@ -76,10 +76,10 @@ it('两个改动竞争写库时后到的旧快照不能覆盖先提交的版本'
     const stale={...before,coverImage:'blobref:old'};
     const results=await Promise.allSettled([DB.saveDailySchedule(next,before),DB.saveDailySchedule(stale,before)]);
     expect(results.map(r=>r.status).sort()).toEqual(['fulfilled','rejected']);
-    expect((results.find(r=>r.status==='rejected') as PromiseRejectedResult).reason.message).toContain('日程有新变化');
+    expect((results.find(r=>r.status==='rejected') as PromiseRejectedResult).reason.message).toContain('等待期间日程已被修改');
     expect(await DB.getDailySchedule(before.charId,today)).toEqual(results[0].status === 'fulfilled' ? next : stale);
     await DB.deleteDailySchedule(before.charId,today);
-    await expect(DB.saveDailySchedule(stale,before)).rejects.toThrow('日程有新变化');
+    await expect(DB.saveDailySchedule(stale,before)).rejects.toThrow('等待期间日程已被修改');
     expect(await DB.getDailySchedule(before.charId,today)).toBeNull();
 });
 

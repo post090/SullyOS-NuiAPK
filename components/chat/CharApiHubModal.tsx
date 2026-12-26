@@ -34,7 +34,7 @@ export default function CharApiHubModal({ char, onClose }: Props) {
     };
 
     return (
-        <Modal isOpen title="角色 API" onClose={onClose}>
+        <Modal chatDialog="api-hub" isOpen title="角色 API" onClose={onClose}>
             <div className="space-y-3 text-slate-800">
                 <p className="text-sm font-bold break-words">{char.name}</p>
                 {slots.map(({ field, title, follow }) => {

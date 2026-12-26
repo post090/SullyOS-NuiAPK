@@ -71,7 +71,7 @@ import { amsgStateNamespace } from './amsgFirePack';
 import { CHAT_GEN_EVENTS } from './chatGenEvents';
 import { DB } from './db';
 import type { ActiveMsg2TaskRecord } from '../types';
-import { CLOUD_GEN_JOBS_KEY, CLOUD_GEN_STALE_MS, putCloudGenJob } from './cloudGen/registry';
+import { CLOUD_GEN_JOBS_KEY, CLOUD_GEN_STALE_MS, getCloudGenJobById, putCloudGenJob } from './cloudGen/registry';
 import type { CloudGenJobRecord } from './cloudGen/types';
 import { readAllInstantTraces } from './instantTraceLog';
 import {
@@ -1176,7 +1176,7 @@ describe('flushInboxToChat 落库时间戳（走真库）', () => {
       clearSpy.mockRestore();
     }, 20000);
 
-    it('补落轮询：跳数用尽还没等到 → 报「最终没等到」+ 熄灯', async () => {
+    it('补落轮询：跳数用尽还没等到 → 报「未等到结果」+ 熄灯', async () => {
       const charId = 'char-emotion-late-timeout';
       await DB.saveCharacter({ id: charId, name: '超时角色' } as any);
       const ref = 'emotion_update:client-task-timeout';
@@ -1195,7 +1195,7 @@ describe('flushInboxToChat 落库时间戳（走真库）', () => {
 
       const failed = seen.find((e) => e.type === CHAT_GEN_EVENTS.emotionFailed && e.detail?.charId === charId);
       expect(failed).toBeTruthy();
-      expect(failed!.detail.reason).toContain('最终没等到');
+      expect(failed!.detail.reason).toContain('未等到云端情绪评估结果');
       expect(readSpy).toHaveBeenCalledTimes(3);
       readSpy.mockRestore();
     }, 20000);
@@ -2383,7 +2383,7 @@ describe('即时对话的待收记录（走真库）', () => {
     expect((globalThis as any).window.umami.track).not.toHaveBeenCalled();
   }, 20000);
 
-  it('云端那行已经没了、outbox 里也没有 → 销账 + 说明「回复没能取回」', async () => {
+  it('云端那行已经没了、outbox 里也没有 → 销账 + 说明「无法取回回复」', async () => {
     const charId = 'char-instant-gone';
     await DB.saveCharacter({ id: charId, name: '即时角色' } as any);
     setInstantChatPending(charId, 'uuid-gone', Date.now());
@@ -2395,14 +2395,14 @@ describe('即时对话的待收记录（走真库）', () => {
     expect(getInstantChatPending(charId)).toBeNull();
     const systemMsgs = (await DB.getRecentMessagesByCharId(charId, 50)).filter((m) => m.role === 'system');
     expect(systemMsgs).toHaveLength(1);
-    expect(systemMsgs[0].content).toContain('回复没能取回');
+    expect(systemMsgs[0].content).toContain('无法取回回复');
   }, 20000);
 
   // gone 不都是「发成功后行被删」：模型空输出 / 纯拒答被 worker 判 skip-push 时，一次性
   // 行同样被上游当成功消费删掉，worker 在那一刻写过 chat_fail。gone 分支不读它的话，
   // 给用户的解释是「云端已处理但回复没能取回」——把「没生成出来」说成了「取不回」，
   // 用户以为是投递故障白重发，其实该知道的是模型这轮没说话。
-  it('行没了 + outbox 为空 + chat_fail 说是 skip → 照实说「模型这轮没有生成内容」', async () => {
+  it('行没了 + outbox 为空 + chat_fail 说是 skip → 照实说「模型本轮未生成内容」', async () => {
     const charId = 'char-instant-skip';
     await DB.saveCharacter({ id: charId, name: '即时角色' } as any);
     setInstantChatPending(charId, 'uuid-skip', Date.now());
@@ -2418,8 +2418,8 @@ describe('即时对话的待收记录（走真库）', () => {
     expect(getInstantChatPending(charId)).toBeNull();
     const systemMsgs = (await DB.getRecentMessagesByCharId(charId, 50)).filter((m) => m.role === 'system');
     expect(systemMsgs).toHaveLength(1);
-    expect(systemMsgs[0].content).toContain('模型这轮没有生成内容');
-    expect(systemMsgs[0].content, '不许把「没生成」说成「取不回」').not.toContain('回复没能取回');
+    expect(systemMsgs[0].content).toContain('模型本轮未生成内容');
+    expect(systemMsgs[0].content, '不许把「没生成」说成「取不回」').not.toContain('无法取回回复');
   }, 20000);
 
   it('连续查询失败不取消、不宣判，仍然可以补收', async () => {
@@ -2890,10 +2890,10 @@ describe('error push 到页面 → 当场收尾（handleInstantErrorPushMessage�
 
     expect(getInstantChatPending(charId)).toBeNull();
     const msgs = await DB.getRecentMessagesByCharId(charId, 10);
-    const note = msgs.find((m: any) => m.role === 'system' && String(m.content).includes('即时对话没能完成'));
+    const note = msgs.find((m: any) => m.role === 'system' && String(m.content).includes('即时对话未完成'));
     expect(note, '要落一条失败说明').toBeTruthy();
     // 与 60s 点名路径同一份翻译（describeInstantChatFailure），两条路对用户说同样的话
-    expect(String(note!.content)).toContain('模型这轮没有生成内容');
+    expect(String(note!.content)).toContain('模型本轮未生成内容');
   }, 20000);
 
   it('带 outputLimit → 说明是输出上限太小（新 worker 才带）', async () => {
@@ -2906,7 +2906,7 @@ describe('error push 到页面 → 当场收尾（handleInstantErrorPushMessage�
     });
 
     const msgs = await DB.getRecentMessagesByCharId(charId, 10);
-    const note = msgs.find((m: any) => m.role === 'system' && String(m.content).includes('即时对话没能完成'));
+    const note = msgs.find((m: any) => m.role === 'system' && String(m.content).includes('即时对话未完成'));
     expect(String(note!.content)).toContain('输出上限（max_tokens）太小');
     expect(String(note!.content)).not.toContain('。。');
   }, 20000);
@@ -2922,7 +2922,7 @@ describe('error push 到页面 → 当场收尾（handleInstantErrorPushMessage�
 
     expect(getInstantChatPending(charId)?.uuid).toBe('uuid-new-round');
     const msgs = await DB.getRecentMessagesByCharId(charId, 10);
-    expect(msgs.some((m: any) => String(m.content ?? '').includes('即时对话没能完成'))).toBe(false);
+    expect(msgs.some((m: any) => String(m.content ?? '').includes('即时对话未完成'))).toBe(false);
   }, 20000);
 
   it('metadata 缺 taskUuid（不是即时对话的失败告知）→ 静默略过', async () => {
@@ -2953,8 +2953,8 @@ describe('error push 到页面 → 当场收尾（handleInstantErrorPushMessage�
     });
 
     const msgs = await DB.getRecentMessagesByCharId(charId, 10);
-    const note = msgs.find((m: any) => m.role === 'system' && String(m.content).includes('即时对话没能完成'));
-    expect(String(note!.content)).toContain('模型接口拒了这次请求');
+    const note = msgs.find((m: any) => m.role === 'system' && String(m.content).includes('即时对话未完成'));
+    expect(String(note!.content)).toContain('模型接口拒绝了本次请求');
     expect(String(note!.content)).toContain('invalid_api_key');
   }, 20000);
 });
@@ -2965,8 +2965,8 @@ describe('error push 到页面 → 当场收尾（handleInstantErrorPushMessage�
 describe('分片拼不起来时说的那句话（describeMultipartFailure）', () => {
   it('等超时 → 说没等齐，建议重开', () => {
     const text = describeMultipartFailure(MULTIPART_FAILURE_REASON.TTL_EXPIRED);
-    expect(text).toContain('没在时限内到齐');
-    expect(text).toContain('重开');
+    expect(text).toContain('未在时限内到齐');
+    expect(text).toContain('重新打开');
   });
 
   it('本机存储写不进去 → 指向存储空间，不叫人重开', () => {
@@ -2983,15 +2983,15 @@ describe('分片拼不起来时说的那句话（describeMultipartFailure）', (
       MULTIPART_FAILURE_REASON.DISABLED,
     ]) {
       const text = describeMultipartFailure(reason);
-      expect(text, reason).toContain('分片数据有问题');
-      expect(text, reason).not.toContain('重开');
+      expect(text, reason).toContain('分片数据异常');
+      expect(text, reason).not.toContain('重新打开');
     }
   });
 
   // 老 SW 不带 reason（字段是 2.4.0-next.4 加的），照样得给一句完整的话。
   it('没有 reason → 走通用文案，不出现 undefined', () => {
     const text = describeMultipartFailure(undefined);
-    expect(text).toContain('没接收完整');
+    expect(text).toContain('未接收完整');
     expect(text).not.toContain('undefined');
   });
 });
@@ -3286,9 +3286,9 @@ describe('上线补收不看有没有在等回复（走真库）', () => {
 
   // 云端生成的结果靠推送回来；推送丢了、页面又一直开着时，只能靠这一跳自己去账本拉。
   describe('云端生成在等结果时的前台补收', () => {
-    const cloudGenJob = (submittedAt: number): CloudGenJobRecord => ({
+    const cloudGenJob = (submittedAt: number, purpose: CloudGenJobRecord['purpose'] = 'dream'): CloudGenJobRecord => ({
       jobId: `job-${submittedAt}`,
-      purpose: 'dream',
+      purpose,
       charId: 'char-cloud-gen-poll',
       charName: '小明',
       uuid: `uuid-${submittedAt}`,
@@ -3312,6 +3312,22 @@ describe('上线补收不看有没有在等回复（走真库）', () => {
       expect(list).toHaveBeenCalledTimes(2);
     }, 20000);
 
+    it('用户在原处等的（见面）：交出 5 秒后每 3 秒拉一次；超过 20 分钟退回每 60 秒', async () => {
+      const list = vi.spyOn(ActiveMsgClient, 'listOutboxEntries').mockResolvedValue([]);
+      vi.spyOn(ActiveMsgClient, 'getRemoteTaskStatus').mockResolvedValue({ state: 'pending' } as any);
+      const t0 = Date.now();
+      putCloudGenJob(cloudGenJob(t0 - 4_000, 'date'));
+      await expect(sweepCloudGenOutbox(t0)).resolves.toBe(false);
+      await expect(sweepCloudGenOutbox(t0 + 1_100)).resolves.toBe(true);
+      await expect(sweepCloudGenOutbox(t0 + 2_000)).resolves.toBe(false);
+      await expect(sweepCloudGenOutbox(t0 + 6_000)).resolves.toBe(true);
+      expect(list).toHaveBeenCalledTimes(2);
+
+      putCloudGenJob(cloudGenJob(t0 - CLOUD_GEN_STALE_MS, 'date'));
+      await expect(sweepCloudGenOutbox(t0 + 12_000)).resolves.toBe(false);
+      await expect(sweepCloudGenOutbox(t0 + CLOUD_GEN_FOREGROUND_DRAIN_INTERVAL_MS + 10_000)).resolves.toBe(true);
+    }, 20000);
+
     it('没有在等的、刚交出不到一分钟的、已经落地的，都不拉', async () => {
       const list = vi.spyOn(ActiveMsgClient, 'listOutboxEntries').mockResolvedValue([]);
       const t0 = Date.now();
@@ -3331,6 +3347,38 @@ describe('上线补收不看有没有在等回复（走真库）', () => {
 
       await expect(sweepCloudGenOutbox()).resolves.toBe(false);
       expect(list).not.toHaveBeenCalled();
+    }, 20000);
+
+    it.each(['check-phone', 'memory-plate'] as const)('等待期间关了总开关（%s）：不拉账本，在飞的当场收成失败、撤掉云端那份，界面不会一直转', async (purpose) => {
+      await ActiveMsgStore.saveGlobalConfig({ enabled: false });
+      try {
+        const list = vi.spyOn(ActiveMsgClient, 'listOutboxEntries').mockResolvedValue([]);
+        const cancel = vi.spyOn(ActiveMsgClient, 'cancelTask').mockResolvedValue({ uuid: 'x', alreadyGone: false });
+        vi.spyOn(ActiveMsgClient, 'clearClientStateValue').mockResolvedValue(undefined);
+        const job = cloudGenJob(Date.now(), purpose); // 刚交出去的也算，不等下一次拉账本的时间
+        putCloudGenJob(job);
+        await expect(sweepCloudGenOutbox()).resolves.toBe(false);
+        expect(getCloudGenJobById(job.jobId)).toMatchObject({ status: 'failed', error: { code: 'amsg2-off' } });
+        await vi.waitFor(() => expect(cancel).toHaveBeenCalledWith(job.uuid, expect.objectContaining({ allowWhenDisabled: true })));
+        expect(list).not.toHaveBeenCalled();
+      } finally {
+        await ActiveMsgStore.saveGlobalConfig({ enabled: true });
+      }
+    }, 20000);
+
+    it('第三方推送每分钟都在前一步拉过账本：照样每分钟去问一次任务状态', async () => {
+      await ActiveMsgStore.saveGlobalConfig({ workerUrl: WORKER_URL, pushMode: 'third-party' });
+      vi.spyOn(ActiveMsgClient, 'listOutboxEntries').mockResolvedValue([]);
+      const status = vi.spyOn(ActiveMsgClient, 'getRemoteTaskStatus').mockResolvedValue({ state: 'pending' } as any);
+      const t0 = Date.now();
+      putCloudGenJob(cloudGenJob(t0 - CLOUD_GEN_STALE_MS - 60_000, 'memory-extract'));
+      await expect(sweepThirdPartyOutbox(t0)).resolves.toBe(true);
+      await expect(sweepCloudGenOutbox(t0)).resolves.toBe(false);
+      await expect(sweepCloudGenOutbox(t0 + 3_000)).resolves.toBe(false);
+      expect(status).toHaveBeenCalledTimes(1);
+      await expect(sweepThirdPartyOutbox(t0 + CLOUD_GEN_FOREGROUND_DRAIN_INTERVAL_MS + 100)).resolves.toBe(true);
+      await sweepCloudGenOutbox(t0 + CLOUD_GEN_FOREGROUND_DRAIN_INTERVAL_MS + 100);
+      expect(status).toHaveBeenCalledTimes(2);
     }, 20000);
 
     it('超过 20 分钟的，拉完账本再点名', async () => {

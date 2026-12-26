@@ -1,4 +1,5 @@
-import React, { useMemo, useState } from 'react';
+import { AppID } from '../../types';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useAppearanceEditor } from '../../hooks/useAppearanceEditor';
 import Switch from '../os/Switch';
 import { createPortal } from 'react-dom';
@@ -21,7 +22,10 @@ import {
     runCssRenderabilityCheck,
     validateScopedCss,
 } from '../../utils/scopedCss';
+import { ElementPickOrigin, usePickReopen } from '../../utils/elementPickSession';
+import CssCodeEditor from '../chat/CssCodeEditor';
 import BeautyConfirmDialog from '../share/BeautyConfirmDialog';
+import { tapArea } from '../chat/tapArea';
 
 const CSS_TEMPLATES = [
     {
@@ -101,10 +105,10 @@ export const ScheduleCustomCssStyle: React.FC = () => {
     return <style>{css}</style>;
 };
 
-const ScheduleAppearanceButton: React.FC<{ compact?: boolean }> = ({ compact = false }) => {
+const SchedulePanel: React.FC<{ onClose: () => void }> = ({ onClose }) => {
     const { theme, commitTheme, addToast } = useOS();
-    const { open, begin, draft, setDraft, replace, saving, save: persist, confirmation,
-        closePanel, openLibrary, finish } = useAppearanceEditor('schedule', defaultDraft(theme.scheduleCardAppearance));
+    const { draft, setDraft, replace, saving, save: persist, confirmation,
+        closePanel, openLibrary, finish } = useAppearanceEditor('schedule', defaultDraft(theme.scheduleCardAppearance), true, () => onClose());
     const [copied, setCopied] = useState(false);
     const [confirmReset, setConfirmReset] = useState(false);
 
@@ -117,11 +121,6 @@ const ScheduleAppearanceButton: React.FC<{ compact?: boolean }> = ({ compact = f
         [draft.customCss],
     );
     const preview = resolveScheduleCardPalette(draft, theme.hue, '#ffffff');
-
-    const stop: React.MouseEventHandler = event => {
-        event.preventDefault();
-        event.stopPropagation();
-    };
 
     const save = async () => {
         const renderability = runCssRenderabilityCheck(draft.customCss || '', validation);
@@ -151,7 +150,7 @@ const ScheduleAppearanceButton: React.FC<{ compact?: boolean }> = ({ compact = f
         }
     };
 
-    const panel = open ? createPortal(
+    return createPortal(<>
         <div
             className="fixed inset-0 z-[1900] flex items-end justify-center bg-black/45 backdrop-blur-sm"
             onMouseDown={event => {
@@ -161,11 +160,11 @@ const ScheduleAppearanceButton: React.FC<{ compact?: boolean }> = ({ compact = f
             role="dialog" aria-modal="true" aria-label="日程卡片美化"
         >
             <fieldset disabled={saving} aria-busy={saving}
-                className="m-0 w-full min-w-0 max-w-[620px] max-h-[88dvh] border-0 p-0 overflow-y-auto no-scrollbar rounded-t-[28px] bg-[#fbfafc] text-slate-800 shadow-2xl [color-scheme:light] [&_button:hover]:brightness-95 [&_button:focus-visible]:ring-2 [&_button:focus-visible]:ring-violet-400 [&_button:disabled]:opacity-50"
+                className="m-0 w-full min-w-0 max-w-[620px] max-h-[88dvh] short-kb:max-h-full border-0 p-0 overflow-y-auto no-scrollbar rounded-t-[28px] bg-[#fbfafc] text-slate-800 shadow-2xl [color-scheme:light] [&_button:hover]:brightness-95 [&_button:focus-visible]:ring-2 [&_button:focus-visible]:ring-violet-400 [&_button:disabled]:opacity-50"
                 style={{ paddingBottom: 'max(24px, env(safe-area-inset-bottom))' }}
                 onMouseDown={event => event.stopPropagation()}
             >
-                <div className="sticky top-0 z-10 flex items-center justify-between gap-3 px-5 py-4 bg-[#fbfafc]/95 backdrop-blur border-b border-slate-200/70">
+                <div className="sticky short-kb:static top-0 z-10 flex items-center justify-between gap-3 px-5 py-4 bg-[#fbfafc]/95 backdrop-blur border-b border-slate-200/70">
                     <div>
                         <h2 className="text-base font-black">日程卡片美化</h2>
                         <button className="text-xs text-violet-600 mt-2" onClick={openLibrary}>收藏与分享 ›</button>
@@ -202,7 +201,7 @@ const ScheduleAppearanceButton: React.FC<{ compact?: boolean }> = ({ compact = f
                                         onClick={() => setDraft(current => ({ ...current, preset: preset.id }))}
                                     >
                                         <span className="block text-sm font-black" style={{ color: palette.accent }}>{preset.name}</span>
-                                        <span className="block text-[10px] mt-1 opacity-60">{preset.description}</span>
+                                        <span className="block text-xs mt-1 opacity-80">{preset.description}</span>
                                         <span className="absolute right-3 bottom-3 flex gap-1">
                                             <i className="w-3 h-3 rounded-full border border-black/10" style={{ background: palette.text }} />
                                             <i className="w-3 h-3 rounded-full border border-black/10" style={{ background: palette.accent }} />
@@ -249,7 +248,7 @@ const ScheduleAppearanceButton: React.FC<{ compact?: boolean }> = ({ compact = f
                                 ] as const).map(([key, label, value]) => (
                                     <label key={key} className="text-[11px] text-slate-500">
                                         <span className="block mb-1.5">{label}</span>
-                                        <span className="flex items-center gap-2 rounded-xl border border-slate-200 p-2">
+                                        <span className="flex items-center gap-1 rounded-xl border border-slate-200 p-1.5">
                                             <input
                                                 type="color"
                                                 value={value}
@@ -259,7 +258,7 @@ const ScheduleAppearanceButton: React.FC<{ compact?: boolean }> = ({ compact = f
                                                 }))}
                                                 className="w-7 h-7 cursor-pointer rounded border-0 bg-transparent p-0 focus-visible:ring-2 focus-visible:ring-violet-400"
                                             />
-                                            <span className="font-mono text-[9px]">{value}</span>
+                                            <span className="font-mono text-[10px]">{value}</span>
                                         </span>
                                     </label>
                                 ))}
@@ -274,7 +273,7 @@ const ScheduleAppearanceButton: React.FC<{ compact?: boolean }> = ({ compact = f
                             </div>
                             <button
                                 onClick={copyPrompt}
-                                className="shrink-0 flex items-center gap-1.5 px-3 py-2 rounded-xl bg-violet-50 text-violet-600 text-[11px] font-bold"
+                                className="shrink-0 flex items-center gap-1.5 px-3 py-2 rounded-xl bg-violet-50 text-violet-600 text-xs font-bold"
                             >
                                 {copied ? <Check size={13} /> : <Copy size={13} />}
                                 {copied ? '已复制' : '复制 AI 提示词'}
@@ -297,21 +296,24 @@ const ScheduleAppearanceButton: React.FC<{ compact?: boolean }> = ({ compact = f
                                 清空 CSS
                             </button>
                         </div>
-                        <textarea aria-label="日程自定义 CSS"
+                        <CssCodeEditor
+                            pick={{ editor: 'schedule', field: 'schedule-css' }}
+                            title="日程卡 CSS" aria-label="日程自定义 CSS" disabled={saving}
+                            validationErrors={validation.isValid ? undefined : validation.errors.slice(0, 1)}
                             value={draft.customCss || ''}
-                            onChange={event => setDraft(current => ({ ...current, customCss: event.target.value }))}
+                            onChange={customCss => setDraft(current => ({ ...current, customCss }))}
                             rows={11}
                             spellCheck={false}
                             className="w-full no-scrollbar [color-scheme:dark] resize-y rounded-2xl border border-slate-200 bg-[#17141d] p-4 font-mono text-[11px] leading-5 text-violet-100 outline-none focus:border-violet-400"
                             placeholder=".sully-schedule-root {&#10;  border-radius: 20px !important;&#10;}"
                         />
                         {!validation.isValid && (
-                            <div className="mt-2 rounded-xl bg-rose-50 px-3 py-2 text-[11px] leading-5 text-rose-600">
+                            <div className="mt-2 rounded-xl bg-rose-50 px-3 py-2 text-xs leading-5 text-rose-700">
                                 {validation.errors[0]}
                             </div>
                         )}
-                        <details className="mt-3 text-[11px] text-slate-500">
-                            <summary className="cursor-pointer font-bold">查看可用 CSS 钩子</summary>
+                        <details className="mt-3 text-xs text-slate-500">
+                            <summary className="py-2 cursor-pointer font-bold">查看可用 CSS 钩子</summary>
                             <p className="mt-2 leading-5">
                                 root、card、widget、header、cover、list、item、item-current、time、
                                 activity、description、timeline、settings，均以 <code>.sully-schedule-</code> 开头。
@@ -321,7 +323,7 @@ const ScheduleAppearanceButton: React.FC<{ compact?: boolean }> = ({ compact = f
                     </section>
                 </div>
 
-                <div className="sticky bottom-0 flex gap-2 px-5 pt-3 pb-1 bg-[#fbfafc]/95 backdrop-blur border-t border-slate-200/70">
+                <div className="sticky short-kb:static bottom-0 flex gap-2 px-5 pt-3 pb-1 bg-[#fbfafc]/95 backdrop-blur border-t border-slate-200/70">
                     <button
                         className="h-12 px-4 rounded-2xl bg-slate-100 text-slate-500 font-bold text-xs flex items-center gap-2"
                         onClick={() => setConfirmReset(true)}
@@ -338,36 +340,7 @@ const ScheduleAppearanceButton: React.FC<{ compact?: boolean }> = ({ compact = f
                     </button>
                 </div>
             </fieldset>
-        </div>,
-        document.body,
-    ) : null;
-
-    return (
-        <>
-            <button
-                type="button"
-                className={`sully-schedule-settings grid place-items-center rounded-full border transition-all active:scale-90 ${
-                    compact ? 'w-7 h-7' : 'w-8 h-8'
-                }`}
-                style={{
-                    color: 'var(--schedule-text)',
-                    background: 'color-mix(in srgb, var(--schedule-text) 10%, transparent)',
-                    borderColor: 'var(--schedule-line)',
-                }}
-                onPointerDown={event => {
-                    event.preventDefault();
-                    event.stopPropagation();
-                }}
-                onClick={event => {
-                    stop(event);
-                    begin();
-                }}
-                aria-label="日程卡片设置"
-                title="日程卡片设置"
-            >
-                <GearSix size={compact ? 13 : 15} weight="bold" />
-            </button>
-            {panel}
+        </div>
             {confirmation}
             {confirmReset && (
                 <BeautyConfirmDialog
@@ -380,7 +353,62 @@ const ScheduleAppearanceButton: React.FC<{ compact?: boolean }> = ({ compact = f
                     <p>将恢复为原版日程卡片配色并清除自定义 CSS，当前未保存的修改也会丢弃。</p>
                 </BeautyConfirmDialog>
             )}
-        </>
+        </>,
+        document.body,
+    );
+};
+
+/**
+ * 面板全站只有一份，挂在 PhoneShell 里，不跟着设置键走：日程卡出现在桌面组件、聊天弹窗和小屋里，
+ * 「选择元素」回来时那张卡片多半已经不在了，面板跟着卡片的话就打不开。值是打开它的 App，切到别的 App 时收起。
+ */
+let openPanel: (app: AppID) => void = () => {};
+
+export const ScheduleAppearanceHost: React.FC = () => {
+    const { activeApp, addToast } = useOS();
+    const [openIn, setOpenIn] = useState<AppID | null>(null);
+    const open = openIn === activeApp;
+    const round = usePickReopen(activeApp, () => true, origin => setOpenIn(origin.appId), 'schedule');
+    useEffect(() => { openPanel = setOpenIn; return () => { openPanel = () => {}; }; }, []);
+    useEffect(() => () => setOpenIn(null), [activeApp]);
+    const close = () => setOpenIn(null);
+    if (!open) return null;
+    return (
+        <ElementPickOrigin.Provider key={`pick:${round}`} value={{ appId: activeApp, place: 'schedule', close, onError: message => addToast(message, 'error') }}>
+            <SchedulePanel onClose={close} />
+        </ElementPickOrigin.Provider>
+    );
+};
+
+const ScheduleAppearanceButton: React.FC<{ compact?: boolean }> = ({ compact = false }) => {
+    const { activeApp } = useOS();
+    return (
+        <button
+            type="button"
+            className={`sully-schedule-settings grid place-items-center rounded-full border transition-all active:scale-90 ${
+                compact ? 'w-7 h-7' : 'w-8 h-8'
+            }`}
+            style={{
+                color: 'var(--schedule-text)',
+                background: 'color-mix(in srgb, var(--schedule-text) 10%, transparent)',
+                borderColor: 'var(--schedule-line)',
+            }}
+            onPointerDown={event => {
+                event.preventDefault();
+                event.stopPropagation();
+            }}
+            onClick={event => {
+                event.preventDefault();
+                event.stopPropagation();
+                openPanel(activeApp);
+            }}
+            aria-label="日程卡片设置"
+            title="日程卡片设置"
+        >
+            {/* 图标和透明点按区域放同一格，按钮是网格布局，分两格会把图标顶偏 */}
+            <GearSix size={compact ? 13 : 15} weight="bold" className="[grid-area:1/1]" />
+            {tapArea('[grid-area:1/1] -mx-5 w-10 min-w-10')}
+        </button>
     );
 };
 

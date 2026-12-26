@@ -547,7 +547,7 @@ export const ScheduleFullscreenViewer: React.FC<ScheduleFullscreenViewerProps> =
     return (
         <div
             role="dialog" aria-modal="true" aria-label="今日日程" data-statusbar-tone="light"
-            className="fixed inset-0 z-[200] flex flex-col animate-fade-in"
+            className="sully-side-inset fixed inset-0 z-[200] flex flex-col animate-fade-in"
             style={{
                 background: reducedBlur ? 'rgba(6, 8, 16, 0.92)' : 'rgba(6, 8, 16, 0.72)',
                 backdropFilter: reducedBlur ? undefined : 'blur(22px) saturate(1.2)',
@@ -618,7 +618,7 @@ export const ScheduleFullscreenViewer: React.FC<ScheduleFullscreenViewerProps> =
                                         )}
                                     </div>
                                     <span
-                                        className={`text-[10px] truncate max-w-full font-semibold tracking-wide ${isActive ? 'opacity-100' : 'opacity-45'}`}
+                                        className={`text-[10px] truncate max-w-full font-semibold tracking-wide ${isActive ? 'opacity-100' : 'opacity-70'}`}
                                     >
                                         {c.name}
                                     </span>

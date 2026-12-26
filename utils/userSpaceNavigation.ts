@@ -22,13 +22,13 @@ export async function findCharacterSpace(charId: string, scope?: string, ambiguo
 }
 
 /** Notification clicks change only the frontend space. No schedule/config writes. */
-export async function routeCharacterNotification(charId: string, spaceId?: string): Promise<'current' | 'switching' | 'missing'> {
+export async function routeCharacterNotification(charId: string, spaceId?: string, target = charId): Promise<'current' | 'switching' | 'missing'> {
     const owner = await findCharacterSpace(charId, spaceId);
     if (!owner) return 'missing';
     if (owner === SESSION_SPACE_ID) return 'current';
     await flushLocalDocuments();
     // If session storage is unavailable, fail before switching rather than losing the destination.
-    window.sessionStorage.setItem(PENDING_KEY, JSON.stringify({ spaceId: owner, charId }));
+    window.sessionStorage.setItem(PENDING_KEY, JSON.stringify({ spaceId: owner, charId: target }));
     window.sessionStorage.setItem('sully_space_switch_notice', owner);
     selectUserSpace(owner);
     window.location.reload();

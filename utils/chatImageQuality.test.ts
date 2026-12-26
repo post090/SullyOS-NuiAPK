@@ -17,7 +17,7 @@ beforeEach(() => {
         static revokeObjectURL = vi.fn();
     });
     const canvas2D: { getContext(contextId: '2d'): CanvasRenderingContext2D | null } = HTMLCanvasElement.prototype;
-    vi.spyOn(canvas2D, 'getContext').mockReturnValue({ drawImage: vi.fn() } as unknown as CanvasRenderingContext2D);
+    vi.spyOn(canvas2D, 'getContext').mockReturnValue({ drawImage: vi.fn(), fillRect: vi.fn() } as unknown as CanvasRenderingContext2D);
     vi.spyOn(HTMLCanvasElement.prototype, 'toBlob').mockImplementation(encode);
 });
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
@@ -28,7 +28,7 @@ describe('chat image quality', () => {
         const file = new File([bytes], 'original-image', { type });
         const result = await prepareChatImage(file);
         expect(result).toBe(file);
-        expect(URL.createObjectURL).not.toHaveBeenCalled();
+        expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:chat-image-input');
         expect(encode).not.toHaveBeenCalled();
         const { token } = await putImageBlobDeduped(result);
         const stored = await getBlobForRef(token);
@@ -59,7 +59,7 @@ describe('chat image quality', () => {
     it('keeps the GIF size guard and rejects non-image input in original mode', async () => {
         const gif = new File(['GIF89a'], 'huge.gif', { type: 'image/gif' });
         Object.defineProperty(gif, 'size', { value: 51 * 1024 * 1024 });
-        await expect(prepareChatImage(gif)).rejects.toThrow('GIF 图片过大');
+        await expect(prepareChatImage(gif)).rejects.toThrow('图片不能超过 50 MB');
         await expect(prepareChatImage(new File(['text'], 'note.txt', { type: 'text/plain' }))).rejects.toThrow('请上传图片文件');
     });
 });

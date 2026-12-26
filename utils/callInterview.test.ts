@@ -75,7 +75,7 @@ it.each([false,true])('普通通话的音频转写只请求一个模型，保留
     utterRef: { current: null }, editVersion: { current: 0 },
     setSttPhase: vi.fn(), setSttLevels: vi.fn(), setSttRecognizing: vi.fn(), setIsTranscribing: vi.fn(),
     setIsListening: vi.fn(), trackEvent: vi.fn(), addToast: vi.fn(), setDraftInput:vi.fn(),
-    sttSupported: true, apiConfig: {}, sttCfg: { provider: 'system' },
+    isAudioRecordingSupported: () => true, sttSupported: true, apiConfig: {}, sttCfg: { provider: 'system' },
     startCloudStt: vi.fn().mockResolvedValue({ stop: vi.fn() }), startStt:vi.fn(),
     transcribeCallRecording:vi.fn(()=>transcript), analyzeAnswerAudio:vi.fn(), handleTurn: vi.fn(),
   };
@@ -107,7 +107,7 @@ it('does not count a completed analysis when transcription fails', async () => {
     utterRef: { current: null }, editVersion: { current: 0 }, analysisResultsRef: { current: [] },
     setSttPhase: vi.fn(), setSttLevels: vi.fn(), setSttRecognizing: vi.fn(), setIsTranscribing: vi.fn(),
     setIsListening: vi.fn(), setAnalysisBar: vi.fn(), trackEvent: vi.fn(), addToast: vi.fn(),
-    sttSupported: true, apiConfig: {}, sttCfg: { provider: 'cloud', ...api }, audioOnly: false,
+    isAudioRecordingSupported: () => true, sttSupported: true, apiConfig: {}, sttCfg: { provider: 'cloud', ...api }, audioOnly: false,
     resolveSttProvider: () => null, startCloudStt: vi.fn().mockResolvedValue({ stop: vi.fn() }),
     analyzeAnswerAudio: vi.fn().mockResolvedValue({ clarity: 4, confidence: 4, pace: 'normal', note: '清楚' }),
     handleTurn: vi.fn(),

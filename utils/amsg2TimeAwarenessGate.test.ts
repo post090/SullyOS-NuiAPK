@@ -30,7 +30,6 @@ vi.mock('./amsg2CharCleanup', () => ({
   disableScheduleCharPurge: (instantLive: boolean) => ({
     clientState: !instantLive,
     credPurposes: instantLive ? ['chat'] : ['chat', 'instant', 'emotion'],
-    inFlightPlateJob: false,
   }),
   purgeCharCloudState: mocks.purgeCharCloudState,
 }));
@@ -219,10 +218,10 @@ describe('amsg2TimeAwarenessGate', () => {
     );
 
     expect(modal).toMatch(/needsAmsg2TimeAwarenessOverride\(char\)/);
-    expect(modal).toContain('我知道自己在做什么，仍然开启');
+    expect(modal).toContain('已了解影响，仍然开启');
     expect(charApp).toMatch(/shouldPromptDisableAmsg2OnTimeAwarenessOff\(formData\)/);
     expect(charApp).toMatch(/on(?:Click|Change)=\{handleToggleChatTimeAwareness\}/);
     expect(charApp).not.toMatch(/handleChange\('timeAwarenessEnabled',\s*formData\.timeAwarenessEnabled === false\)/);
-    expect(charApp).toContain('我知道自己在做什么，保留 2.0');
+    expect(charApp).toContain('我已了解影响，保留 2.0');
   });
 });

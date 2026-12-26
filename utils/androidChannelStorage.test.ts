@@ -26,7 +26,7 @@ it('reopens the same chat, memory, pairing and travel invitation in both directi
   const id = 'channel-test-traveler';
   const memory: MemoryNode = {
     id: 'channel-test-memory', charId: id, room: 'study', tags: [], content: '一起挑过一张地图',
-    importance: 4, mood: '平静', embedded: false, createdAt: 1, lastAccessedAt: 1, accessCount: 0,
+    importance: 4, mood: '平静', embedded: false, createdAt: 1, addedAt: 2, lastAccessedAt: 1, accessCount: 0,
   };
   await DB.saveCharacter({ id, name: '旅人', description: '', avatar: '', memories: [], systemPrompt: '' });
   await MemoryNodeDB.save(memory);

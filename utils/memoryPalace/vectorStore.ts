@@ -6,6 +6,7 @@
  * 然后存入 memory_nodes 和 memory_vectors。
  */
 
+import { throwIfAborted } from '../abortSignal';
 import type { EmbeddingConfig, MemoryNode, MemoryVector, RemoteVectorConfig } from './types';
 import { MemoryNodeDB, MemoryVectorDB, ensureFloat32, getRemoteVectorConfig, type VectorizedEntry } from './db';
 import { cosineSimilarity } from './embedding';
@@ -15,6 +16,7 @@ import { upsertVector as remoteUpsert } from './supabaseVector';
 const DEDUP_THRESHOLD = 0.9;
 
 interface VectorStoreOptions {
+    imported?: boolean;
     skipDedup?: boolean;
     refresh?: 'missing' | 'rebuild';
     originals?: ReadonlyMap<string, MemoryNode>;
@@ -76,8 +78,9 @@ async function storeVectorEntries(
 
     // 1. 批量向量化
     const vectors = await getMemoryEmbeddings(nodes, embeddingConfig);
+    throwIfAborted(embeddingConfig.signal); // 停止后不写库
     if (vectors.length !== nodes.length || vectors.some(vector => !vector.length || !Array.from(vector).every(Number.isFinite))) {
-        throw new Error('Embedding 返回的向量不完整或无效，本次没有写入记忆');
+        throw new Error('Embedding 返回的向量不完整或无效，本次未写入记忆');
     }
 
     // 2. 加载已有向量用于去重（EventBox summary / 迁移等场景跳过）
@@ -98,7 +101,7 @@ async function storeVectorEntries(
         );
 
         if (isDuplicate) {
-            console.log(`♻️ [VectorStore] Skipping duplicate memory: "${node.content.slice(0, 30)}..."`);
+            console.log(`♻️ [VectorStore] Skipping duplicate memory: ${node.id}`);
             continue;
         }
 
@@ -119,7 +122,7 @@ async function storeVectorEntries(
     if (options.commit) {
         const saved = await options.commit(entries);
         if (saved) entries = saved;
-    } else entries = await MemoryNodeDB.saveVectorizedMany(entries, options.refresh);
+    } else entries = await MemoryNodeDB.saveVectorizedMany(entries, options.refresh, options.imported);
     const committedIds = new Set(entries.map(entry => entry.node.id));
     for (const node of nodes) if (committedIds.has(node.id)) node.embedded = true;
     // Only publish remote state after the local batch committed successfully.
@@ -152,7 +155,7 @@ export async function updateStoredMemoryNode(
     remoteVectorConfig?: RemoteVectorConfig,
 ): Promise<UpdateStoredMemoryNodeResult> {
     const existing = await MemoryNodeDB.getById(nodeId);
-    if (!existing) throw new Error('这条记忆已经不存在了');
+    if (!existing) throw new Error('该记忆已不存在');
 
     const updated: MemoryNode = { ...existing, ...updates, id: existing.id, charId: existing.charId };
     if (!updated.content.trim()) throw new Error('记忆内容不能为空');

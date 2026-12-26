@@ -112,7 +112,7 @@ it('旧照片的点评与收藏读取完成后，当前照片和它的收藏状�
         await act(async () => oldFavorite.resolve(saved));
         await act(async () => response.resolve(new Response(JSON.stringify({ choices: [{ message: { content: '第一张的点评' } }] }))));
         expect(update).toHaveBeenCalledWith(first.id, '第一张的点评');
-        expect(host.querySelector('img[alt="Detail"]')?.getAttribute('src')).toBe(second.url);
+        expect(host.querySelector('[data-current] img')?.getAttribute('src')).toBe(second.url);
         expect(host.querySelector('button[aria-label="收藏图片"]')).not.toBeNull();
         expect(host.textContent).not.toContain('第一张的点评');
         await back();

@@ -31,7 +31,7 @@ describe('向量写回时核对记忆', () => {
         const embedded = mode === '重建';
         const nodes: MemoryNode[] = Array.from({ length: 6 }, (_, i) => ({
             id: charId + i, charId, content: '原文' + i, room: 'living_room', tags: [],
-            importance: 3, mood: '', embedded, createdAt: 1, lastAccessedAt: 1, accessCount: 0,
+            importance: 3, mood: '', embedded, createdAt: 1, addedAt: 1, lastAccessedAt: 1, accessCount: 0,
             archived: true, // 不进入消化的回看窗口
         }));
         if (embedded) await MemoryNodeDB.saveVectorizedMany(nodes.map(entry));

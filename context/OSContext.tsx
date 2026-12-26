@@ -4,7 +4,7 @@ import { getNativeLaunchRoute, getPersistentNativeRuntimeUserEnabled, isNativeRu
 import { notifyRoleEvent } from '../utils/runtime/roleEventNotification';
 import { bankMediaRow } from '../utils/bank/cafeBackupMedia';
 import { isPlainBackupMessage } from '../utils/backupMessageRows';
-import { formatUnknownError, requestErrorAdvice, textErrorAdvice, type ErrorAdvice } from '../utils/errorSelfCheck';
+import { formatUnknownError, httpStatusAction, requestErrorAdvice, textErrorAdvice, type ErrorAdvice } from '../utils/errorSelfCheck';
 import { shortenOutputLimitText } from '../utils/outputLimit';
 import { migrateFreeWeatherPreference } from '../utils/weatherSources';
 import { mergePhoneGeneration, PHONE_GENERATION_COMMITTED, type PhoneGeneration } from '../utils/phoneGeneration';
@@ -43,12 +43,14 @@ import { initializeFirstUseGuide } from '../utils/firstUseGuide';
 import { startBeautyUsage, stopBeautyUsage, stopBeautyForThemeChange } from '../utils/beautyUsage';
 import { FEEDBACK_INVITATION_KEY, hasPriorFeedbackInstallEvidence, initializeFeedbackInvitation, suppressFeedbackInvitation } from '../utils/feedbackInvitation';
 import { decorationSelection } from '../utils/decorationPriority';
+import { markSystemStylePending } from '../utils/systemStyleState';
 import { resetLayoutsForLegacyOrder, resolveDockApps, withoutCustomAppEntries, withoutCustomAppWidgets } from '../utils/launcherLayout';
 import type { CustomAppLaunch, CustomAppPackage } from '../utils/customApps/types';
 import { CUSTOM_APP_DATA_CHANGED_EVENT, type CustomAppDataChange } from '../utils/customApps/writes';
 import { mergeMountedWorldbooks } from '../utils/worldbook';
 import { customAppPlaysSound, primeCustomAppAudio } from '../utils/customApps/hostAudio';
 import { getInstalledCustomAppsSnapshot, loadInstalledCustomApps } from '../utils/customApps/installed';
+import { CUSTOM_APP_UNSUPPORTED_MESSAGE } from '../utils/customApps/review';
 import { customAppWidgetKeeper } from '../utils/customApps/widgets';
 import { needsSquareImageMigration, squareImageMigrationPatch } from '../utils/launcherSquareImageMigration';
 import { isDevDebugAvailable } from '../utils/devDebug';
@@ -99,6 +101,7 @@ import { missingBackupAssetsSummary, writeMissingBackupAssets, type BackupExport
 import { resolveBackupInclude } from '../utils/backupPreferences';
 import { captureLocalSecrets, restoreLocalSecrets, stripSingleBackupSettings, stripStoreRow, type SecretSnapshot, type SecretTarget } from '../utils/backupSecrets';
 import { incomingAppearanceTheme, mergeAppliedTheme, selectBeautyShareContents, type BeautyShareSelection } from '../utils/beautyShareContents';
+import { stripImageMetadataInText } from '../utils/imageMetadata';
 import { withCleanHomeShortcuts } from '../utils/homeShortcuts';
 import { homeWidgetMediaOnly, mergeHomeWidgetMedia } from '../utils/homeWidgetMedia';
 import { initPwaIcon, clearPwaIcon } from '../utils/appIcon';
@@ -124,21 +127,26 @@ import { isInTimeWindow } from '../utils/timeWindow';
 import { shouldSkipProactiveForSleep } from '../utils/proactiveDecision';
 import { getSleepWindow } from '../utils/sleepSchedule';
 import { VRScheduler, type VRSessionOutcome } from '../utils/vrWorld/scheduler';
+import { visitError, vrVisitKey } from '../utils/vrWorld/visitRuns';
+import { setWorldRetry, throwWorldIssue, worldRunKey } from '../utils/worldHome/worldRuns';
+import { getGenerationState, runGeneration, type GenerationTurn } from '../utils/generationRuns';
 import { allowsAutomaticVR } from '../utils/vrWorld/participation';
 import { logVRApiCall } from '../utils/vrWorld/vrApi';
 import { VR_DEFAULT_INTERVAL_MIN, getRoom } from '../utils/vrWorld/constants';
 import { WorldScheduler, toTickEntries } from '../utils/worldHome/scheduler';
 import { readAssistantMessage, readAssistantThinking, splitInlineThinking } from '../utils/assistantThinking';
-import { extractSseStreamError, isChatCompletionUrl, isSseResponseText, safeFetchJson } from '../utils/safeApi';
+import { extractSseStreamError, readOkBodyError, isChatCompletionUrl, isSseResponseText, safeFetchJson } from '../utils/safeApi';
 import { captureApiRequestOnce, getApiCallAmbientContext, recordApiCall, setApiCallAmbientContext, updateApiRequestCaptureUsage } from '../utils/apiCallLog';
 import { beginLocalGen, endLocalGen } from '../utils/localGenInterruption';
 import { isUserLocationLookupUrl } from '../utils/userLocationPrivacy';
+import { CUSTOM_APP_NETWORK_META } from '../utils/customApps/networkSend';
 import { SUPPORT_RECEIPT_LOOKUP, SUPPORT_RECEIPT_NAMES } from '../utils/supportReceiptEndpoint';
 import { isGlobalStreamEnabled, shouldUpgradeChatRequestToStream, upgradeChatBodyToStream, assembleUpgradedResponse } from '../utils/streamUpgrade';
 import type { LlmRequestInit } from '../utils/llmEndpoint';
 import { rewriteStaleWorkerUrl } from '../utils/proxyWorker';
 import { gateXhsForPackage } from '../utils/xhsMcpConfig';
-import { IS_IOS_PACKAGE, packageHas } from '../utils/iosPackage';
+import { IS_IOS_PACKAGE, IS_PACKAGED_APP, packageHas } from '../utils/iosPackage';
+import { HOST } from '../utils/platformWording';
 import {
   ApplicationErrorReport,
   buildConsoleErrorSystemLog,
@@ -154,13 +162,16 @@ import {
   shouldLogHttpStatusError,
   shouldProbeReachability,
   type ReceivedResponseHeadersInfo,
+  bodyReadError,
 } from '../utils/networkFailureDiagnosis';
-import { captureCallerHint, extractCallerHint, formatDiagnosticTimestamp, identifyNetworkRequestSource, readCompactBuildString, redactRelayTokensInText, sanitizeUrlForLog, setDiagnosticAmsgWorkerUrl } from '../utils/networkRequestSource';
+import { annotateFailure, isShownInPlace, setFailureExplainer, SHOWN_IN_PLACE, type RetryTicketInit } from '../utils/requestFailure';
+import { buildIdentityErrorAdvice, captureCallerHint, extractCallerHint, formatDiagnosticTimestamp, identifyNetworkRequestSource, readCompactBuildString, redactRelayTokensInText, sanitizeUrlForLog, setDiagnosticAmsgWorkerUrl } from '../utils/networkRequestSource';
 import { collectStartupTraceReports } from '../utils/taskTraceReport';
 import { DISCARD_TRACE_STORAGE, startStepTrace, type StepTraceWriter } from '../utils/taskTrace';
 import { INSTALLED_APPS, HIDDEN_APP_NAMES, DOCK_APPS, DEV_ONLY_APP_IDS, isAppInPackage } from '../constants';
 import { isAnalyticsRequestUrl, trackDiaryEvent, trackEvent, shouldReportSnapshot, trackDataScaleOnce, trackCurrentAppearanceOnce, trackContractSettingsOnce, trackCurrentCharSettingsOnce, trackCurrentFeaturesOnce, trackCurrentSARFeaturesOnce } from '../utils/analytics';
 import { loadChatInputPreferences, saveChatInputPreferences } from '../utils/chatInputPreferences';
+import { isAppDisabled } from '../utils/disabledApps';
 import { isUsageReminderEnabled, setUsageReminderEnabled } from '../utils/usageReminder';
 import { collectContractAppearance, collectAppearance, collectSpecialHome, collectCharSettings, collectDataScale, collectFeatureFlagsAsync, collectSARAndStoryFlags } from '../utils/analyticsSnapshot';
 import { parseSparkRetention, readSparkRetention, saveSparkRetention, SPARK_RETENTION_KEY } from '../utils/sparkRetention';
@@ -198,6 +209,12 @@ import { CHAT_GEN_EVENTS, setChatViewSnapshot, isEmbeddedChatVisible, type ChatG
 import { findAppLock, readAppLocks, readAppLockSettings, subscribeAppLocks, writeAppLockSettings } from '../utils/appLock';
 import { isViewingChatWith } from '../utils/appLockChatVisibility';
 import { runLocalAwayMessages } from '../utils/awayMessage';
+import { LIFE_REMINDER_INPUTS_CHANGED, LifeReminderSyncError, syncLifeReminders } from '../utils/lifeReminders';
+import { parseLifeReminderTarget } from '../utils/lifeReminderCore';
+import { useSuspendedDate } from '../hooks/useSuspendedDate';
+import { startLocalDateLeaveTimer } from '../utils/dateLeaveReminder';
+import { appShortcutLaunch } from '../utils/appShortcutLaunch';
+import { isAmsg2EnabledForChar } from '../utils/amsg2Tasks';
 import { mergePalaceFragmentsIntoMemories } from '../utils/memoryPalace/pipeline';
 import { applyLinkedArchiveDeletion, LINKED_ARCHIVE_DELETED, type LinkedArchiveDeletionDetail } from '../utils/memoryPalace/linkedArchiveDeletion';
 import {
@@ -205,7 +222,9 @@ import {
   repairMissingAutoArchiveMemories,
   type MemoryAutoArchiveSyncDetail,
 } from '../utils/memoryPalace/autoArchive';
-import { ActiveMsgClient } from '../utils/activeMsgClient';
+import { dropCloudMemoryWork } from '../utils/memoryPalace/cloudWork';
+import { MEMORY_EXTRACTION_STORED_EVENT } from '../utils/memoryPalace/extractionCloud';
+import { ActiveMsgClient, holdCloudWrites } from '../utils/activeMsgClient';
 import { abandonCharacterReplies } from '../utils/amsgInstantChat';
 import { resolveCharTimeZone } from '../utils/timezone';
 import { ActiveMsgStore, backupHasBackendConnection, exportAmsg2GlobalConfig } from '../utils/activeMsgStore';
@@ -227,6 +246,7 @@ import { localNotificationTarget } from '../utils/taskReminderScheduler';
 import { formatBytes, formatBackupTimestamp } from '../utils/format';
 import { isEmotionEvalSkipped } from '../utils/devDebug';
 import { isBenignApplicationConsoleMessage } from '../utils/applicationConsole';
+import { mentionsProviderConsentDeclined, sendsContentToProvider, waitForProviderConsent } from '../utils/providerConsentGate';
 
 import { initLocalStorageMirror, snapshotLocalStorageMirror } from '../utils/lsMirror';
 import { collectSingleDocuments, filterBackupMirror, restoreLocalDocuments, MUSIC_DOCUMENT_KEYS } from '../utils/localDocumentBackup';
@@ -241,6 +261,7 @@ import { exportLuckinLocal } from '../utils/luckinMcpClient';
 import { exportMcdLocal } from '../utils/mcdMcpClient';
 import { exportMcpLocal } from '../utils/mcpClient';
 import { exportHome3DLocal } from '../utils/home3DBackup';
+import { isPhotoMediaStore, photoMediaRow } from '../utils/photoMediaRows';
 import { exportDesktopSkinLocal } from '../utils/desktopSkinBackup';
 import {
   assertSupportedSullyBackup,
@@ -528,12 +549,13 @@ interface OSContextType {
   // Songs (Songwriting)
   songs: SongSheet[];
   addSong: (song: SongSheet) => void;
-  updateSong: (id: string, updates: Partial<SongSheet>) => Promise<void>;
+  updateSong: (id: string, updates: Partial<SongSheet> | ((prev: SongSheet) => Partial<SongSheet>)) => Promise<void>;
   deleteSong: (id: string) => void;
 
   // Groups
   groups: GroupProfile[];
   createGroup: (name: string, members: string[], npcs?: GroupNpc[]) => void;
+  /** 按库里最新的群合并；群已解散时不写回，返回 undefined。 */
   updateGroup: typeof DB.updateGroup;
   deleteGroup: (id: string) => Promise<void>;
 
@@ -576,11 +598,11 @@ interface OSContextType {
   /** selection 里设成 false 的部分保留本机现有的，见 mergeAppliedTheme。 */
   applyAppearancePreset: (id: string, selection?: BeautyShareSelection) => Promise<void>;
   deleteAppearancePreset: (id: string) => void;
-  replaceAppearancePreset: (id:string, data:unknown, origin:import('../utils/decorationLibrary').DecorationOrigin, options?:{keepAppWidgets?:boolean})=>Promise<void>;
+  replaceAppearancePreset: (id:string, data:unknown, origin:import('../utils/decorationLibrary').DecorationOrigin, options?:{keepAppWidgets?:boolean;local?:boolean})=>Promise<void>;
   renameAppearancePreset: (id: string, name: string) => void;
   /** 带 selection 时按勾选去掉不导出的部分（照片组件里的图要明确勾选才带）；不带时原样导出整份预设。 */
   exportAppearancePreset: (id: string, selection?: BeautyShareSelection) => Promise<Blob>;
-  importAppearancePreset: (file: File, options?: { keepAppWidgets?: boolean }) => Promise<string>;
+  importAppearancePreset: (file: File, options?: { keepAppWidgets?: boolean; local?: boolean }) => Promise<string>;
 
   // 提示条、报错弹窗、系统操作进度和错误日志本身在 context/osStatus.ts，用 useOSStatus 读。
   addToast: (message: string, type?: Toast['type']) => void;
@@ -633,7 +655,7 @@ interface OSContextType {
   resumeCall: () => void;
   clearSuspendedCall: () => void;
 
-  // 见面挂起：对话中途走开时见面留在内存里，回到见面原样恢复（见 docs/date-leave-reminder.md）
+  // 见面挂起：对话中途走开时见面留在内存里，回到见面原样恢复；等云端回复的那场页面重开后也在（见 docs/date-leave-reminder.md）
   suspendedDate: SuspendedDate | null;
   suspendDate: (info: SuspendedDate) => void;
   resumeDate: () => void;
@@ -736,6 +758,7 @@ export const isPaperWallpaper = (wallpaper?: string) => {
   );
 };
 
+type WallpaperSlot = 'wallpaper' | 'lock_wallpaper';
 const defaultTheme: OSTheme = {
   ...DEFAULT_PAPER_APPEARANCE,
   wallpaper: DEFAULT_WALLPAPER,
@@ -967,6 +990,8 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
   // 主题（连同 assets 表里的小组件图）真的从存储读全了没有。启动读取中途出错时 isDataLoaded 照样会变 true，
   // 此时 state 里可能还是默认主题或缺图的主题，自动写主题的迁移要等这个标记，否则会把它写回存储、盖掉用户自己的
   const themeLoadedRef = useRef(false);
+  // 启动时没能显示的本机图片。只供本空间系统备份核对，不写进主题或对外分享。
+  const unreadWallpapers = useRef<Partial<Record<WallpaperSlot, string>>>({});
   const [apiConfig, setApiConfig] = useState<APIConfig>(defaultApiConfig);
   const [isLocked, setIsLocked] = useState(true);
   
@@ -1026,7 +1051,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
               if (cancelled) return;
               if (migrated > 0) {
                   setSysOperation({ status: 'idle', message: '', progress: 0 });
-                  addToast(`已把 ${migrated} 条记忆向量压缩到紧凑格式，磁盘空间已释放`, 'success');
+                  addToast(`已将 ${migrated} 条记忆向量压缩为紧凑格式，磁盘空间已释放`, 'success');
               }
           } catch (e) {
               console.warn('[memory] vector migration scan failed', e);
@@ -1301,10 +1326,6 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
     };
   }, [activeApp, activeCharacterId, suspendedCall, runNativeRecovery]);
 
-  // Date Suspend
-  const [suspendedDate, setSuspendedDate] = useState<SuspendedDate | null>(null);
-  const suspendedDateRef = useRef(suspendedDate);
-  suspendedDateRef.current = suspendedDate;
   // 聊天「见面」按钮 → 见面：记录目标角色，DateApp 挂载后消费一次并自动进入见面
   const [dateAutoStartCharId, setDateAutoStartCharId] = useState<string | null>(null);
   // 语音面试/场景通话 → CallApp：记录场景配置，CallApp 挂载后消费一次并自动进 in-call
@@ -1524,18 +1545,15 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           if (isUserLocationLookupUrl(urlStr)) return originalFetch(...args);
           // The receipt body contains both lookup factors. Keep the request direct and out of diagnostics.
           if (urlStr === SUPPORT_RECEIPT_LOOKUP || urlStr.startsWith(SUPPORT_RECEIPT_NAMES + '?')) return originalFetch(...args);
-          const fetchStartedAt = Date.now();
-          // 失败诊断要按发起时刻去 Resource Timing 里认领本次那条记录，而 entry.startTime 跟
-          // performance.now() 同一条时间轴、跟 Date.now() 不是——两者不能混用，详见
-          // utils/networkFailureDiagnosis.ts 的 readResourceTimingHint。
-          const fetchStartedAtPerf = typeof performance !== 'undefined' ? performance.now() : Number.NaN;
+          // Custom App network requests must leave exactly as the user confirmed them and may carry the user's
+          // secrets: no sampling/stream rewriting, no API call log, no diagnostics.
+          if ((config as any)?.__sullyMeta?.appId === CUSTOM_APP_NETWORK_META.appId) return originalFetch(...args);
           // Bare fetch calls do not carry explicit metadata. Snapshot the active
           // App now; reading the ambient value after a long response would label
           // the request as whichever App the user navigated to in the meantime.
           const routesAtStart = errorRoutes.current;
           const ambientMetaAtStart = getApiCallAmbientContext();
           const explicitMetaAtStart = (config as any)?.__sullyMeta;
-          const visibilityAtStart = typeof document !== 'undefined' ? document.visibilityState : undefined;
           const callerAtStart = captureCallerHint();
           const rawHandlesFailure = (config as RequestInit & {
               __sullyHandlesFailure?: boolean | ((info: { status?: number }) => boolean);
@@ -1549,10 +1567,35 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                   return false;
               }
           };
+          // 界面会在原处写明这次失败：日志照记，但不亮状态栏（docs/dev-debug.md「原处已提示」）
+          const shownInPlace = () => isShownInPlace(config);
+          const retryTicket = (config as RetryTicketInit | undefined)?.__sullyRetryTicket;
+          // 会自动再发的那次失败只静默记日志。要不要再发由 safeFetchJson 判断，这里等它的结果，不另判一遍
+          const reportFailure = (entry: SystemLog) => {
+              const push = () => setSystemLogs(prev => [entry, ...prev.slice(0, 49)]); // Keep last 50
+              if (!retryTicket) push();
+              else void retryTicket.willRetry.then(willRetry => { if (willRetry) entry.silent = true; push(); });
+          };
           const method = ((config as RequestInit | undefined)?.method
               || (typeof Request !== 'undefined' && resource instanceof Request ? resource.method : 'GET'))
               .toUpperCase();
           const requestComparisonKey = `${method} ${urlStr}`;
+
+          // 发送前同意（docs/in-use-notices.md）：iOS 包里，内容发给一家模型服务商之前先征得用户同意。
+          // 放在改写请求体、「本次发送统计」和调用记录之前，没同意的请求不留下任何痕迹。
+          if (IS_IOS_PACKAGE && sendsContentToProvider(urlStr, method)) {
+              await waitForProviderConsent(urlStr, (config as RequestInit | undefined)?.signal
+                  ?? (typeof Request !== 'undefined' && resource instanceof Request ? resource.signal : undefined));
+          }
+
+          // 等用户答复的时间不算进请求耗时，所以从这里开始计时
+          const fetchStartedAt = Date.now();
+          if (retryTicket) retryTicket.startedAt = fetchStartedAt;
+          // 失败诊断要按发起时刻去 Resource Timing 里认领本次那条记录，而 entry.startTime 跟
+          // performance.now() 同一条时间轴、跟 Date.now() 不是——两者不能混用，详见
+          // utils/networkFailureDiagnosis.ts 的 readResourceTimingHint。
+          const fetchStartedAtPerf = typeof performance !== 'undefined' ? performance.now() : Number.NaN;
+          const visibilityAtStart = typeof document !== 'undefined' ? document.visibilityState : undefined;
 
           // 采样参数兼容层（详见 utils/samplingParamCompat.ts）：
           // 某些模型废弃了 temperature/top_p/top_k，带上直接 400。这里在所有 /chat/completions
@@ -1612,8 +1655,12 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           const identifyFailure = () => identifyNetworkRequestSource({
               url: urlStr, method, headers: effectiveHeaders, body: sendArgs[1]?.body,
               explicitMeta: explicitMetaAtStart, ambientMeta: ambientMetaAtStart,
-              isIosPackage: IS_IOS_PACKAGE,
+              isPackagedApp: IS_PACKAGED_APP,
           });
+          // 给界面看的原因：按 API 配置归因，认不出是哪个 API 时只按状态码说
+          const adviseCaller = (status: number, bodyText: string, returnedUrl = '') => requestErrorAdvice(routesAtStart, urlStr, returnedUrl, status, bodyText,
+              identifyFailure().model, (sendArgs[1] as any)?.__sullyMeta ?? explicitMetaAtStart ?? ambientMetaAtStart, effectiveHeaders)
+              ?? { title: 'API 请求失败', action: httpStatusAction(status, bodyText) };
           const localGen = isChatCompletion ? beginLocalGen({ url: urlStr, method, purpose: (explicitMetaAtStart || ambientMetaAtStart)?.purpose }) : undefined;
 
           try {
@@ -1628,11 +1675,28 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                   streamUpgraded,
               };
 
+              // 之后读正文才失败的（中途断开、200 流里夹带的错误、读正文时超时），由读的一方来问原因
+              const readFailureExplainer = (error: unknown) => {
+                  const { message = '' } = (error ?? {}) as { message?: string };
+                  if ((error as any)?.__sullyUpstreamStreamError) return adviseCaller(Number((error as any)?.httpStatus) || 502, message);
+                  const kind = classifyFetchFailure({ url: urlStr, error });
+                  // 主动取消不提示；「API返回了…」是正文内容不对，不是请求失败，由 textErrorAdvice 按文字说明
+                  if (kind === 'aborted' || /^API(?:返回了|流式响应)/.test(message)) return undefined;
+                  return kind === 'timeout' ? adviseCaller(408, '')
+                      : buildIdentityErrorAdvice({ identity: identifyFailure(), failureKind: 'stream-interrupted' });
+              };
+
+              // /chat/completions 是可能已经开始计费的请求。拿到任何 HTTP 响应后都不在
+              // 这里重发：中转站可能在返回错误前已经把任务交给上游，重发会让用户
+              // 只看到一条调用记录却被扣两到三次。已知模型的采样参数仍在发送前清理；
+              // 未知兼容问题和流式 4xx 原样交给调用方。服务繁忙时的自动重试在 safeFetchJson 里，每次各记一条。
               // 流式升级的响应归一化：SSE 攒齐拼回标准 chat.completion JSON——
               // 调用方（safeResponseJson / res.json() 均可）拿到与升级前等价的响应。
               if (streamUpgraded && response.ok) {
                   response = await assembleUpgradedResponse(response, (config as LlmRequestInit | undefined)?.__sullyResponseInfo);
               }
+
+              if (isChatCompletion && response.ok) setFailureExplainer(response, readFailureExplainer);
 
               // 「API 调用记录」统一记录入口：所有对话生成接口（裸 fetch + safeFetchJson
               // 内部 fetch 都会经过这里）都记一笔。meta 优先取调用方挂在 init 上的 __sullyMeta
@@ -1656,15 +1720,14 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                       usageClone.text().then((t) => {
                           endLocalGen(localGen);
                           const durationMs = Date.now() - fetchStartedAt;
-                          const inStreamErr = ok && isSseResponseText(t, response.headers.get('content-type'))
-                              ? extractSseStreamError(t)
-                              : null;
+                          let parsed: any = undefined;
+                          try { parsed = JSON.parse(t); } catch { /* 流式/非 JSON：把原始文本交给 recordApiCall 的 SSE 兜底解析 */ }
+                          const inStreamErr = !ok ? null
+                              : isSseResponseText(t, response.headers.get('content-type')) ? extractSseStreamError(t) : readOkBodyError(parsed);
                           const effectiveOk = ok && !inStreamErr;
                           const effectiveStatus = inStreamErr?.status || (inStreamErr ? 502 : status);
                           // 一定要等正文完整读完且无流内错误帧再记成功；200 响应头后发 error 帧或断流不能当成功对照。
                           if (effectiveOk) recentSuccessfulFetches.set(requestComparisonKey, { timestamp: Date.now(), status });
-                          let parsed: any = undefined;
-                          try { parsed = JSON.parse(t); } catch { /* 流式/非 JSON：把原始文本交给 recordApiCall 的 SSE 兜底解析 */ }
                           updateApiRequestCaptureUsage({ captureId: apiRequestCaptureId, ok: effectiveOk, response: parsed, responseText: parsed === undefined ? t : undefined });
                           recordApiCall({ requestId, url: urlStr, body, status: effectiveStatus, ok: effectiveOk, response: parsed, responseText: parsed === undefined ? t : undefined, meta, durationMs });
                           if (inStreamErr && !shouldSkipFailure(effectiveStatus) && !isAnalyticsRequestUrl(urlStr)) {
@@ -1685,10 +1748,12 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                                   caller: callerAtStart,
                                   identity,
                                   advice: routeAdvice,
+                                  silent: shownInPlace() || undefined,
                               });
-                              setSystemLogs(prev => [httpLog, ...prev.slice(0, 49)]);
+                              reportFailure(httpLog);
                           }
-                      }).catch((streamErr) => {
+                      }).catch((readErr) => {
+                          const streamErr = bodyReadError(readErr, (sendArgs[1] as RequestInit | undefined)?.signal || (sendArgs[0] instanceof Request ? sendArgs[0].signal : undefined));
                           endLocalGen(localGen, streamErr);
                           const durationMs = Date.now() - fetchStartedAt;
                           // 流读取抛错代表响应并未成功完成，调用记录必须记为 ok: false
@@ -1719,8 +1784,9 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                                       caller: callerAtStart,
                                       identity,
                                       advice: routeAdvice,
+                                      silent: shownInPlace() || undefined,
                                   });
-                                  setSystemLogs(prev => [httpLog, ...prev.slice(0, 49)]);
+                                  reportFailure(httpLog);
                               } else {
                                   const visibilityAtEnd = typeof document !== 'undefined' ? document.visibilityState : undefined;
                                   const { log, kind } = buildFetchFailureSystemLog({
@@ -1737,10 +1803,11 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                                       visibilityAtEnd,
                                       backgroundedDuringRequest: lastDocumentHiddenAt >= fetchStartedAt,
                                       caller: callerAtStart,
-                                      isIosPackage: IS_IOS_PACKAGE,
+                                      isPackagedApp: IS_PACKAGED_APP,
                                       responseHeadersReceived: headersSnapshot,
                                       recentSuccessfulSameRequest: recentSuccessfulFetches.get(requestComparisonKey),
                                   });
+                                  if (shownInPlace()) log.silent = true;
                                   if (kind !== 'aborted') {
                                       setSystemLogs(prev => [log, ...prev.slice(0, 49)]);
                                   }
@@ -1795,6 +1862,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                               requestMeta,
                               effectiveHeaders,
                           );
+                          if (isChatCompletion) setFailureExplainer(response, () => adviseCaller(response.status, text, response.url));
                           const httpLog = buildHttpErrorSystemLog({
                               url: urlStr,
                               method,
@@ -1814,8 +1882,9 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                               caller: callerAtStart,
                               identity,
                               advice: routeAdvice,
+                              silent: shownInPlace() || undefined,
                           });
-                          setSystemLogs(prev => [httpLog, ...prev.slice(0, 49)]); // Keep last 50
+                          reportFailure(httpLog);
                       } catch {
                           const routeAdvice = requestErrorAdvice(
                               routesAtStart,
@@ -1846,8 +1915,10 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                               caller: callerAtStart,
                               identity,
                               advice: routeAdvice,
+                              silent: shownInPlace() || undefined,
                           });
-                          setSystemLogs(prev => [httpLog, ...prev.slice(0, 49)]);
+                          if (isChatCompletion) setFailureExplainer(response, () => adviseCaller(response.status, '', response.url));
+                          reportFailure(httpLog);
                       }
                   }
               }
@@ -1898,7 +1969,10 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                       } catch { /* ignore */ }
                   }
                   // 切后台中断或流式半途中断优先用具体的连接阶段提示，其余优先生效路由归属提示
-                  const routeAdvice = (!backgrounded && !receivedResponseHeaders)
+                  const timedOut = isChatCompletion && classifyFetchFailure({ url: urlStr, error: err }) === 'timeout';
+                  const routeAdvice = timedOut
+                      ? requestErrorAdvice(routesAtStart, urlStr, '', 408, '', requestModel, requestMeta, effectiveHeaders)
+                      : (!backgrounded && !receivedResponseHeaders)
                       ? requestErrorAdvice(routesAtStart, urlStr, '', 0, '', requestModel, requestMeta, effectiveHeaders)
                       : undefined;
                   const { log, kind } = buildFetchFailureSystemLog({
@@ -1919,8 +1993,16 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                       responseHeadersReceived: receivedResponseHeaders,
                       recentSuccessfulSameRequest: recentSuccessfulFetches.get(requestComparisonKey),
                       advice: routeAdvice,
-                      isIosPackage: IS_IOS_PACKAGE,
+                      isPackagedApp: IS_PACKAGED_APP,
                   });
+                  if (kind === 'aborted') {
+                      // 用户在原处点了停止，没有要排查的
+                      if (shownInPlace()) throw err;
+                  } else if (isChatCompletion) {
+                      const cutOff = !timedOut && (kind === 'stream-interrupted' || backgrounded && kind === 'blocked');
+                      annotateFailure(err, { advice: (cutOff && log.advice) || adviseCaller(timedOut ? 408 : 0, '') });
+                  }
+                  if (shownInPlace()) log.silent = true;
                   const logId = log.id;
                   setSystemLogs(prev => [log, ...prev.slice(0, 49)]);
 
@@ -1928,7 +2010,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                   if (shouldProbeReachability(kind)) {
                       void (async () => {
                           const verdict = await probeOriginReachability(urlStr, originalFetch);
-                          const line = describeReachabilityProbe(verdict, parseTargetUrl(urlStr).host, method, IS_IOS_PACKAGE);
+                          const line = describeReachabilityProbe(verdict, parseTargetUrl(urlStr).host, method, IS_PACKAGED_APP);
                           setSystemLogs(prev => prev.map(item => (
                               item.id === logId
                                   ? {
@@ -2021,6 +2103,8 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
               return;
           }
           inConsoleError = true;
+          const shownInPlace = args[0] === SHOWN_IN_PLACE;
+          if (shownInPlace) args.shift();
           try {
               const caller = captureCallerHint();
               const { message: msg, stacks } = describeConsoleErrorArgs(args, caller);
@@ -2028,6 +2112,11 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
               // console.error；改回 info，避免系统日志把“CPU 加速创建成功”报成红色错误。
               if (isBenignApplicationConsoleMessage(msg)) {
                   console.info(...args);
+                  return;
+              }
+              // 用户没同意向模型服务商发送内容，不是故障：各调用点照常记日志，在这里改成 warn，不进「查看报错」
+              if (mentionsProviderConsentDeclined(msg)) {
+                  console.warn(...args);
                   return;
               }
               originalConsoleError(...args);
@@ -2041,6 +2130,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                   stacks,
                   caller,
                   ambientMeta: ambient,
+                  silent: shownInPlace,
               });
               const dedupeCore = errLog.message.replace(/^App Crash:\s*/i, '').trim().slice(0, 60);
               setSystemLogs(prev => {
@@ -2121,6 +2211,11 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           if (reasonName === 'AbortError' || isHomeAssetDisposal(reason, undefined, '')) return;
           const rawMsg = formatUnknownError(reason, '');
           if (!rawMsg || /^aborted$/i.test(rawMsg)) return;
+          if (mentionsProviderConsentDeclined(rawMsg)) {
+              event.preventDefault();
+              console.warn(rawMsg);
+              return;
+          }
           const safeRawMsg = redactRelayTokensInText(rawMsg);
           const stacks = typeof (reason as Error | undefined)?.stack === 'string' ? (reason as Error).stack : undefined;
           const ambient = getApiCallAmbientContext();
@@ -2311,6 +2406,29 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
             if (Array.isArray(assets)) {
                 assets.forEach(a => assetMap[a.id] = a.data);
 
+                // 启动读取与用户主动换图分开。SDK 的 get 会把读库异常也返回为 null，
+                // 这里直接走同一个数据库适配器，既保留原始错误，也不因一次失败清掉指针。
+                const loadLocalWallpaper = async (slot: WallpaperSlot, stored: string) => {
+                    const token = isBlobRef(stored) ? stored : await migrateDataUrlToRef(stored);
+                    if (!isBlobRef(token)) return stored;
+                    let url: string | undefined;
+                    try {
+                        const blob = await DB.getBlobAsset(token.slice(BLOBREF_PREFIX.length));
+                        if (blob) url = URL.createObjectURL(blob);
+                        else console.warn('[壁纸] blob_assets 暂未找到图片，保留原引用', slot);
+                    } catch (error) {
+                        console.warn('[壁纸] 启动读取 blob_assets 失败，保留原引用', slot, error);
+                    }
+                    if (!url) {
+                        if (stored !== token) return stored; // 旧 data URL 本身仍可显示
+                        unreadWallpapers.current[slot] = stored;
+                        return undefined;
+                    }
+                    delete unreadWallpapers.current[slot];
+                    // 只有成功迁移的旧 data URL 需要写回。读取现有令牌连同值也不重写。
+                    if (stored !== token) await DB.saveAsset(slot, token);
+                    return url;
+                };
                 if (assetMap['wallpaper']) {
                     // assets 'wallpaper' 现在存的是指针（blobref 令牌 / 旧 data: / http）。
                     // 解析成可渲染 url（令牌→objectURL；旧 data: 顺手迁移成 Blob）。
@@ -2320,12 +2438,17 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                         loadedTheme.wallpaper = DEFAULT_WALLPAPER;
                         if (legacyAssetWallpaper) loadedTheme = migrateLegacyDefaultPalette(loadedTheme);
                         await DB.deleteAsset('wallpaper');
+                    } else if (isBlobRef(assetMap.wallpaper) || assetMap.wallpaper.startsWith('data:')) {
+                        loadedTheme.wallpaper = await loadLocalWallpaper('wallpaper', assetMap.wallpaper) ?? DEFAULT_WALLPAPER;
                     } else {
                         loadedTheme.wallpaper = await loadWallpaper('wallpaper', assetMap['wallpaper']) ?? DEFAULT_WALLPAPER;
                     }
                 }
                 if (assetMap['lock_wallpaper']) {
-                    loadedTheme.lockWallpaper = await loadWallpaper('lockWallpaper', assetMap['lock_wallpaper']);
+                    const lock = assetMap.lock_wallpaper;
+                    loadedTheme.lockWallpaper = isBlobRef(lock) || lock.startsWith('data:')
+                        ? await loadLocalWallpaper('lock_wallpaper', lock)
+                        : lock;
                 }
 
                 // Deprecated legacy asset — purge silently so it can never be rendered again.
@@ -2445,12 +2568,12 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
             if (healedKeys.includes('vr_schedules')) {
                 VRScheduler.resume();
             }
-            setTimeout(() => addToast(`检测到本地设置曾被${IS_IOS_PACKAGE ? '系统' : '浏览器'}清除，已自动恢复 ${healedKeys.length} 项（主题 / API 等）`, 'info'), 2500);
+            setTimeout(() => addToast(`检测到本地设置曾被${HOST}清除，已自动恢复 ${healedKeys.length} 项（主题 / API 等）`, 'info'), 2500);
         }
         // canary 连续两次没启动成功，正式版的跳转脚本已把通道改回来（docs/canary-channel.md）。
         if (consumeCanaryFallbackNotice()) {
             trackEvent('canary 自动退回');
-            setTimeout(() => addToast('canary 连续两次没能启动，已回到正式版', 'info'), 2500);
+            setTimeout(() => addToast('canary 连续两次启动失败，已恢复为正式版', 'info'), 2500);
         }
 
         // 清掉 Instant Push 留在本机的旧配置和缓存（含 Worker 令牌、API Key 副本），只跑一次。
@@ -2471,7 +2594,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
             const fresh = traceReports.filter(report => report.key !== IMPORT_IN_PROGRESS_KEY);
             if (fresh.length) setTimeout(() => addToast(fresh.length === 1
                 ? `${fresh[0].title}，诊断信息已记入系统调试终端，可以复制发给开发者`
-                : `上次有 ${fresh.length} 项任务没有完成，诊断信息已分别记入系统调试终端，可以复制发给开发者`, 'info'), 2500);
+                : `上次有 ${fresh.length} 项任务未完成，诊断信息已分别记入系统调试终端，可以复制发给开发者`, 'info'), 2500);
         }
 
         const loadedPresetsForInit = await loadSettings();
@@ -2654,7 +2777,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
         // 旧版默认名和默认简介是英文实际值，会被当成人设发给模型；只改完全等于旧默认值的，用户写过的不动
         const loadedUser = dbUser ? upgradeLegacyDefaultUser(dbUser) : null;
         userProfileReadFailedRef.current = userProfileReadFailed;
-        if (userProfileReadFailed) addToast('用户资料读取失败，重新打开应用后再修改', 'error');
+        if (userProfileReadFailed) addToast('用户资料读取失败，请重新打开应用后再修改', 'error');
         if (loadedUser) {
             if (loadedUser !== dbUser) void DB.saveUserProfile(loadedUser);
             setUserProfile(loadedUser);
@@ -2709,7 +2832,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                 if (localCount > 0 && remoteCount === null) {
                     setTimeout(() => addToast('远程向量数量暂时无法查询，可在记忆宫殿设置中测试连接。', 'info'), 3000);
                 } else if (remoteCount !== null && remoteCount < localCount) {
-                    setTimeout(() => addToast(`本地有 ${localCount} 条向量，远程仅 ${remoteCount} 条。建议去设置页同步到远程。`, 'info'), 3000);
+                    setTimeout(() => addToast(`本地有 ${localCount} 条向量，远程仅 ${remoteCount} 条。建议前往记忆宫殿设置同步至远程。`, 'info'), 3000);
                 }
             }
         } catch { /* 静默 */ }
@@ -2939,14 +3062,20 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
       const openHandler = async (e: Event, spaceId?: string) => {
           const { charId } = (e as CustomEvent).detail as { charId?: string };
           if (!charId || openingNotification) return;
+          const reminder = parseLifeReminderTarget(charId);
+          if (reminder) {
+              appShortcutLaunch.request({ appId: AppID.LifeRecord, entryId: reminder });
+              setActiveApp(AppID.LifeRecord);
+              return;
+          }
           openingNotification = true;
           try {
-              const { routeCharacterNotification } = await import('../utils/userSpaceNavigation');
-              const result = await routeCharacterNotification(charId, spaceId);
-              if (result === 'current') {
-                  setActiveApp(AppID.Chat);
-                  setActiveCharacterId(charId);
-              } else if (result === 'missing') addToast('这条通知的角色已不在本机', 'info');
+              const { openNotice } = await import('../utils/openNotice');
+              const result = await openNotice(charId, {
+                  app: openApp, date: openDateReply,
+                  chat: (id) => { setActiveApp(AppID.Chat); setActiveCharacterId(id); },
+              }, spaceId);
+              if (result === 'missing') addToast('该通知对应的角色已不在本机', 'info');
           } catch (error) {
               addToast(error instanceof Error ? error.message : '打开通知失败，请重试', 'error');
           } finally { openingNotification = false; }
@@ -3071,12 +3200,12 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           const text = note
               ? `${who}：${note}`
               : kind === 'degraded'
-                  ? `${who}有一条消息没能正常处理，已按原文显示（表情、卡片这些可能不完整）`
+                  ? `${who}有一条消息未能正常处理，已按原文显示（表情、卡片等内容可能不完整）`
                   : kind === 'swallowed'
-                      ? `${who}有一条定时消息被跳过了：本地存储异常，判不出发出来会不会打断你们当前的对话`
+                      ? `${who}有一条定时消息已跳过：本地存储异常，无法判断发送后是否会打断当前对话`
                       : kind === 'schedule-missed'
-                          ? `${who}想改今天的日程但没能改上，日程表还是原来的安排`
-                          : `${who}有一条消息暂时没能显示，稍后会自动重试`;
+                          ? `${who}尝试修改今天的日程但未成功，日程表保持不变`
+                          : `${who}有一条消息暂时无法显示，稍后会自动重试`;
           addToast(text, 'error');
       };
 
@@ -3087,7 +3216,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
       const backfillStaleHandler = (e: Event) => {
           const { count } = ((e as CustomEvent).detail || {}) as { count?: number };
           if (!count) return;
-          addToast(`有 ${count} 条消息超过两天没能收到，已经拿不回来了`, 'error');
+          addToast(`有 ${count} 条消息超过两天未能接收，已无法恢复`, 'error');
       };
 
       // 记忆宫殿水位线触发的全局提示：聊天/见面/通话共用同一条消息流，
@@ -3096,6 +3225,11 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
       const palaceProcessingHandler = (e: Event) => {
           const { charName, count } = ((e as CustomEvent).detail || {}) as { charName?: string; count?: number };
           addToast(`${charName || '角色'}正在整理记忆${count ? `（${count} 条对话）` : ''}…`, 'info');
+      };
+
+      // 云端代跑的提取在后台入库，没有调用方按进度弹完成提示，由这里补上同一句。
+      const palaceStoredHandler = (e: Event) => {
+          addToast(`记忆整理完成！新增 ${((e as CustomEvent).detail as { stored: number }).stored} 条记忆`, 'success');
       };
 
       const toolConfigConflictHandler = () => {
@@ -3144,6 +3278,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
       window.addEventListener(CHAT_GEN_EVENTS.replyEnd, chatReplyEndHandler);
       window.addEventListener(CHAT_GEN_EVENTS.emotionFailed, emotionFailHandler);
       window.addEventListener('memory-palace-processing', palaceProcessingHandler);
+      window.addEventListener(MEMORY_EXTRACTION_STORED_EVENT, palaceStoredHandler);
       document.addEventListener('visibilitychange', onVisible);
       return () => {
           window.removeEventListener('active-msg-received', handler);
@@ -3164,6 +3299,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           window.removeEventListener(CHAT_GEN_EVENTS.replyEnd, chatReplyEndHandler);
           window.removeEventListener(CHAT_GEN_EVENTS.emotionFailed, emotionFailHandler);
           window.removeEventListener('memory-palace-processing', palaceProcessingHandler);
+          window.removeEventListener(MEMORY_EXTRACTION_STORED_EVENT, palaceStoredHandler);
           document.removeEventListener('visibilitychange', onVisible);
       };
   }, [sendProactiveNativeNotification]);
@@ -3171,6 +3307,23 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
   // Refs to avoid stale closures in scheduler callbacks
   const charactersRef = useRef(characters);
   charactersRef.current = characters;
+
+  // 见面挂起。排在离开后消息的检查之前：还原出来的那场也算挂起中，不补离开后消息。
+  const { suspendedDate, suspendedDateRef, suspendDate, takeSuspendedDate, openDateReply } = useSuspendedDate({
+      isDataLoaded, charactersRef,
+      isDateAppOpen: () => activeAppRef.current === AppID.Date,
+      openDate: () => openApp(AppID.Date),
+      notify: message => addToast(message, 'info'),
+      // 页面关掉时本地离开计时跟着没了：回复有了结论后，从发出那句话的时刻接着算，已经过了点就立刻生成。
+      // 开了 2.0 的角色由云端任务负责，startLocalDateLeaveTimer 自己会跳过。
+      onRestoredReplySettled: (restored) => {
+          const char = charactersRef.current.find(c => c.id === restored.charId);
+          if (char) void startLocalDateLeaveTimer({
+              char, apiConfig: apiConfigRef.current, userProfile: userProfileRef.current, groups: groupsRef.current,
+              realtimeConfig: realtimeConfigRef.current, updateCharacter,
+          }, restored.suspendedAt);
+      },
+  });
 
   // 睡眠窗口 → 调度器快照同步。旧版靠“保存主动消息弹窗时 start() 顺路刷新”，
   // 睡眠编辑点迁到神经链接后没人顺路刷了，这里跟随角色数据变化主动同步
@@ -3772,6 +3925,8 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
 
       // 「彼方」自主登入 —— 独立调度，复用同一批 refs 拿最新状态
       const runVR = async (charId: string, room?: string, letterId?: string, manual?: boolean, sarActivity?: VRSARActivity) => {
+          // 停用期间只跳过、不撤调度：调度器在回调前已记下这次到期，重新启用后按间隔继续，不会补跑
+          if (isAppDisabled(AppID.VRWorld)) return;
           const char = charactersRef.current.find(c => c.id === charId);
           // 调度表里还排着队，角色却已经不接入了（或者压根被删了）：这条调度不该继续存在。
           // 就地撤掉并留一行记录 —— 不撤的话它会一直空转，而空转是完全静默的，
@@ -3781,19 +3936,13 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
               void logVRApiCall({
                   ts: Date.now(), charId, charName: char?.name, ok: false, ms: 0,
                   kind: 'skipped', charEnabled: !!char?.vrState?.enabled,
-                  note: char?.vrState?.enabled ? '角色仅手动活动，已撤掉这条残留调度' : char ? '角色未接入彼方，已撤掉这条残留调度' : '角色已不存在，已撤掉这条残留调度',
+                  note: char?.vrState?.enabled ? '角色仅手动活动，已撤销此残留调度' : char ? '角色未接入彼方，已撤销此残留调度' : '角色已不存在，已撤销此残留调度',
               });
               return;
           }
           if (!userProfileRef.current) return;
           // 彼方会话引擎只在调度触发时用到，按需加载，不进首屏。模块没加载到（断网、旧版文件已下线）
-          // 不是模型没调通，不计入熔断；自动登入下次到点会再试，只记警告，用户手动点的才提示一句。
-          const session = await import('../utils/vrWorld/runSession').catch(error => {
-              console.warn('[VRWorld] 会话模块加载失败', error);
-              if (manual) addToast('彼方没能加载，请检查网络后重试', 'error');
-              return null;
-          });
-          if (!session) return;
+          // 不是模型没调通，不计入熔断；自动登入下次到点会再试，只记警告。
           let outcome: VRSessionOutcome = 'skipped';
           // 睡眠时间内跳过自动登入（用户手动“现在去逛”不受限）
           if (!manual && char.vrState.sleepSkip) {
@@ -3803,7 +3952,13 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                   return;
               }
           }
-          try {
+          const visit = async (gen?: GenerationTurn) => {
+              const session = await import('../utils/vrWorld/runSession').catch(error => {
+                  console.warn('[VRWorld] 会话模块加载失败', error);
+                  if (gen) throw new Error('彼方加载失败。请检查网络后重试。', { cause: error });
+                  return null;
+              });
+              if (!session || !userProfileRef.current) return;
               const result = await session.runVRSession({
                   char,
                   characters: charactersRef.current,
@@ -3818,6 +3973,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                   forcedSARActivity: sarActivity,
                   forcedLetterId: letterId,
                   manual,
+                  gen,
               });
               // 没书没歌、房间被别人占着这些都不算账，只有真的没调通模型才记一笔失败
               outcome = result.ok ? 'ok' : (result.reason === 'api-error' ? 'failed' : 'skipped');
@@ -3833,10 +3989,14 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                       route: `vr:${charId}`,
                   }).catch(() => {});
               }
-          } catch (e) {
+              if (gen && !result.ok) throw visitError(result);
+          };
+          // 手动发起的能停，原因写在发起处（角色接入那一行、那封来信）；自动活动失败只留日志。
+          if (manual) await runGeneration(vrVisitKey({ charId, letterId }), `${char.name} 正漫游于彼方`, visit);
+          else await visit().catch(e => {
               console.error('[VRWorld] runVR error', e);
               outcome = 'failed';
-          }
+          });
 
           if (!allowsAutomaticVR(charactersRef.current.find(c => c.id === charId)?.vrState)) return;
           const { tripped, streak } = VRScheduler.report(charId, outcome);
@@ -3850,9 +4010,9 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           void logVRApiCall({
               ts: Date.now(), charId, charName: char.name, ok: false, ms: 0,
               kind: 'tripped',
-              note: `连续 ${streak} 次没能调通模型，已暂停 ${char.name} 的自主登入`,
+              note: `连续 ${streak} 次调用模型失败，已暂停 ${char.name} 的自主登入`,
           });
-          addToast(`${char.name} 连续 ${streak} 次没能调通模型，已暂停 ta 在彼方的自主登入`, 'error');
+          addToast(`${char.name} 连续 ${streak} 次调用模型失败，已暂停 ta 在彼方的自主登入`, 'error');
       };
       VRScheduler.onTrigger((charId: string, room?: string, letterId?: string, manual?: boolean, sarActivity?: VRSARActivity) => { void runVR(charId, room, letterId, manual, sarActivity); });
 
@@ -3864,25 +4024,21 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
               .map(c => ({ charId: c.id, intervalMinutes: c.vrState?.intervalMinutes || VR_DEFAULT_INTERVAL_MIN }))
       );
 
-      // 家园引擎按需加载。加载失败只记警告（离线 tick 下次到点会再试），用户手动观测、重演的提示一句；
-      // 引擎跑起来之后的报错照旧由各自的 catch 处理。
-      const loadWorldEngine = (userInitiated: boolean) => import('../utils/worldHome/engine').catch(error => {
+      // 家园引擎按需加载。加载失败记警告；离线 tick 下次到点会再试，用户发起的由发起处写明原因。
+      const loadWorldEngine = () => import('../utils/worldHome/engine').catch(error => {
           console.warn('[WorldHome] 家园引擎加载失败', error);
-          if (userInitiated) addToast('家园没能加载，请检查网络后重试', 'error');
-          return null;
+          throw new Error('家园加载失败。请检查网络后重试。', { cause: error });
       });
 
       // 「家园」演绎 —— 引擎跑在全局：用户不在家园界面（可能正在和别人私聊）时，
       // 观测/离线 tick 触发的一轮链式演绎照样完成并注入 world_card。
       const runWorld = async (worldId: string, trigger: 'observe' | 'tick') => {
-          if (!userProfileRef.current) return;
-          try {
+          const play = async (gen?: GenerationTurn) => {
               const world = await DB.getWorld(worldId);
-              if (!world) return;
+              if (!world || !userProfileRef.current) return;
               // 家园引擎和提示词只在演绎触发时用到，按需加载，不进首屏。
-              const engine = await loadWorldEngine(trigger === 'observe');
-              if (!engine) return;
-              await engine.runWorldEpisode({
+              const engine = await loadWorldEngine();
+              const result = await engine.runWorldEpisode({
                   world,
                   characters: charactersRef.current,
                   apiConfig: apiConfigRef.current,
@@ -3891,22 +4047,30 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                   realtimeConfig: realtimeConfigRef.current,
                   memoryPalaceConfig: memoryPalaceConfigRef.current,
                   trigger,
+                  gen,
               });
-          } catch (e) {
-              console.error('[WorldHome] runWorld error', e);
-          }
+              if (gen) throwWorldIssue(worldId, result);
+          };
+          // 用户点的观测能停，状态按世界记着，离开家园也还在；离线 tick 失败只留日志。
+          if (trigger === 'observe') {
+              if (getGenerationState(worldRunKey(worldId)).status === 'running') return;
+              setWorldRetry(worldId, { kind: 'observe' });
+              await runGeneration(worldRunKey(worldId), '世界引擎运转中', play);
+          } else await play().catch(e => console.warn('[WorldHome] 离线推进未完成', e));
       };
       WorldScheduler.onTrigger((worldId, trigger) => { void runWorld(worldId, trigger); });
 
       // 单个角色重 roll（家园 WorldView 派发 world-reroll-request 事件，带 worldId/charId/direction）
       const onRerollRequest = async (e: Event) => {
           const d = (e as CustomEvent).detail || {};
-          if (!d.worldId || !d.charId || !userProfileRef.current) return;
-          try {
+          const key = worldRunKey(d.worldId);
+          if (!d.worldId || !d.charId || getGenerationState(key).status === 'running') return;
+          const charName = charactersRef.current.find(c => c.id === d.charId)?.name || '';
+          setWorldRetry(d.worldId, { kind: 'reroll', charId: d.charId, charName, direction: d.direction });
+          const saved = await runGeneration(key, `正在重演 ${charName}`, async gen => {
               const world = await DB.getWorld(d.worldId);
-              if (!world) return;
-              const engine = await loadWorldEngine(true);
-              if (!engine) return;
+              if (!world || !userProfileRef.current) return false;
+              const engine = await loadWorldEngine();
               const result = await engine.rerollWorldCharBeat({
                   world,
                   characters: charactersRef.current,
@@ -3919,18 +4083,17 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                   episodeId: d.episodeId,
                   charId: d.charId,
                   direction: d.direction,
+                  gen,
               });
-              if (result.ok) {
-                  setLastMsgTimestamp(Date.now());
-                  const char = charactersRef.current.find(c => c.id === d.charId);
-                  if (char) markAmsgStateDirty({ char, userProfile: userProfileRef.current, groups: groupsRef.current, realtimeConfig: realtimeConfigRef.current });
-                  addToast('重演已保存，剧情、私信、羁绊和伏笔已同步', 'success');
-              } else {
-                  addToast(result.reason === 'not-latest' ? '已有新的观测，请刷新后重演最新一段' : result.reason === 'archived' ? '这一段已结卷归档，不能单独重演' : '重演未保存，原记录已保留，请重试', 'error');
-              }
-          } catch (err) {
-              console.error('[WorldHome] reroll error', err);
-          }
+              throwWorldIssue(d.worldId, result);
+              return true;
+          });
+          if (!saved) return;
+          setLastMsgTimestamp(Date.now());
+          // 重演期间人设、记忆可能改过，云端快照用此刻的角色资料
+          const char = charactersRef.current.find(c => c.id === d.charId);
+          if (char && userProfileRef.current) markAmsgStateDirty({ char, userProfile: userProfileRef.current, groups: groupsRef.current, realtimeConfig: realtimeConfigRef.current });
+          addToast('重演已保存，剧情、私信、羁绊和伏笔已同步', 'success');
       };
       window.addEventListener('world-reroll-request', onRerollRequest as EventListener);
 
@@ -4136,8 +4299,9 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           if ((event as CustomEvent<{ messageId?: number }>).detail?.messageId !== undefined) setLastMsgTimestamp(previous => Math.max(Date.now(), previous + 1));
       };
       window.addEventListener(INVITATIONS_CHANGED, onVoyageMessage);
-      // 人格模拟的云端剧本在 React 外落了库：只把这条 simLog 并回内存（按 id 去重），其余字段保留内存值。
-      // 再存一次，以免落地读库与前台整份写回交错时，库里那条被旧内存盖掉。
+      // 人格模拟的新剧本已经写进库：只把这条 simLog 并回内存（按 id 去重），其余字段保留内存值。
+      // 再并一次库，以免归档与前台整份写回交错时，库里那条被旧内存盖掉。只并这一条、不整份写回：
+      // 内存里没有别的标签页刚归档的那几条。
       const personaSimLogLandedHandler = (event: Event) => {
           const { charId, log } = ((event as CustomEvent).detail || {}) as Partial<PersonaSimLogLandedDetail>;
           if (!charId || !log) return;
@@ -4146,9 +4310,9 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
               const phoneState = mergePersonaSimLogs(character.phoneState, [log]);
               if (phoneState === character.phoneState) return character;
               const next = { ...character, phoneState };
-              DB.saveCharacter(next).then(() => {
+              DB.updatePhoneStates([{ charId, change: saved => mergePersonaSimLogs(saved, [log]) ?? null }]).then(() => {
                   markAmsgStateDirty({ char: next, userProfile: userProfileRef.current, groups: groupsRef.current, realtimeConfig: realtimeConfigRef.current });
-              }).catch(error => console.warn('[PersonaSim] cloud log sync save failed', error));
+              }).catch(error => console.warn('[PersonaSim] 生活记录没能再并进库', error));
               return next;
           }));
       };
@@ -4273,6 +4437,43 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isDataLoaded]);
 
+  // 用药和饮水提醒：打开页面、切回前台、计划或打卡变了，都把云端对齐一次；没变化时不发请求。
+  // 角色被删除或关掉 2.0 时也要马上对齐：由 TA 负责的提醒得换成应用通知。
+  const reminderSenders = characters.filter(isAmsg2EnabledForChar).map(c => c.id).join('|');
+  useEffect(() => {
+      if (!isDataLoaded) return;
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const run = async (byUser: boolean) => {
+          const profile = userProfileRef.current;
+          if (!profile || document.visibilityState !== 'visible') return;
+          try {
+              await syncLifeReminders({
+                  characters: charactersRef.current, apiConfig: apiConfigRef.current, userProfile: profile,
+                  groups: groupsRef.current, realtimeConfig: realtimeConfigRef.current,
+              });
+          } catch (error) {
+              console.warn('[LifeReminder] 提醒没有完全同步到云端，下次打开或切回前台时重试', error);
+              if (!byUser || !(error instanceof LifeReminderSyncError)) return;
+              // 打卡没传上去顶多多响一次；提醒本身没排上，用户不知道就会一直等它响。
+              if (error.fallback) addToast('所选角色暂时无法提醒，已改由应用通知', 'info');
+              if (error.missing) {
+                  addToast('提醒设置未能同步至云端，暂不会按时提醒。请检查主动消息 2.0 的连接后重试', 'error');
+              }
+          }
+      };
+      // 新建计划、连续打卡会接连派发，合成一趟；间隔要短，记完就切走时也来得及发出去。
+      const onInputs = () => { clearTimeout(timer); timer = setTimeout(() => void run(true), 300); };
+      const onVisible = () => void run(false);
+      onVisible();
+      window.addEventListener(LIFE_REMINDER_INPUTS_CHANGED, onInputs);
+      document.addEventListener('visibilitychange', onVisible);
+      return () => {
+          clearTimeout(timer);
+          window.removeEventListener(LIFE_REMINDER_INPUTS_CHANGED, onInputs);
+          document.removeEventListener('visibilitychange', onVisible);
+      };
+  }, [isDataLoaded, reminderSenders]);
+
   // 离开后消息（本地那条路）：打开页面和切回前台时，给超过等待时长没说话的角色补上
   // 离开期间的消息。云端那条路在 useChatAI 每轮开场维护，见 utils/awayMessage.ts。
   useEffect(() => {
@@ -4318,6 +4519,8 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
       const selection = resetLayoutsForLegacyOrder(decorationSelection(base, updates, 'global'));
       const patch = normalizeWallpaper(selection, base);
       const { next } = await saveThemeChange(base, patch);
+      if ('wallpaper' in patch) delete unreadWallpapers.current.wallpaper;
+      if ('lockWallpaper' in patch) delete unreadWallpapers.current.lock_wallpaper;
       setTheme(next);
       if ('customFont' in patch) applyCustomFont(next.customFont);
       stopBeautyForThemeChange(patch);
@@ -4690,6 +4893,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
             console.error('[Home3D MemoryPalace] 后台处理失败', error);
             addToast('家园记忆整理失败', 'error');
           });
+          if (before?.memoryPalaceEnabled && !target.memoryPalaceEnabled) dropCloudMemoryWork(id);
           markAmsgStateDirty({ char: target, userProfile, groups, realtimeConfig });
           const oldHomeEvents=new Map(homeRecords(before?.home3D).map(record=>[record.id,record]));
           const nextHomeEvents=homeRecords(target.home3D);
@@ -4793,7 +4997,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
             const cloudCleanup = await purgeCharCloudState(target);
             if (cloudCleanup.status === 'failed') {
               console.warn('[deleteCharacter] 云端状态清理失败（角色照常删除）', cloudCleanup.error);
-              addToast('ta 在云端的聊天上下文没能清掉，可以去设置 → 主动消息 2.0 → 云端数据管理中检查', 'error');
+              addToast('TA 在云端的聊天上下文清除失败，可前往「设置 → 主动消息 2.0 → 云端数据管理」检查', 'error');
             }
           })();
         }
@@ -4806,17 +5010,17 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           if (localTaskUuids.length > 0) {
             const { failed } = await ActiveMsgClient.cancelAllTasksForChar(id, localTaskUuids);
             if (failed.size > 0) {
-              addToast(`ta 还有 ${failed.size} 个主动消息任务留在远端没取消掉，可能仍会到点推送——可以去设置 → 主动消息 2.0 → 云端数据管理中检查`, 'error');
+              addToast(`TA 有 ${failed.size} 个主动消息任务未能在远端取消，可能仍会按时推送，可前往「设置 → 主动消息 2.0 → 云端数据管理」检查`, 'error');
             }
           }
           const cloudCleanup = await purgeCharCloudState(target);
           if (cloudCleanup.status === 'failed') {
             console.warn('[deleteCharacter] 云端状态清理失败（角色照常删除）', cloudCleanup.error);
-            addToast('ta 在云端的聊天上下文没能清掉，可以去设置 → 主动消息 2.0 → 云端数据管理中检查', 'error');
+            addToast('TA 在云端的聊天上下文清除失败，可前往「设置 → 主动消息 2.0 → 云端数据管理」检查', 'error');
           }
         } catch (err) {
           console.warn('[deleteCharacter] 远端主动消息任务清理失败', err);
-          addToast('ta 的主动消息任务没能在远端取消，可能仍会到点推送，请检查 Worker 连接', 'error');
+          addToast('TA 的主动消息任务未能在远端取消，可能仍会按时推送，请检查 Worker 连接', 'error');
         }
       })();
     }
@@ -4825,13 +5029,16 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
     setCharacters(prev => { const remaining = prev.filter(c => c.id !== id); if (remaining.length > 0 && activeCharacterId === id) { setActiveCharacterId(remaining[0].id); } return remaining; });
     await DB.deleteCharacter(id);
     abandonCharacterReplies(id);
+    // 没配主动消息 2.0 时上面不会清理，而本机生成、还没看的梦也存在那里。没有在飞的代跑就不发请求；上面清过的再调一次是空跑。
+    void import('../utils/cloudGen/registry').then(m => m.purgeCloudGenJobsForChar(id))
+        .catch(err => console.warn('[deleteCharacter] 还没看的生成结果清理失败（不影响角色删除）', err));
     // 表情分类不随角色级联删除会留下「幽灵专属包」：单聊面板被可见性过滤掉（删不掉），
     // 群聊面板/提示词却还能看到。删完角色顺手按剩余角色清一次残留（详见 DB.cleanupEmojiResidue）。
     try {
         const remainingIds = characters.filter(c => c.id !== id).map(c => c.id);
         const report = await DB.cleanupEmojiResidue(remainingIds);
         if (report.removedCategories.length > 0) {
-            addToast(`已连带清理 ta 的专属表情分类：${report.removedCategories.map(c => `「${c.name}」`).join('')}`, 'info');
+            addToast(`已连带清理 TA 的专属表情分类：${report.removedCategories.map(c => `「${c.name}」`).join('')}`, 'info');
         }
     } catch (err) {
         console.warn('[deleteCharacter] 表情包残留清理失败（不影响角色删除）', err);
@@ -5030,13 +5237,9 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
       await DB.saveSong(song);
   };
 
-  const updateSong = async (id: string, updates: Partial<SongSheet>) => {
-      setSongs(prev => {
-          const next = prev.map(s => s.id === id ? { ...s, ...updates, lastActiveAt: Date.now() } : s);
-          const target = next.find(s => s.id === id);
-          if (target) DB.saveSong(target);
-          return next;
-      });
+  const updateSong: OSContextType['updateSong'] = async (id, updates) => {
+      const updated = await DB.updateSong(id, updates);
+      if (updated) setSongs(prev => prev.map(s => s.id === id ? updated : s));
   };
 
   const deleteSong = async (id: string) => {
@@ -5047,7 +5250,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
   const updateUserProfile = (updates: Partial<UserProfile> | ((prev: UserProfile) => Partial<UserProfile>)): Promise<void> => {
        // 启动时没读到库里的资料，内存里是默认资料；这时合并写回会整份盖掉人设和专属头像，只能拒绝。
        if (userProfileReadFailedRef.current) {
-           return reportSaveFailure(Promise.reject(new Error('用户资料未读取成功，暂不能保存')), '用户资料读取失败，重新打开应用后再修改');
+           return reportSaveFailure(Promise.reject(new Error('用户资料读取失败，暂时无法保存')), '用户资料读取失败，请重新打开应用后再修改');
        }
        const saved = deferred<void>();
        setUserProfile(prev => {
@@ -5098,6 +5301,11 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
       write.catch(error => { throw markSaveFailure(error, message); });
   // 只读 ref 和 store 的 setter，引用保持不变。
   const showError = useCallback((title: string, details: string, endpoint?: {baseUrl:string; model:string}) => {
+      // 用户没同意向模型服务商发送内容：照常说明这次为什么没做成，不附接口排查建议，也不进「查看报错」
+      if (mentionsProviderConsentDeclined(details)) {
+          setErrorDialog({ title, details });
+          return;
+      }
       const explicitStatus = Number(details.match(/(?:API Error|HTTP)\s+(\d{3})/i)?.[1]);
       const inferredStatus = explicitStatus
           || (/^API Error\b/i.test(details)
@@ -5108,7 +5316,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                   : 502)
               : 0);
       const route = endpoint && requestErrorAdvice(errorRoutes.current, endpoint.baseUrl, '', inferredStatus || 0, details, endpoint.model);
-      const resolvedAdvice = textErrorAdvice(title, details, IS_IOS_PACKAGE) ?? route;
+      const resolvedAdvice = textErrorAdvice(title, details, IS_PACKAGED_APP) ?? route;
       setErrorDialog({ title, details, advice: resolvedAdvice });
 
       // 弹窗关闭后用户在顶部「报错自检」和设置底部仍可回看与一键复制（例如 HTTP 200 返回 HTML/无效 JSON 等未走网络报错的故障）
@@ -5194,11 +5402,14 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
       // saveThemeChange 同一事务写入组件槽位、两张壁纸、字体、图标和气泡，失败时回滚本地主题。
       const icons = preset.customIcons;
       const clearIcons = builtin && !!icons;
-      const saved = await saveThemeChange(base, normalizeWallpaper(sanitizedPresetTheme, sanitizedPresetTheme), {
+      const next = normalizeWallpaper(sanitizedPresetTheme, sanitizedPresetTheme);
+      const undoPending = markSystemStylePending(base.systemCustomCss, next.systemCustomCss);
+      const saved = await saveThemeChange(base, next, {
           name: preset.name, clearIcons,
           icons: clearIcons && customIcons._pwa_ ? { ...icons, _pwa_: customIcons._pwa_ } : icons,
           bubbles: preset.chatThemes,
-      });
+      }).catch(error => { undoPending(); throw error; });
+      unreadWallpapers.current = {};
       setTheme(saved.next);
       applyCustomFont(saved.next.customFont);
       if (icons) setCustomIcons(previous => clearIcons ? saved.icons : { ...previous, ...saved.icons });
@@ -5230,6 +5441,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
               const saved = await saveThemeChange(currentTheme.current, defaultTheme, {
                   name: '默认外观', reset: true, clearIcons: true,
               });
+              unreadWallpapers.current = {};
               setTheme(saved.next);
               applyCustomFont(undefined);
               setCustomIcons({});
@@ -5243,12 +5455,13 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
       }
   };
 
-  const replaceAppearancePreset = async (id:string, data:unknown, origin:import('../utils/decorationLibrary').DecorationOrigin, options:{keepAppWidgets?:boolean}={}) => {
+  const replaceAppearancePreset = async (id:string, data:unknown, origin:import('../utils/decorationLibrary').DecorationOrigin, options:{keepAppWidgets?:boolean;local?:boolean}={}) => {
       const existing=await DB.getAsset(`appearance_preset_${id}`);
       if(!existing)throw Error('原主题已删除，请重新领取');
       const old=JSON.parse(existing) as AppearancePreset;
       const raw=data as any;
       if(raw?.type!=='sully_appearance_preset'||!raw.theme)throw Error('主题格式无效');
+      if(!options.local)await (await import('../utils/importedCssGate')).confirmImportedAppearance(raw);
       // 外来的预设（投稿更新）进本机时去掉 App 自带组件；在本机用当前桌面改存的（keepAppWidgets）是自己的，留着
       const presetTheme=options.keepAppWidgets?withCleanHomeShortcuts({...raw.theme}):incomingAppearanceTheme({...raw.theme});
       if(presetTheme.wallpaper?.startsWith('blob:'))presetTheme.wallpaper=(await DB.getAsset('wallpaper'))||'';
@@ -5296,7 +5509,9 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
       // 保留原始壁纸画质，把整个预设 JSON 塞进 zip 包压体积
       const {readDecorationOrigin} = await import('../utils/decorationLibrary');
       const origin = await readDecorationOrigin(id);
-      const data = JSON.stringify({ ...exportPreset, beautyOrigin:{...origin,share:undefined} }, null, 2);
+      const json = JSON.stringify({ ...exportPreset, beautyOrigin:{...origin,share:undefined} }, null, 2);
+      // 带勾选的是直接分享文件，去掉照片的附带信息。不带勾选的还用来在本机比对「使用中」，保持原图，由分享和投稿那一步去掉
+      const data = selection ? await stripImageMetadataInText(json) : json;
       const JSZip = await loadJSZip();
       const zip = new JSZip();
       (zip as any).file('preset.json', data);
@@ -5305,8 +5520,8 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
       );
   };
 
-  /** 导入外观预设文件。外来的预设进本机时去掉 App 自带组件；keepAppWidgets 只给「用当前桌面另存一份」这种本机自己的数据用。 */
-  const importAppearancePreset = async (file: File, options: { keepAppWidgets?: boolean } = {}): Promise<string> => {
+  /** 导入外观预设文件。外来的预设进本机时去掉 App 自带组件；keepAppWidgets 只给「用当前桌面另存一份」这种本机自己的数据用；local 表示编辑本机已有的预设，不做导入检查。 */
+  const importAppearancePreset = async (file: File, options: { keepAppWidgets?: boolean; local?: boolean } = {}): Promise<string> => {
       // 兼容两种格式：新版 .zip（内含 preset.json）/ 旧版 .json 明文
       let raw: any;
       if (await isZipFile(file)) {
@@ -5321,6 +5536,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           raw = JSON.parse(text);
       }
       if (raw.type !== 'sully_appearance_preset') throw new Error('无效的外观预设文件');
+      if (!options.local) await (await import('../utils/importedCssGate')).confirmImportedAppearance(raw);
       const preset = await migrateAppearancePresetBlobRefs({
           id: `ap_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
           name: raw.name || '导入的预设',
@@ -5550,7 +5766,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
               // media_only now includes themes/assets for complete media backup
               storesToProcess = ['gallery', 'emojis', 'emoji_categories', 'journal_stickers', 'user_profile', 'characters', 'messages', 'themes', 'assets', 'bank_data',
                   'pixel_home_assets', 'pixel_home_layouts', 'daily_schedule', 'cc_custom_parts',
-                  'custom_apps'];
+                  'custom_apps', 'tracker_entries', 'story_theater_masks'];
           }
 
           // 旧安装可能还未打开相关 App，先走原迁移，后续沿用已有的媒体分离与密钥过滤。
@@ -5840,15 +6056,21 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
               // （blobref 令牌 / 旧 data: / http）。旧 data: 值仍走下面 processObject 的
               // data:→assets/* 抽取管线。
               if (backupData.theme) {
+                  // 临时回退只影响显示。备份时再次核对持久引用，其他页面已经换图或重置就不带旧图。
+                  const { wallpaper, lock_wallpaper: lockWallpaper } = unreadWallpapers.current;
                   const wp = (backupData.theme as any).wallpaper;
                   if (typeof wp === 'string' && wp.startsWith('blob:')) {
                       const ptr = await DB.getAsset('wallpaper'); // blobref 令牌 / 旧 data: / http
                       (backupData.theme as any).wallpaper = ptr || '';
+                  } else if (wp === DEFAULT_WALLPAPER && wallpaper && (await DB.getAsset('wallpaper')) === wallpaper) {
+                      (backupData.theme as any).wallpaper = wallpaper;
                   }
                   const lockWp = (backupData.theme as any).lockWallpaper;
                   if (typeof lockWp === 'string' && lockWp.startsWith('blob:')) {
                       const ptr = await DB.getAsset('lock_wallpaper');
                       (backupData.theme as any).lockWallpaper = ptr || undefined;
+                  } else if (!lockWp && lockWallpaper && (await DB.getAsset('lock_wallpaper')) === lockWallpaper) {
+                      (backupData.theme as any).lockWallpaper = lockWallpaper;
                   }
               }
 
@@ -6030,6 +6252,8 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
               if (arrayField) {
                   const field = storeName === 'characters' && mode === 'media_only' ? 'mediaAssets'
                       : storeName === 'custom_apps' && mode === 'media_only' ? 'customAppIcons'
+                      : storeName === 'tracker_entries' && mode === 'media_only' ? 'trackerPhotos'
+                      : storeName === 'story_theater_masks' && mode === 'media_only' ? 'storyMaskAvatars'
                       : storeName === 'assets' && mode === 'text_only' ? 'activityTextAssets' : arrayField;
                   prewrittenStores[field] = await streamBackupArrayStore(zip, storeName, field, {
                       scan: graphSnapshot?.scan,
@@ -6114,6 +6338,10 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                           if (mode === 'media_only' && storeName === 'custom_apps') {
                               // 用户换过图标的再带上包里原图标的留底（packageIcon），没换过的没有这个字段。
                               return item.icon ? processObject({ id: item.id, icon: item.icon, packageIcon: item.packageIcon }, `custom_apps[${index}](id=${String(item.id).slice(0, 80)})`) : undefined;
+                          }
+                          if (mode === 'media_only' && isPhotoMediaStore(storeName)) {
+                              const media = photoMediaRow(storeName, item);
+                              return media && processObject(media, `${storeName}[${index}](id=${String(item.id).slice(0, 80)})`);
                           }
                           if (noImageStores.has(storeName) || (storeName === 'messages' && isPlainBackupMessage(item, mode === 'text_only'))) return item;
                           if (mode === 'text_only') return stripTextOnlyMedia(item);
@@ -6363,10 +6591,12 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
       const noteDamagedAsset = (id: string) => {
           if (!damagedAssets.some(item => item.id === id)) damagedAssets.push({ id, locations: [], reason: 'damaged' });
       };
+      const outdatedApps: string[] = [];
+      const onOutdatedCustomApps = (names: string[]) => { outdatedApps.push(...names.filter(name => !outdatedApps.includes(name))); };
       const reportDamagedAssets = () => {
-          if (!damagedAssets.length) return;
-          console.warn('[backup] 备份包里已损坏、恢复时跳过的素材:', damagedAssets.map(item => item.id));
-          saveRestoreDamagedAssets(damagedAssets);
+          if (damagedAssets.length) console.warn('[backup] 备份包里已损坏、恢复时跳过的素材:', damagedAssets.map(item => item.id));
+          // 整套不带自定义 App 的构建更新后也用不了，不提示；App 的数据恢复与否都有日志
+          saveRestoreDamagedAssets(damagedAssets, localStorage, packageHas('customApps') ? outdatedApps : []);
       };
 
       // 两条用户空间路径共用：写库前一刻才记标记；迁入为新用户失败时新空间已删干净，本机数据原样，标记随之清掉。
@@ -6379,6 +6609,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           },
           onRolledBack: () => importMarker.clear(),
           onDamagedAsset: (id: string) => noteDamagedAsset(id),
+          onOutdatedCustomApps,
           // 检查阶段也会回调；importMarker.update 在 beginWrite 之前什么都不写，所以不会提前留下「导入中」标记。
           onProgress: (p: import('../utils/userSpaceBackup').UserSpaceRestoreProgress) => {
               showImportProgress('database', `${p.stage}...`, spaceStart + p.ratio * (98 - spaceStart), {
@@ -6637,6 +6868,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           await DB.importFullData(data, {
               allowBackendConnection,
               onMarketRestored: () => { importedMarket = true; },
+              onOutdatedCustomApps,
               beforeWrite: restoreAssetsInPlace,
               backupAssetSize: path => zip?.file(path)?.uncompressedSize,
               beforeWriteOnlyForLegacyPictures: true,
@@ -6946,6 +7178,8 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                           if (typeof task?.uuid !== 'string') continue;
                           const owner = typeof task?.charId === 'string' ? task.charId : '';
                           if (owner && knownCharIds.has(owner)) continue;
+                          // 应用自己发的提醒不属于任何角色，由生活记录按导入后的设置重新对齐。
+                          if (parseLifeReminderTarget(owner)) continue;
                           if (owner) orphanCharIds.add(owner);
                           // 「导入即放弃旧数据」：这条任务的主人在新档里已经不存在了（连主人是谁
                           // 都没投影出来的同理），它正属于该一起放弃的部分，取消就是对的。
@@ -7036,9 +7270,12 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
    * 一批根本没东西可清的人堵在门口）。
    */
   const resetSystem = async (options?: { force?: boolean }): Promise<ResetSystemResult> => {
+    // 清完云端到页面刷新之间也不能再同步：用户标识随后就删，这时传上去的内容用户再也清不掉。
+    const releaseCloudWrites = holdCloudWrites();
     try {
       const cleanup = await wipeAmsgCloudDataForReset();
       if (!options?.force && cleanup.status === 'failed') {
+        releaseCloudWrites();
         return { status: 'cloud-cleanup-failed', workerUrl: cleanup.workerUrl, detail: cleanup.detail };
       }
       await (await import('../utils/userSpaceData')).resetAllUserSpaces();
@@ -7047,8 +7284,9 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
       window.location.reload();
       return { status: 'done' };
     } catch (e) {
+      releaseCloudWrites();
       console.error(e);
-      addToast(IS_IOS_PACKAGE ? '重置失败，可删除 App 后重新安装来清空数据' : '重置失败，请手动清除浏览器数据', 'error');
+      addToast(IS_IOS_PACKAGE ? '重置失败，可删除 App 后重新安装以清空数据' : IS_PACKAGED_APP ? '重置失败，可在手机的应用设置中清除应用数据' : '重置失败，请手动清除浏览器数据', 'error');
       return { status: 'failed' };
     }
   };
@@ -7100,6 +7338,8 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
     openApp(AppID.AppManager);
   };
   const openAppManagerToInstallLink = (fingerprint: string) => {
+    // App Store 构建不带自定义 App（docs/ios-package.md），点安装链接进来时说明一句
+    if (!packageHas('customApps')) { addToast(CUSTOM_APP_UNSUPPORTED_MESSAGE, 'info'); return; }
     setAppManagerInstallLink(fingerprint);
     openApp(AppID.AppManager);
   };
@@ -7113,18 +7353,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
   const resumeCall = () => {
     setActiveApp(AppID.Call);
   };
-  // 挂起由 DateApp 卸载时调用，不负责导航：用户已经在去别处的路上了。
-  const suspendDate = (info: SuspendedDate) => {
-    suspendedDateRef.current = info;
-    setSuspendedDate(info);
-  };
   const resumeDate = () => openApp(AppID.Date);
-  const takeSuspendedDate = () => {
-    const taken = suspendedDateRef.current;
-    suspendedDateRef.current = null;
-    setSuspendedDate(null);
-    return taken;
-  };
   const clearSuspendedCall = () => {
     setSuspendedCall(null);
   };
