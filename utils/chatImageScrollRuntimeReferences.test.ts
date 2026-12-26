@@ -22,7 +22,10 @@ describe('chat image bottom anchoring wiring', () => {
     expect(source).toContain('pendingMediaAutoScrollIdRef.current !== messageId');
     // fork 的阅读位置快照与 upstream 的滚动处理在同一个 onScroll 里都要跑，
     // 锚点钉住两个处理器的接线，缺一个都算回归。
-    expect(source).toContain('onScroll={() => { handleScrollSnapshot(); handleChatScroll(); }}');
+    expect(source).toContain('onScroll={handleChatScroll}');
+    const listener = source.slice(source.indexOf('const handleChatScroll = useCallback'), source.indexOf('}, [historyWindow.handleScroll'));
+    expect(listener).toContain('historyWindow.handleScroll();');
+    expect(listener).toContain('handleScrollSnapshot();');
     expect(source).toContain('onMediaLoad={handleMessageMediaLoad}');
   });
 });

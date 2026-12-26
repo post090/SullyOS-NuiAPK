@@ -35,7 +35,7 @@ function App() {
         <div className='flex flex-wrap'><div className='qa-phone'>{entry && <StoryTheaterThemeProvider><StoryTheaterEditor key={entry.updatedAt}
             initial={entry} characters={[character]} user={{ name: '小雨' } as any} masks={[]} maskLocked presets={[BUILTIN_NIGHT_SCREENING_PRESET]}
             onCancel={() => setNotice('返回')} onSave={async next => { await DB.saveStoryTheater(next); setEntry(next); setNotice('设置已保存'); }}
-            onManualArchive={async draft => { const next = await archiveStoryManually(draft, { baseUrl: location.origin + '/__manual_summary_mock', apiKey: 'mock', model: 'mock' }); setEntry(next); setNotice(`归档成功：${next.archives.at(-1)?.messageCount} 层；${next.archives.at(-1)?.summary}`); return next; }}
+            onArchived={setEntry} onManualArchive={async (draft, signal) => { const next = await archiveStoryManually(draft, { baseUrl: location.origin + '/__manual_summary_mock', apiKey: 'mock', model: 'mock' }, signal); setEntry(next); setNotice(`归档成功：${next.archives.at(-1)?.messageCount} 层；${next.archives.at(-1)?.summary}`); }}
             onImportPreset={async () => null} onEditPreset={() => {}} onOpenMaskBox={() => {}} /></StoryTheaterThemeProvider>}</div>
             <aside><h1>手动总结与亲密互动验收</h1><p role='status' className='my-5'>{notice}</p><HomeRomanceSettings editor={editor} members={[{ id: 'user', label: '我' }, { id: 'A', label: '阿泽' }, { id: 'B', label: '小北' }]} /></aside>
         </div>

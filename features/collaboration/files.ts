@@ -1,6 +1,6 @@
 import { extractDocxText } from '../../utils/docxText';
 import JSZip from 'jszip';
-import { extractPdfText, isPdfFile } from '../../utils/pdfText';
+import { extractPdfText, isPdfFile, PDF_UNREADABLE_MESSAGE } from '../../utils/pdfText';
 import type {
   CollaborationArtifactFormat,
   CollaborationAttachment,
@@ -48,9 +48,7 @@ export const extractSourceFile = async (
     const result = await extractPdfText(await file.arrayBuffer(), {
       onProgress: ({ page, totalPages }) => onProgress?.(`正在读取 ${file.name} · ${page}/${totalPages} 页`),
     });
-    if (!result.text.trim()) {
-      throw new Error('这个 PDF 没有可提取的文字；扫描版 PDF 暂时需要先做 OCR');
-    }
+    if (result.unreadable) throw new Error(PDF_UNREADABLE_MESSAGE);
     const clamped = clampExtractedText(result.text);
     const complete = !clamped.includes('[文件内容过长，协同工作仅读取了前');
     const coverage = complete
@@ -61,7 +59,7 @@ export const extractSourceFile = async (
   if (/\.docx$/i.test(file.name)) {
     onProgress?.(`正在读取 ${file.name}`);
     const text = await extractDocxText(file);
-    if (!text.trim()) throw new Error('这个 Word 文件没有可提取的正文');
+    if (!text.trim()) throw new Error('此 Word 文件不含可提取的正文');
     return { text: clampExtractedText(text) };
   }
   if (/\.doc$/i.test(file.name)) {

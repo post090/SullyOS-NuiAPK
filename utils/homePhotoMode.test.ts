@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { settleTurns } from './testSettle';
 import React,{act} from 'react';
 import {createRoot} from 'react-dom/client';
 import {afterEach,beforeEach,it,expect,vi} from 'vitest';
@@ -10,7 +11,7 @@ import {resolve} from 'node:path';
 
 vi.mock('../apps/room3d/PhotoFilterPresets',()=>({default:()=>null}));
 vi.mock('../utils/shareExport',()=>({savePhotoToGallery:vi.fn(),shareOrDownloadBlob:vi.fn()}));
-vi.mock('@phosphor-icons/react',()=>({Camera:()=>null,X:()=>null,DownloadSimple:()=>null,ArrowCounterClockwise:()=>null,ShareNetwork:()=>null,SlidersHorizontal:()=>null,Users:()=>null,PersonSimpleRun:()=>null,Sparkle:()=>null,CaretDown:()=>null,CaretLeft:()=>null,Eye:()=>null}));
+vi.mock('@phosphor-icons/react',()=>({Camera:()=>null,X:()=>null,DownloadSimple:()=>null,ArrowCounterClockwise:()=>null,ShareNetwork:()=>null,SlidersHorizontal:()=>null,Users:()=>null,PersonSimpleRun:()=>null,Sparkle:()=>null,CaretDown:()=>null,CaretLeft:()=>null,Eye:()=>null,MagnifyingGlass:()=>null}));
 (globalThis as any).IS_REACT_ACT_ENVIRONMENT=true;
 const host=document.createElement('div');document.body.append(host);let root:ReturnType<typeof createRoot>;
 beforeEach(()=>{
@@ -150,8 +151,8 @@ it('requests real negative space through camera pan and preserves the existing e
 async function edit(label:string,value:string){
  const input=host.querySelector(`[aria-label="${label}"]`) as HTMLInputElement|HTMLSelectElement;
  const prototype=input.tagName==='SELECT'?HTMLSelectElement.prototype:HTMLInputElement.prototype;
- await act(async()=>{Object.getOwnPropertyDescriptor(prototype,'value')!.set!.call(input,value);input.dispatchEvent(new Event(input.tagName==='SELECT'?'change':'input',{bubbles:true}));await new Promise(r=>setTimeout(r,10));});
- await act(async()=>{await new Promise(r=>setTimeout(r,10));});
+ await act(async()=>{Object.getOwnPropertyDescriptor(prototype,'value')!.set!.call(input,value);input.dispatchEvent(new Event(input.tagName==='SELECT'?'change':'input',{bubbles:true}));await settleTurns(10);});
+ await act(async()=>{await settleTurns(10);});
 }
 it('keeps the Christmas paper independent from the cream paper across reload and rotation',async()=>{
  await setup();await click('镜头');await click('圣诞拍立得');
@@ -164,7 +165,7 @@ it('keeps the Christmas paper independent from the cream paper across reload and
  expect(host.querySelector<HTMLInputElement>('[aria-label="相纸底部小字"]')!.value).toBe('');
  expect(host.querySelector<HTMLSelectElement>('[aria-label="相纸字体"]')!.value).toBe('rounded');
  expect(editor.setPhotoTogether).not.toHaveBeenCalled();
- await click('恢复这款相纸的文字');expect(title.value).toBe('Merry Christmas');
+ await click('恢复此相纸的默认文字');expect(title.value).toBe('Merry Christmas');
  expect(JSON.parse(localStorage.getItem(PHOTO_LETTERING_KEY)!)).toMatchObject({polaroid:{title:'午后的我们'}});
 });
 it('uses edited text in preview and export, remembers each paper, and permits a blank footer',async()=>{
@@ -181,7 +182,7 @@ it('uses edited text in preview and export, remembers each paper, and permits a 
  expect(JSON.parse(localStorage.getItem(PHOTO_LETTERING_KEY)!)).toMatchObject({polaroid:{title:'和你一起过万圣节 ♡',footer:'',font:'handwritten'}});
  act(()=>root.unmount());root=createRoot(host);await setup();await click('镜头');await click('奶油拍立得');
  expect((host.querySelector('[aria-label="相纸主文案"]') as HTMLInputElement).value).toBe('和你一起过万圣节 ♡');
- await click('恢复这款相纸的文字');expect((host.querySelector('[aria-label="相纸主文案"]') as HTMLInputElement).value).toBe('a little moment');
+ await click('恢复此相纸的默认文字');expect((host.querySelector('[aria-label="相纸主文案"]') as HTMLInputElement).value).toBe('a little moment');
 });
 it('freezes the scene before waiting for fonts and keeps later format changes out of the shot',async()=>{
  const {editor}=await setup();await click('镜头');await click('奶油拍立得');

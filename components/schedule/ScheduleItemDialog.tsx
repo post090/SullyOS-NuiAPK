@@ -16,7 +16,7 @@ type Props = {
     onClose: () => void;
 };
 
-const field = 'w-full min-w-0 rounded-xl bg-slate-50 text-slate-800 border border-slate-200 px-3 py-2.5 text-sm [color-scheme:light] outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:opacity-50 placeholder:text-slate-400';
+const field = 'sully-chat-dialog-input w-full min-w-0 rounded-xl bg-slate-50 text-slate-800 border border-slate-200 px-3 py-2.5 text-sm [color-scheme:light] outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:opacity-50 placeholder:text-slate-400';
 const button = 'flex-1 min-h-[42px] rounded-xl px-3 py-2 text-sm font-bold transition-colors hover:opacity-90 active:scale-95 focus-visible:ring-2 focus-visible:ring-primary disabled:opacity-50';
 const roomValue = (slot: ScheduleSlot) => slot.homePosition?.kind === 'away' ? '__away' : slot.homePosition?.roomId ?? '';
 
@@ -83,10 +83,10 @@ export default function ScheduleItemDialog({slot, schedule, rooms, edit, onEdit,
     };
 
     return createPortal(<>
-        <Modal isOpen title={editing ? '修改日程' : '管理日程项'} className="sully-system-ui !z-[200]" onClose={close}
+        <Modal chatDialog="schedule-item" isOpen title={editing ? '修改日程' : '管理日程项'} className="sully-system-ui !z-[200]" onClose={close}
             footer={<>
-                <button className={button+' bg-slate-100 text-slate-600'} disabled={saving} onClick={close}>取消</button>
-                {editing && <button className={button+' bg-primary text-white'} disabled={saving || stale} onClick={()=>void submit(false)}>{saving?'保存中…':'保存'}</button>}
+                <button className={button+' sully-chat-dialog-secondary bg-slate-100 text-slate-600'} disabled={saving} onClick={close}>取消</button>
+                {editing && <button className={button+' sully-chat-dialog-primary bg-primary text-white'} disabled={saving || stale} onClick={()=>void submit(false)}>{saving?'保存中…':'保存'}</button>}
             </>}>
             {editing ? <fieldset disabled={saving} className="min-w-0 space-y-3 pb-1">
                 <div className="grid grid-cols-[minmax(0,1fr)_5rem] gap-2">
@@ -103,8 +103,8 @@ export default function ScheduleItemDialog({slot, schedule, rooms, edit, onEdit,
             </fieldset> : <div className="space-y-3">
                 <p className="text-center text-sm break-words font-medium">{slot.startTime}　{slot.activity}</p>
                 <div className="flex gap-3">
-                    <button className={button+' bg-primary-light text-primary'} disabled={saving || stale} autoFocus onClick={()=>{setEditing(true);setError('');}}>修改</button>
-                    {onDelete && <button className={button+' bg-red-50 text-red-600'} disabled={saving || stale} onClick={()=>void submit(true)}>{saving?'删除中…':'删除'}</button>}
+                    <button className={button+' sully-chat-dialog-action bg-primary-light text-primary'} disabled={saving || stale} autoFocus onClick={()=>{setEditing(true);setError('');}}>修改</button>
+                    {onDelete && <button className={button+' sully-chat-dialog-danger bg-red-50 text-red-600'} disabled={saving || stale} onClick={()=>void submit(true)}>{saving?'删除中…':'删除'}</button>}
                 </div>
             </div>}
             {(stale || error) && <p role="alert" className="mt-2 text-sm text-red-600">{stale ? '这个时段已有变化，请重新选择' : error}</p>}

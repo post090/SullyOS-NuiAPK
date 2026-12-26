@@ -7,8 +7,10 @@ import { CaretDown } from '@phosphor-icons/react';
 import { useOS } from '../../context/OSContext';
 import { useConfirmDialog } from '../../hooks/useConfirmDialog';
 import { trackEvent } from '../../utils/analytics';
+import { usePickDraft } from '../../utils/elementPickSession';
 import { runCssRenderabilityCheck } from '../../utils/scopedCss';
 import { LAUNCHER_WIDGET_CSS_SELECTOR_GROUPS, LAUNCHER_WIDGET_CSS_SCOPE_HINT, validateLauncherWidgetCss } from '../../utils/launcherWidgetCss';
+import CssCodeEditor from '../chat/CssCodeEditor';
 
 const storedCss = (value: unknown): string => (typeof value === 'string' ? value : '');
 
@@ -24,7 +26,8 @@ export function LauncherWidgetCssStyle(): JSX.Element | null {
 export function LauncherWidgetCssEditor({ onState }: { onState?: (state:'clean'|'dirty'|'busy')=>void }) {
     const { theme, commitTheme, addToast } = useOS();
     const saved = storedCss(theme.launcherWidgetCss);
-    const [draft, setDraft] = useState(saved);
+    const picked = usePickDraft('widget-css', (): string => draft);
+    const [draft, setDraft] = useState(picked ?? saved);
     // 在 Modal 里，确认框要挂到 body 上（docs/destructive-confirmations.md）
     const { requestConfirm, confirmDialog } = useConfirmDialog({ portal: true });
     const validation = useMemo(() => validateLauncherWidgetCss(draft), [draft]);
@@ -73,20 +76,21 @@ export function LauncherWidgetCssEditor({ onState }: { onState?: (state:'clean'|
 
     return (
         <fieldset disabled={saving} aria-busy={saving} className="min-w-0 space-y-2 border-0 m-0 p-0 disabled:opacity-60">
-            <textarea
-                value={draft}
-                onChange={event => setDraft(event.target.value)}
-                rows={8}
-                spellCheck={false}
+            <CssCodeEditor
+                pick={{ editor: 'widgets', field: 'widget-css' }}
+                title="组件样式"
                 aria-label="组件样式 CSS"
-                className="w-full no-scrollbar resize-y rounded-2xl border border-[#e3dbcf] bg-[#17141d] p-3 font-mono text-[11px] leading-5 text-violet-100 outline-none focus:border-[#8a7a66]"
+                validationErrors={validation.isValid ? undefined : validation.errors.slice(0, 1)}
+                value={draft}
+                onChange={setDraft}
+                disabled={saving}
                 placeholder={'.sully-widget-card {\n  border-radius: 16px !important;\n}'}
             />
             {!validation.isValid && (
-                <div role="alert" className="rounded-xl bg-rose-50 px-3 py-2 text-[11px] leading-5 text-rose-600">{validation.errors[0]}</div>
+                <div role="alert" className="rounded-xl bg-rose-50 px-3 py-2 text-xs leading-5 text-rose-700">{validation.errors[0]}</div>
             )}
             {/* 自己画的折叠行，不用原生 details 的小三角；选择器拆成一个个小块，换行时不会挤成一团 */}
-            <div className="rounded-2xl bg-[#f6f2ec] text-[11px] text-[#6b5d4d]">
+            <div className="rounded-2xl bg-[#f6f2ec] text-xs text-[#6b5d4d]">
                 <button type="button" aria-expanded={selectorsOpen} onClick={() => setSelectorsOpen(open => !open)}
                     className="flex min-h-[44px] w-full items-center justify-between px-3 font-bold rounded-2xl hover:bg-black/5 focus-visible:ring-2 focus-visible:ring-current">
                     可用选择器
@@ -100,7 +104,7 @@ export function LauncherWidgetCssEditor({ onState }: { onState?: (state:'clean'|
                                 <div className="font-semibold">{group.label}</div>
                                 <div className="mt-1 flex flex-wrap gap-1">
                                     {group.selectors.map(selector => (
-                                        <code key={selector} className="rounded-md bg-white px-1.5 py-0.5 font-mono text-[10px] leading-4 break-all">{selector}</code>
+                                        <code key={selector} className="rounded-md bg-white px-1.5 py-0.5 font-mono text-[11px] leading-4 break-all">{selector}</code>
                                     ))}
                                 </div>
                             </div>

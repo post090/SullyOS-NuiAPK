@@ -170,6 +170,11 @@ const ACNH_ICON_MAP: Partial<Record<AppID, React.ReactNode>> = {
     <rect x="46" y="70" width="8" height="6" rx="2" fill={BROWN} />
     <path d="M36 52 L32 48 M64 52 L68 48 M50 46 V41" stroke="#F7CD67" strokeWidth="3.5" strokeLinecap="round" />
   </>),
+  [AppID.AppMarket]: draw([18, 22, 82, 80], <>
+    <rect x="24" y="40" width="52" height="40" rx="5" fill={CREAM} />
+    <path d="M24 22 H76 L82 42 a8 8 0 0 1 -16 0 a8 8 0 0 1 -16 0 a8 8 0 0 1 -16 0 a8 8 0 0 1 -16 0Z" fill="#889DF0" />
+    <rect x="31" y="57" width="16" height="23" rx="3" fill={BROWN} /><rect x="54" y="57" width="15" height="12" rx="3" fill="#B7A98C" />
+  </>),
 };
 
 export const getAcnhIcon = (appId: string): React.ReactNode =>
@@ -244,7 +249,7 @@ export const AcnhActionTile: React.FC<{ kind: string }> = ({ kind }) => {
   const a = ACTION_TILES[kind];
   if (!a) return null;
   return (
-    <div className="w-14 h-14 flex items-center justify-center overflow-hidden" style={{ background: a.color, borderRadius: '30%' }}>
+    <div className="sully-chat-action-icon w-14 h-14 flex items-center justify-center overflow-hidden" style={{ background: a.color, borderRadius: '30%' }}>
       <div className="w-[66%] h-[66%]">{draw(a.bbox, a.glyph)}</div>
     </div>
   );

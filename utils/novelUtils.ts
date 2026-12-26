@@ -2,8 +2,9 @@
 import { extractLlmContent } from './llmContent';
 import { CharacterProfile, NovelBook, NovelSegment, UserProfile } from '../types';
 import { ContextBuilder } from './context';
-import { safeResponseJson } from './safeApi';
-import { resilientFetch } from './resilientFetch';
+import { readAssistantMessage } from './assistantThinking';
+import { requestCompletion } from './chatCompletion';
+import type { GenerationTurn } from './generationRuns';
 import { injectMemoryPalace } from './memoryPalace/pipeline';
 
 // --- Visual Themes ---
@@ -101,7 +102,8 @@ export const generateWriterPersonaDeep = async (
     userProfile: UserProfile,
     apiConfig: any,
     updateCharacter: (id: string, updates: Partial<CharacterProfile>) => void | Promise<void>,
-    force: boolean = false
+    force: boolean = false,
+    gen?: Pick<GenerationTurn, 'signal' | 'commit'>,
 ): Promise<string> => {
     if (!char) return "Error: No Character";
 
@@ -199,44 +201,20 @@ export const generateWriterPersonaDeep = async (
     const recallChar = { ...char, memoryPalaceInjection: '', roomPlatesInjection: '' };
     await injectMemoryPalace(recallChar, undefined, undefined, userProfile.name);
 
-    try {
-        const response = await resilientFetch(`${apiConfig.baseUrl.replace(/\/+$/, '')}/chat/completions`, {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-                'Authorization': `Bearer ${apiConfig.apiKey}`
-            },
-            body: JSON.stringify({
-                model: apiConfig.model,
-                messages: await ContextBuilder.buildCharacterRequest({
-                    scene: 'memory.style',
-                    char: recallChar, user: userProfile,
-                    timeOptions: { skipTimeAwareness: true },
-                    instructions: `${writerIdentityBoundary(char, userProfile)}\n\n${analysisPrompt}`,
-                }, [{ role: 'user', content: `请分析${char.name}本人的写作风格；${userProfile.name}是共创搭档。` }]),
-                temperature: 0.7,
-                max_tokens: 8000
-            }),
-            __sullyMeta: {
-                appId: 'novel',
-                appName: '一起写小说',
-                charId: char.id,
-                charName: char.name,
-                purpose: '生成写手文风设定',
-            },
-        } as RequestInit, { timeoutMs: 120_000, retries: 1 });
-        if (response.ok) {
-            const data = await safeResponseJson(response, undefined, { fixedOutputLimit: true });
-            let rawPersona: string;
-            try {
-                rawPersona = extractLlmContent(data).trim();
-            } catch (err) {
-                if (err instanceof Error && err.message.startsWith('API 返回格式异常')) throw new Error('分析未返回有效内容，请重试');
-                throw err;
-            }
-            if (!rawPersona) throw new Error('分析未返回有效内容，请重试');
-            
-            const formattedPersona = `
+    const data = await requestCompletion(apiConfig, {
+        messages: await ContextBuilder.buildCharacterRequest({
+            scene: 'memory.style',
+            char: recallChar, user: userProfile,
+            timeOptions: { skipTimeAwareness: true },
+            instructions: `${writerIdentityBoundary(char, userProfile)}\n\n${analysisPrompt}`,
+        }, [{ role: 'user', content: `请分析${char.name}本人的写作风格；${userProfile.name}是共创搭档。` }]),
+        temperature: 0.7,
+        max_tokens: 8000,
+    }, { appId: 'novel', appName: '一起写小说', charId: char.id, charName: char.name, purpose: '生成写手文风设定' }, gen?.signal);
+    const rawPersona = readAssistantMessage(data.choices?.[0]?.message).content.trim();
+    if (!rawPersona) throw new Error('分析未返回有效内容。请重试，或更换模型。');
+
+    const formattedPersona = `
 ### ${char.name} 的创作人格档案（AI深度分析）
 
 ${rawPersona}
@@ -244,23 +222,15 @@ ${rawPersona}
 ---
 *分析生成于: ${new Date().toLocaleDateString('zh-CN')}*
 `.trim();
-            
-            // 等写完再返回：保存失败要交给调用方提示，不能先报「风格已更新」
-            try {
-                await updateCharacter(char.id, { writerPersona: formattedPersona, writerPersonaGeneratedAt: Date.now() });
-            } catch (error) {
-                throw new Error('风格分析好了，但没能保存，请重试', { cause: error });
-            }
-            
-            return formattedPersona;
-        } else {
-            throw new Error(`API Error: ${response.status}`);
-        }
-    } catch (e: any) {
-        // 调用方会弹失败提示，这里只记警告，免得同一次失败再进「查看报错」
-        console.warn('Deep analysis failed:', e);
-        throw e;
+
+    // 等写完再返回：保存失败要交给调用方提示，不能先报「风格已更新」
+    gen?.commit();
+    try {
+        await updateCharacter(char.id, { writerPersona: formattedPersona, writerPersonaGeneratedAt: Date.now() });
+    } catch (error) {
+        throw new Error('风格分析已完成，但保存失败。请重试。', { cause: error });
     }
+    return formattedPersona;
 };
 
 export const getFewShotExamples = (_char: CharacterProfile) => `

@@ -9,8 +9,8 @@ export function BackupMissingAssetsNotice({ items, context = 'export', total = i
     return <div role="status" className="mb-4 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900 select-text">
         <p className="font-bold">{restore ? damagedBackupAssetsSummary(items, total) : missingBackupAssetsSummary(items)}</p>
         <p className="mt-2 leading-relaxed">{restore
-            ? '这几份文件在备份里本身就已损坏，不是这次恢复弄坏的。如果有更早的完整备份，可以从那里找回这些图片。'
-            : '原存档未修改。缺失文件无法从这份备份恢复，请保留原图或较早的完整备份。'}</p>
+            ? '这些文件在备份中已损坏，与本次恢复无关。如有更早的完整备份，可从中找回这些图片。'
+            : '原存档未修改。缺失文件无法从此备份恢复，请保留原图或较早的完整备份。'}</p>
         <details className="mt-2">
             <summary className="cursor-pointer">{restore ? '查看跳过的素材' : '查看缺失素材及位置'}</summary>
             <ul className="mt-2 max-h-64 overflow-y-auto space-y-3 break-words">
@@ -27,7 +27,7 @@ export function BackupMissingAssetsNotice({ items, context = 'export', total = i
 }
 
 /**
- * 启动后的「恢复完成」提示：上次恢复跳过了备份包里已损坏的素材。恢复写完库立刻刷新页面，清单存在本机，
+ * 启动后的「恢复完成」提示：上次恢复跳过了备份包里已损坏的素材，或有自定义 App 要求更新版本的应用、没有恢复。恢复写完库立刻刷新页面，清单存在本机，
  * 这里读到就弹一次，弹出即清掉。blocked 期间（免责声明、导入中断提示还开着）先不弹。
  */
 export function RestoreDamagedAssetsStartupNotice({ blocked }: { blocked: boolean }) {
@@ -45,6 +45,11 @@ export function RestoreDamagedAssetsStartupNotice({ blocked }: { blocked: boolea
             </div>
             <div className="px-6 max-h-[58vh] overflow-y-auto no-scrollbar text-left">
                 <BackupMissingAssetsNotice items={damaged.items} total={damaged.total} context="restore" />
+                {damaged.outdatedApps && <div role="status" className="mb-4 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900 select-text">
+                    <p className="font-bold">有 {damaged.outdatedApps.length} 个自定义 App 未恢复</p>
+                    <p className="mt-2 leading-relaxed break-words">当前版本暂不支持：{damaged.outdatedApps.join('、')}。</p>
+                    <p className="mt-2 leading-relaxed">备份文件中仍保留这些 App 及其数据，更新至支持的版本后重新恢复此备份即可找回；如已是最新版本，说明所需功能仍在 canary 测试中。重新恢复会替换当前数据。</p>
+                </div>}
             </div>
             <div className="px-6 pb-7 pt-2">
                 <button onClick={() => setDamaged(null)} className="w-full py-3 bg-slate-100 text-slate-600 font-bold rounded-2xl active:scale-95 transition-transform text-sm">知道了</button>

@@ -2,7 +2,7 @@ import type { CharacterProfile, DiaryEntry, MemoryFragment } from '../types';
 import { openDB } from './db';
 import { appendJournalMemory, journalPages, JOURNAL_ARCHIVED, type JournalArchiveEvent } from './journalEditor';
 import { bm25Index } from './memoryPalace/bm25Index';
-import { ensureFloat32 } from './memoryPalace/db';
+import { ensureFloat32, withAddedAt } from './memoryPalace/db';
 import { notifyMemoryNodesChanged } from './memoryPalace/nodeChanges';
 import { ingestDiaryToPalace, type DiaryIngestResult, type LightLLMConfig } from './memoryPalace/pipeline';
 import type { MemoryNode, MemoryVector } from './memoryPalace/types';
@@ -37,7 +37,7 @@ export async function commitJournalArchive(diary: DiaryEntry, summary: string, v
                 characters.put({ ...character, memories: appendJournalMemory(character.memories, memory) });
                 for (const { node, vector } of vectors ?? []) {
                     const data = ensureFloat32(vector.vector);
-                    tx.objectStore('memory_nodes').add(node);
+                    tx.objectStore('memory_nodes').add(withAddedAt(node));
                     tx.objectStore('memory_vectors').add({ ...vector, vector: new Uint8Array(data.buffer, data.byteOffset, data.byteLength) });
                 }
             };
@@ -58,20 +58,27 @@ export async function commitJournalArchive(diary: DiaryEntry, summary: string, v
 export async function archiveJournal(
     diary: DiaryEntry, character: CharacterProfile, userName: string,
     llm: LightLLMConfig, generateProse: () => Promise<string>,
+    run?: { signal: AbortSignal; commit: () => void },
 ) {
     let palace: DiaryIngestResult | null = null;
     let committing = false;
     let memory: MemoryFragment | undefined;
     try {
         palace = await ingestDiaryToPalace(character, diary.date, diary.userPage.text,
-            diary.charPage?.text || '', llm, userName, async (nodes, entries) => {
+            diary.charPage?.text || '', run ? { ...llm, signal: run.signal } : llm, userName, async (nodes, entries) => {
+                run?.commit();
                 committing = true;
                 const summary = nodes.map(node => '- ' + node.content.replace(/\n/g, ' ').trim()).join('\n');
                 memory = await commitJournalArchive(diary, summary, entries);
             });
     } catch (error) {
         // 旧日记提取失败沿用散文总结。进入写事务后禁止再次生成。
-        if (committing) throw error;
+        if (committing || run?.signal.aborted) throw error;
     }
-    return { memory: memory ?? await commitJournalArchive(diary, await generateProse()), palace };
+    if (!memory) {
+        const summary = await generateProse();
+        run?.commit();
+        memory = await commitJournalArchive(diary, summary);
+    }
+    return { memory, palace };
 }

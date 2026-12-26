@@ -14,7 +14,7 @@ if (raw) registerStorageKeys(raw, physicalKeys);
 export const rawSpaceStorage = raw;
 export const isUserSpaceDeleting = (id: string) => !!JSON.parse(raw?.getItem(SPACE_DELETIONS_KEY) || '{}')[id];
 export function assertUserSpaceAvailable(id: string) {
-    if (isUserSpaceDeleting(id)) throw new Error('这个用户正在删除，请在用户空间中继续完成删除');
+    if (isUserSpaceDeleting(id)) throw new Error('该用户正在删除，请在用户空间中继续完成删除');
 }
 /** An explicitly imported full backup may restore a deleted ID, never a half-finished deletion. */
 export function prepareUserSpaceRestore(id: string, apply = false) {
@@ -73,7 +73,7 @@ const sharedKeys = new Set([
     'sullyos_auto_backup_v1',
     'os_api_config', 'os_api_presets', 'os_available_models', 'os_vision_available_models', 'sullyos_endpoint_models_v1', 'sullyos_api_preset_autobind_v1', 'sullyos_emotion_api_migrated_v1', 'os_analytics', 'os_memory_palace_config',
     'os_user_location_privacy_v1', 'os_remote_vector_config', 'os_cloud_backup_config', 'os_backup_preferences_v1', 'os_realtime_config',
-    'sully_proxy_worker_url', 'sully_proxy_worker_url_v1', 'push_vapid_v1', 'study_api_config', 'check_phone_api',
+    'sully_proxy_worker_url', 'sully_proxy_worker_url_v1', 'sullyos_custom_app_proxy_v1', 'push_vapid_v1', 'study_api_config', 'check_phone_api',
     'sully_music_cfg_v1', 'os_first_use_memory_guide_v1', 'os_first_use_skip_vector_v1', 'os_first_use_main_api_for_memory_v1', 'sullyos_backup_reminder', 'os_thinking_help_seen_v1',
     'world_home_api', 'browser_brave_key', 'browser_use_real_search', 'sully_firecrawl_api_key',
     'aetheros.mcp.servers', 'aetheros.mcp.useNativeTools', 'aetheros.mcp.allowCloudDestructive', 'aetheros.luckin.mcpToken',

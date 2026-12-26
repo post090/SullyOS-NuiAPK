@@ -48,7 +48,8 @@ export enum AppID {
   SmartHome = 'smart_home', // 栖居 — 角色住所面板（房间/物品/库存档位/保质期钩子），世界观内解释为"她家装了统计 App 且共享了权限"。AppID 字符串保持 smart_home 不动：桌面布局/预加载等存量数据引用它
   JobHunt = 'job_hunt', // 上岸计划 — 角色辅助求职工作台（岗位进展/模拟面试/简历建议沉淀成笔记，公司代号制 + 本地脱敏两道隐私闸）
   CustomApp = 'custom_app', // 自定义 App 的运行页 — 没有自己的图标，由 openCustomApp(id) 打开（docs/custom-apps.md）
-  AppManager = 'app_manager', // 应用管理 — 安装、停用、卸载自定义 App 的唯一入口（docs/custom-apps.md）
+  AppManager = 'app_manager', // 应用管理 — 已安装的自定义 App 的授权、停用、卸载，内置应用的开关（docs/custom-apps.md）
+  AppMarket = 'app_market', // 应用市场 — 浏览、搜索和安装过审的自定义 App（docs/custom-apps.md）
   LifeRecord = 'life_record', // 生活记录 — 独立全景日历与日常健康轻打卡（饮食/锻炼跟练/饮水/睡眠/生理期/药盒/待办/记账）
 }
 
@@ -259,6 +260,8 @@ export interface OSTheme {
   launcherCustomWidgets?: LauncherCustomWidget[];
   /** 默认桌面组件的自定义 CSS，选择器限定在 .sully-widget 作用域内，见 utils/launcherWidgetCss.ts。 */
   launcherWidgetCss?: string;
+  /** 系统样式：桌面、底栏、状态栏、锁屏等系统界面的自定义 CSS，见 docs/system-style.md。 */
+  systemCustomCss?: string;
   /** 自定义透明图标是否保留原始轮廓并移除系统圆角底框。默认 false。 */
   preserveCustomIconOutlines?: boolean;
   /** 默认皮肤桌面「正在播放」音乐卡片改用浅色系样式（新安装默认 true）。 */
@@ -624,7 +627,7 @@ export interface ActiveMsg2GlobalConfig {
   /** 中转令牌，在 SullyOS 的 Discord 群里用 /中转令牌 领取。绑着 Discord 账号，只存在本机，不随默认备份导出 */
   relayToken?: string;
   /** 哪些经官方主代理的功能也走中转，缺省都不走。路由表见 utils/proxyRelay.ts */
-  relayFeatures?: Partial<Record<import('./utils/amsgRelay').RelayProxyFeature, boolean>>;
+  relayFeatures?: Partial<Record<import('./utils/relayFeatures').RelayProxyFeature, boolean>>;
   /** 读过哪一版中转数据提醒。没有这一项的人（包括以前只为 2.0 开过中转的）再打开任何一项前要先确认一次 */
   relayConsentVersion?: number;
   /**
@@ -657,9 +660,10 @@ export interface ActiveMsg2GlobalConfig {
   instantChatEnabled?: boolean;
   /**
    * 云端生成（本机拼、云端代跑）按功能的两个开关。缺省时：「云端生成」都开；
-   * 「完成时通知」人格模拟和梦境开、日程关。取值统一走 utils/cloudGen/settings.ts。
+   * 「完成时通知」日程关，其余开。`memory` 是「记忆整理」一行，管提取、压缩、消化和门牌整理，没有通知。
+   * 取值统一走 utils/cloudGen/settings.ts。
    */
-  cloudGen?: Partial<Record<import('./utils/amsgCloudGenJob').CloudGenPurpose, { enabled?: boolean; notify?: boolean }>>;
+  cloudGen?: Partial<Record<import('./utils/cloudGen/types').CloudGenSwitchKey, { enabled?: boolean; notify?: boolean }>>;
   /**
    * 上一次**明确探到**的「那台 Worker 真的跑得动即时对话吗」
    * （见 ActiveMsgClient.probeInstantChatSupportDetailed）。
@@ -2355,6 +2359,8 @@ export interface VRActorNote {
     attitude?: string;
     /** 是否配合（由 attitude 推导：抵触/拒演 = false） */
     cooperative: boolean;
+    /** 没有取得这名演员的意见；note 是界面占位，不写进聊天、不交给导演，也不随演出保存 */
+    failed?: boolean;
 }
 
 /** 最终演出脚本的一拍（台词气泡 / 旁白 / 上场 / 下场）。 */
@@ -2535,6 +2541,8 @@ export interface SongSheet {
     createdAt: number;
     lastActiveAt: number;
     completedAt?: number;
+    /** 搭档的完稿评语，生成后随歌保存，收录弹窗里显示 */
+    completionReview?: string;
     arrangement?: SongArrangement;
     audio?: SongAudio;
     // Custom style prompt — when set, overrides the preset/genre/mood-derived tags.
@@ -2646,7 +2654,7 @@ export interface DateState {
     draftInput?: string;
 }
 
-/** 见面对话中途走开时挂起的见面，只存在内存里（见 docs/date-leave-reminder.md）。 */
+/** 见面对话中途走开时挂起的见面，存在内存里；等云端回复的那场在页面重开后能还原（见 docs/date-leave-reminder.md）。 */
 export interface SuspendedDate {
     charId: string;
     charName: string;
@@ -2661,6 +2669,8 @@ export interface SuspendedDate {
     stopPendingTurn?: (reason: '停止' | '退出') => boolean;
     experience?: DateExperienceConfig;
     openingMode?: 'approach' | 'invite';
+    /** 页面重开后从这条云端任务的登记记录还原：state 里没有台词，回到见面时从库里读，并按它接着等回复。 */
+    restoredJobId?: string;
 }
 
 // ─── 见面 · 剧情剧场 ────────────────────────────────────────────────
@@ -3960,7 +3970,7 @@ export interface CharacterProfile {
    */
   contextRangeMode?: 'adaptive' | 'manual';
   /**
-   * 用户主动点「一键存进记忆宫殿」后，让原文范围继续跟随记忆水位线。
+   * 用户主动点「一键存入记忆宫殿」后，让原文范围继续跟随记忆水位线。
    * 与全自动归档开关独立；未使用该按钮的旧角色保持 undefined，不改变既有行为。
    */
   contextFollowsMemoryPalaceHwm?: boolean;
@@ -4250,7 +4260,7 @@ export interface CharacterProfile {
   /**
    * 是否启用"palace 提取后自动同步归档"：开启后每次 buffer 处理成功都会把新记忆按日期
    * 合成 YAML MemoryFragment 追加到 char.memories，并推 hideBeforeMessageId 自动隐藏
-   * 已处理的聊天。默认 false（opt-in）——首次启用建议让用户做一次 force 追平历史。
+   * 已处理的聊天。默认 false（opt-in）——首次启用建议让用户做一次 force 历史消息同步。
    */
   autoArchiveEnabled?: boolean;
   /**
@@ -4308,6 +4318,13 @@ export interface CharacterProfile {
     /** 家园演绎完成后是否也修订当天日程（默认 false） */
     worldAffectsSchedule?: boolean;
   };
+
+  /**
+   * 今日日程由谁发起生成，没有这个字段按自动。
+   * - 'auto'：进聊天时当天还没有日程就生成；用户当天停止过一次的，当天不再自动生成。
+   * - 'manual'：只有用户点生成才生成。
+   */
+  scheduleGenerationMode?: 'auto' | 'manual';
 
   /**
    * HTML 模块模式（per-character）。
@@ -4965,6 +4982,14 @@ export interface MedPlan {
     carryForward?: boolean;    // 默认关。未打卡顺延，下一次间隔按实际记录日计算
     startDate?: string;        // YYYY-MM-DD（course 必填；也作为 interval 锚点）
     endDate?: string;          // YYYY-MM-DD（course 专用，含当天）
+    /** 到点提醒，没有就是关。时间用上面的 time（docs/life-reminders.md）。 */
+    reminder?: LifeReminderChoice;
+}
+
+/** 提醒由谁来说：'app' 是应用通知，其余是角色编号。text 是应用通知的正文，空着用默认文案。 */
+export interface LifeReminderChoice {
+    sender: 'app' | string;
+    text?: string;
 }
 
 /** 生活记录全局设置（单例 id='main'） */
@@ -4991,6 +5016,8 @@ export interface LifeRecordSettings {
     waterDailyGoalMl?: number;
     /** 快捷杯型列表（ml，默认 [200, 350]） */
     waterCupPresetsMl?: number[];
+    /** 饮水提醒：start 到 end 之间每隔一段响一次，喝够当天目标就不再响。 */
+    waterReminder?: LifeReminderChoice & { enabled: boolean; start: string; end: string; intervalMinutes: number };
     /** 早睡目标入睡时间（HH:MM，如 "23:30"） */
     sleepTargetBedtime?: string;
     /** 生活记录视觉主题 */
@@ -5308,7 +5335,7 @@ export interface GameSession {
     lastPlayedAt: number;
 }
 
-export type MessageType = 'contract_card' | 'friend_feed_share_card' | 'friend_feed_card' | 'sully_help_card' | 'secret_note' | 'text' | 'image' | 'emoji' | 'voice' | 'audio' | 'collaboration_file' | 'interaction' | 'transfer' | 'system' | 'social_card' | 'chat_forward' | 'xhs_card' | 'score_card' | 'music_card' | 'mcd_card' | 'luckin_card' | 'html_card' | 'news_card' | 'vr_card' | 'trpg_card' | 'novel_card' | 'world_card' | 'sim_card' | 'phone_card' | 'webpage_card' | 'theater_card' | 'room_card' | 'life_card' | 'group_topic_card' | 'task_proposal' | 'job_card';
+export type MessageType = 'contract_card' | 'friend_feed_share_card' | 'friend_feed_card' | 'sully_help_card' | 'secret_note' | 'text' | 'image' | 'emoji' | 'voice' | 'collaboration_file' | 'interaction' | 'transfer' | 'system' | 'social_card' | 'chat_forward' | 'xhs_card' | 'score_card' | 'music_card' | 'mcd_card' | 'luckin_card' | 'html_card' | 'news_card' | 'vr_card' | 'trpg_card' | 'novel_card' | 'world_card' | 'sim_card' | 'phone_card' | 'webpage_card' | 'theater_card' | 'room_card' | 'life_card' | 'group_topic_card' | 'app_shortcut_card' | 'social_profile_card' | 'audio' | 'task_proposal' | 'job_card';
 
 export interface Message {
     id: number;
@@ -5563,6 +5590,9 @@ export interface FullBackupData {
     customAppWrites?: import('./utils/customApps/types').CustomAppWriteRecord[];
     /** 媒体包：只带各 App 的图标（用户换过的再带上包里原图标的留底），恢复时补到本机已装、id 相同的 App 上。 */
     customAppIcons?: Array<{ id: string; icon: string; packageIcon?: string }>;
+    /** 媒体包：手账打卡照片和剧场人物头像，恢复时补到编号相同、缺图的记录上（utils/photoMediaRows.ts）。 */
+    trackerPhotos?: Array<{ id: string; values: Record<string, string> }>;
+    storyMaskAvatars?: Array<{ id: string; avatar: string }>;
 
     // Chat 设置（翻译 / 归档 / 润色 prompts）
     chatTranslateSourceLang?: string;

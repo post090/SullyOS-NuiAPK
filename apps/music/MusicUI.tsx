@@ -17,7 +17,7 @@ export const C = {
   bg:       '#fbfbff',       // 几乎纯白 (一抹紫灰)
   bgDeep:   '#f3f1fa',       // 轻雾紫
   bgTint:   '#ebe9f5',       // 最深层也只是浅紫雾
-  primary:  '#807c9d',       // 淡紫调灰 — 比深紫更柔，饱和度更低
+  primary:  '#6c678e',       // 淡紫调灰 — 比深紫更柔，饱和度更低
   accent:   '#b3a8ce',       // 淡紫
   soft:     '#e0d9f0',       // secondary container — 紫雾
   glow:     '#cdc6e9',       // 发光淡紫
@@ -26,7 +26,7 @@ export const C = {
   surface:  'rgba(255,255,255,0.65)',
   glass:    'rgba(255,255,255,0.35)',
   text:     '#22232a',       // 正文
-  muted:    '#7c779a',       // 弱文字 (紫调)
+  muted:    '#6b6688',       // 弱文字 (紫调)
   faint:    '#bcb8cc',       // 超弱
   vip:      '#d4a06a',       // VIP
   danger:   '#ba1a1a',
@@ -109,13 +109,13 @@ export const MizuHeader: React.FC<{
   onClose?: () => void;
   right?: React.ReactNode;
 }> = ({ title, onBack, onClose, right }) => (
-  <div className="flex items-center justify-between px-4 h-12 shrink-0 shizuku-glass-strong relative z-20"
+  <div className="sully-side-bleed flex items-center justify-between px-4 h-12 shrink-0 shizuku-glass-strong relative z-20"
     style={{ borderBottom: `1px solid rgba(255,255,255,0.3)`, paddingTop: 'var(--chrome-top)', boxSizing: 'content-box' }}>
     {onBack ? (
       <div style={{ color: C.primary }}><BackButton onClick={onBack} /></div>
     ) : (
       <button
-        className="w-8 h-8 flex items-center justify-center rounded-full transition-all"
+        className="relative before:absolute before:-inset-1 before:content-[''] w-8 h-8 flex items-center justify-center rounded-full transition-all"
         style={{ color: C.primary }}
         onClick={onClose}
         aria-label="关闭"
@@ -150,7 +150,7 @@ export const SearchBar: React.FC<{
       <input
         className="flex-1 bg-transparent outline-none text-sm placeholder:italic"
         style={{ color: C.text }}
-        placeholder="搜一首想听的歌..."
+        placeholder="搜索想听的歌曲..."
         value={value}
         onChange={(e) => onChange(e.target.value)}
         onKeyDown={(e) => { if (e.key === 'Enter') onSearch(); }}
@@ -436,7 +436,7 @@ export const MiniPlayer: React.FC<{
   return (
   <div
     onClick={onTap}
-    className="absolute left-3 right-3 bottom-3 z-30 rounded-2xl px-3 py-2.5 cursor-pointer shizuku-glass-strong"
+    className="absolute left-[max(0.75rem,var(--safe-left,0px))] right-[max(0.75rem,var(--safe-right,0px))] bottom-3 z-30 rounded-2xl px-3 py-2.5 cursor-pointer shizuku-glass-strong"
     style={{
       boxShadow: `0 4px 30px ${C.glow}20, 0 1px 0 inset rgba(255,255,255,0.4)`,
       animation: 'shizuku-glow 4s ease-in-out infinite',
@@ -471,27 +471,27 @@ export const MiniPlayer: React.FC<{
       <div className="flex-1 min-w-0 text-left">
         <div className="text-xs font-normal truncate" style={{ color: C.text }}>{name}</div>
         {regenStatus ? (
-          <div className="flex items-center gap-1 text-[10px] truncate" style={{ color: C.primary, fontFamily: 'monospace' }}>
+          <div className="flex items-center gap-1 text-[11px] truncate" style={{ color: C.primary, fontFamily: 'monospace' }}>
             <span>● 重录中&ensp;</span>
             <span className="truncate" style={{ color: C.muted }}>{regenStatus}</span>
           </div>
         ) : (
-          <div className="text-[10px] truncate" style={{ color: C.muted }}>{artists}</div>
+          <div className="text-[11px] truncate" style={{ color: C.muted }}>{artists}</div>
         )}
       </div>
-      <div className="flex items-center gap-1">
-        <button aria-label="上一首" onClick={(e) => { e.stopPropagation(); onPrev(); }} className="p-1.5 rounded-full transition-colors" style={{ color: C.muted }}><SkipBack size={14} weight="fill" /></button>
+      <div className="flex items-center gap-2.5">
+        <button aria-label="上一首" onClick={(e) => { e.stopPropagation(); onPrev(); }} className="relative before:absolute before:-inset-[5px] before:content-[''] p-1.5 rounded-full transition-colors" style={{ color: C.muted }}><SkipBack size={14} weight="fill" /></button>
         <button onClick={(e) => { e.stopPropagation(); onToggle(); }}
-          className="p-2 rounded-full transition-all"
+          className="relative before:absolute before:-inset-[5px] before:content-[''] p-2 rounded-full transition-all"
           style={{ background: `linear-gradient(135deg, ${C.primary}, ${C.accent})`, boxShadow: `0 2px 10px ${C.primary}30` }}>
           {playing ? <Pause size={14} weight="fill" color="white" /> : <Play size={14} weight="fill" color="white" />}
         </button>
-        <button aria-label="下一首" onClick={(e) => { e.stopPropagation(); onNext(); }} className="p-1.5 rounded-full transition-colors" style={{ color: C.muted }}><SkipForward size={14} weight="fill" /></button>
+        <button aria-label="下一首" onClick={(e) => { e.stopPropagation(); onNext(); }} className="relative before:absolute before:-inset-[5px] before:content-[''] p-1.5 rounded-full transition-colors" style={{ color: C.muted }}><SkipForward size={14} weight="fill" /></button>
       </div>
     </div>
     {/* 同款歌单提示 */}
     {(!companions || companions.length === 0) && charsWithSong && charsWithSong.length > 0 && (
-      <div className="mt-1.5 text-[11px] italic truncate" style={{ color: C.muted }}>
+      <div className="mt-1.5 text-xs italic truncate" style={{ color: C.muted }}>
         🎵 {charsWithSong[0].name} 的《{charsWithSong[0].playlistTitle}》里也有
         {charsWithSong.length > 1 && ` · 还有 ${charsWithSong.length - 1} 位`}
       </div>
@@ -556,7 +556,7 @@ export const VinylDisc: React.FC<{
 
     {/* 比特率徽章 (chip) */}
     {bitrate && (
-      <div className="absolute -bottom-2 -right-2 px-2 py-0.5 rounded-sm text-[11px] tracking-[0.2em] shizuku-glass-strong"
+      <div className="absolute -bottom-2 -right-2 px-2 py-0.5 rounded-sm text-[10px] tracking-[0.2em] shizuku-glass-strong"
         style={{
           color: C.primary,
           fontFamily: `'Space Grotesk', 'SF Mono', monospace`,
@@ -580,7 +580,7 @@ export const VinylDisc: React.FC<{
 
 /* ══════════ 时间 / 元数据 chip ══════════ */
 export const MetaChip: React.FC<{ children: React.ReactNode; className?: string }> = ({ children, className = '' }) => (
-  <span className={`px-2 py-0.5 text-[11px] tracking-[0.15em] ${className}`}
+  <span className={`px-2 py-0.5 text-[10px] tracking-[0.15em] ${className}`}
     style={{
       color: C.primary,
       background: 'rgba(255,255,255,0.55)',
@@ -610,10 +610,9 @@ export const SubActions: React.FC<{
 }> = ({ onLike, liked, likeStatus = 'ready', onSync, showSync, onDownload, showDownload, playMode = 'loop', onCyclePlayMode, onAdd, onComments, showComments, onMore }) => {
   const Item = ({ icon, label, onClick, active }: { icon: React.ReactNode; label: string; onClick?: () => void; active?: boolean }) => (
     <button onClick={onClick} disabled={!onClick}
-      className="flex flex-col items-center gap-1 transition-opacity active:scale-95"
-      style={{ opacity: active ? 1 : 0.5 }}>
-      <div className="flex items-center justify-center w-8 h-8">{icon}</div>
-      <span className="text-[11px] uppercase tracking-[0.15em]"
+      className="flex flex-col items-center gap-1 min-w-[40px] active:scale-95">
+      <div className="flex items-center justify-center w-8 h-8 transition-opacity" style={{ opacity: active ? 1 : 0.6 }}>{icon}</div>
+      <span className="text-[10px] uppercase tracking-[0.15em]"
         style={{ color: C.primary, fontFamily: `'Space Grotesk', 'SF Mono', monospace` }}>{label}</span>
     </button>
   );
@@ -827,7 +826,7 @@ export const PlayControls: React.FC<{
   onToggle: () => void;
   onNext: () => void;
 }> = ({ playing, loading, onPrev, onToggle, onNext }) => (
-  <div className="flex items-center justify-center gap-8 mt-3 mb-1">
+  <div className="flex items-center justify-center gap-8 mt-3 mb-1 short:mt-0">
     <button aria-label="上一首" onClick={onPrev} className="p-2 rounded-full transition-all"
       style={{ color: C.muted }}>
       <SkipBack size={22} weight="fill" />

@@ -51,18 +51,18 @@ function LocationDetails({ result, pending, refreshed, busy, onRefresh, onClose 
     }, []);
     useLocalBackHandler(() => { onClose(); return true; }, 60);
 
-    return createPortal(<dialog ref={dialog} className="chat-location-dialog" aria-label="本轮定位"
+    return createPortal(<dialog ref={dialog} data-chat-dialog="location" className="chat-location-dialog sully-chat-dialog" aria-label="本轮定位"
         onCancel={event => { event.preventDefault(); onClose(); }}
         onClick={event => { if (event.target === dialog.current) onClose(); }}>
         <section>
-            <h2><MapPin size={19} aria-hidden="true" />本轮定位</h2>
-            <p role="status">{pending ? '正在定位…' : result?.description || '本轮未取得位置。'}</p>
-            {result?.kind === 'place' && result.attribution && <small>Geoapify · © OpenStreetMap contributors</small>}
+            <h2 className="sully-chat-dialog-title"><MapPin size={19} aria-hidden="true" />本轮定位</h2>
+            <p className="sully-chat-dialog-desc" role="status">{pending ? '正在定位…' : result?.description || '本轮未取得位置。'}</p>
+            {result?.kind === 'place' && result.attribution && <small>Geoapify&ensp;© OpenStreetMap contributors</small>}
             {refreshed && <small>下轮回复将使用这次位置。</small>}
             <LocationPinPreference />
-            <div className="chat-location-actions">
-                <button type="button" disabled={busy} onClick={onRefresh}>{busy ? '正在获取…' : '重新获取定位'}</button>
-                <button type="button" onClick={onClose}>关闭</button>
+            <div className="chat-location-actions sully-chat-dialog-footer">
+                <button type="button" className="sully-chat-dialog-primary" disabled={busy} onClick={onRefresh}>{busy ? '正在获取…' : '重新获取定位'}</button>
+                <button type="button" className="sully-chat-dialog-secondary" onClick={onClose}>关闭</button>
             </div>
         </section>
     </dialog>, document.body);

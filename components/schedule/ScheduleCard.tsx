@@ -15,7 +15,10 @@ import ScheduleTheaterButton from './ScheduleTheaterButton';
 import {getHomeScheduleRooms, homePositionLabel} from '../../utils/homeSchedule';
 
 import { putImageBlob } from '../../utils/blobRef';
+import { imageFailure } from '../../hooks/useImagePicker';
+import { processImageToBlob } from '../../utils/file';
 import { useConfirmDialog } from '../../hooks/useConfirmDialog';
+import { tapArea } from '../chat/tapArea';
 
 interface ScheduleCardProps {
     schedule: DailySchedule | null;
@@ -126,8 +129,10 @@ export const ScheduleCardView: React.FC<ScheduleCardProps & {theme:OSTheme;previ
         setCoverUploadError('');
         try {
             // Store original pixels once; each day's schedule keeps a durable token.
-            await onCoverImageChange(await putImageBlob(file));
-        } catch { setCoverUploadError('头图保存失败，请重试'); }
+            await onCoverImageChange(await putImageBlob(await processImageToBlob(file, { skipCompression: true })));
+        } catch (error) {
+            setCoverUploadError(imageFailure('日程头图', error, file));
+        }
     };
 
     const chosenPalette = resolveScheduleCardPalette(
@@ -159,6 +164,9 @@ export const ScheduleCardView: React.FC<ScheduleCardProps & {theme:OSTheme;previ
         '--schedule-line': palette.line,
     } as React.CSSProperties;
 
+    // 只有时光契约的固定约定、或时段删光了的，也算还没有今天的日程
+    const generated = !!schedule?.generatedAt && schedule.slots.length > 0;
+
     return (
         <div
             className="sully-schedule-root sully-schedule-card relative rounded-3xl overflow-hidden shadow-2xl [&_button:focus-visible]:ring-2 [&_button:focus-visible]:ring-current [&_button:disabled]:opacity-50 [&_input:focus-visible]:ring-2 [&_input:focus-visible]:ring-current"
@@ -167,6 +175,8 @@ export const ScheduleCardView: React.FC<ScheduleCardProps & {theme:OSTheme;previ
                 background: palette.background,
                 color: contentColor,
                 border: `1px solid ${palette.line}`,
+                // 圆角照样裁切，但不算滚动容器，长按菜单才能吸附到外层滚动区；不支持的旧系统沿用 overflow-hidden
+                overflow: 'clip',
             }}
         >
 
@@ -185,7 +195,7 @@ export const ScheduleCardView: React.FC<ScheduleCardProps & {theme:OSTheme;previ
                             {formatClock(wallClock)}
                         </span>
                         <span className="text-[10px] font-bold opacity-40">
-                            {charTzName ? `${charName}那边` : '现在'}
+                            {charTzName ? `${charName}当地` : '现在'}
                         </span>
                     </div>
                 </div>
@@ -224,7 +234,7 @@ export const ScheduleCardView: React.FC<ScheduleCardProps & {theme:OSTheme;previ
                             className="text-[10px] font-bold px-2 py-0.5 rounded-full border transition-all active:scale-95 disabled:opacity-30"
                             style={{ background: accentBg, borderColor: palette.line }}
                         >
-                            {isGenerating ? '生成中…' : schedule.generatedAt ? '↻ 重新生成' : '生成今日日程'}
+                            {tapArea('-ml-[17px] -mr-[69px] w-[86px] min-w-[86px]', 'h-[37px] -mt-[15px] -mb-[22px]')}{isGenerating ? '生成中…' : schedule.generatedAt ? '↻ 重新生成' : '生成今日日程'}
                         </button>
                     )}
                 </div>
@@ -268,7 +278,7 @@ export const ScheduleCardView: React.FC<ScheduleCardProps & {theme:OSTheme;previ
                             className="absolute top-2 right-2 z-20 w-6 h-6 rounded-full bg-black/40 flex items-center justify-center text-white/60 hover:text-white/90 transition-colors text-[10px]"
                             aria-label="更换看板图" title="更换看板图"
                         >
-                            ✎
+                            ✎{tapArea('-ml-6 -mr-4 w-10 min-w-10')}
                         </button>
                     )}
                     <input ref={coverInputRef} type="file" accept="image/*" className="hidden" onChange={handleCoverUpload} />

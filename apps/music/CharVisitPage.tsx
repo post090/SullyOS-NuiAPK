@@ -15,6 +15,8 @@ import { useOS } from '../../context/OSContext';
 import { useMusic, musicApi, toHttps } from '../../context/MusicContext';
 import { CharPlaylist, CharMusicReview } from '../../types';
 import { CharMusicPersona } from '../../utils/charMusicPersona';
+import { useGeneration } from '../../hooks/useGeneration';
+import GenerationStatus from '../../components/os/GenerationStatus';
 import { computeCurrentListening } from '../../utils/charMusicSchedule';
 import { C, Sparkle, MizuHeader, BokehBg, MiniPlayer, gradientFor } from './MusicUI';
 import { MusicNote, Plus, Check, Star, FilmSlate, GameController, Popcorn, MonitorPlay, ArrowClockwise, PencilSimple, Trash, X, Play as PlayIcon } from '@phosphor-icons/react';
@@ -43,9 +45,9 @@ interface Props {
 
 function MusicBio({ bio }: { bio?: string }) {
   const [expanded, setExpanded] = useState(false);
-  if (!bio) return <p className="text-[10px] mt-0.5" style={{ color: C.muted }}>还没写音乐简介</p>;
+  if (!bio) return <p className="text-xs mt-0.5" style={{ color: C.muted }}>暂无音乐简介</p>;
   return <button type="button" aria-label={expanded ? '收起音乐简介' : '展开音乐简介'} aria-expanded={expanded}
-    className="flex items-start gap-1 w-full py-1 text-left text-[11px]" style={{ color: C.muted }}
+    className="flex items-start gap-1 w-full py-1 text-left text-xs leading-relaxed" style={{ color: C.muted }}
     onClick={() => { if (!expanded) trackEvent('展开角色音乐简介'); setExpanded(!expanded); }}>
     <span className={expanded ? 'min-w-0 whitespace-pre-wrap break-words' : 'min-w-0 truncate'}>{bio}</span>
     <span aria-hidden="true" className="shrink-0">{expanded ? '▴' : '▾'}</span>
@@ -62,7 +64,6 @@ const CharVisitPage: React.FC<Props> = ({ charId, onBack, onOpenPlayer, onOpenPl
   const char = useMemo(() => characters.find(c => c.id === charId), [characters, charId]);
   const charDateKey = useLocalDateKey(resolveCharTimeZone(char));
 
-  const [initializing, setInitializing] = useState(false);
   // 新建歌单弹窗
   const [showNewPl, setShowNewPl] = useState(false);
 
@@ -130,43 +131,34 @@ const CharVisitPage: React.FC<Props> = ({ charId, onBack, onOpenPlayer, onOpenPl
     return () => { cancelled = true; };
   }, [char?.id, char?.customTimezoneEnabled, char?.customTimezone, initialized, charDateKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const doInitialize = useCallback(async () => {
-    if (!char || initializing) return;
-    setInitializing(true);
-    try {
-      const newProfile = await CharMusicPersona.initialize(char, userProfile, apiConfig);
-      updateCharacter(char.id, { musicProfile: newProfile });
-      addToast(`${char.name} 的音乐角落已开启`, 'success');
-      trackEvent('生成角色的音乐人格');
-    } catch (e: any) {
-      addToast(`初始化失败：${e.message || '未知错误'}`, 'error');
-    } finally {
-      setInitializing(false);
-    }
-  }, [char, initializing, userProfile, apiConfig, updateCharacter, addToast]);
+  // 成功才替换旧档案；离开页面照常写完
+  const personaGen = useGeneration(`music:persona:${charId}`);
+  const initializing = personaGen.running;
+  const generatePersona = async () => {
+    if (!char) return;
+    const regenerating = initialized;
+    const done = await personaGen.run(regenerating ? '重新敲门中' : '敲门中', async gen => {
+      const newProfile = await CharMusicPersona.initialize(char, userProfile, apiConfig, gen.signal);
+      gen.commit();
+      await updateCharacter(char.id, { musicProfile: newProfile });
+      return true;
+    });
+    if (!done) return;
+    addToast(regenerating ? `${char.name} 的音乐人格已重新生成` : `${char.name} 的音乐角落已开启`, 'success');
+    trackEvent(regenerating ? '重新生成角色的音乐人格' : '生成角色的音乐人格');
+  };
 
   /** 清掉旧档案重新走一次 LLM —— 给旧版保底生成的"告五人"账号用。 */
-  const doRegenerate = useCallback(async () => {
+  const doRegenerate = async () => {
     if (!char || initializing) return;
     const ok = await requestConfirm({
       title: '重新生成音乐人格？',
-      message: `清空 ${char.name} 现有的音乐人格，重新让 LLM 生成？（歌单里已填的歌也会丢失）`,
+      message: `生成成功后，将替换 ${char.name} 现有的音乐人格，歌单中已填入的歌曲也会一并清除。`,
       confirmText: '重新生成',
       variant: 'warning',
     });
-    if (!ok) return;
-    setInitializing(true);
-    try {
-      const newProfile = await CharMusicPersona.initialize(char, userProfile, apiConfig);
-      updateCharacter(char.id, { musicProfile: newProfile });
-      addToast(`${char.name} 的音乐人格已重新生成`, 'success');
-      trackEvent('重新生成角色的音乐人格');
-    } catch (e: any) {
-      addToast(`重新生成失败：${e.message || '未知错误'}`, 'error');
-    } finally {
-      setInitializing(false);
-    }
-  }, [char, initializing, requestConfirm, userProfile, apiConfig, updateCharacter, addToast]);
+    if (ok) await generatePersona();
+  };
 
   /**
    * 顶栏刷新按钮：根据艺人名搜艺人、OST 标题搜专辑，匹配头像/封面并写回 profile 持久化。
@@ -332,10 +324,10 @@ const CharVisitPage: React.FC<Props> = ({ charId, onBack, onOpenPlayer, onOpenPl
 
   if (!char) {
     return (
-      <div className="flex flex-col h-full relative" style={{ background: C.bg }}>
+      <div className="sully-side-inset flex flex-col h-full relative" style={{ background: C.bg }}>
         <MizuHeader title="拜访" onBack={onBack} />
         <div className="flex-1 flex items-center justify-center text-sm" style={{ color: C.muted }}>
-          找不到这个角色。
+          未找到该角色。
         </div>
         {confirmDialog}
       </div>
@@ -343,7 +335,7 @@ const CharVisitPage: React.FC<Props> = ({ charId, onBack, onOpenPlayer, onOpenPl
   }
 
   return (
-    <div className="flex flex-col h-full relative"
+    <div className="sully-side-inset flex flex-col h-full relative"
       style={{ background: `linear-gradient(180deg, #ffffff 0%, ${C.bg} 50%, ${C.bgDeep} 100%)` }}>
       <BokehBg />
       <MizuHeader
@@ -361,12 +353,12 @@ const CharVisitPage: React.FC<Props> = ({ charId, onBack, onOpenPlayer, onOpenPl
         }
       />
 
-      <div className="flex-1 overflow-y-auto relative z-10 shizuku-scrollbar pb-20">
+      <div className="sully-side-inset -ml-[var(--safe-left,0px)] -mr-[var(--safe-right,0px)] flex-1 overflow-y-auto relative z-10 shizuku-scrollbar pb-20">
         {/* Banner + 拜访徽标 */}
-        <div className="relative h-32 overflow-hidden">
+        <div className="-ml-[var(--safe-left,0px)] -mr-[var(--safe-right,0px)] relative h-32 overflow-hidden">
           <div className="absolute inset-0"
             style={{ background: `linear-gradient(135deg, ${C.lavender}50, ${C.sakura}40, ${C.accent}40)` }} />
-          <div className="absolute top-3 left-4 text-[10px] tracking-[0.35em] uppercase font-semibold"
+          <div className="absolute top-3 left-[max(1rem,var(--safe-left,0px))] text-[10px] tracking-[0.35em] uppercase font-semibold"
             style={{ color: 'rgba(255,255,255,0.9)', textShadow: '0 1px 4px rgba(0,0,0,0.2)' }}>
             Visiting Another Soul
           </div>
@@ -423,17 +415,18 @@ const CharVisitPage: React.FC<Props> = ({ charId, onBack, onOpenPlayer, onOpenPl
             <div className="text-xs mb-2" style={{ color: C.muted, fontFamily: `'Noto Serif', serif` }}>
               {char.name} 的音乐角落还是一片空白
             </div>
-            <div className="text-[10px] mb-3 italic" style={{ color: C.faint }}>
+            <div className="text-xs leading-relaxed mb-3 italic" style={{ color: C.muted }}>
               点开后会生成 ta 的曲风偏好、偏爱艺人和 3 个概念歌单（仅一次 LLM 调用）
             </div>
             <button
-              onClick={doInitialize}
+              onClick={() => { void generatePersona(); }}
               disabled={initializing}
               className="w-full py-2.5 rounded-xl text-xs text-white tracking-wider transition-all disabled:opacity-60"
               style={{ background: `linear-gradient(135deg, ${C.primary}, ${C.accent})`, boxShadow: `0 3px 18px ${C.glow}30` }}
             >
-              {initializing ? '敲门中…' : '敲敲门 · 生成音乐人格'}
+              敲敲门&ensp;生成音乐人格
             </button>
+            <GenerationStatus generation={personaGen} onRetry={() => { void generatePersona(); }} layout="inline" className="mt-2 text-left" />
           </div>
         )}
 
@@ -443,7 +436,7 @@ const CharVisitPage: React.FC<Props> = ({ charId, onBack, onOpenPlayer, onOpenPl
             style={{ boxShadow: `0 4px 20px ${C.glow}15` }}>
             <div className="flex items-center gap-2 mb-2">
               <Sparkle size={8} color={C.sakura} delay={0} />
-              <span className="text-[10px] tracking-[0.25em] uppercase" style={{ color: C.muted }}>此刻在听</span>
+              <span className="text-[11px] tracking-[0.25em] uppercase" style={{ color: C.muted }}>此刻在听</span>
             </div>
             <div className="flex items-center gap-3">
               {profile.currentListening.albumPic ? (
@@ -458,13 +451,13 @@ const CharVisitPage: React.FC<Props> = ({ charId, onBack, onOpenPlayer, onOpenPl
                 <div className="text-sm font-medium truncate" style={{ color: C.text }}>
                   {profile.currentListening.songName}
                 </div>
-                <div className="text-[10px] truncate" style={{ color: C.muted }}>
+                <div className="text-[11px] truncate" style={{ color: C.muted }}>
                   {profile.currentListening.artists}
                 </div>
               </div>
             </div>
             {profile.currentListening.vibe && (
-              <div className="text-[10px] mt-2 italic" style={{ color: C.faint }}>
+              <div className="text-xs leading-relaxed mt-2 italic" style={{ color: C.muted }}>
                 {profile.currentListening.vibe}
               </div>
             )}
@@ -636,7 +629,7 @@ const CharVisitPage: React.FC<Props> = ({ charId, onBack, onOpenPlayer, onOpenPl
                     </div>
                   </div>
                   {r.context && (
-                    <div className="text-[11px] italic max-w-[40%] truncate" style={{ color: C.faint }}>
+                    <div className="text-[11px] italic max-w-[40%] truncate" style={{ color: C.muted }}>
                       "{r.context}"
                     </div>
                   )}
@@ -673,7 +666,7 @@ const CharVisitPage: React.FC<Props> = ({ charId, onBack, onOpenPlayer, onOpenPl
                   <div className="text-xs leading-relaxed" style={{ color: C.text, fontFamily: `'Noto Serif', serif` }}>
                     {rv.content}
                   </div>
-                  <div className="text-[11px] mt-1" style={{ color: C.faint }}>
+                  <div className="text-[11px] mt-1" style={{ color: C.muted }}>
                     {new Date(rv.createdAt).toLocaleDateString()}
                   </div>
                 </TapOrHoldButton>
@@ -696,8 +689,8 @@ const CharVisitPage: React.FC<Props> = ({ charId, onBack, onOpenPlayer, onOpenPl
 
         {/* 隐私开关 + 重新生成 */}
         {initialized && (
-          <div className="mx-4 mt-6 mb-2 text-[10px] text-center space-y-2" style={{ color: C.faint }}>
-            <label className="inline-flex items-center gap-2 cursor-pointer">
+          <div className="mx-4 mt-6 mb-2 text-xs text-center space-y-2" style={{ color: C.muted }}>
+            <label className="inline-flex min-h-[40px] items-center gap-2 cursor-pointer">
               <input
                 type="checkbox"
                 checked={profile?.canReadUserMusic ?? true}
@@ -707,7 +700,7 @@ const CharVisitPage: React.FC<Props> = ({ charId, onBack, onOpenPlayer, onOpenPl
                     musicProfile: { ...profile, canReadUserMusic: e.target.checked, updatedAt: Date.now() },
                   });
                 }}
-                className="w-3 h-3"
+                className="w-4 h-4"
               />
               聊天时让 {char.name} 知道你正在听的歌
             </label>
@@ -723,8 +716,9 @@ const CharVisitPage: React.FC<Props> = ({ charId, onBack, onOpenPlayer, onOpenPl
                 }}
                 title="清空后重新生成。"
               >
-                {initializing ? '重新敲门中…' : '重新生成音乐人格'}
+                重新生成音乐人格
               </button>
+              <GenerationStatus generation={personaGen} onRetry={() => { void generatePersona(); }} layout="inline" className="mt-2" />
             </div>
           </div>
         )}

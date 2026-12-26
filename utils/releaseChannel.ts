@@ -143,8 +143,8 @@ export const describeCanaryJoinBlocker = (context: CanaryJoinContext): string | 
   if (context.native) return 'canary 只提供网页版。';
   if (context.hostname !== CANARY_HOST) return `canary 只在 ${CANARY_HOST} 上提供，这里的数据去不了那边。`;
   if (context.amsg) {
-    if (!context.amsg.selfUpdateSupported) return '主动消息 2.0 的 Worker 没有开启自动更新，换不成 canary 版本。';
-    if (!context.amsg.workerChannel) return '主动消息 2.0 的 Worker 版本太旧，先更新 Worker。';
+    if (!context.amsg.selfUpdateSupported) return '主动消息 2.0 的 Worker 未开启自动更新，无法更换为 canary 版本。';
+    if (!context.amsg.workerChannel) return '主动消息 2.0 的 Worker 版本过旧，请先更新 Worker。';
   }
   return null;
 };

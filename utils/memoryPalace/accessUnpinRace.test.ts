@@ -9,7 +9,7 @@ import type { MemoryNode } from './types';
 function memory(id: string): MemoryNode {
     return {
         id, charId: 'access-unpin', content: '原文', room: 'living_room', tags: [],
-        importance: 3, mood: '', embedded: false, createdAt: 1, lastAccessedAt: 1, accessCount: 0,
+        importance: 3, mood: '', embedded: false, createdAt: 1, addedAt: 1, lastAccessedAt: 1, accessCount: 0,
     };
 }
 

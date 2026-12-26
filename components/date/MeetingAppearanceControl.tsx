@@ -29,7 +29,7 @@ export default function MeetingAppearanceControl({ surface, characterId }: { sur
             </label>
             <button onClick={() => setOpen(true)} className="shrink-0 text-xs text-violet-700 min-h-11 rounded-xl px-3 bg-violet-50 hover:bg-violet-100 focus-visible:ring-2 focus-visible:ring-violet-400">装扮库</button>
         </div>
-        {open && createPortal(<div className="fixed inset-0 z-[250] h-[var(--visual-viewport-height,100dvh)] overflow-y-auto overscroll-contain pb-[env(safe-area-inset-bottom,0px)] bg-white text-slate-800"
+        {open && createPortal(<div className="sully-side-inset fixed inset-0 z-[250] h-[var(--visual-viewport-height,100dvh)] overflow-y-auto overscroll-contain pb-[env(safe-area-inset-bottom,0px)] bg-white [html[data-sully-side-notch]_&]:bg-[#f5f5f5] text-slate-800"
             role="dialog" aria-modal="true" aria-label="界面美化" onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); if (!busy) setOpen(false); } }}>
             <BeautyShareChannel presets={appearancePresets} onExport={exportAppearancePreset} onImport={importAppearancePreset}
                 initialCategory={surface} targetCharacterId={characterId} onBusyChange={setBusy} onBack={() => { if (!busy) setOpen(false); }} />

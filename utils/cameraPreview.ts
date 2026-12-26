@@ -1,4 +1,4 @@
-import { Capacitor } from '@capacitor/core';
+import { allowInSettings } from './platformWording';
 
 type Facing = 'user' | 'environment';
 type Options = {
@@ -126,9 +126,9 @@ export function createCameraPreview(options: Options) {
         attachedVideo = video;
         video.srcObject = result;
         options.track?.(tracks[0]);
-        startupTimer = later(() => recover('相机没有返回画面，请重试或从相册选择。'), 10000);
+        startupTimer = later(() => recover('相机未返回画面，请重试或从相册选择。'), 10000);
         if (tracks.some(track => track.muted)) muted();
-        void video.play().then(ready, () => fail('相机预览未能播放，请点重试；仍失败可从相册选择。'));
+        void video.play().then(ready, () => fail('相机预览未能播放，请点击重试；仍失败可从相册选择。'));
       }, error => {
         if (!current()) return;
         const name = error?.name;
@@ -137,7 +137,7 @@ export function createCameraPreview(options: Options) {
         }
         // APK 原生端 manifest 未声明 CAMERA 时系统不弹授权框直接拒绝，提示走系统设置路径。
         fail(name === 'NotAllowedError'
-          ? (Capacitor.isNativePlatform() ? '未获得相机权限。若没有弹出授权框，请到系统设置 › 应用 › 权限里允许相机后重试。' : '未获得相机权限，请在浏览器设置中允许访问相机后重试。')
+          ? `未获得相机权限，${allowInSettings('访问相机')}后重试。`
           : name === 'NotFoundError' ? '没有找到可用摄像头。'
           : error instanceof Error ? error.message : '无法打开相机，请重试。');
       });

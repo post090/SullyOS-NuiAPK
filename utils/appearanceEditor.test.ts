@@ -3,7 +3,7 @@ import React, { act, createElement as h } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { AppID } from '../types';
-import ScheduleEditor from '../components/schedule/ScheduleAppearanceButton';
+import ScheduleEditor, { ScheduleAppearanceHost } from '../components/schedule/ScheduleAppearanceButton';
 import JournalEditor from '../components/journal/JournalAppearanceEditor';
 import { ScheduleHomeWidget } from '../components/schedule/ScheduleHomeWidget';
 import { clearBeautyLibraryRequest, readBeautyLibraryRequest } from './beautyNavigation';
@@ -12,7 +12,7 @@ import { handleLocalBack } from './localBackHandlers';
 const os = vi.hoisted(() => ({
     theme: { hue: 260 }, commitTheme: vi.fn(), addToast: vi.fn(), openApp: vi.fn(),
 }));
-vi.mock('../context/OSContext', () => ({ useOS: () => os, useOSOptional: () => os }));
+vi.mock('../context/OSContext', () => ({ useOS: () => ({...os, activeApp: AppID.Launcher}), useOSOptional: () => os }));
 let root: Root;
 let host: HTMLDivElement;
 const click = async (element: HTMLElement) => { await act(async () => { element.click(); }); };
@@ -46,7 +46,7 @@ it.each([
     ['journal', '打开交换日记样式设置', '交换日记美化'],
 ])('%s 返回、清空和跳去收藏时保留未确认的草稿', async (kind, label, title) => {
     const widget = kind === 'schedule'
-        ? h(ScheduleEditor)
+        ? h(React.Fragment, null, h(ScheduleAppearanceHost), h(ScheduleEditor))
         : h(JournalEditor, { onStartPreview: vi.fn(), onCancelPreview: vi.fn() });
     await act(async () => root.render(widget));
     await click(button(label));
@@ -72,7 +72,7 @@ it.each([
 
 it('日程美化的键盘输入不打开卡片，写入失败保留原稿，保存中禁止重复提交和返回', async () => {
     const onOpen = vi.fn();
-    await act(async () => root.render(h(ScheduleHomeWidget, { character: null, schedule: null, onOpen })));
+    await act(async () => root.render(h(React.Fragment, null, h(ScheduleAppearanceHost), h(ScheduleHomeWidget, { character: null, schedule: null, onOpen }))));
     await click(button('日程卡片设置'));
     for (const key of ['Enter', ' ']) {
         const press = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true });
