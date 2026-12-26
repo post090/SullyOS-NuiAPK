@@ -69,7 +69,15 @@ try {
     await sidebar.getByRole('tab', { name: '后台管理', exact: true }).click();
     await subnav.getByRole('tab', { name: '后台连接', exact: true }).click();
   };
-  const startGuide = config.getByRole('button', { name: /新手引导/ });
+  const startGuide = config.getByRole('button', { name: /第一次用/ });
+  // 首次部署先答网络环境和账号两问，再过建 Token 教程，才到粘贴 Token 那一屏。
+  const walkToTokenStep = async () => {
+    await config.getByRole('radio', { name: '否', exact: true }).click();
+    await detail.getByRole('button', { name: '下一步', exact: true }).click();
+    await config.getByRole('radio', { name: '有', exact: true }).click();
+    await detail.getByRole('button', { name: '下一步', exact: true }).click();
+    await detail.getByRole('button', { name: '下一步', exact: true }).click();
+  };
   assert.equal(await sidebar.getByRole('tab', { name: '功能总览', exact: true }).getAttribute('aria-selected'), 'true');
   const master = config.getByRole('switch', { name: '主动消息 2.0 总开关', exact: true });
   const instant = config.getByRole('switch', { name: '即时对话总开关', exact: true });
@@ -84,7 +92,7 @@ try {
     await page.setViewportSize({ width, height: 844 });
     assert.equal(await config.locator('.amsg-detail-scroll').evaluate(element => element.scrollWidth <= element.clientWidth), true);
     assert.equal(await sidebar.evaluate(element => element.scrollWidth <= element.clientWidth), true);
-    console.log('Overview layout:', { width, switchGroupHeight: (await config.locator('.amsg-overview-controls').boundingBox()).height });
+    console.log('Overview layout:', { width, switchGroupHeight: (await config.locator('[data-amsg-overview-controls]').boundingBox()).height });
     await page.screenshot({ path: `${out}/overview-${width}.png`, animations: 'disabled' });
   }
   await page.setViewportSize({ width: 390, height: 844 });
@@ -270,15 +278,18 @@ try {
   // The connection tab is where a disconnected device connects, so it is never gated.
   assert.equal(await config.locator('.amsg-connection-gated[inert]').filter({ visible: true }).count(), 0);
   await page.screenshot({ path: `${out}/disconnected-connection-390.png`, animations: 'disabled' });
-  await config.getByRole('button', { name: /^直接填 Worker 地址/ }).click();
+  await config.getByRole('button', { name: /^曾使用过或正在使用/ }).click();
+  await config.getByRole('button', { name: /^手动部署/ }).click();
   assert.equal(await config.getByPlaceholder('https://amsg.你的账号.workers.dev').isEnabled(), true);
   await page.screenshot({ path: `${out}/disconnected-manual-390.png`, animations: 'disabled' });
-  await config.getByRole('button', { name: '返回连接选项', exact: true }).click();
+  // 子页只有左上角一个返回：手动部署 → 选择页 → 首屏
+  await config.locator('.amsg-subpage-head button[aria-label="返回"]').click();
+  await config.locator('.amsg-subpage-head button[aria-label="返回"]').click();
   await startGuide.waitFor();
   await sidebar.getByRole('tab', { name: '功能总览', exact: true }).click();
   assert.equal(await config.locator('[aria-label="主动消息 2.0 总开关"]').isDisabled(), true);
   assert.equal(await config.locator('[aria-label="即时对话总开关"]').isDisabled(), true);
-  assert.equal(await config.locator('.amsg-overview-character').first().isDisabled(), true);
+  assert.equal(await config.locator('[data-amsg-character-row]').first().isDisabled(), true);
   assert.equal(await config.locator('.amsg-connection-gated[inert]').filter({ visible: true }).count(), 1);
   await page.screenshot({ path: `${out}/disconnected-overview-390.png`, animations: 'disabled' });
   await sidebar.getByRole('tab', { name: '通知与设备', exact: true }).click();
@@ -288,7 +299,8 @@ try {
   await config.getByRole('button', { name: '去连接后台', exact: false }).click();
   await startGuide.waitFor();
   await page.screenshot({ path: `${out}/welcome-390.png`, animations: 'disabled' });
-  await config.getByRole('button', { name: /^换设备／接回已有后台/ }).click();
+  await config.getByRole('button', { name: /^曾使用过或正在使用/ }).click();
+  await config.getByRole('button', { name: /^原设备还在/ }).click();
   await config.getByRole('textbox', { name: '粘贴连接码', exact: true }).fill(connectionCode);
   await config.getByRole('button', { name: '读取连接码', exact: true }).click();
   await config.getByRole('button', { name: '验证并连接这台设备', exact: true }).waitFor();
@@ -299,17 +311,15 @@ try {
   await config.getByRole('button', { name: '读取连接码', exact: true }).waitFor();
   assert.equal(await config.getByRole('textbox', { name: '粘贴连接码', exact: true }).inputValue(), connectionCode);
   await page.evaluate(() => window.amsgSettingsBack());
+  await page.evaluate(() => window.amsgSettingsBack());
   await startGuide.waitFor();
   await startGuide.click();
   await sidebar.getByRole('tab', { name: '通知与设备', exact: true }).click();
   await openConnection();
-  await config.getByText('第 1 步，共 4 步', { exact: false }).waitFor();
-  assert.equal(await detail.getByRole('button', { name: '装好后继续', exact: true }).isDisabled(), true);
+  await config.getByText('第 1 步，共 7 步', { exact: false }).waitFor();
+  // 网络环境那题没答之前不放行
+  assert.equal(await detail.getByRole('button', { name: '下一步', exact: true }).isDisabled(), true);
   await page.screenshot({ path: `${out}/guide-390.png`, animations: 'disabled' });
-  await config.getByRole('button', { name: '换设备／接回已有后台', exact: true }).click();
-  await config.getByRole('textbox', { name: '粘贴连接码', exact: true }).waitFor();
-  await detail.getByRole('button', { name: '返回上一级', exact: true }).click();
-  await config.getByText('第 1 步，共 4 步', { exact: false }).waitFor();
   await detail.getByRole('button', { name: '返回上一级', exact: true }).click();
   await startGuide.waitFor();
   await startGuide.click();
@@ -321,7 +331,7 @@ try {
   await page.goto(`${base}?many&platform=apk`);
   await page.getByRole('button', { name: /^主动消息 2.0/ }).click();
   await config.getByText('共 302 位', { exact: true }).waitFor();
-  assert.equal(await config.locator('.amsg-overview-character').count(), 12);
+  assert.equal(await config.locator('[data-amsg-character-row]').count(), 12);
   const category = config.getByRole('combobox', { name: '角色分类', exact: true });
   const search = config.getByRole('searchbox', { name: '搜索角色', exact: true });
   const pageNumber = config.getByRole('combobox', { name: '角色页码', exact: true });
@@ -329,7 +339,7 @@ try {
   await config.getByRole('button', { name: '下一页角色', exact: true }).click();
   assert.equal(await pageNumber.inputValue(), '1');
   await pageNumber.selectOption('25');
-  assert.equal(await config.locator('.amsg-overview-character').count(), 2);
+  assert.equal(await config.locator('[data-amsg-character-row]').count(), 2);
   assert.equal(await config.getByRole('button', { name: '下一页角色', exact: true }).isDisabled(), true);
   await config.getByRole('button', { name: '配置 角色 299 的主动消息', exact: true }).click();
   await page.getByRole('dialog', { name: '角色 299 · 主动消息', exact: true }).getByRole('button', { name: '返回上一级', exact: true }).click();
@@ -339,11 +349,11 @@ try {
   await search.fill('角色 ３００');
   await config.getByText('没有符合条件的角色。', { exact: true }).waitFor();
   await category.selectOption('__ungrouped__');
-  assert.equal(await config.locator('.amsg-overview-character').count(), 1);
+  assert.equal(await config.locator('[data-amsg-character-row]').count(), 1);
   await config.getByRole('button', { name: '配置 角色 300 的主动消息', exact: true }).waitFor();
   await search.fill('');
   await category.selectOption('empty');
-  assert.equal(await config.locator('.amsg-overview-character').count(), 0);
+  assert.equal(await config.locator('[data-amsg-character-row]').count(), 0);
   assert.equal(await pageNumber.count(), 0);
   await category.selectOption('all');
   await search.fill('林');
@@ -464,20 +474,20 @@ try {
   await page.goto(`${base}?new&platform=apk`);
   await page.getByRole('button', { name: /^主动消息 2.0/ }).click();
   await startGuide.click();
+  await walkToTokenStep();
   await config.locator('.amsg-deploy-form [data-api-secret]').click();
   await page.locator('dialog.api-secret-dialog input').fill('fixture-cf-token');
   await page.locator('dialog.api-secret-dialog').getByRole('button', { name: '应用' }).click();
   await config.getByRole('button', { name: '开始部署', exact: true }).click();
   await config.getByText('找到 1 个已有后台', { exact: true }).waitFor();
-  const discovery = config.locator('details').filter({ has: page.locator('summary', { hasText: '查找已有部署' }) });
-  assert.equal(await discovery.evaluate(element => element.open), true);
+  const discovery = config.locator('.amsg-discovery-page');
   await page.waitForFunction(() => document.activeElement?.classList.contains('amsg-discovery-actions'));
   const lookupPosition = await discovery.locator('.amsg-discovery-actions').boundingBox();
   assert.ok(lookupPosition.y > 100 && lookupPosition.y < 500);
   assert.equal(await discovery.getByRole('button', { name: '粘贴 Cloudflare API Token', exact: true }).count(), 0);
-  for (const label of ['用连接码接回', '从备份恢复', '重新部署，不接续旧数据']) {
-    assert.equal(await discovery.getByRole('button', { name: label, exact: true }).isEnabled(), true);
-  }
+  // 只凭 Token 拿不回原来的密钥，查到后只剩重新部署。
+  assert.equal(await discovery.getByRole('button', { name: '重新部署，不接续旧数据', exact: true }).isEnabled(), true);
+  for (const label of ['用连接码接回', '从备份恢复']) assert.equal(await discovery.getByRole('button', { name: label, exact: true }).count(), 0);
   await discovery.getByText('https://custom.example.test', { exact: true }).waitFor();
   assert.ok(cfCalls.every(call => call.method === 'GET'));
   assert.equal(cfCalls.filter(call => call.path.endsWith('/settings')).length, 1);
@@ -487,9 +497,6 @@ try {
   await sidebar.getByRole('tab', { name: '后台管理', exact: true }).click();
   assert.equal(cfCalls.filter(call => call.path.endsWith('/settings')).length, 1);
   await config.getByText('找到 1 个已有后台', { exact: true }).waitFor();
-  await config.getByRole('button', { name: '用连接码接回', exact: true }).click();
-  await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === '粘贴连接码');
-  await detail.getByRole('button', { name: '返回上一级', exact: true }).click();
   await config.getByRole('button', { name: '重新部署，不接续旧数据', exact: true }).click();
   await config.getByRole('button', { name: '确认重新部署', exact: true }).waitFor();
   assert.ok(cfCalls.every(call => call.method === 'GET'));
@@ -526,6 +533,7 @@ try {
   await page.goto(`${base}?full&new`);
   await page.getByRole('button', { name: /^主动消息 2.0/ }).click();
   await startGuide.click();
+  await walkToTokenStep();
   await config.locator('.amsg-deploy-form [data-api-secret]').click();
   await page.locator('dialog.api-secret-dialog input').fill('fixture-cf-token');
   await page.locator('dialog.api-secret-dialog').getByRole('button', { name: '应用' }).click();

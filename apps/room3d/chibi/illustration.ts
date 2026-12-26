@@ -18,9 +18,11 @@ const originals = new WeakMap<T.MeshStandardMaterial, {
 // 单元，脸上会出十字状的假阴影（贴图线稿被当成距离场）。每次重装递增代次，
 // 逼着走一次全新编译，uniform 重新接线。
 const installGenerations = new WeakMap<T.MeshStandardMaterial, number>();
-type RoomLightUniforms = {roomShadeTint:{value:T.Color};roomSunTint:{value:T.Color};roomBrightness:{value:number};roomSunContrast:{value:number};roomShadeSoftness?:{value:number}};
+type RoomLightUniforms = {roomShadeTint:{value:T.Color};roomSunTint:{value:T.Color};roomBrightness:{value:number};roomSunContrast:{value:number};roomShadeSoftness:{value:number};roomBounceUp:{value:T.Color};roomBounceDown:{value:T.Color}};
 const roomTints = new WeakMap<T.MeshStandardMaterial, {value:T.Color}>();
-const roomLights = new WeakMap<T.MeshStandardMaterial, {enabled:{value:number}; uniforms:RoomLightUniforms; cel:{value:number}}>();
+type RoomAccent = (shader:Parameters<T.Material['onBeforeCompile']>[0], face:boolean, hair:boolean)=>void;
+type RoomLighting = {enabled:{value:number}; uniforms:RoomLightUniforms; cel:{value:number}; accent?:RoomAccent};
+const roomLights = new WeakMap<T.MeshStandardMaterial, RoomLighting>();
 // 主光方向（视野空间，表面→光），脸部 SDF 阴影的横向扫动阈值用；由家园编辑器每帧刷新。
 export const characterLightDirection={value:new T.Vector3(0,0,1)};
 
@@ -48,7 +50,7 @@ function getCharacterRamp(){
  return characterRamp;
 }
 
-export function setCharacterRoomLighting(root:T.Object3D,uniforms:RoomLightUniforms,cel=false){
+export function setCharacterRoomLighting(root:T.Object3D,uniforms:RoomLightUniforms,cel=false,accent?:RoomAccent){
  root.traverse(object=>{
   if(!(object instanceof T.Mesh))return;
   object.receiveShadow=true;
@@ -56,8 +58,8 @@ export function setCharacterRoomLighting(root:T.Object3D,uniforms:RoomLightUnifo
    if(!(material instanceof T.MeshStandardMaterial))continue;
    const room=roomLights.get(material);if(!room)continue;
    const celValue=cel?1:0;
-   if(room.uniforms===uniforms){if(room.cel.value!==celValue)room.cel.value=celValue;continue;}
-   room.enabled.value=1;room.uniforms=uniforms;room.cel.value=celValue;material.needsUpdate=true;
+   if(room.uniforms===uniforms&&room.accent===accent){if(room.cel.value!==celValue)room.cel.value=celValue;continue;}
+   room.enabled.value=1;room.uniforms=uniforms;room.accent=accent;room.cel.value=celValue;material.needsUpdate=true;
   }
  });
 }
@@ -112,7 +114,7 @@ export function setCharacterIllustration(root:T.Object3D, enabled=true, style=ge
         // 绑定的 uniforms 接线（roomBrightness 等共享对象保持身份不变）；首次
         // 安装才新建。
         const roomTint=roomTints.get(material)??{value:new T.Color('#ffffff')};roomTints.set(material,roomTint);
-        const room=roomLights.get(material)??{enabled:{value:0},uniforms:{roomShadeTint:{value:new T.Color('#ffffff')},roomSunTint:{value:new T.Color('#ffffff')},roomBrightness:{value:1},roomSunContrast:{value:0},roomShadeSoftness:{value:0},roomBounceUp:{value:new T.Color('#ffffff')},roomBounceDown:{value:new T.Color('#ffffff')}},cel:{value:0}};roomLights.set(material,room);
+        const room:RoomLighting=roomLights.get(material)??{enabled:{value:0},uniforms:{roomShadeTint:{value:new T.Color('#ffffff')},roomSunTint:{value:new T.Color('#ffffff')},roomBrightness:{value:1},roomSunContrast:{value:0},roomShadeSoftness:{value:0},roomBounceUp:{value:new T.Color('#ffffff')},roomBounceDown:{value:new T.Color('#ffffff')}},cel:{value:0}};roomLights.set(material,room);
         const faceSdf = material.userData.faceSdf as T.Texture | undefined;
         const eyeMask = material.userData.eyeMask as T.Texture | undefined;
         // 色带行：脸/皮肤/头发/身体各占一行（采样 v 取行中心）。
@@ -283,8 +285,9 @@ export function setCharacterIllustration(root:T.Object3D, enabled=true, style=ge
             outgoingLight += (inkSkin*.14+vec3(.03))*texture2D(eyeMaskMap,vMapUv).a*characterCel*eyeGlowOn;` : ''}
             `,
           );
+          room.accent?.(shader,!!material.userData.illustrationFace,!!material.userData.illustrationHair||/hair/.test(object.name));
         };
-        material.customProgramCacheKey = () => cacheKey + '-character-illustration-v18-' + style + '-' + (material.userData.illustrationFace ? (material.userData.eyeMask ? (material.userData.faceSdf ? 'face-sdf-glow' : 'face-glow') : (material.userData.faceSdf ? 'face-sdf' : 'face')) : material.userData.illustrationSkin ? 'skin' : (material.userData.illustrationHair || /hair/.test(object.name)) ? 'hair' : 'body');
+        material.customProgramCacheKey = () => cacheKey + '-character-illustration-v18-' + style + '-' + (material.userData.illustrationFace ? (material.userData.eyeMask ? (material.userData.faceSdf ? 'face-sdf-glow' : 'face-glow') : (material.userData.faceSdf ? 'face-sdf' : 'face')) : material.userData.illustrationSkin ? 'skin' : (material.userData.illustrationHair || /hair/.test(object.name)) ? 'hair' : 'body') + (room.accent?'-accent':'');
       }
       material.userData.characterIllustration = enabled;
       material.needsUpdate = true;

@@ -1,4 +1,5 @@
-import {useEffect,useRef} from 'react';
+import {useContext,useEffect,useRef} from 'react';
+import {OSStatusContext} from '../../../context/osStatus';
 import {useOS} from '../../../context/OSContext';
 import {AppID} from '../../../types';
 import {readActivePets} from '../../../utils/desktopPet/petSubscription';
@@ -8,6 +9,7 @@ import {MODAL_OPEN_ATTR} from '../../../utils/modalOpenMarker';
 const send=(kind:string)=>window.parent.postMessage({kind},location.origin);
 export default function WindowsSession(){
     const os=useOS();
+    const status=useContext(OSStatusContext);
     const state=useRef(os);
     state.current=os;
     const last=useRef<Record<string,number>>();
@@ -18,8 +20,8 @@ export default function WindowsSession(){
         if(old && Object.entries(os.unreadMessages).some(([id,count])=>count>(old[id]??0)))send('inbox');
     },[os.isDataLoaded,os.unreadMessages]);
     const ready=()=>{
-        const {activeApp,isDataLoaded,isLocked,sysOperation,suspendedCall,suspendedDate}=state.current;
-        return isDataLoaded&&!isLocked&&activeApp===AppID.Launcher&&sysOperation.status==='idle'
+        const {activeApp,isDataLoaded,isLocked,suspendedCall,suspendedDate}=state.current;
+        return isDataLoaded&&!isLocked&&activeApp===AppID.Launcher&&status.get().sysOperation.status==='idle'
             &&!suspendedCall&&!suspendedDate&&!document.documentElement.hasAttribute(MODAL_OPEN_ATTR);
     };
     useEffect(()=>{

@@ -31,7 +31,7 @@ export const describePermission = (
       ? '已拒绝（要去系统设置 → 应用 → 通知里手动打开）'
       : '已拒绝（要去浏览器的站点设置里手动打开）';
   }
-  if (permission === 'default') return '还没决定';
+  if (permission === 'default') return '未授权';
   return '不可用';
 };
 

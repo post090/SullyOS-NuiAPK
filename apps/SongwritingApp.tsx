@@ -1334,7 +1334,10 @@ const SongwritingApp: React.FC = () => {
                 customAuthorCharIds: collaborator?.id ? [collaborator.id] : [],
                 localLyrics: buildMinimaxMusicLyrics(activeSong.lines),
             };
-            addLocalSong(localSong);
+            if (!await addLocalSong(localSong)) {
+                addToast('音频已保存在写歌本，专辑同步失败，请稍后重试。', 'error');
+                return;
+            }
 
             // ── 如果音乐 App 此刻正在播这首歌（重录前的旧版本），自动重播新版本 ──
             // playSong 的本地分支会从 IndexedDB 重读 blob → 用户立即听到新版本，
@@ -1600,7 +1603,10 @@ const SongwritingApp: React.FC = () => {
         });
         if (!confirmed) return;
         const localId = localSongIdFor(activeSong.id);
-        removeLocalSong(localId);
+        if (!await removeLocalSong(localId)) {
+            addToast('未能移出专辑，请稍后重试。', 'error');
+            return;
+        }
         setShowCoverConfirm(false);
         addToast('已从「一起写的歌」移除', 'info');
     };
@@ -1655,11 +1661,14 @@ const SongwritingApp: React.FC = () => {
             customAuthorCharIds: collaborator?.id ? [collaborator.id] : [],
             localLyrics: lyricsText,
         };
-        addLocalSong(localSong);
+        if (!await addLocalSong(localSong, true)) {
+            addToast('未能保存专辑和播放队列，请先备份后重试。', 'error');
+            return;
+        }
         trackEvent('把成品歌加进音乐 App 专辑');
         setShowCoverConfirm(false);
         addToast(`已加入「一起写的歌」专辑 ❤︎`, 'success');
-        playSong(localSong, { alsoSetQueue: true });
+        playSong(localSong, { alsoSetQueue: false });
         openApp(AppID.Music);
     };
 
@@ -2938,17 +2947,6 @@ const SongwritingApp: React.FC = () => {
 
                         {/* 按钮 */}
                         <div className="flex gap-2">
-                            <button
-                                onClick={() => setShowCoverConfirm(false)}
-                                className="flex-1 py-3 rounded-xl text-[11px] font-medium tracking-wider transition-all active:scale-[0.98]"
-                                style={{
-                                    background: 'rgba(255,255,255,0.7)',
-                                    color: MusicC.muted,
-                                    border: `1px solid ${MusicC.faint}50`,
-                                }}
-                            >
-                                取消
-                            </button>
                             {isLikedToMusic && (
                                 <button
                                     onClick={handleRemoveFromAlbum}
@@ -2987,20 +2985,9 @@ const SongwritingApp: React.FC = () => {
                     footer={
                         <>
                             <button
-                                onClick={() => setShowCustomPrompt(false)}
-                                className="flex-1 py-3 rounded-xl text-[12px] font-medium tracking-wider transition-all active:scale-[0.98]"
-                                style={{
-                                    background: 'rgba(255,255,255,0.7)',
-                                    color: MusicC.muted,
-                                    border: `1px solid ${MusicC.faint}50`,
-                                }}
-                            >
-                                取消
-                            </button>
-                            <button
                                 onClick={handleConfirmAndGenerate}
                                 disabled={cooldownSecsLeft > 0 || !promptDraft.trim()}
-                                className="flex-[2] py-3.5 rounded-xl text-[12px] font-bold tracking-[0.25em] transition-all active:scale-[0.98] disabled:opacity-50 relative overflow-hidden"
+                                className="w-full py-3.5 rounded-xl text-[12px] font-bold tracking-[0.25em] transition-all active:scale-[0.98] disabled:opacity-50 relative overflow-hidden"
                                 style={{
                                     background: cooldownSecsLeft > 0
                                         ? `linear-gradient(135deg, ${MusicC.faint}, ${MusicC.muted})`

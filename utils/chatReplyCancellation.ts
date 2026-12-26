@@ -50,8 +50,9 @@ export class ReplyRun {
     readonly signal = this.controller.signal;
     private savedIds = new Set<number>();
     private lifeCards = new Map<number, LifePosting>();
-    private savedAssistant = false;
-    get hasAssistantMessage(): boolean { return this.savedAssistant && !this.signal.aborted; }
+    private savedAssistantId?: number;
+    get lastAssistantId(): number | undefined { return this.signal.aborted ? undefined : this.savedAssistantId; }
+    get hasAssistantMessage(): boolean { return this.lastAssistantId !== undefined; }
     private stoppedDisplay?: Display;
     private settling?: Promise<void>;
     private completed = false;
@@ -111,7 +112,7 @@ export class ReplyRun {
         const delivery = args[1];
         if (typeof delivery === 'object' && 'life' in delivery) this.lifeCards.set(id, delivery);
         this.savedIds.add(id);
-        if (message.role === 'assistant' && message.charId === this.charId && !message.groupId) this.savedAssistant = true;
+        if (message.role === 'assistant' && message.charId === this.charId && !message.groupId) this.savedAssistantId = id;
         // A transaction can complete after stop was clicked. Never leave its unseen row behind.
         if (this.signal.aborted && !this.stoppedDisplay?.ids.has(id)) await this.discardUnseen([id]);
         this.check();

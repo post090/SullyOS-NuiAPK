@@ -10,13 +10,15 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 
 const TEST_USER_ID = '3f2b1c8a-9d4e-4a1b-8c2d-000000000009';
 
-// _encrypt 换成「原样返回明文」，测里才读得到两个信封里到底装了什么。
+// encryptPayload 换成「原样返回明文」，测里才读得到两个信封里到底装了什么。
 const { reiClient } = vi.hoisted(() => ({
   reiClient: {
     init: vi.fn().mockResolvedValue(undefined),
-    _encrypt: vi.fn(async (plaintext: string) => ({
-      iv: 'iv', authTag: 'tag', encryptedData: plaintext,
+    encryptPayload: vi.fn(async (payload: unknown) => ({
+      iv: 'iv', authTag: 'tag', encryptedData: JSON.stringify(payload),
     })),
+    getKnownServerFeatures: (): string[] | null => null,
+    setServerFeatures: () => {},
     putClientState: vi.fn(),
     getClientState: vi.fn(),
   },
@@ -559,6 +561,12 @@ describe('即时对话的图片按哈希外置', () => {
     expect(uploads.map((e) => e.key)).toEqual(keys);
     expect(uploads.every((e) => e.namespace === 'amsg:chat-blob')).toBe(true);
     expect(uploads[0].value).toBe(messages[0].content[1]!.image_url!.url);
+    // 图片的信封里不压（Worker 解压要花 CPU，省不下多少），其余信封照 SDK 自动判断。
+    const gzipOf = (match: (payload: any) => boolean) => reiClient.encryptPayload.mock.calls
+      .filter(([payload]) => match(payload)).map((call) => (call as unknown[])[1] as { gzip?: boolean });
+    const isBlob = (payload: any) => payload.entries?.[0]?.namespace === 'amsg:chat-blob';
+    expect(gzipOf(isBlob).every((options) => options?.gzip === false)).toBe(true);
+    expect(gzipOf((payload) => !isBlob(payload)).every((options) => options?.gzip !== false)).toBe(true);
   });
 
   it('被条件写跳过（云端已有同一份）算成功；被点名拒掉的把原因念出来', async () => {
@@ -875,9 +883,20 @@ describe('上云的这一轮也进「API 调用记录」', () => {
       if (existing) Object.assign(existing, entry);
       else logged.push(entry);
     });
-    vi.spyOn(DB, 'updateApiCallLog').mockImplementation(async update => {
-      const next = update(logged);
-      logged.splice(0, logged.length, ...next);
+    vi.spyOn(DB, 'confirmApiCallIds').mockImplementation(async ids => {
+      for (const [before, after] of ids) {
+        const i = logged.findIndex(e => e.id === before);
+        if (i === -1 || before === after) continue;
+        if (logged.some(e => e.id === after)) logged.splice(i, 1);
+        else logged[i].id = after;
+      }
+    });
+    vi.spyOn(DB, 'replaceApiCallRows').mockImplementation(async (id, build) => {
+      for (const row of build(logged.find(entry => entry.id === id))) {
+        const index = logged.findIndex(entry => entry.id === row.id);
+        if (index === -1) logged.push(row);
+        else logged[index] = row;
+      }
     });
     return logged;
   };

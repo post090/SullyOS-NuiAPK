@@ -149,8 +149,8 @@ export default function FirstUseGuide({ blocked = false }: { blocked?: boolean }
             {step === 6 && <p className="text-xs leading-relaxed mt-2">聊天「＋」→ 设置里的「一键存进记忆宫殿」等是进阶手动工具。全自动用户大部分时候不需要操作，只有明确知道用途和影响时才使用。</p>}
             <div className="flex items-center gap-3 mt-3 text-xs">
                 {step > 0 && <button onClick={() => setGuideStep(step === 3 && skippedVector ? 1 : step - 1)}>上一步</button>}
-                <button onClick={() => navigate(step)} className="text-primary">回到本步页面</button>
-                <button disabled={!ready} onClick={() => { if (step === 1) setVectorGuideSkipped(false); if (step === 6) { setGuideStep('done'); openApp(AppID.Launcher); } else setGuideStep(step + 1); }} className="ml-auto rounded-xl px-4 py-2 bg-primary text-white disabled:opacity-40">{step === 6 ? '完成引导' : '下一步'}</button>
+                <button onClick={() => navigate(step)} className="text-primary-text">回到本步页面</button>
+                <button disabled={!ready} onClick={() => { if (step === 1) setVectorGuideSkipped(false); if (step === 6) { setGuideStep('done'); openApp(AppID.Launcher); } else setGuideStep(step + 1); }} className="ml-auto rounded-xl px-4 py-2 bg-primary-fill text-on-primary disabled:opacity-40">{step === 6 ? '完成引导' : '下一步'}</button>
             </div>
             {!ready && <p className="mt-2 text-[11px] text-slate-500">{step <= 1 ? '请填写并保存完整配置后继续（保存不代表已验证连通性）。' : step === 2 ? '请开启 Sully 的两个记忆开关后继续。' : '按上面的说明点击页面入口，即可继续引导。'}</p>}
         </>}

@@ -10,8 +10,13 @@
 
 ## 启动
 
+在 `appEntry.tsx` 的数据库就绪检查内，先由 `prepareSpaceDocuments` 迁移仍在原生存储里的旧键，再尝试恢复缺失的用户目录。常规启动只载入共享文档与当前空间的文档。非默认用户另查默认用户三项授权选择，防止修改共享设置时覆盖旧选择。跨空间读取必须先按需准备对应空间，遍历设置用 `storageKeys` 一次取键。共享图片引用检查按每页 32 条扫描所有空间的文档，包括尚未打开的面具。
+
+各功能沿用用户空间视图同步读取。同一轮修改按键合并写入，批次写入失败会回退该批未被后续编辑覆盖的值。切换用户、备份、外发待写日记或确认作品已保存前必须等待 `flushLocalDocuments()`。跨页面通知只带变更的键，接收方从自己的库重新读取。
+
 | 做法 | 位置 | 边界 |
 |---|---|---|
+| 彼方活动室按主键读取当前空间的存档原串，供同步界面读取 | `initializeMarketStore`（`utils/vrWorld/marketStore.ts`） | 启动在镜像回填前完成迁移，不扫整张表。交易在读写事务里重读，跨页只广播变更通知。继承角色时按键取书库分类，不加载市场记录。 |
 | 启动只读桌面外观用到的资源：壁纸、锁屏壁纸、自定义字体、图标、小组件、外观预设、桌面装饰 | `DB.getStartupAssets`（`utils/db.ts`），调用点在 `context/OSContext.tsx` 的设置装载段 | assets 表里还有语音、语音合成缓存、歌曲缓存等大块数据。启动逻辑要读新的键时，先在 `getStartupAssets` 的键名或前缀清单里登记，否则读不到。`utils/db.startupAssets.test.ts` 钉住每一类都读得到、语音缓存读不出来 |
 | 自定义 App 的安装列表在第一次有人订阅时读一次，之后改动只改内存里的列表 | `utils/customApps/installed.ts`，桌面挂载时订阅 | `custom_apps` 一行带着整份代码（每个包最多 20 MB），IndexedDB 只能整行读，所以这一次读会把所有包的代码读进来，立刻映射成不带代码的摘要后放掉。包是用户一个个手动导入的，条数少。增删改写库后直接换掉列表里那一项，不整表重读；要代码时（运行、查看源码）按标识读一行 |
 | 记忆向量的开机扫描在完整扫完一轮后 7 天内不重复 | `MemoryVectorDB.scanAndMigrateLegacyIfNeeded`（`utils/memoryPalace/db.ts`） | 记录按用户空间各一份，存在 localStorage，属于设备状态不进备份。恢复或导入开始写库时调 `invalidateVectorCompactScan()`，所有空间的记录一并作废；扫描中途失败或撞上恢复不留记录。「优化资源存储」的手动扫描不看这条记录。不要把「本轮迁移了 0 条」当成「没有旧格式数据」去跳过更多 |
@@ -19,6 +24,8 @@
 桌面空闲预热会等到解锁、开机引导和版本公告关闭。Android 安装包及识别为 Android、HarmonyOS 或 OpenHarmony 的浏览器关闭空闲预取，图标收到点击后再加载，避免滑动翻页和长按整理时解析未打开的模块。其他网页继续按下即预取。
 
 解锁时有版本公告待显示，先展示壁纸和公告，关闭后再挂载桌面网格和小组件。直接去体验时照常打开目标 App。公告遮罩使用半透明纯色，桌宠介绍不叠加滤镜与入场动画。显示前将当前公告键写入本机的 `sullyos_notice_update_popup_progress_v1`，正常结束即清除。若下次启动队首仍与中断记录相同，清掉记录并跳过本轮公告，不写已读或点击统计。该记录由各用户空间共用，按 `isTaskTraceKey` 排除在备份和迁移之外。
+
+圣诞预热季公告与 12 月 24 至 25 日圣诞限定时光首登提醒均只挂载单页静态 SVG，入口只引用共用的本地日期判断，不扫描消息库，不装载钓鱼、合照、3D 场景或节日素材包。解锁和启动条件改变时重新判断待显示的公告，关闭无需等待插画。若公告脚本 4 秒仍未加载，跳过本轮并保留未读。已显示的公告不受此限。浏览器缺少模态框支持、打开报错、打开后仍不可见（`open` 为假）、原生意外关闭或公告渲染失败时，结束本轮公告并放行桌面，保留未读。
 
 开机动画退场期间，`PhoneShell` 的完成回调保持稳定，防止加载数据时重设计时器。只有锁屏时才读取陪伴相框设置。独立皮肤不挂载默认网格，静态预览和不提供自定义 App 的安装包也跳过网格的安装列表订阅。
 
@@ -34,7 +41,7 @@
 
 同一测试页在独立的 Android 16 模拟器里用系统 WebView 134 复测（x86_64、2 核、2304 MB、SwiftShader）。测试 APK 只加载本地测试页，两个版本各加载三次、每次三组。在没有并行回归测试的对照中，平均每次同步更新从 1.38 ms 降到 0.49 ms，九组 P95 范围分别为 3.6–8.2 ms 和 0.5–4.0 ms。每组 200 次更新触发的图标重渲染同样从 7200 次降到 0 次。这些数据不涵盖完整 Capacitor 壳、真实用户数据与实体 GPU 的开销。
 
-Android 的 `vite build --mode capacitor` 让 Rollup 按依赖拆分 `@phosphor-icons/react`，避免组件库名中的 react 把所有图标归进首屏。金丝雀同版对照中，入口静态依赖的 10 个 JS 文件合计从约 5.12 MB 降到 4.52 MB（未压缩，不含单独的 Tailwind 运行库）。部分 App 首次打开时会多读本地小文件。此处衡量的是启动加载量，安装包体积与真机耗时要分开测。网页和 iOS 继续沿用原有分包，测试见 `utils/androidIconChunks.test.ts`。
+网页、iOS 和 Android 构建都让 Rollup 按依赖拆分 `@phosphor-icons/react`，避免组件库名中的 react 把所有图标归进首屏；首屏用到的图标随首屏代码加载，其余图标在打开对应 App 时才下载、解析。Android 金丝雀同版对照中，入口静态依赖的 10 个 JS 文件合计从约 5.12 MB 降到 4.52 MB（未压缩，不含单独的 Tailwind 运行库）；网页正式构建的对照见 [静态资源缓存](./static-resource-cache.md#首屏依赖与部署兜底)。部分 App 首次打开时会多读几个小文件。此处衡量的是启动加载量，安装包体积与真机耗时要分开测。测试见 `utils/vendorChunks.test.ts`。
 
 真机验收时，在同版壳中分别装入基线和候选版前端资源，保持测试数据、机器、WebView 版本、刷新率和温度一致。使用隔离的测试数据和接近发布配置的构建，保留用户正式包及数据。分别测默认桌面、照片和模板组件较多的桌面，另做一次桌宠开关对照。
 
@@ -51,7 +58,15 @@ Android 的 `vite build --mode capacitor` 让 Rollup 按依赖拆分 `@phosphor-
 |---|---|---|
 | 定时留言一次读取找出到期角色与最近一次将到时间 | `DB.getScheduledDeliveryPlan`、`DB.deliverDueScheduledMessages`、`context/OSContext.tsx` | 新任务提交与回到前台会唤醒检查。空闲时原生端最多等 60 秒、网页端 5 秒，最近到期时刻更早就提前唤醒。仅对有到期记录且未被见面或通话暂缓的角色开写事务。消息回执索引只查主键，不加载历史正文。 |
 | 只需要一个角色的最新数据时用 `DB.getCharacter(id)` | `context/OSContext.tsx` 的三处事件回灌 | 角色对象内嵌全部记忆、手机状态等，整表读出再 `find` 的代价随角色数增长 |
+| 记一次 API 调用只读写这一行调用记录 | `DB.appendApiCallLog`，`utils/db.ts` | 过期和超 5000 条的在同一个写入事务里按 `usageDigest` 索引删。调用记录页的合计、桌面「API 用量」只读索引键，列表只读当前这一页 |
+| 定时消息轮询每 5 秒先用一次查询找出有到期消息的角色，没有就结束 | `DB.getCharIdsWithDueScheduledMessages`，轮询在 `context/OSContext.tsx` | 定时器只依赖「有没有角色」，角色列表每轮从 ref 现取；让 effect 依赖整个角色数组的话，任何角色字段更新都会重建定时器并立刻全查一遍。到期判断、压着不投的条件和投递顺序在逐角色那段里，没有变 |
+| 改桌面装饰时只读 `deco_` 前缀的键，图片没变的不重写 | `DB.getAssetsByPrefix`（`utils/db.ts`），调用点在 `context/OSContext.tsx` 的 `updateTheme` | 拖装饰滑杆时每帧都保存一次主题，assets 表里有语音、歌曲缓存等大块数据，整表读一次能到几百 MB。恢复备份时清理和重读图标、外观预设也按前缀读。`utils/osContextPersistence.test.ts` 钉住不整表读、不重写没变的图 |
+| 只需要一个角色的最新数据时用 `DB.getCharacter(id)` | `context/OSContext.tsx` 的三处事件回灌；主动消息运行时收云端消息、落情绪、记调用记录；记忆宫殿读水位档位、提取上下文和自动归档 | 角色对象内嵌全部记忆、手机状态等，整表读出再 `find` 的代价随角色数增长。主动消息补收积压时是每条消息各读一次。判断「一个角色都没有＝存储出问题」只数行数（`DB.countStoreRows`） |
+| 后台只改角色的一个字段时，读改写放在同一个事务里 | `DB.patchCharacterActiveMsgTasks`（认领、消账角色自排任务）、`DB.saveCharacterEmotion` | 先读再整份 `saveCharacter` 时，两步之间用户存下的记忆、设置会被旧快照盖掉。这条路不走家园记录投影，只能用于不涉及 `home3D` 的字段 |
+| 提示条、报错弹窗、系统操作进度和错误日志不放在 `useOS()` 里 | `context/osStatus.ts`，由 `OSProvider` 写，读的地方用 `useOSStatus(s => …)` 只挑用得到的一小块 | 每条 console.error、恢复备份的每步进度、每个提示条出现和消失都会改它们，放在主 context 里会让订阅 `useOS()` 的整棵树跟着重渲染。外壳的提示条单独成一个小组件订阅。`addToast`、`showError`、`dismissError`、`clearLogs` 引用不变。`utils/osStatusSplit.test.ts` 钉住弹提示、写日志时主 context 的订阅者不重渲染 |
 | 聊天页不订阅音乐上下文 | `hooks/useChatAI.ts` 在 `triggerAI` 入口读 `loadMusicPlaybackSnapshot()` | 播放进度每秒更新约 4 次，订阅整个上下文会让聊天页跟着重渲染。快照在发送那一刻读，读取时机不要前移：模型看到的歌要和那一刻展示的一致。音乐动作走 `loadMusicHooks()`，不依赖订阅 |
+| 播放进度单独订阅 | `context/MusicContext.tsx` 的 `useMusicProgress()` | 进度和当前歌词行不在 `useMusic()` 的值里，只关心「播的是哪首」的组件（彼方房间、写歌 App 等）不随进度重渲染。要显示进度条或高亮歌词的组件用 `useMusicProgress()`；`loadMusicPlaybackSnapshot()` 取快照那一刻按实时进度算出 `activeLyricIdx` 并定住，之后再读不会随进度变化 |
+| 通话每轮淘汰旧快照只取通话消息 | `utils/callSnapshotRetention.ts` 的 `loadCallMessages`，走 `[charId, metadata.source]` 索引 | 结果与读全部私聊（含已归档）再筛 `source === 'call'` 一致，有对照测试；老库缺索引时退回按角色扫描 |
 
 ## 聊天回复
 
@@ -65,6 +80,7 @@ Android 的 `vite build --mode capacitor` 让 Rollup 按依赖拆分 `@phosphor-
 |---|---|
 | 生成途中每落一条气泡，刷新界面只读界面画得出来的那一截（可见条数 + 16） | `readChatRefreshTail`。可见消息不够画满，或流式预览交接时读回来的那一截够不到本轮开头，就退回读 200 条。旧消息定位模式照旧读 200 条。要把读到的列表交给 `triggerAI` 的两处（`apps/Chat.tsx`）和记忆宫殿、主动消息运行时的读取没有改 |
 | 流式预览每 60ms 至多更新一次 | `createCoalescedRunner`。网络包到达时只记下最新全文；进入落库后处理前同步补算最后一次，尾巴不依赖定时器。用 `setTimeout` 而不是 `requestAnimationFrame`，页面在后台时后者不触发。用户点停止时保存的是已经上屏的内容。思考与正文的分流规则见 [`thinking-response.md`](./thinking-response.md)，合并只改节奏不改分流 |
+| 私聊消息列表不跟着流式预览重算 | 消息列表只依赖「有没有预览」和待交接的 id，不依赖预览气泡本身；预览每长一次，列表和按它算的日期分段不重算。交接时正式消息和待交接 id 同批更新，仍在同一帧换上。预览按角色各存一份，切到别的角色不显示后台那一轮的预览 |
 | 群聊流式预览同样每 60ms 至多更新一次 | 同上一行的 `createCoalescedRunner`。预览状态在群聊页上，已有消息的 `MessageItem` 靠 memo 不重画；导演模式每次对累计全文全量重扫 JSON（几十 KB 以内，线性），见 [`group-chat.md`](./group-chat.md#流式预览) |
 | 语音回填对每条消息在一次停留期间最多查一次库 | `pickVoiceHydrationTargets`。查过没有语音的消息记账，换角色清空。新语音和旧收藏迁移共用写接口 `saveMessageVoiceIfCurrent`，成功后均把那条消息从记账里拿掉；新语音同时直接更新界面；以后新增别的语音写入路径时要做同样的事，否则语音合成完了语音条不出现。群聊语音条（`hooks/useGroupVoice.ts`）用同一个筛选再只留带语音标签的消息，写入成功后同样从记账里拿掉，换群清空 |
 
@@ -114,8 +130,24 @@ Android 的 `vite build --mode capacitor` 让 Rollup 按依赖拆分 `@phosphor-
 
 内置和自定义样式有动画声明时启用 [装扮监听](../utils/chatDecorationViewport.ts)。在滚动定位读取布局之前登记本批新增消息，屏外动画首次接近再启动，离开后暂停，滚回时续播。保留气泡尺寸、阴影溢出和原选择器，跳过模块卡片及焦点内的控件。连续滚动期间，只临时暂停附近头像框、头像和气泡表面的 CSS 动效，最后一次滚动 150 毫秒后续播。单次跳转不触发暂停，静态主题不注册这组监听。回归时分别测有无桌宠、静态和带持续动画的主题，记录首次打开的读库数、滚动帧间隔、末条定位和离开后的临时地址数。
 
+## 彼方活动室
+
+彼方挂载期间只保留一份已解析的水域只读快照。读取时对照当前空间的存档原串，原串发生变化就重新校验并解析，离开彼方后释放。不要改动这份快照里的对象或数组。可编辑草稿、交易和备份继续各自独立读取。
+
+进入布告板、水域、仓库、扭蛋机或模块商店时，先向 IndexedDB 核对最新数据。只有到期、跨日、缺钱包、需要迁移收藏或补解锁等情况才进写事务。交易仍在事务内重读并结算。仓库按鱼获编号索引有效挂单，布告板只计算当前页签的列表，芯片史册在打开装载槽时才取收藏。
+
+用 `pnpm dev --host 127.0.0.1 --port 5177` 启动本地服务，再运行 `pnpm exec node scripts/test-sar-entry-performance.mjs`。脚本使用 Playwright 和 Edge，可用 `PLAYWRIGHT_MODULE` 指向本机 Playwright 入口，用 `PLAYWRIGHT_CHANNEL` 选择浏览器，用 `KANATA_QA_BASE` 指向其他本地服务。三个独立浏览器上下文各打开四轮，默认按 3 倍 CPU 降速，使用 1500 条鱼获、800 条挂单和 3000 条流水。原始记录在 `output/sar-entry.json`。首次和所有轮次的耗时分开看，帧间隔观察到界面出现后 160 毫秒。自动断言只检查功能和整档解析、序列化次数，耗时须在同一设备、相同负载下对照。
+
+一次本地对照使用 Edge 158、390 × 844 视口、约 1 MB 存档与应用自带的 Tailwind。固定布告板和水域，仅在测试服务中交替载入新旧芯片和仓库实现，每版 3 次首开、共 12 次进入。耗时单位为毫秒，首开有波动，不能据此推算真机帧率。
+
+| 界面 | 首开均值 | 全部进入均值 | 全部进入 P95 |
+| --- | ---: | ---: | ---: |
+| 芯片 | 148.7 → 87.0 | 60.8 → 41.7 | 294 → 95 |
+| 仓库 | 194.7 → 59.0 | 143.2 → 62.8 | 306 → 112 |
+
 ## 其它相关文档
 
+- 私聊流式预览与正式消息的交接（预览留到整轮后处理完成）：[`chat-stream-preview.md`](./chat-stream-preview.md)。
 - 3D 小屋退出时释放显卡上下文、省电档与「减少动态效果」下的静止停绘和唤醒点：[`room3d.md`](./room3d.md)。
 - 「减弱模糊」开关和全站毛玻璃的收敛方式：[`chat-decoration.md`](./chat-decoration.md)。
 - 孤儿图片回收接在「优化资源存储」里：一轮只复查一遍全库、只在没有别的标签页开着时进行、不清本轮合并出来的那批：[`user-spaces.md`](./user-spaces.md)。

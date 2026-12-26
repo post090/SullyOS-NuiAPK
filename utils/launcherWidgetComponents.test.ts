@@ -5,7 +5,6 @@
  * useOS 换成一个由测试控制的 React context，能在确认框等待期间换一份主题。
  */
 import React, { act } from 'react';
-import TemplateWidget from '../components/launcher/widgets/TemplateWidget';
 import { LauncherWidgetCssEditor } from '../components/launcher/WidgetCustomCss';
 import { CustomWidgetManager } from '../components/launcher/CustomWidgetManager';
 import { CalendarWidget } from '../components/launcher/builtin/CalendarWidget';
@@ -42,6 +41,13 @@ vi.mock('../components/os/TokenImg', () => ({
 }));
 
 const { OSTestContext } = await import('../context/OSContext') as unknown as { OSTestContext: React.Context<Record<string, unknown> | null> };
+// 被测组件放在顶层导入：在用例里动态导入时，加载组件的时间会算进 5 秒超时，并发跑全量时第一条用例容易超时。
+const { CustomWidgetManager } = await import('../components/launcher/CustomWidgetManager');
+const TemplateWidget = (await import('../components/launcher/widgets/TemplateWidget')).default;
+const { CalendarWidget } = await import('../components/launcher/builtin/CalendarWidget');
+const { decorImageWidget } = await import('../components/launcher/builtin/ImageWidgets');
+const { createPortal } = await import('react-dom');
+const { isEventFromPortal } = await import('../components/launcher/builtin/overlayHost');
 
 const TEMPLATE_A: LauncherCustomWidget = { ...SAMPLE_CUSTOM_WIDGET, id: 'tpl-a', name: '模板甲' };
 const TEMPLATE_B: LauncherCustomWidget = { ...SAMPLE_CUSTOM_WIDGET, id: 'tpl-b', name: '模板乙' };
@@ -223,8 +229,6 @@ describe('月历和装饰图只在用到的值变了时重画', () => {
 
 describe('portal 里的鼠标事件不驱动桌面翻页', () => {
     it('isEventFromPortal 按 DOM 判断：portal 里的事件为真，翻页容器里的为假', async () => {
-        const { createPortal } = await import('react-dom');
-        const { isEventFromPortal } = await import('../components/launcher/builtin/overlayHost');
         const overlay = document.createElement('div');
         document.body.appendChild(overlay);
         const seen: boolean[] = [];

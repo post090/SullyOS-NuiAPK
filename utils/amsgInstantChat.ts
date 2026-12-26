@@ -744,15 +744,7 @@ export const bindInstantChatReceipt = async (charId: string, uuid: string, clien
   const notices = discardInstantChatExpiredNotices(charId, prior.uuid);
   if (notices.length) stageInstantChatExpiredNotices(charId, uuid, notices);
   await flushCloudLogs(cloudApiCallLogId(prior.uuid), cloudEmotionApiCallLogId(prior.uuid));
-  await DB.updateApiCallLog(entries => {
-    for (const key of [cloudApiCallLogId, cloudEmotionApiCallLogId]) {
-      const old = entries.find(entry => entry.id === key(prior.uuid));
-      if (!old) continue;
-      if (entries.some(entry => entry.id === key(uuid))) entries = entries.filter(entry => entry !== old);
-      else old.id = key(uuid);
-    }
-    return entries;
-  });
+  await DB.confirmApiCallIds([cloudApiCallLogId, cloudEmotionApiCallLogId].map(key => [key(prior.uuid), key(uuid)]));
   return changed;
 };
 

@@ -7,6 +7,18 @@ async function seedLegacy(factory:IDBFactory,version:number,upstream=false){
  await new Promise<void>((resolve,reject)=>{
   const req=factory.open('AetherOS_Data',version);
   req.onupgradeneeded=()=>{
+   if(version===81) {
+    const log = req.result.createObjectStore('api_call_log',{keyPath:'id'});
+    const now = Date.now();
+    const row = {id:'kept',timestamp:now,totalTokens:7,ok:true};
+    if(upstream) {
+     log.createIndex('usageDigest','usageDigest');
+     log.put({...row,usageDigest:[now,0,0,0,7,0,0,0]});
+    } else {
+     log.put({id:'log',entries:[row,{...row,totalTokens:4},null,{id:'expired',timestamp:1},{...row,id:'one-shot-capture'}]});
+    }
+    log.put({id:'one-shot-capture',capture:{id:'retained'}});
+   }
    if(version>=79){
                 if(upstream) req.result.createObjectStore('custom_app_data',{keyPath:['appId','key']}).put({appId:'app',key:'k',value:'保留扩展数据'});
                 else req.result.createObjectStore('char_wallets',{keyPath:'charId'}).put({charId:'c',balance:75});
@@ -41,13 +53,22 @@ async function seedLegacy(factory:IDBFactory,version:number,upstream=false){
  });
 }
 
-it.each([...([72,73,74,75,77,78,79,80].map(version=>({version,upstream:false}))),{version:79,upstream:true},{version:80,upstream:true}])('upgrades v$version upstream=$upstream without losing records and installs both branches of message indexes',async ({version,upstream})=>{
+it.each([...([72,73,74,75,77,78,79,80,81].map(version=>({version,upstream:false}))),{version:79,upstream:true},{version:80,upstream:true},{version:81,upstream:true}])('upgrades v$version upstream=$upstream without losing records and installs both branches of message indexes',async ({version,upstream})=>{
  vi.resetModules();
  const factory=new IDBFactory();vi.stubGlobal('indexedDB',factory);
  await seedLegacy(factory,version,upstream);
  const {openDB,DB}=await import('./db');const db=await openDB();
  try {
-  expect(db.version).toBe(81);
+  expect(db.version).toBe(82);
+  if(version===81) {
+   expect(await DB.getApiCallLogSummary()).toMatchObject({count:1,totalTokens:7});
+   expect(await DB.getApiRequestCapture()).toEqual({id:'retained'});
+   await DB.appendApiCallLog({id:'pending',timestamp:Date.now(),pending:true});
+   await DB.appendApiCallLog({id:'mood',timestamp:Date.now(),pending:true});
+   await DB.confirmApiCallIds([['pending','kept'],['mood','confirmed']]);
+   expect((await DB.getApiCallLog()).map(row=>row.id).sort()).toEqual(['confirmed','kept']);
+   expect(await DB.getApiCallLogSummary()).toMatchObject({count:2,totalTokens:7});
+  }
   const read=(store:string,key:IDBValidKey)=>new Promise((resolve,reject)=>{
    const request=db.transaction(store).objectStore(store).get(key);
    request.onsuccess=()=>resolve(request.result);
@@ -130,7 +151,7 @@ it('rolls back an interrupted v72 home-index upgrade, preserves the archive and 
  expect(databaseOpenDiagnostic()).not.toContain('upgrade-committed');
  const retried=await openDB();
  try {
-  expect(retried.version).toBe(81);
+  expect(retried.version).toBe(82);
   expect((await DB.getAllCharacters())[0].name).toBe('旧角色');
   expect(await DB.getAsset('old-wallpaper')).toBe('原图片');
   expect((await DB.getMessagesByCharId('c',true)).map(row=>row.id)).toEqual([1,2]);

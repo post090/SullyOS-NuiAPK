@@ -29,6 +29,8 @@ export interface ShareOrDownloadBlobOptions {
     systemBackup?: boolean;
     /** 网页端明确显示为“下载”的入口跳过 Web Share；原生 App 仍使用系统分享。 */
     preferDownloadOnWeb?: boolean;
+    /** 调用方在自己的界面上提示失败：分享出错只记警告，不再进「查看报错」，免得同一次失败出现两处。 */
+    handlesFailure?: boolean;
 }
 
 const NATIVE_WRITE_CHUNK_SIZE = 3 * 1024 * 1024;
@@ -143,6 +145,7 @@ export async function fetchBlobForShare(sourceUrl: string, fallbackMimeType = 'a
  */
 export async function shareOrDownloadBlob(options: ShareOrDownloadBlobOptions): Promise<'shared' | 'downloaded' | 'cancelled'> {
     const { blob, fileName, shareTitle = fileName, nativeChunked = false, preferDownloadOnWeb = false } = options;
+    const reportFailure = options.handlesFailure ? console.warn : console.error;
     if (!(blob instanceof Blob) || blob.size === 0) throw new Error('文件为空，无法保存');
     if (options.card) {
         const { openShareCardDialog } = await import('../components/share/ShareCardDialog');
@@ -176,7 +179,7 @@ export async function shareOrDownloadBlob(options: ShareOrDownloadBlobOptions): 
             return 'shared';
         } catch (error: any) {
             if (isShareCancelled(error)) return 'cancelled';
-            console.error('Native Blob Share Error', error);
+            reportFailure('Native Blob Share Error', error);
             nativeFailure = error;
             if (nativeChunked) {
                 try { await Filesystem.deleteFile({ path: tempName, directory: Directory.Cache }); } catch { /* best effort */ }
@@ -195,10 +198,11 @@ export async function shareOrDownloadBlob(options: ShareOrDownloadBlobOptions): 
             return 'shared';
         }
     } catch (error: any) {
+        // Web Share 只在关掉面板时报 AbortError、选了目标才 resolve，取消分得清，系统备份也照实报取消。
         if (isShareCancelled(error)) return 'cancelled';
         const expectedPermissionFallback = error?.name === 'NotAllowedError'
             || /permission denied|not allowed|user activation/i.test(String(error?.message || error));
-        if (!expectedPermissionFallback) console.error('Web Blob Share Error', error);
+        if (!expectedPermissionFallback) reportFailure('Web Blob Share Error', error);
     }
 
     // 原生壳绝不能伪装成“浏览器已下载”：WebView 的 a.download 正是最常见的无反应来源。

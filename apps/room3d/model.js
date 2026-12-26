@@ -1,6 +1,7 @@
 import {createLocalId} from '../../utils/localId.js';
+import {activityTheme} from './activityThemes.js';
 import {normalizeRomanticPairs,normalizeUserRomanceDisabledIds} from './homeRomance';
-import {normalizePetLife} from './petState.js';
+import {migratePetColors,normalizePetLife} from './petState.js';
 import {furnitureGroup,dockCandidates,dockSlots,isDockChair,isDockTable} from './furnitureDock.js';
 import {validateFinishes} from './finishes.js';
 import {ROOM_HALF,ROOM_SIZE_VERSION,MAX_BUILDING_LENGTH,migrateRoomSize} from './dimensions.js';
@@ -31,8 +32,8 @@ export function validateHome(raw,catalog){
  for(const r of raw.rooms){
   if(typeof r.id!=='string'||ids.has(r.id)||typeof r.name!=='string'||r.name.length>40||![r.x,r.z,r.level].every(Number.isInteger)||Math.abs(r.x)>12||Math.abs(r.z)>12||r.level<0||r.level>5)throw Error('房间信息不正确');
   ids.add(r.id);const key=[r.x,r.z,r.level].join();if(cells.has(key))throw Error('房间位置重复');cells.add(key);
-  if(r.fixedPalette!=null&&r.fixedPalette!=='halloween')throw Error('房间主题配色不正确');
-  if(r.activityRoom!=null&&(r.activityRoom!=='halloween'||r.level!==0||raw.rooms.filter(v=>v.activityRoom===r.activityRoom).length!==1))throw Error('活动别馆信息不正确');
+  if(r.fixedPalette!=null&&!activityTheme(r.fixedPalette))throw Error('房间主题配色不正确');
+  if(r.activityRoom!=null&&(!activityTheme(r.activityRoom)||r.level!==0||raw.rooms.filter(v=>v.activityRoom===r.activityRoom).length!==1))throw Error('活动别馆信息不正确');
   if(!/^#[0-9a-f]{6}$/i.test(r.wall)||!Array.isArray(r.items)||r.items.length>100)throw Error('房间内容不正确');
   for(const part of ['trim','floor'])if(r[part]!=null&&!/^#[0-9a-f]{6}$/i.test(r[part]))throw Error('房屋颜色不正确');
   validateFinishes(r);
@@ -40,7 +41,11 @@ export function validateHome(raw,catalog){
    if(i.assetId==='wooden_window_left'&&assets.has('wooden_window')){i.assetId='wooden_window';i.rotation=(i.rotation+90)%360;}
    if(typeof i.id!=='string'||ids.has(i.id)||!assets.has(i.assetId)||i.assetId==='shell'||![i.x,i.y,i.z,i.rotation].every(Number.isFinite)||Math.abs(i.x)>8||Math.abs(i.z)>8||i.y<-.5||i.y>8||![0,90,180,270].includes(i.rotation)||typeof i.stored!=='boolean'||i.color!==null&&!/^#[0-9a-f]{6}$/i.test(i.color))throw Error('家具信息不正确');
    ids.add(i.id);
-   if(i.materialColors!=null){const allowed=new Set((catalog.find(a=>a.id===i.assetId)?.colorParts||[]).map(p=>p.material));if(typeof i.materialColors!=='object'||Array.isArray(i.materialColors)||Object.entries(i.materialColors).some(([name,color])=>!allowed.has(name)||typeof color!=='string'||!/^#[0-9a-f]{6}$/i.test(color)))throw Error('家具局部配色不正确');}
+   if(i.materialColors!=null){
+    const asset=catalog.find(a=>a.id===i.assetId),allowed=new Set((asset.colorParts||[]).map(p=>p.material));
+    if(asset.petSpecies)i.materialColors=migratePetColors(asset,i.materialColors);
+    if(typeof i.materialColors!=='object'||Array.isArray(i.materialColors)||Object.entries(i.materialColors).some(([name,color])=>!allowed.has(name)||typeof color!=='string'||!/^#[0-9a-f]{6}$/i.test(color)))throw Error('家具局部配色不正确');
+   }
    if(i.length!=null&&(!catalog.find(a=>a.id===i.assetId)?.building||!Number.isFinite(i.length)||i.length<.4||i.length>MAX_BUILDING_LENGTH))throw Error('墙段长度需要在 0.4 到 10 之间');
   }
  }

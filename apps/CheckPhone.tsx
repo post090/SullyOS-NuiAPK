@@ -5,7 +5,7 @@ import { useBackGuard } from '../hooks/useBackGuard';
 import { DB } from '../utils/db';
 import { CharacterProfile, PhoneEvidence, PhoneCustomApp, PhoneContact, PhoneSimLog, ConvTopic, AiSession, AiServiceKind, TavernCard, APIConfig, DialogueApiConfig } from '../types';
 import { ContextBuilder } from '../utils/context';
-import Modal from '../components/os/Modal';
+import Modal, { MODAL_DANGER_SOFT_BUTTON_CLASS } from '../components/os/Modal';
 import BackButton from '../components/os/BackButton';
 import { useConfirmDialog } from '../hooks/useConfirmDialog';
 import { useModalOpenMarker } from '../utils/modalOpenMarker';
@@ -23,7 +23,7 @@ import { createPersonaSimLog, getPersonaSimBeatIndex } from '../utils/personaSim
 import { getLastInnerState } from '../utils/emotionApply';
 import { buildTaskSupervisionContext } from '../utils/taskContextInjector';
 import { trackEvent } from '../utils/analytics';
-import { normalizePhoneEvidence, phoneFieldToText } from '../utils/phoneEvidence';
+import { normalizePhoneEvidence, PHONE_EVIDENCE_UNTITLED, phoneFieldToText } from '../utils/phoneEvidence';
 import { normalizePhoneAiSession } from '../utils/phoneTranscript';
 import { CharacterGroupFilterBar, filterCharactersByGroup, GROUP_FILTER_ALL } from '../components/character/CharacterGroupFilter';
 import { getCheckPhoneApi, getRawCheckPhoneApiSlot, resolveCheckPhoneApi, setCheckPhoneApi } from '../utils/checkPhoneApi';
@@ -920,7 +920,7 @@ ${realCharRule}
             if (Array.isArray(json)) {
                 for (const item of json) {
                     if (!item || typeof item !== 'object') continue;
-                    const recordTitle = phoneFieldToText(item.title, 'Unknown');
+                    const recordTitle = phoneFieldToText(item.title, PHONE_EVIDENCE_UNTITLED);
                     const recordDetail = phoneFieldToText(item.detail, '...');
                     const recordValue = phoneFieldToText(item.value);
 
@@ -4094,7 +4094,7 @@ ${olderText}
             {/* 话题盒记忆 · 编辑/删除（长按某条记忆打开） */}
             <Modal isOpen={!!topicEdit} title="聊天记忆" onClose={() => setTopicEdit(null)}
                 footer={topicEdit ? (
-                    <div className="flex gap-2">
+                    <div className="flex gap-2 w-full">
                         <button onClick={() => {
                             const { contactId, topicId } = topicEdit;
                             askConfirm({
@@ -4108,7 +4108,7 @@ ${olderText}
                                     addToast('已删除该条记忆', 'success');
                                 },
                             });
-                        }} className="px-4 py-3 bg-rose-500 text-white font-bold rounded-2xl">删除</button>
+                        }} className={`${MODAL_DANGER_SOFT_BUTTON_CLASS} flex-1`}>删除</button>
                         <button onClick={() => {
                             const { contactId, topicId, text } = topicEdit;
                             mutateContacts(cs => cs.map(c => c.id === contactId ? { ...c, topicBox: (c.topicBox || []).map(t => t.id === topicId ? { ...t, text: text.trim() } : t) } : c));

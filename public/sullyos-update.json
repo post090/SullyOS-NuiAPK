@@ -1,15 +1,14 @@
 {
   "schemaVersion": 1,
-  "versionCode": 30546,
-  "versionName": "3.5.46",
-  "apkUrl": "https://github.com/qegj567-cloud/SullyOS/releases/download/android-v3.5.46/SullyOS-Android-v3.5.46.apk",
-  "sha256": "b2c6c299c409ff3e3c8af756570c7f0f788217fdffda5b9f85299a67524f0e5c",
-  "sizeBytes": 119847906,
-  "publishedAt": "2026-12-19T19:02:02Z",
+  "versionCode": 30550,
+  "versionName": "3.5.50",
+  "apkUrl": "https://github.com/qegj567-cloud/SullyOS/releases/download/android-v3.5.50/SullyOS-Android-v3.5.50.apk",
+  "sha256": "d85609922d53dbaaaf60799bf158379b34f81adb0a8de892de527642e945011c",
+  "sizeBytes": 136090726,
+  "publishedAt": "2026-12-24T14:38:07Z",
   "releaseNotes": [
-    "造型室新增「添加素材」。可下载当前素体模板，按部位导入单张图片，也能一次添加整套发型或衣服。整套和单件都可试穿。",
-    "点「分享素材包」可发送单个 JSON 文件。收到文件后，点「导入素材包」即可使用。调整了内置款式和青竹羽织配色。",
-    "修复部分设备上聊天和白框预览里的麦克风图标过大。银晕的麦克风向表情靠近 4px，点击区域不变，单行和多行文字气泡间距统一。",
-    "金丝雀通道的「视频理解」跟随主题配色，API 调用记录较少时列表自动收紧，减少即时对话与后台同步的传输量。"
+    "特别时光《第五分钟》取消人为输出上限与单字段字数硬拒收，避免长段剧情被截断或拒收。",
+    "优化旧版圣诞活动与圣诞守夜体验：守夜对白输出上限提高到 4000、统一公共思考内容过滤规则，并在达到上限或失败时留下对应说明。",
+    "修复特别时光开着搜索键盘点角色时选错人的问题，以及存在多条未读公告时关闭首条后未能及时处理自定义 App 安装链接的问题。"
   ]
 }

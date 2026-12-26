@@ -10,6 +10,7 @@ import {
     readStorageOverview,
     requestPersistentStorage,
     formatBytes,
+    isUsageEstimateInflated,
     binaryKindOfMime,
     calibrateBreakdown,
     type DatabaseUsage,
@@ -307,6 +308,7 @@ describe('categoryOfDatabase', () => {
         expect(categoryOfDatabase(spaceDatabaseName('SullyOS_Collaboration', 'u_abc'))).toBe('collaboration');
         expect(categoryOfDatabase('SullyOS_Collaboration')).toBe('collaboration');
         expect(categoryOfDatabase('SullyOS_CharacterSafety')).toBe('characters');
+        expect(categoryOfDatabase('SullyOS_LocalDocuments')).toBe('localDocuments');
         expect(categoryOfDatabase(RESOURCE_PACK_DB)).toBe('roomPacks');
         const { LOCAL_MUSIC_DB } = await import('./localMusic');
         expect(categoryOfDatabase(LOCAL_MUSIC_DB)).toBe('music');
@@ -480,4 +482,13 @@ it('角色安全快照库计入角色资料，不落进其他应用', async () =
         const result = await computeStorageBreakdown();
         expect(result.categories.find(c => c.key === 'characters')?.bytes).toBeGreaterThan(0);
     } finally { await resetAllCharacterSafetySnapshots(); }
+});
+
+it('总量比明细多出 1 GB 以上才算估算虚高，读不到或没算明细时不提示', () => {
+    const GB = 1024 ** 3, detail = 220 * 1024 ** 2;
+    expect(isUsageEstimateInflated(65.48 * GB, detail)).toBe(true);
+    expect(isUsageEstimateInflated(detail + GB, detail)).toBe(false);
+    expect(isUsageEstimateInflated(detail, 2 * GB)).toBe(false);
+    expect(isUsageEstimateInflated(null, detail)).toBe(false);
+    expect(isUsageEstimateInflated(65 * GB, null)).toBe(false);
 });

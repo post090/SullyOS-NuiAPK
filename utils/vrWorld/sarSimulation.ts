@@ -1,6 +1,7 @@
 import type { APIConfig, CharacterProfile, GroupProfile, Message, RealtimeConfig, UserProfile } from '../../types';
 import { findSARPendingReply, isSARDeletedReply, replaceSARSimulationReply, resolveSARReplyRetry } from './sarSimulationEdits';
 import { DB } from '../db';
+import { flushLocalDocuments } from '../localDocuments';
 import { RoomPlateDB } from '../memoryPalace/db';
 import { formatRoomPlatesSection } from '../memoryPalace/roomPlates';
 import { safeFetchJson } from '../safeApi';
@@ -80,7 +81,7 @@ export type SARIdentityCard = {
     profile: SARIdentityProfile;
     /** v1 推演蓝图迁移而来，原始资料没有独立钢印/代价字段。 */
     legacy?: boolean;
-    /** Retryable deletion across localStorage (index) and IndexedDB (story text). */
+    /** Retryable deletion across the document index and the message store. */
     deletionPending?: boolean;
 };
 
@@ -352,9 +353,12 @@ export const deleteSARIdentityCard = async (cardId: string, storage: StorageLike
     const runs = current.runs.filter(run => run.cardId === cardId);
     if (runs.some(run => generatingRuns.has(run.id))) throw new Error('故事正在生成，请等回复结束后再删除');
     writeSARSimulationState({ ...current, cards: current.cards.map(card => card.id === cardId ? { ...card, deletionPending: true } : card) }, storage);
+    await flushLocalDocuments();
     for (const run of runs) await DB.clearMessages(getSARSimulationThreadId(run.id));
     const latest = readSARSimulationState(storage);
-    return writeSARSimulationState({ ...latest, cards: latest.cards.filter(card => card.id !== cardId), runs: latest.runs.filter(run => run.cardId !== cardId) }, storage);
+    const saved = writeSARSimulationState({ ...latest, cards: latest.cards.filter(card => card.id !== cardId), runs: latest.runs.filter(run => run.cardId !== cardId) }, storage);
+    await flushLocalDocuments();
+    return saved;
 };
 
 export const startSARSimulationRun = (cardId: string, storage: StorageLike | undefined = browserStorage()) => {
@@ -580,6 +584,7 @@ export const shareSARArchiveWithCharacter = async (input: {
         ...current,
         runs: current.runs.map(item => item.id === run.id ? updated : item),
     });
+    await flushLocalDocuments();
     return updated;
 };
 
@@ -899,7 +904,7 @@ export async function forgeSARIdentityCard(input: ForgeSARIdentityInput): Promis
         updatedAt: now,
         profile,
     };
-    try { saveSARIdentityCard(card); }
+    try { saveSARIdentityCard(card); await flushLocalDocuments(); }
     catch (cause) { throw new SARIdentitySaveError(card, cause); }
     return card;
 }
@@ -1043,6 +1048,7 @@ async function generateSARSimulationTurn(input: RunSARSimulationTurnInput) {
         throw error;
     }
     const updatedRun = completeSARSimulationTurn(run.id, run.interactionsUsed);
+    await flushLocalDocuments();
     return { reply, run: updatedRun, messages: await loadSARSimulationMessages(run.id) };
 }
 

@@ -4,7 +4,7 @@ import type { CharacterProfile } from '../../types';
 import type { ChatApiFailure } from '../../utils/dialogueApiStatus';
 import { describeDialogueApi } from '../../utils/characterApi';
 import { llmApiType } from '../../utils/llmEndpoint';
-import { syncAmsgLlmCredentials } from '../../utils/amsgStateSync';
+import { useCommitApiConfig } from '../../hooks/useCommitApiConfig';
 import DialogueApiEditorModal from '../settings/DialogueApiEditorModal';
 
 export default function ChatApiRecovery({ failure, character, busy, onRetry }: {
@@ -13,7 +13,8 @@ export default function ChatApiRecovery({ failure, character, busy, onRetry }: {
     busy: boolean;
     onRetry: () => void | Promise<void>;
 }) {
-    const { apiConfig, updateApiConfig, updateCharacter, addToast } = useOS();
+    const { apiConfig, updateCharacter, addToast } = useOS();
+    const commitApi = useCommitApiConfig();
     const [editing, setEditing] = useState(false);
     const roleApi = failure.scope !== 'override' && !!character.dialogueApi;
     const api = roleApi ? character.dialogueApi || apiConfig : apiConfig;
@@ -33,10 +34,7 @@ export default function ChatApiRecovery({ failure, character, busy, onRetry }: {
             description={roleApi ? `保存后用于${character.name}的回复。` : '保存到全局 API，跟随全局配置的角色都会使用这份配置。'}
             onClose={() => setEditing(false)} onSave={async next => {
                 if (roleApi) await updateCharacter(character.id, { dialogueApi: next });
-                else {
-                    updateApiConfig({ ...next, apiType: llmApiType(next) });
-                    syncAmsgLlmCredentials({ ...apiConfig, ...next, apiType: llmApiType(next) });
-                }
+                else commitApi({ ...next, apiType: llmApiType(next), presetId: next.presetId, presetFp: next.presetFp });
                 addToast('API 配置已保存，可以重试回复', 'success');
             }} />}
     </section>;

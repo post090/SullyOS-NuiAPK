@@ -103,7 +103,7 @@ export function defaultHairColor(body,id,color,edit={}){
 export function hairPieceColor(project,id,key){
   const edit=project.edits[id]?.[key];
   if(project.hairPieceColors && edit?.color)return edit.color;
-  if(isLegacyLook(project))return project.hairColor;
+  if(isLegacyLook(project,id.split('_')[0]))return project.hairColor;
   return defaultHairColor(project.figure?.body,id,project.hairColor,edit);
 }
 
@@ -124,6 +124,20 @@ function hairTone(shape,color,edit){
   // root fades towards the dye, never towards white like an exposed lock.
   if(edit.legacyLook && shape.shade)color=blendHair(color,0,shape.shade);
   const shade=edit.legacyLook?0:shape.shade ?? (isHairRoot(shape) ? .269 : 0);
+  if(/^#[\da-f]{6}$/i.test(edit.gradientColor)){
+    const start=shade?blendHair(color,0,shade):color;
+    const end=shade?blendHair(edit.gradientColor,0,shade):edit.gradientColor;
+    return amount=>{
+      // The legacy curve peaks at .13 * 4 when strength is 100%.
+      const t=Math.min(1,amount/.52);
+      if(!t)return start;
+      if(!start.startsWith('#'))return `color-mix(in srgb, ${start}, ${end} ${t*100}%)`;
+      return '#'+[1,3,5].map(i=>{
+        const a=parseInt(start.slice(i,i+2),16),b=parseInt(end.slice(i,i+2),16);
+        return Math.round(a+(b-a)*t).toString(16).padStart(2,'0');
+      }).join('');
+    };
+  }
   return amount=>shade ? blendHair(color,0,shade*(1-amount)) : amount ? blendHair(color,255,amount) : color;
 }
 export function hairFill(parent,id,shape,color,mode,edit={},category){
@@ -144,7 +158,7 @@ export function hairFill(parent,id,shape,color,mode,edit={},category){
   if(edit.texture || edit.highlight){
     // Uploaded overlays were painted against the original three-stop base.
     const reverse=mode==='lightTop';
-    const light=tone(.12),dark=blendHair(base,0,.08);
+    const light=tone(edit.gradientColor && edit.gradientColor!=='auto' ? .13*hairStrength(shape,edit) : .12),dark=blendHair(base,0,.08);
     const gradient=svg('linearGradient',{id,gradientUnits:'userSpaceOnUse',x1:0,x2:0,y1:shape.bounds[1],y2:shape.bounds[3]});
     gradient.append(svg('stop',{offset:'0%','stop-color':reverse?light:dark}),
       svg('stop',{offset:'50%','stop-color':base}),svg('stop',{offset:'100%','stop-color':reverse?dark:light}));
@@ -330,13 +344,13 @@ export function setHiddenFeatures(project,hidden){
 }
 
 // v18 revised the face. v19 changes hair proportions, bangs and capes.
-// Only the editor upgrades a working copy to the latest artwork.
+// Editing an old work pins the visible parts to their original revisions.
 const projectVersion=19;
 // Reserved IDs. Only these withdrawn slots may disappear on restore. Other
 // missing sources must still stop the import rather than lose a user's work.
 const withdrawnHair=new Set(['fronthair_18','back1_cap9']);
 export const usesPreviousHair=data=>data?.version<19;
-export const isLegacyLook=data=>data?.version<18;
+export const isLegacyLook=(data,slot)=>data?.version<18 || !!slot && data?.previousStyle?.version===17 && data.previousStyle.slots?.includes?.(slot);
 // Both the enabled and disabled states mark a work saved with the new
 // artwork. Absence is preserved across quick changes of clothes.
 export const usesPreviousFace=data=>isLegacyLook(data) || (data?.version===18 && typeof data.rearHairLight!=='boolean');
@@ -363,7 +377,7 @@ export function newProject() {
   }, edits:{} };
 }
 
-export function readProject(data, catalog, includeBodies=true, legacyLook=false) {
+export function readProject(data, catalog, includeBodies=true, legacyLook=false, includeImports=includeBodies) {
   // A text-only restore can leave the image fields awaiting a matching
   // media backup. Do not silently save over that version with empty art.
   const missingImage = Object.values(data?.artwork || {}).some(s=>s?.items?.some?.(item=>item?.png==='')) ||
@@ -372,6 +386,16 @@ export function readProject(data, catalog, includeBodies=true, legacyLook=false)
   if(missingImage)throw Object.assign(Error('缺少自制贴图，请先恢复对应的媒体备份。'),{code:'missing-artwork'});
   if (data?.format !== 'sully-vector-studio' || !Number.isInteger(data.version) || data.version<1 || data.version>projectVersion || !data.selected) throw Error('请选择造型室保存的作品');
   const project = newProject();
+  const previous=data.previousStyle;
+  if([17,18].includes(previous?.version) && Array.isArray(previous.slots)){
+    const slots=['fronthair','earhair','back1','back2','tuft','eyes','nose','mouth','skin'].filter(k=>previous.slots.includes(k));
+    if(slots.length)project.previousStyle={version:previous.version,previousFace:previous.version===17 || previous.previousFace===true,slots};
+  }
+  // The editable document owns one independent import, never a chain of
+  // snapshots. The lightweight pet/overlay reader only needs active parts.
+  if(includeImports && usesPreviousHair(data.legacyStyle)){
+    project.legacyStyle=readSavedProject(data.legacyStyle,catalog,false);
+  }
   project.eyesOverHair=(data.eyesOverHair ?? data.eyeOverlay)!==false;
   project.rearHairLight=data.rearHairLight!==false;
   project.hairBase=data.hairBase!==false;
@@ -408,6 +432,7 @@ export function readProject(data, catalog, includeBodies=true, legacyLook=false)
   project.figure=readFigure(data.earStyle && data.figure && !data.figure.ears?{...data.figure,ears:data.earStyle}:data.figure,{saved:true});
   if(typeof data.hairGradient==='string' && Object.hasOwn(hairGradients,data.hairGradient))project.hairGradient=data.hairGradient;
   if(Number.isFinite(data.hairGradientStrength))project.hairGradientStrength=strengthPercent(data.hairGradientStrength);
+  if(typeof data.hairGradientColor==='string' && /^#[\da-f]{6}$/i.test(data.hairGradientColor))project.hairGradientColor=data.hairGradientColor.toLowerCase();
   for (const cat of Object.keys(categories)) {
     if(cat==='clothes')continue;
     if(!project.groupOutlines.hair && isHair(cat) && data.hairOutlines?.[cat]===true)project.hairOutlines[cat]=true;
@@ -459,6 +484,7 @@ export function readProject(data, catalog, includeBodies=true, legacyLook=false)
       }
       if(hair && key!==hairGroup && typeof saved.gradient==='string' && Object.hasOwn(hairGradients,saved.gradient))edit.gradient=saved.gradient;
       if(hair && key!==hairGroup && Number.isFinite(saved.gradientStrength))edit.gradientStrength=strengthPercent(saved.gradientStrength);
+      if(hair && key!==hairGroup && typeof saved.gradientColor==='string' && (saved.gradientColor==='auto' || /^#[\da-f]{6}$/i.test(saved.gradientColor)))edit.gradientColor=saved.gradientColor.toLowerCase();
       if(hair && key!==hairGroup)for(const field of ['textureFlow','textureTint'])if(typeof saved[field]==='boolean')edit[field]=saved[field];
       if(hair && Array.isArray(saved.textureBounds) && saved.textureBounds.length===4 && saved.textureBounds.every(v=>Number.isFinite(v) && Math.abs(v)<=10000) && saved.textureBounds[2]>saved.textureBounds[0] && saved.textureBounds[3]>saved.textureBounds[1])edit.textureBounds=[...saved.textureBounds];
       for (const [field, [, min, max]] of Object.entries(controls)) {
@@ -472,6 +498,7 @@ export function readProject(data, catalog, includeBodies=true, legacyLook=false)
       else if (typeof source === 'string' && source.split('_')[0] === id.split('_')[0] && Object.hasOwn(catalog, source) && catalog[source].some(p => p.key === key)) edit.source = source;
       if(hair && key!==hairGroup && validFrame(saved.mirrorFrame))edit.mirrorFrame=saved.mirrorFrame.slice();
       if(id.startsWith('eyes_') && /-(upper|lower)$/.test(key) && saved.followHair===true)edit.followHair=true;
+      if(id==='eyes_sully' && key.endsWith('-white') && saved.softThroughHair===true)edit.softThroughHair=true;
       if(typeof saved.flipX==='boolean')edit.flipX=saved.flipX;
       if (typeof saved.visible === 'boolean') edit.visible = saved.visible;
       if (id.startsWith('eyes_') && ['left','right'].includes(key) && /^eyes_(?:0[1-7]|sully)$/.test(saved.frame) && catalog[saved.frame]) edit.frame=saved.frame;
@@ -547,7 +574,7 @@ export function readProject(data, catalog, includeBodies=true, legacyLook=false)
       // after a resize. Keep it available explicitly, never apply it on resize.
       if(body===active && !data.bodySlots?.[body])continue;
       if(data.bodySlots?.[body]){
-        const draft=readProject(data.bodySlots[body],catalog,false);
+        const draft=readProject(data.bodySlots[body],catalog,false,isLegacyLook(data.bodySlots[body]),true);
         draft.figure={...(draft.figure || {symmetry:true,clothes:{},edits:{}}),body};
         slots[body]=data.bodySlots[body].wardrobeOnly===true
           ?{format:draft.format,version:draft.version,selected:draft.selected,edits:{},wardrobeOnly:true,figure:draft.figure}

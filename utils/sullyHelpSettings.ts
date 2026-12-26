@@ -1,6 +1,7 @@
 import { DB } from './db';
 import {activePlan, accessFor} from './jobPlans';
 import {loadJhSettings} from './jobHuntSettings';
+import { readStoryTheaterUsage } from './storyTheaterUsage';
 import { hiddenFeatureNames, supportsHairBase } from './desktopPet/faceVisibility';
 import { Capacitor } from '@capacitor/core';
 import { companionSpeechProvider } from './companion/setup';
@@ -119,12 +120,15 @@ export async function readHelpDeskSettings(os: SettingsSource, char?: CharacterP
     const pet = char?.chibiStudio?.vectorPet?.project;
     const legacyPet = typeof pet?.version === 'number' && pet.version < 18;
     const input = loadChatInputPreferences();
-    const lifeSettings = await DB.getLifeRecordSettings().catch(() => undefined);
     const supplies = char ? await DB.getHomeProfile(char.id)
         .then(home=>home ? !!home.autoSupplySince : '未建住所', ()=>'读取失败') : undefined;
     const job = char?.jobHuntEnabled
         ? await DB.getJobPlans().then(plans=>accessFor(activePlan(plans),char.id,true,loadJhSettings()),()=>null)
         : undefined;
+    const [lifeSettings, storyUsage] = await Promise.all([
+        DB.getLifeRecordSettings().catch(() => undefined),
+        readStoryTheaterUsage().catch(() => undefined),
+    ]);
     const globalPush = await ActiveMsgStore.getGlobalConfig().catch(() => null);
     const chatApi = resolveDialogueApi(apiConfig, char);
     const profile = videoProfile(apiConfig, selectedVideoProvider(apiConfig));
@@ -149,6 +153,7 @@ export async function readHelpDeskSettings(os: SettingsSource, char?: CharacterP
             固定运动项目数: lifeSettings?.exercisePlans?.length || 0, 每周运动目标次数: lifeSettings?.exerciseWeeklyGoal || 0,
         },
         悬浮球设置入口: readFloatingSettingsUsage(),
+        虚构剧场: storyUsage ? { 当前空间剧情线数: storyUsage.lines, 其中分支数: storyUsage.branches, 开启归档前确认的线数: storyUsage.reviewEnabled } : '未能读取',
         悬浮球样式: readBallAppearanceUsage(),
         API预设: { 数量: readStoredPresets().length, 主对话使用预设: inspectSlotPresetBinding(apiConfig).status === 'bound', 首次配置入口: '设置 → API → 新建预设 → 创建并选用' },
         主对话: { ...endpointFields(effectiveMain), 接口: llmApiType(effectiveMain), 流式: !!effectiveMain.stream, 输出上限: dialogueMaxTokens(effectiveMain) },
@@ -207,6 +212,11 @@ export async function readHelpDeskSettings(os: SettingsSource, char?: CharacterP
         自定义App: customAppSummary(),
         主动消息全局: globalPush ? {
             总开关: isAmsg2GloballyEnabled(globalPush), Worker地址已填: !!globalPush.workerUrl?.trim(),
+            // 设置 → 大陆连接优化。只说各项开没开、令牌填没填，不带令牌本身。
+            大陆连接优化: {
+                主动消息: !!globalPush.useRelay, 点单: !!globalPush.relayFeatures?.ordering, 小红书: !!globalPush.relayFeatures?.xhs,
+                网易云: !!globalPush.relayFeatures?.music, 搜索与笔记: !!globalPush.relayFeatures?.search, 令牌已填: !!globalPush.relayToken?.trim(),
+            },
             // 「功能总览 → 云端生成」里的开关；私聊那一行就是全局即时对话开关。
             云端生成: {
                 私聊: isInstantChatSwitchedOn(globalPush),

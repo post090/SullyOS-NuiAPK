@@ -623,6 +623,10 @@ export interface ActiveMsg2GlobalConfig {
   useRelay?: boolean;
   /** 中转令牌，在 SullyOS 的 Discord 群里用 /中转令牌 领取。绑着 Discord 账号，只存在本机，不随默认备份导出 */
   relayToken?: string;
+  /** 哪些经官方主代理的功能也走中转，缺省都不走。路由表见 utils/proxyRelay.ts */
+  relayFeatures?: Partial<Record<import('./utils/amsgRelay').RelayProxyFeature, boolean>>;
+  /** 读过哪一版中转数据提醒。没有这一项的人（包括以前只为 2.0 开过中转的）再打开任何一项前要先确认一次 */
+  relayConsentVersion?: number;
   /**
    * Worker 上 AMSG_MASTER_KEY 的本机副本（worker 侧用它加密任务内容）。
    * 一键部署自动存；手动部署的用户在「后台连接」的「主密钥」一栏自己填，不填也能连接。
@@ -702,6 +706,12 @@ export interface ActiveMsg2GlobalConfig {
    * undefined / false 都按「不达标」处理：老 Worker 收到 null 会逐条拒掉。握手时会探一次。
    */
   clientStateDeleteSupported?: boolean;
+  /**
+   * 上一次问到的 GET /capabilities 特性位，连同问的是哪台 Worker（换了地址就不算数）。
+   * 建连接时交给 amsg-client，冷启动第一个请求就知道能不能压缩、能不能只传内容哈希；
+   * 每次握手都会重新问一遍。只记问到的答案，没问到不动它。备份还原时不抄回来。
+   */
+  workerFeatures?: { url: string; features: string[] };
   /**
    * 旁路存储的存量空壳已经扫过一遍的角色 id（见 activeMsgClient 的存量空壳清理）。
    * 每个角色只扫一次：扫完记进来，之后的同步不再为它多读一次云端。
@@ -1780,12 +1790,17 @@ export interface VRCardMeta {
     novelTitle?: string;
     /** 本次读到的段落范围 [from, to)（仅 library） */
     segRange?: [number, number];
+    /** Current reading window only; old cards may not carry a total or synopsis. */
+    readingTotalSegments?: number;
+    readingSummary?: string;
+    /** 模型未返回梗概时仅展示本次阅读片段的开头。 */
+    readingExcerpt?: string;
     /** 本次写下的批注 id 列表（与 vr_annotations 双向联动删除/改摘要） */
     annotationIds?: string[];
     /** 本次写下的批注摘要（保留正文，原文省略） */
     annotationExcerpts?: string[];
     /** 带段落锚点的批注引用（用于从动态点回原文跳转） */
-    annotationRefs?: { id?: string; segIdx: number; text: string }[];
+    annotationRefs?: { id?: string; segIdx: number; text: string; sourceQuote?: string; segmentExcerpt?: string }[];
     // --- 听歌房专用 ---
     /** 本次评/听的当前歌（名 - 歌手） */
     songLabel?: string;
@@ -2652,7 +2667,27 @@ export interface SuspendedDate {
 /** 独立剧场达到水位后，旧正文的归档去向。切换策略只影响之后的新归档。 */
 export type StoryTheaterArchiveStrategy = 'summary' | 'vector';
 
+export interface StoryArchiveReviewItem {
+    id: string;
+    content: string;
+    /** Narrative time, e.g. "登基前三日". Never parsed as a device timestamp. */
+    storyDate: string;
+}
+
+export interface StoryArchiveReviewDraft {
+    id: string;
+    revision: number;
+    strategy: StoryTheaterArchiveStrategy;
+    items: StoryArchiveReviewItem[];
+    fromMessageId: number;
+    toMessageId: number;
+    messageCount: number;
+    sourceDigest: string;
+}
+
 export interface StoryTheaterArchive {
+    /** 本次提取的原始节点。供分叉时区分共有前情和分叉后的独立向量。 */
+    memoryNodeIds?: string[];
     id: string;
     strategy: StoryTheaterArchiveStrategy;
     fromMessageId: number;
@@ -2660,6 +2695,9 @@ export interface StoryTheaterArchive {
     messageCount: number;
     /** summary 策略的事件盒正文；vector 策略留空，由独立 charId 分区召回。 */
     summary?: string;
+    /** Text-box events in narrative order. Vector events resolve from memoryNodeIds so edits/deletions stay effective. */
+    reviewItems?: (StoryArchiveReviewItem & { memoryConversions?: StoryTheaterArchive['memoryConversions'] })[];
+    reviewedVector?: boolean;
     createdAt: number;
     /** 用户主动转为角色记忆的回执；与聊天高水位无关，随整机备份保留。 */
     memoryConversions?: Record<string, {
@@ -2694,6 +2732,16 @@ export interface StoryTheaterMask {
  * 消息正文复用 messages 表，charId 使用 `story-theater:${id}` 独立线程；仅显式开启时镜像到角色记忆流。
  */
 export interface StoryTheaterEntry {
+    /** 分叉时留一份独立的原文和已归档前情。旧剧情与家族主线没有此字段。 */
+    branch?: {
+        rootId: string;
+        parentId: string;
+        name: string;
+        forkFloor: number;
+        storyDate?: string;
+        /** 先前在第 0 层分叉的剧情时间。再从继承前情的开头分叉时使用。 */
+        openingDate?: string;
+    };
     id: string;
     title: string;
     premise: string;
@@ -2715,6 +2763,8 @@ export interface StoryTheaterEntry {
     /** 归档时至少留在会话里的最近楼层数；旧数据默认 5。 */
     archiveKeepRecent?: number;
     archiveMode?: 'auto' | 'manual';
+    archiveReviewEnabled?: boolean;
+    pendingArchiveReview?: StoryArchiveReviewDraft;
     archiveStrategy: StoryTheaterArchiveStrategy;
     archives: StoryTheaterArchive[];
     /** 从演员挂载世界书去重得到；只影响本剧情，不改外部挂载。 */
@@ -4571,7 +4621,7 @@ export interface HandbookPage {
     content: string;          // 主体文本(也是编辑/兜底渲染用)
     /**
      * 碎片化展示:LLM 生成时若返回 JSON 数组(社媒碎碎念体),解析出来存这里。
-     * 前端有 fragments 走 FragmentCollage 拼贴渲染,无则走 content 段落渲染。
+     * 前端有 fragments 走碎片卡片渲染,无则走 content 段落渲染。
      * user 编辑后会清空 fragments,回退到 content 段落形态。
      */
     fragments?: HandbookFragment[];
@@ -5484,6 +5534,7 @@ export interface FullBackupData {
     roomPlates?: any[];      // 房间门牌（情景→语义固化层）
     digestReports?: any[];   // 消化日志（每角色最近 30 条）
     memoryPalaceHighWaterMarks?: Record<string, number>; // charId → lastProcessedMsgId
+    localDocuments?: Record<string, unknown>; // 个人音乐、聊天草稿和待写日记，按明确的键名恢复
     memoryPalaceProgress?: Record<string, string>; // 每角色的消化进度和最近召回回执
     memoryPalaceFlags?: Record<string, string>; // mp_personality_tried_* / mp_first_archive_notice_* 等 UI 标记
     cloudBackupConfig?: CloudBackupConfig;

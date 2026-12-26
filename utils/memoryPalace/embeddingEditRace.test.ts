@@ -54,7 +54,7 @@ describe('编辑等待向量时的并发写入', () => {
             }
         });
         await expect(updateStoredMemoryNode(node.id, { content: '我的正文', tags: ['我的标签'] }, config, remoteConfig))
-            .rejects.toThrow('已变化');
+            .rejects.toThrow(action === '删除' ? '不存在' : '已变化');
         expect(request).toHaveBeenCalledOnce();
         expect(publish).not.toHaveBeenCalled();
         expect(await MemoryNodeDB.getById(node.id)).toEqual(action === '删除' ? undefined : latest);

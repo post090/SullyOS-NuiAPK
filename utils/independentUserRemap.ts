@@ -10,20 +10,25 @@ import { RECALL_RECEIPT_PREFIX } from './memoryPalace/recallReceipts';
 import { PET_STATE_KEY } from './desktopPet/petRecord';
 import { isSelfPet } from './desktopPet/self';
 import type { PetState } from './desktopPet/state';
+import { MARKET_RECORD_ID } from './vrWorld/marketStore';
+import { isDisposableLocalKey, parseLegacyCreatorDraftKey } from './localDocumentKeys';
+import { isChatDraft } from './localDocumentBackup';
 
 // 「迁入为新用户」改编号规则的唯一一份。整份数据一次改完的 remapIndependentUser（independentUserImport.ts）也调用这里。
 export const newImportedBlobId = () => `b_${Date.now().toString(36)}_${createLocalId().replace(/-/g, '')}`;
 
 /** Connections and pending deliveries belong to the original installation, not the copied history. */
 export const canMigrateLocalKey = (key: string) => key !== VOYAGE_PAIRING_KEY && key !== VOYAGE_PHOTO_RETRY_KEY && !isSharedSpaceKey(key) && !isCanaryDeviceStorageKey(key)
+    && !isDisposableLocalKey(key) && !parseLegacyCreatorDraftKey(key)
     && !key.startsWith('chat_recovery_')
     && key !== NAV_APPEARANCE_KEY
     && !/location|geolocation|latitude|longitude|privacy|user_spaces_catalog|import.*progress|^sully_(?:user_spaces|active_user_space|space_)|amsg|active.?msg|push_|notification_target|pending.*(?:job|result)/i.test(key);
 
 const referenceField = (key: string) => /(?:Ids?|_ids?)$/.test(key)
-    || ['id', 'key', 'sender', 'author', 'owner', 'speaker', 'target', 'from', 'to', 'members', 'participants', 'romanticPairs', 'relatedTo', 'bubbleStyle', 'recordedBy'].includes(key);
+    || ['id', 'key', 'sender', 'author', 'owner', 'speaker', 'target', 'from', 'to', 'members', 'participants', 'deliveredTo', 'romanticPairs', 'relatedTo', 'bubbleStyle', 'recordedBy'].includes(key);
 const opaque = (value: unknown) => value instanceof Blob || value instanceof Date || value instanceof ArrayBuffer || ArrayBuffer.isView(value);
-const proseFields = new Set(['name', 'title', 'description', 'systemPrompt', 'prompt', 'instructions', 'text', 'content', 'summary', 'capsuleNote', 'witnessNote', 'body', 'reason', 'thought']);
+const proseFields = new Set(['name', 'title', 'description', 'systemPrompt', 'prompt', 'instructions', 'text', 'content', 'summary', 'capsuleNote', 'witnessNote', 'body', 'reason', 'thought', 'storyDate', 'openingDate', 'theaterStoryDate', 'theaterFollowingAnchor',
+    'novelTitle', 'readingSummary', 'readingExcerpt', 'segmentExcerpt', 'sourceQuote', 'annotationExcerpts']);
 const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 export type IndependentUserRemap = ReturnType<typeof createIndependentUserRemap>;
@@ -37,6 +42,7 @@ export type IndependentUserRemap = ReturnType<typeof createIndependentUserRemap>
 export function createIndependentUserRemap(blobIds: Map<string, string>) {
     const sourceChars = new Set<string>(), sourceMemories = new Set<string>();
     const ids = new Map<string, string>(), charIds = new Map<string, string>();
+    const storyIds = new Map<string, string>();
     let pattern: RegExp | null = null;
 
     const remapKey = (key: string) => {
@@ -73,6 +79,7 @@ export function createIndependentUserRemap(blobIds: Map<string, string>) {
     const walk = (value: any, key = ''): any => {
         if (typeof value === 'string') {
             if (proseFields.has(key)) return value;
+            if (key === 'theaterId' && storyIds.has(value)) return storyIds.get(value);
             if (/^\s*[\[{]/.test(value)) {
                 let parsed: any;
                 try { parsed = JSON.parse(value); } catch { /* Not serialized data. */ }
@@ -101,7 +108,8 @@ export function createIndependentUserRemap(blobIds: Map<string, string>) {
                 continue;
             }
             // Image messages and structured cards carry references in content; ordinary prose does not.
-            const dataContent = field === 'content' && value.type && !['text', 'system', 'voice'].includes(value.type);
+            const isLibraryCard = value.type === 'vr_card' && value.metadata?.room === 'library';
+            const dataContent = field === 'content' && value.type && !isLibraryCard && !['text', 'system', 'voice'].includes(value.type);
             const creatorSelection = ['selected', 'itemColor', 'flipped', 'activeItemFocus'].includes(key);
             const receiptIds = field === 'ids' && key.startsWith(RECALL_RECEIPT_PREFIX);
             result[remapKey(field)] = walk(item, dataContent ? 'data' : creatorSelection || receiptIds ? 'id' : field);
@@ -117,7 +125,7 @@ export function createIndependentUserRemap(blobIds: Map<string, string>) {
     };
     const cleanLocal = (values: Record<string, any>) => Object.fromEntries(Object.entries(values)
         .filter(([key]) => canMigrateLocalKey(key))
-        .map(([key, value]) => [remapKey(key), walk(value, key)]));
+        .map(([key, value]) => [remapKey(key), isChatDraft(key) ? value : walk(value, key)]));
 
     return {
         noteCharacter(id: unknown) {
@@ -128,13 +136,26 @@ export function createIndependentUserRemap(blobIds: Map<string, string>) {
             const id = row?.memoryId || row?.id;
             if (typeof id === 'string') sourceMemories.add(id);
         },
+        noteStory(row: any) {
+            // Parent or root can have been deleted while their independent children survive.
+            for (const id of [row?.id, row?.branch?.rootId, row?.branch?.parentId]) {
+                if (typeof id === 'string' && id && !storyIds.has(id)) storyIds.set(id, createLocalId());
+            }
+        },
         /** 扫描结束后调用一次。角色先分配，记忆编号和角色编号相同时沿用角色的新编号。 */
         finish() {
             for (const id of sourceChars) { const next = createLocalId(); ids.set(id, next); charIds.set(id, next); }
             // Vector storage also exists remotely: reusing a memory ID can overwrite another user's vector.
             for (const id of sourceMemories) if (!ids.has(id)) ids.set(id, createLocalId());
-            // Composite keys contain character IDs. Keep the (potentially huge) memory map out of the regex.
-            pattern = charIds.size ? new RegExp(`(^|[_:/#-])(${[...charIds.keys()].sort((a, b) => b.length - a.length).map(escape).join('|')})(?=$|[_:/#-])`, 'g') : null;
+            // A copied story needs its own remote vector partition as well as fresh memory IDs.
+            const composite = [...charIds.keys()];
+            for (const [oldId, newId] of storyIds) {
+                const thread = 'story-theater:' + oldId;
+                ids.set(thread, 'story-theater:' + newId);
+                composite.push(thread);
+            }
+            // Keep the (potentially huge) memory map out of the composite-key regex.
+            pattern = composite.length ? new RegExp(`(^|[_:/#-])(${composite.sort((a, b) => b.length - a.length).map(escape).join('|')})(?=$|[_:/#-])`, 'g') : null;
         },
         newId: (id: string) => ids.get(id),
         /** 和行里的引用字段同一套改法。给不经通用改写、原样进出的表（自定义 App 的写入记录）单独改它们记着的编号。 */
@@ -149,6 +170,7 @@ export function createIndependentUserRemap(blobIds: Map<string, string>) {
                 key[0] = encodeURIComponent(newOwner);
                 return { ...row, id: VOYAGE_EDITION_PREFIX + key.join('/'), data: JSON.stringify({ ...edition, charId: newOwner }) };
             }
+            if (store === 'vr_settings' && row.id === MARKET_RECORD_ID) return { id: MARKET_RECORD_ID, raw: walk(row.raw) };
             if (store === 'assets' && /user_spaces_catalog|amsg|active.?msg|pending.*(?:job|result)/i.test(row.id)) return null;
             // 计划、岗位和简历在新库中保留原编号。只换负责人的编号，不能把同名岗位或消息角色一起换掉。
             if (store === 'job_profile') {
@@ -209,6 +231,13 @@ export function createIndependentUserRemap(blobIds: Map<string, string>) {
                         if (letter.journey.status !== 'completed') letter.journey.status = 'cancelled';
                     }
                     copy.data = JSON.stringify(letter);
+                }
+            }
+            if (store === 'story_theaters') {
+                copy.id = storyIds.get(row.id) ?? row.id;
+                if (row.branch) {
+                    copy.branch.parentId = storyIds.get(row.branch.parentId) ?? row.branch.parentId;
+                    copy.branch.rootId = storyIds.get(row.branch.rootId) ?? row.branch.rootId;
                 }
             }
             if (store === 'characters') {

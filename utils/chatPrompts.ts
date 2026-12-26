@@ -17,6 +17,7 @@ import { BUILTIN_SULLY_ID, SULLY_CHAT_HANDOFF } from './sullyIdentity';
 import { DB } from './db';
 import { formatLifeSimResetCardForContext } from './lifeSimChatCard';
 import { formatQixiEventCardForContext, tryParseQixiEventChatCard } from './qixiChatCard';
+import { christmasWishTag, formatChristmasEventCardForContext, tryParseChristmasEventChatCard } from './christmasChatCard';
 import { normalizeMessageContent, stickerNameFromUrl, theaterWhenPhrase } from './messageFormat';
 import { formatTransferRecord } from './transferFormat';
 import { computeCurrentListening, getCurrentSlot } from './charMusicSchedule';
@@ -1369,6 +1370,7 @@ ${xhsEnabled ? `${[notionEnabled, feishuEnabled, notionNotesEnabled].filter(Bool
                 const timeStr = source + (timeAwarenessOn && hasReliableMessageTimestamp(m) ? `[${ChatPrompts.formatDate(m.timestamp, charTz)}]` : '');
                 const sourceTag = (() => {
                     const source = m.metadata?.source;
+                    if (source === 'christmas') return christmasWishTag(m) || '[聊天]';
                     if (source === 'call') return '[通话]';
                     if (source === 'date') return '[约会]';
                     if (source === 'home') return '[家园]';
@@ -1511,7 +1513,7 @@ ${xhsEnabled ? `${[notionEnabled, feishuEnabled, notionNotesEnabled].filter(Bool
                     // vr_card：你自己进入 VR 社交游戏《彼方》时留下的动态。
                     // 启用了彼方的角色已在系统提示里常驻"《彼方》是什么"的设定，这里就不再逐卡重复，
                     // 只留一句极简标记省 token；没启用彼方的角色（可能是旧卡片）才补完整框定兜底。
-                    const body = typeof m.content === 'string' ? m.content : '';
+                    const body = normalizeMessageContent(m, char.name, userProfile?.name || '用户');
                     content = char.vrState?.enabled
                         ? `${timeStr}（你在《彼方》里的动态）\n${body}`
                         : `${timeStr}（系统记录：这是你之前自己进入 VR 社交游戏《彼方》(功能上类似 VRChat) 时留下的动态——你确实进入并参与了这款游戏，只是事情发生在游戏世界里。聊到时就当成"我在《彼方》里做的事"来讲，别说成现实里发生的经历。）\n${body}`;
@@ -1625,6 +1627,7 @@ ${xhsEnabled ? `${[notionEnabled, feishuEnabled, notionNotesEnabled].filter(Bool
                     try {
                         const card = m.metadata?.scoreCard || JSON.parse(m.content);
                         const qixiCard = tryParseQixiEventChatCard(card);
+                        const christmasCard = tryParseChristmasEventChatCard(card);
                         if (card?.type === 'pet_sticker_pack') {
                             content = timeStr + ' [用户寄来了一份桌宠专属动态表情' + (card.received ? '，已收下' : '') + ']';
                         } else if (card?.type === 'pet_view_card' || card?.type === 'pet_postcard') {
@@ -1633,6 +1636,8 @@ ${xhsEnabled ? `${[notionEnabled, feishuEnabled, notionNotesEnabled].filter(Bool
                             content = `${timeStr} ${formatLifeSimResetCardForContext(card, char?.name)}`;
                         } else if (qixiCard) {
                             content = `${timeStr} ${formatQixiEventCardForContext(qixiCard, 'char')}`;
+                        } else if (christmasCard) {
+                            content = `${timeStr} ${formatChristmasEventCardForContext(christmasCard, 'char')}`;
                         } else if (card?.type === 'diary_card') {
                             const uName = card.userName || userProfile?.name || '用户';
                             const userText = (card.userText || '').trim();

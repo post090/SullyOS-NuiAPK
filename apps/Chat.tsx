@@ -17,6 +17,7 @@ import { subscribePageForeground } from '../utils/pageForeground';
 import {homePhoneAppearance,HOME_PHONE_BUBBLES} from './room3d/homePhoneAppearance';
 
 import { publishReplyDisplay, stopReplyRuns } from '../utils/chatReplyCancellation';
+import { usePetChatView } from '../utils/desktopPet/chatActivity';
 import { stopInstantChat } from '../utils/amsgInstantChat';
 import {resolvePsycheAppearance} from '../utils/psycheAppearance';
 import { readThinkingTranslation, translateThinkingMessage } from '../utils/thinkingTranslation';
@@ -39,7 +40,7 @@ import { isVisibleChatMessage } from '../utils/chatMessageVisibility';
 import { chatCharacterDisplayName } from '../utils/characterRemark';
 import { useChatDecorationViewport, useChatViewportAnchor } from '../utils/useChatViewportAnchor';
 import { hasDecorationMotion } from '../utils/chatDecorationViewport';
-import { AppID, Message, MessageType, MemoryFragment, Emoji, EmojiCategory, DailySchedule, ScheduleSlot, TaskV2 } from '../types';
+import { AppID, CharacterProfile, Message, MessageType, MemoryFragment, Emoji, EmojiCategory, DailySchedule, ScheduleSlot, TaskV2 } from '../types';
 import { archivePrompt, commitMemorySummary, dailySummary, editedDailySummary } from '../utils/memorySummary';
 import { processImageToBlob } from '../utils/file';
 import { sendChatFiles, storeChatImage, storeChatAudio, type DesktopFiles } from '../utils/chatFiles';
@@ -384,6 +385,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
     const [selectedCategory, setSelectedCategory] = useState<EmojiCategory | null>(null); // For deletion modal
     const [editContent, setEditContent] = useState('');
     const [isSummarizing, setIsSummarizing] = useState(false);
+    const fullArchiveLockRef = useRef(false);
     const [archiveProgress, setArchiveProgress] = useState('');
     const [showProactiveModal, setShowProactiveModal] = useState(false);
     const [showActiveMsg2Modal, setShowActiveMsg2Modal] = useState(false);
@@ -2003,6 +2005,23 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
         await reloadMessages(visibleCountRef.current);
     }, [char, reloadMessages]);
 
+    const restoreLibraryCard = useCallback(async (msg: Message) => {
+        if (char?.id !== msg.charId) return;
+        try {
+            const { message, restored } = await DB.restoreVRLibraryCardSources(msg.id, msg.charId);
+            if (!message) {
+                addToast('找不到原书或无法定位这一轮的批注，旧卡已保留。', 'info');
+                trackEvent('补全彼方读书卡原文', { 结果: '无法定位' });
+                return;
+            }
+            setMessages(current => current.map(m => m.id === message.id && m.charId === message.charId ? message : m));
+            if (restored) trackEvent('补全彼方读书卡原文', { 结果: '已补回' });
+        } catch {
+            addToast('本机读取或保存失败，可以重试。', 'error');
+            trackEvent('补全彼方读书卡原文', { 结果: '本机失败' });
+        }
+    }, [char?.id, addToast]);
+
     // 用户点「生活记录」代记卡选择确认 / 否决：
     // 否决 → 记录标记 rejected（不再计入注入摘要）+ 回滚银行流水（expense）+
     // 给代记角色挂一条一次性反馈，下一轮 system prompt 会告诉角色它弄错了。
@@ -3330,6 +3349,8 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
             addToast('请先配置 API Key', 'error');
             return;
         }
+        if (fullArchiveLockRef.current) return;
+        fullArchiveLockRef.current = true;
         const newMemories: MemoryFragment[] = [];
         const retained: MemoryFragment[] = [];
         setIsSummarizing(true);
@@ -3440,6 +3461,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
         } catch (e: any) {
             addToast(`归档中断: ${e.message}（已保存 ${newMemories.length} 天）`, 'error');
         } finally {
+            fullArchiveLockRef.current = false;
             setIsSummarizing(false);
             setArchiveProgress('');
         }
@@ -4036,12 +4058,14 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
 
     // 预览整组交接前，不把同一批逐条落库的正式气泡再画一遍。
     // 仅处理本轮已匹配的 ID；旧回复、未预览的卡片和二次回复仍正常显示。
-    const hasStreamingPreview = streamingBubbles.length > 0 || !!streamingThinking;
+    // 只依赖「有没有预览」：预览每 60ms 长一次，依赖整个气泡数组会让整条消息列表和下游的分段跟着重算。
+    // 交接时 setMessages 与 streamingHandoverIds 同批更新，正式消息仍在同一帧换上（docs/performance.md）。
+    const streamPreviewActive = streamingBubbles.length > 0 || !!streamingThinking;
     const renderedMessages = useMemo(() => {
-        if (selectionMode || !hasStreamingPreview || !streamingHandoverIds.length) return displayMessages;
+        if (selectionMode || !streamPreviewActive || !streamingHandoverIds.length) return displayMessages;
         const pending = new Set(streamingHandoverIds);
         return displayMessages.filter(message => !pending.has(message.id));
-    }, [displayMessages, hasStreamingPreview, streamingHandoverIds, selectionMode]);
+    }, [displayMessages, streamPreviewActive, streamingHandoverIds, selectionMode]);
 
     const segmentByDay = osTheme.chatTimestampPosition === 'below_avatar';
     const lastNonSystemRenderedMessage = useMemo(() => {
@@ -4050,6 +4074,14 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
         }
         return null;
     }, [renderedMessages]);
+    usePetChatView(
+        activeApp === AppID.Chat && !homePhone && !liveTrial && !profileOpen && !selectionMode && modalType === 'none'
+            && windowedFocusMsgId === null && activeCharacterId === char?.id
+            ? activeCharacterId : undefined,
+        isTyping || (instantChatPending && activeCharIdRef.current === activeCharacterId),
+        lastNonSystemRenderedMessage && lastNonSystemRenderedMessage.charId === activeCharacterId && isModelReply(lastNonSystemRenderedMessage)
+            ? lastNonSystemRenderedMessage.id : undefined,
+    );
 
     const sendProgressInList = useMemo(() => sendProgress?.messageId != null
         && renderedMessages.some(message => message.id === sendProgress.messageId && message.role === 'user'),
@@ -4460,7 +4492,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
                 <div ref={chatContentRef} className="flow-root">
                 {windowedFocusMsgId !== null && (
                     <div className="sticky top-0 z-20 flex justify-center pb-2 pointer-events-none">
-                        <button onClick={handleBackToCurrent} className="pointer-events-auto px-4 py-2 bg-primary text-white rounded-full text-xs font-bold shadow-lg active:scale-95 transition-transform flex items-center gap-1.5">
+                        <button onClick={handleBackToCurrent} className="pointer-events-auto px-4 py-2 bg-primary-fill text-on-primary rounded-full text-xs font-bold shadow-lg active:scale-95 transition-transform flex items-center gap-1.5">
                             <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2.2} stroke="currentColor" className="w-3.5 h-3.5"><path strokeLinecap="round" strokeLinejoin="round" d="M19.5 13.5 12 21m0 0-7.5-7.5M12 21V3" /></svg>
                             回到当前聊天
                         </button>
@@ -4542,6 +4574,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
                     onResolveTransfer={handleResolveTransfer}
                     onResolveLifeRecord={handleResolveLifeRecord}
                     onOpenCollaborationFile={handleOpenCollaborationFile}
+                    onRestoreLibraryCard={restoreLibraryCard}
                     thinkingChainOptions={thinkingChainOptions}
                 />
                 {windowedFocusMsgId !== null && (

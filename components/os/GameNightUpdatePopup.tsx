@@ -1,19 +1,14 @@
-import React, { useEffect, useRef } from 'react';
+import React from 'react';
 import { NovemberNotice } from './NovemberUpdatePopups';
 import { trackEvent } from '../../utils/analytics';
+import { GAME_NIGHT_UPDATE_KEY } from '../../utils/novemberNotices';
 
 /** v3.18 (Game Night) 版本公告。前缀沿用 sullyos_update_，已读记号跨用户空间共用。 */
-export const GAME_NIGHT_UPDATE_KEY = 'sullyos_update_20261204_game_night_seen';
 const VERSION = { 版本: 'changelog-2026-12-04-game-night' };
 
 export function GameNightUpdatePopup({ onDone, onVisit }: { onDone: () => void; onVisit: () => void }) {
-    const shown = useRef(false);
-    useEffect(() => {
-        if (shown.current) return;
-        shown.current = true;
-        trackEvent('弹出版本更新提醒', VERSION);
-    }, []);
     return <NovemberNotice noticeKey={GAME_NIGHT_UPDATE_KEY} eyebrow="v3.18 · Game Night"
+        onShown={() => trackEvent('弹出版本更新提醒', VERSION)}
         title="群聊小游戏来了" visitLabel="去群聊玩"
         additionalPages={[{ title: '桌面可以自由摆了', body: <>
             <section>

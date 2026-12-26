@@ -2,15 +2,15 @@ import React, { useEffect, useRef, useState } from 'react';
 import type { DialogueApiConfig } from '../../types';
 import { useOS } from '../../context/OSContext';
 import { pickDialogueApi } from '../../utils/characterApi';
-import { configFromPreset, findActivePresetId } from '../../utils/apiPresetSwitch';
+import { isValidHttpApiUrl, resolveEffectiveSlot, slotFromPreset, validateApiSlotDraft } from '../../utils/apiSlots';
 import { extractModelIds } from '../../utils/modelList';
 import { fetchLlm } from '../../utils/anthropicApi';
 import { nativeFetch } from '../../utils/nativeFetch';
 import { describeDialogueApiFailure } from '../../utils/dialogueApiStatus';
-import Modal from '../os/Modal';
+import Modal, { MODAL_PRIMARY_BUTTON_CLASS, MODAL_SECONDARY_BUTTON_CLASS } from '../os/Modal';
 import DialogueApiFields from './DialogueApiFields';
 import DialogueApiStatus from './DialogueApiStatus';
-import ApiPresetGroups from './ApiPresetGroups';
+import ApiPresetPicker from './ApiPresetPicker';
 
 export default function DialogueApiEditorModal({ value, title, description, onSave, onClose }: {
     value: DialogueApiConfig;
@@ -20,22 +20,25 @@ export default function DialogueApiEditorModal({ value, title, description, onSa
     onClose: () => void;
 }) {
     const { apiPresets, availableModels, apiConfig } = useOS();
-    const [draft, setDraft] = useState(() => pickDialogueApi(value));
+    const [draft, setDraft] = useState(() => resolveEffectiveSlot(value, apiPresets) ?? pickDialogueApi(value));
     const [models, setModels] = useState(() => value.baseUrl === apiConfig.baseUrl && value.apiKey === apiConfig.apiKey ? availableModels : []);
     const [loading, setLoading] = useState(false);
     const [saving, setSaving] = useState(false);
     const [status, setStatus] = useState('');
     const requestVersion = useRef(0);
     useEffect(() => () => { requestVersion.current += 1; }, []);
-    const changeDraft = (patch: Partial<DialogueApiConfig>) => {
+    const replaceDraft = (next: DialogueApiConfig) => {
         requestVersion.current += 1;
         setLoading(false); setStatus('');
-        if (patch.baseUrl !== undefined || patch.apiKey !== undefined || patch.apiType !== undefined) setModels([]);
-        setDraft(previous => ({ ...previous, ...patch }));
+        if (draft.baseUrl !== next.baseUrl || draft.apiKey !== next.apiKey || draft.apiType !== next.apiType) setModels([]);
+        setDraft(next);
+    };
+    const changeDraft = (patch: Partial<DialogueApiConfig>) => {
+        replaceDraft({ ...draft, ...patch, presetId: undefined, presetFp: undefined });
     };
     const fetchModels = async () => {
         const api = pickDialogueApi(draft);
-        if (!api.baseUrl) { setStatus('请先填写 API URL'); return; }
+        if (!isValidHttpApiUrl(api.baseUrl)) { setStatus('请先填写有效的 API 地址'); return; }
         const version = ++requestVersion.current;
         setLoading(true); setStatus('');
         try {
@@ -51,32 +54,33 @@ export default function DialogueApiEditorModal({ value, title, description, onSa
         } finally { if (version === requestVersion.current) setLoading(false); }
     };
     const save = async () => {
-        const api = pickDialogueApi(draft);
-        if (!api.baseUrl || !api.model) { setStatus('请填写 API URL 和模型'); return; }
-        try {
-            const url = new URL(api.baseUrl);
-            if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) throw new Error();
-        } catch { setStatus('请填写有效的 HTTP / HTTPS API URL'); return; }
+        const checked = validateApiSlotDraft(draft);
+        if (checked.kind !== 'valid') {
+            setStatus(checked.kind === 'blank' ? '请填写 API 地址和模型' : checked.message);
+            return;
+        }
+        const api = draft.presetId ? draft : checked.normalized;
         setSaving(true);
         try { await onSave(api); onClose(); }
         catch { setStatus('配置保存失败，请重试'); setSaving(false); }
     };
-    const activePreset = findActivePresetId(apiPresets, draft);
+    const activePreset = draft.presetId;
     return <>
-        <Modal isOpen title={title} onClose={onClose} footer={<>
-            <button type="button" disabled={saving} onClick={onClose} className="flex-1 py-3 bg-slate-100 text-slate-500 font-bold rounded-2xl">取消</button>
-            <button type="button" disabled={saving} onClick={save} className="flex-1 py-3 bg-primary text-white font-bold rounded-2xl">{saving ? '保存中…' : '确定'}</button>
+        <Modal isOpen title={title} onClose={() => { if (!saving) onClose(); }} footer={<>
+            <button type="button" disabled={saving} onClick={onClose} className={MODAL_SECONDARY_BUTTON_CLASS}>取消</button>
+            <button type="button" disabled={saving} onClick={save} className={MODAL_PRIMARY_BUTTON_CLASS}>{saving ? '保存中…' : '确定'}</button>
         </>}>
             <div className="space-y-4">
                 {description && <p className="text-xs text-slate-500 leading-relaxed">{description}</p>}
-                {apiPresets.length > 0 && <div className="space-y-2">
-                    <h4 className="text-[10px] font-bold text-slate-400 tracking-widest">API 预设</h4>
-                    <ApiPresetGroups presets={apiPresets}>{preset => <button key={preset.id} type="button"
-                        onClick={() => changeDraft(configFromPreset(preset))}
-                        className={`rounded-lg px-3 py-2 text-xs border ${activePreset === preset.id ? 'bg-primary/5 border-primary/30 text-primary' : 'bg-white border-slate-200 text-slate-600'}`}>
-                        {preset.name}{activePreset === preset.id ? ' · 已选' : ''}
-                    </button>}</ApiPresetGroups>
-                    <p className="text-[10px] text-slate-400">选预设后，点确定保存到当前配置。</p>
+                {apiPresets.length > 0 && <div className="api-preset-library">
+                    <ApiPresetPicker presets={apiPresets} activePresetId={activePreset} emptyLabel="选择预设"
+                        helpText="手动修改仅保存到当前配置，原预设不变。">{(preset, close) =>
+                        <button key={preset.id} type="button" className="api-preset-option" aria-pressed={activePreset === preset.id}
+                            onClick={() => { replaceDraft(slotFromPreset(preset)); close(); }}>
+                            <span className="api-preset-name">{preset.name}</span>
+                            {activePreset === preset.id && <span className="api-preset-selected">✓</span>}
+                        </button>}
+                    </ApiPresetPicker>
                 </div>}
                 <DialogueApiFields value={draft} onChange={changeDraft} fetchModels={fetchModels} isLoadingModels={loading}
                     models={models} onSelectModel={model => changeDraft({ model })} />

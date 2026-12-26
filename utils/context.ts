@@ -662,6 +662,8 @@ const renderCoreContext = async (
         layout?: {
             /** 见面自备素材取舍与回应规则，避免公共防套话段重复施压。 */
             skipAntiFiller?: boolean;
+            /** 场景在消息中单独传入选好的片段时，避免空的角色副本触发无记忆提示。 */
+            omitEmptyMemoryBank?: boolean;
             /**
              * 把「每轮/每分钟都会变」的三块（当前时间、记忆宫殿召回、情绪 buff）从本函数输出里
              * 摘出去，由调用方通过 buildVolatileCoreState 拿到后放到消息数组末尾。
@@ -777,9 +779,8 @@ const renderCoreContext = async (
         });
         if (details) memoryContent += `\n**当前激活的详细回忆 (Active Recall)**:${details}`;
 
-        if (memoryContent) {
-            context += `### 记忆系统 (Memory Bank)\n`;
-            context += `${memoryContent}\n\n`;
+        if (memoryContent || !layout?.omitEmptyMemoryBank) {
+            context += `### 记忆系统 (Memory Bank)\n${memoryContent || "(暂无特定记忆，请基于当前对话互动)"}\n\n`;
         }
 
         // 5b. 记忆宫殿 (Memory Palace) — 向量检索结果

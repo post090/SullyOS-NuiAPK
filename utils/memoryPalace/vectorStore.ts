@@ -21,6 +21,7 @@ interface VectorStoreOptions {
     /** Commit related state in the same local transaction; remote publish still follows success only. */
     commit?: (entries: VectorizedEntry[]) => Promise<void | VectorizedEntry[]>;
 }
+export type VectorBatchCommit = (entries: { node: MemoryNode; vector: MemoryVector }[]) => Promise<void>;
 
 export interface VectorizeAndStoreResult {
     stored: number;
@@ -156,11 +157,13 @@ export async function updateStoredMemoryNode(
     const updated: MemoryNode = { ...existing, ...updates, id: existing.id, charId: existing.charId };
     if (!updated.content.trim()) throw new Error('记忆内容不能为空');
     const contentChanged = updated.content !== existing.content;
-    const conflict = '这条记忆已变化或已删除，本次未保存，请重新打开核对';
+    const conflict = async () => new Error(await MemoryNodeDB.getById(nodeId)
+        ? '这条记忆已变化，本次未保存，请重新打开核对'
+        : '这条记忆已经不存在了，本次未保存');
 
     if (!contentChanged) {
         const saved = await MemoryNodeDB.saveMetadataEdit(existing, updated);
-        if (!saved) throw new Error(conflict);
+        if (!saved) throw await conflict();
         if (
             saved.embedded
             && remoteVectorConfig?.enabled
@@ -182,7 +185,7 @@ export async function updateStoredMemoryNode(
         remoteVectorConfig,
         { skipDedup: true, originals: new Map([[nodeId, existing]]) },
     );
-    if (!saved) throw new Error(conflict);
+    if (!saved) throw await conflict();
     return { node: saved.node, reembedded: true };
 }
 

@@ -123,7 +123,7 @@ export const requestStartupUpdateCheck = async (
   if (!justSwitched && !shouldRequestStartupUpdateCheck(readStartupUpdateCheckMarker(), buildLabel, nowMs)) return 'throttled';
   writeStartupUpdateCheckMarker({ buildLabel, atMs: nowMs });
 
-  const probe = await ActiveMsgClient.probeWorkerVersion();
+  const probe = await ActiveMsgClient.probeWorkerVersion({ share: true });
   const action = pickStartupUpdateAction(probe, BUNDLED_ANDROID_CHANNELS ? probe.channel ?? 'stable' : RELEASE_CHANNEL);
   if (action === 'self-update') {
     // 跟设置页那颗按钮走的是同一个端点。这里不弹提示、不接着重连：换上的新代码下一跳会

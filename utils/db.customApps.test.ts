@@ -127,7 +127,7 @@ describe('自定义 App 的单用户备份', () => {
 // 自定义 App 的两张表有几种来历：正式开发线上的 v75 库只补了桌面组件的索引；自定义 App 的测试站点在 v75 只建了两张表，
 // 后来又有测试设备装着带这两张表的 v76 库，没有开发线 v76 的日程索引和 v78 的跟练动作本。
 // 升到 v79 时都要补齐，所以建表和建索引都只看「有没有」，不看 oldVersion。v80 加的写入记录表同理。
-describe('主库从几种旧库升到 v81', () => {
+describe('主库从几种旧库升到 v82', () => {
     const widgetIndexes = [['courses', 'widgetDigest'], ['games', 'widgetDigest'], ['guidebook', 'charId_lastPlayedAt'], ['memory_nodes', 'charId_pinnedUntil']] as const;
     const seedWidgetIndexes = (db: IDBDatabase) => {
         db.createObjectStore('courses', { keyPath: 'id' }).createIndex('widgetDigest', 'widgetDigest');
@@ -189,7 +189,7 @@ describe('主库从几种旧库升到 v81', () => {
             const { DB: freshDB, openDB } = await import('./db');
             const db = await openDB();
             try {
-                expect(db.version).toBe(81);
+                expect(db.version).toBe(82);
                 expect(Array.from(db.objectStoreNames)).toEqual(expect.arrayContaining(['custom_apps', 'custom_app_data', 'custom_app_writes', 'workout_routines']));
                 expect(Array.from(db.transaction('custom_app_writes').objectStore('custom_app_writes').indexNames)).toContain('appId');
                 for (const [store, index] of widgetIndexes) expect(Array.from(db.transaction(store).objectStore(store).indexNames)).toContain(index);

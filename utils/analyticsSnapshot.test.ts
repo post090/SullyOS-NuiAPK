@@ -371,7 +371,6 @@ describe('当前功能启用 · 不泄漏配置内容', () => {
         expect(flags.云端备份服务商).toBe('custom');
         expect(flags.语音合成).toBe('custom');
         expect(flags.同行短接话).toBe('关');
-        expect(flags.同行保持亮屏).toBe('开');
         expect(flags.同行暂离继续).toBe('开');
         expect(flags.同行独立接话线路).toBe('关');
         expect(flags.同行插话打断).toBe('开');
@@ -407,11 +406,14 @@ describe('当前功能启用 · 不泄漏配置内容', () => {
         }));
         expect(flags.语音合成).toBe('elevenlabs');
         expect(flags.同行短接话).toBe('开');
-        expect(flags.同行保持亮屏).toBe('关'); expect(flags.同行暂离继续).toBe('关');
+        expect(flags.同行暂离继续).toBe('关');
         expect(flags.同行独立接话线路).toBe('开'); expectNoLeak(flags);
         expect(flags.同行插话打断).toBe('关');
         const input = collectSARFeatureFlags({ sttProvider: 'doubao', companionStt: { provider: 'doubao', apiKey: POISON.key, resourceId: 'volc.seedasr.sauc.duration' } });
-        expect(input.豆包连续听).toBe('开'); expect(input.豆包电话听写).toBe('开');
+        expect(input.豆包听写范围).toBe('同行和电话');
+        expect(collectSARFeatureFlags({companionSttProvider: 'doubao'}).豆包听写范围).toBe('仅同行');
+        expect(collectSARFeatureFlags({sttProvider: 'doubao', companionSttProvider: 'browser'}).豆包听写范围).toBe('仅电话');
+        expect(collectSARFeatureFlags().豆包听写范围).toBe('未用');
         expectNoLeak(input);
     });
 });
@@ -881,8 +883,7 @@ describe('SAR / 私聊 / 周年赠礼快照', () => {
         localStorage.setItem('sullyos_first_anniversary_seen_v1', '1');
         const flags = collectSARFeatureFlags();
         expect(flags).toMatchObject({ 发送键生成: '开', 回车发送: '关', 自动回复: '开', SAR角色: '关', SAR房间显示: '隐藏角色', SAR简易钓鱼: '开', SAR对话配色: '浅色', 周年赠礼已阅: '是' });
-        expect(flags.私聊语音键位置).toBe('仅加号');
-        expect(flags.私聊常用布局).toBe('含角色专属');
+        expect(flags.私聊加号布局).toBe('含角色专属／语音仅加号');
         expectNoLeak(flags);
     });
     it('各新来源都塞入毒药也只输出缺省枚举', () => {
@@ -891,8 +892,7 @@ describe('SAR / 私聊 / 周年赠礼快照', () => {
         for (const key of ['vr_fishing_simple_mode','vr_sar_session_theme_v1','sullyos_first_anniversary_seen_v1']) localStorage.setItem(key, POISON.key);
         const flags = collectSARFeatureFlags();
         expect(flags).toMatchObject({ 发送键生成: '关', 回车发送: '开', 自动回复: '关', SAR角色: '未选择', SAR房间显示: '全部显示', SAR简易钓鱼: '关', SAR对话配色: '浅色', 周年赠礼已阅: '否' });
-        expect(flags.私聊语音键位置).toBe('输入框与加号');
-        expect(flags.私聊常用布局).toBe('默认');
+        expect(flags.私聊加号布局).toBe('默认／语音双入口');
         expectNoLeak(flags);
     });
 });
@@ -955,8 +955,10 @@ describe('快照事件的属性宽度', () => {
     });
 
     it('SAR 发布功能保持小快照', () => {
-        // 常用布局和自动整理各占一格，不按角色或入口拆分。
-        expect(Object.keys(collectSARFeatureFlags()).length).toBeLessThanOrEqual(15);
+        expect(Object.keys(collectSARFeatureFlags(undefined, true, true)).length).toBeLessThanOrEqual(14);
+        expect(collectSARFeatureFlags(undefined, true, true).剧情归档前确认).toBe('开');
+        expect(collectSARFeatureFlags(undefined, false, null).剧情归档前确认).toBe('读取失败');
+        expect(collectSARFeatureFlags(undefined, false, POISON.key as unknown as boolean).剧情归档前确认).toBe('关');
     });
 
     it('当前功能启用', () => {
@@ -965,6 +967,7 @@ describe('快照事件的属性宽度', () => {
         // 自定义 App 数和关了调模型逐次询问的自定义 App 数占两格，按安装列表已加载的最宽情形数。
         // iOS 包多「连续使用提醒」和「自动备份」两格，比网页宽两格（iOS 包装得上过审的自定义 App，那两格也报）。这一组没有留余量，再加先腾格子。
         // 47：鱼声 S3 表演指引默认开，主动关掉的比例要靠这一格当分母，没有可腾的格子，加一格。
+        // 加「大陆连接优化」时腾掉了「同行保持亮屏」（18 天里 6500 多个会话全是「开」），总数不变。
         installedApps.snapshot = { apps: [], loaded: true };
         try {
             // 48，当前轮次的关心总开关占一格，仅统计是否启用。

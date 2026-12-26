@@ -19,7 +19,7 @@ vi.mock('../components/date/DateSettings',()=>({default:()=>React.createElement(
 vi.mock('../components/date/story/StoryTheater',()=>({default:()=>null}));
 vi.mock('../components/share/BeautyPresetPreview',()=>({default:()=>null}));
 vi.mock('./shareExport',()=>({shareOrDownloadFile:vi.fn(async()=> 'downloaded')}));
-vi.mock('./decorationLibrary',async importOriginal=>({...await importOriginal<any>(),saveLibraryDecorationWithList:vi.fn(async item=>({item,list:[item]}))}));
+vi.mock('./decorationLibrary',async importOriginal=>({...await importOriginal<any>(),saveLibraryDecorationWithList:vi.fn(async(preset:any)=>({item:{...preset,_libraryId:'saved'},list:[]}))}));
 (globalThis as any).IS_REACT_ACT_ENVIRONMENT=true;
 let host:HTMLDivElement, root:Root;
 beforeEach(()=>{host=document.createElement('div');document.body.append(host);root=createRoot(host);vi.clearAllMocks();});
