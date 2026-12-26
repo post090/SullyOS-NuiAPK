@@ -35,7 +35,7 @@ export default function CopyMessageButton({ text, group, onClose }: {
         }
     };
 
-    return <button type="button" onClick={copy} disabled={pending} aria-busy={pending} className="w-full py-3 bg-slate-50 text-slate-700 font-medium rounded-2xl active:bg-slate-100 transition-colors flex items-center justify-center gap-2">
-        复制文字
+    return <button type="button" data-chat-dialog-item="copy" onClick={copy} disabled={pending} aria-busy={pending} className="w-full py-3 bg-slate-50 text-slate-700 font-medium rounded-2xl active:bg-slate-100 transition-colors flex items-center justify-center gap-2 sully-chat-dialog-item disabled:opacity-60 focus-visible:ring-2 focus-visible:ring-primary">
+        {pending ? '正在复制…' : '复制文字'}
     </button>;
 }

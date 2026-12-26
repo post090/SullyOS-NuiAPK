@@ -166,6 +166,6 @@ export default memo(forwardRef<BeautyPreviewHandle, Props>(function BeautyPreset
     <div style={{ height: height * width / PREVIEW_WIDTH, width, margin: 'auto', overflow: 'hidden', borderRadius: 20 }}>
       <div ref={host} data-beauty-preview-source role={isChat&&!compact?'group':'img'} aria-label="美化预设搭配预览" style={{ width: PREVIEW_WIDTH, height, transform: `scale(${width / PREVIEW_WIDTH})`, transformOrigin: 'top left' }}/>
     </div>
-    {!compact && <p className="beauty-preview-caption">{isChat && sceneId==='collaboration'?'协同工作预览只使用示例任务和文件。':isChat && (sceneId==='date-reading'||sceneId==='story-reading')?'阅读预览只使用示例文字。':isChat && sceneId==='journal-app'?'交换日记预览只使用示例日记本。':isChat && sceneId==='schedule-card' ? '日程表预览只使用示例日程。' : isChat ? <>试着点击心象、转账卡或聊天加号，仅演示，不影响真实聊天。 <button type="button" onClick={()=>setInteraction(null)}>重置演示</button></> : desktopPages > 1 ? '桌面预览只使用示例内容，尚未应用。' : '特殊皮肤的实际布局以桌面为准。'}</p>}
+    {!compact && <p className="beauty-preview-caption">{isChat && sceneId==='collaboration'?'协同工作预览只使用示例任务和文件。':isChat && (sceneId==='date-reading'||sceneId==='story-reading')?'阅读预览只使用示例文字。':isChat && sceneId==='journal-app'?'交换日记预览只使用示例日记本。':isChat && sceneId==='schedule-card' ? '日程表预览只使用示例日程。' : isChat ? <>可点击心象、转账卡或聊天加号，仅演示，不影响真实聊天。 <button className="relative before:absolute before:-inset-x-2 before:-inset-y-2.5 before:content-['']" type="button" onClick={()=>setInteraction(null)}>重置演示</button></> : desktopPages > 1 ? '桌面预览只使用示例内容，尚未应用。' : '特殊皮肤的实际布局以桌面为准。'}</p>}
   </div>;
 }));

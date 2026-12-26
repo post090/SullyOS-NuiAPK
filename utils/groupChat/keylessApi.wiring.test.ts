@@ -11,7 +11,8 @@ describe('群聊不因为密钥留空拦下请求', () => {
     expect(source).not.toMatch(/!\s*\w+\.apiKey\b/);
     // 导演模式看解析后的全局主 API，话题盒看解析后的总结 API
     expect(source).toContain('!isRunnableLlmApi(mainApi)');
-    expect(source).toContain('!isRunnableLlmApi(summaryApi)');
+    expect(source).toContain('const runnable = isRunnableLlmApi(summaryApi);');
+    expect(source).toContain('if (!runnable) throw new Error');
     const member = source.slice(source.indexOf('const triggerRoundRobin'), source.indexOf('const triggerGroupAI'));
     const resolved = member.indexOf('resolveDialogueApi(apiConfig, member)');
     const checked = member.indexOf('!isRunnableLlmApi(dialogueApi)');

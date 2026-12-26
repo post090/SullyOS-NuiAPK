@@ -1,7 +1,7 @@
 import React, {useEffect, useMemo, useState} from 'react';
 import JobReview from './JobReview';
 import {DB,openDB} from '../../utils/db';
-import {chatPreviewText} from '../../utils/chatMessageVisibility';
+import {chatPreviewText} from '../../utils/chatPreviewText';
 import {useConfirmDialog} from '../../hooks/useConfirmDialog';
 import {canSubmit, targets, isPendingSource, useEditedSource, jobFieldLabels, type JobFact} from '../../utils/jobInbox';
 import type {JobPosition,Message,JobDocumentReceipt} from '../../types';

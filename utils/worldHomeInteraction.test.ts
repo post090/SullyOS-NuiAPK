@@ -23,9 +23,9 @@ vi.mock('./apiSlots', () => ({ resolveAuxiliaryApi: () => ({}) }));
 vi.mock('./characterApi', () => ({}));
 vi.mock('./safeApi', () => ({}));
 vi.mock('./vrWorld/chibi', () => ({ getChibi: () => ({}) }));
-vi.mock('./worldHome/engine', () => ({ isWorldRunning: () => false }));
+vi.mock('./worldHome/engine', () => ({ isWorldRunning: () => false, getWorldProgress: () => null }));
 vi.mock('./worldHome/scheduler', () => ({}));
-vi.mock('./worldHome/chapters', () => ({ SIM_CHAPTER_DAYS: 20 }));
+vi.mock('./worldHome/chapters', () => ({ SIM_CHAPTER_DAYS: 20, SIM_CHAPTER_CLOCKS: 80, dueChapterClock: () => null, chapterDays: () => ({ passed: 1, left: 19 }) }));
 vi.mock('./worldHome/prompts', () => ({
     migrateWorldDaySegs: () => false, isNightWorld: () => false, houseOf: () => null,
     worldTimeLabel: () => '早上', worldTzLabel: () => '',

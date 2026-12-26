@@ -9,6 +9,7 @@ import SettingsTabs from './SettingsTabs';
 import { ApiBallSettings, BallSwitch, MusicBallSettings } from './FloatingBallControls';
 import NavigationBallAppearanceSettings from './NavigationBallAppearanceSettings';
 import Switch from '../os/Switch';
+import { packageHas } from '../../utils/iosPackage';
 const NavigationSlotPicker = React.lazy(() => import('./NavigationSlotPicker'));
 // Only mounted when a slot is being edited. Project titles, never message/book bodies.
 function SlotPickerWithResources(props: React.ComponentProps<typeof NavigationSlotPicker>) {
@@ -58,11 +59,11 @@ export default function NavigationBallSettings({ characters = [], loadWorlds, re
     <NavigationBallAppearanceSettings />
     <div className="mt-4 border-t border-slate-100 pt-4">
       <button type="button" onClick={() => { resetNavigationBallPosition(); setPositionReset(true); trackEvent('点悬浮球复位抢救'); }}
-        className="rounded-xl bg-slate-100 px-4 py-2.5 text-xs font-medium text-slate-600 hover:bg-slate-200">悬浮球复位抢救</button>
-      <p className="mt-2 text-xs leading-relaxed text-slate-500" role="status">{positionReset ? '位置已复位，开关和快捷入口均已保留。' : '找不到悬浮球或位置不顺手时，可恢复默认位置。快捷入口会保留。'}</p>
+        className="rounded-xl bg-slate-100 px-4 py-2.5 text-xs font-medium text-slate-600 hover:bg-slate-200">恢复悬浮球默认位置</button>
+      <p className="mt-2 text-xs leading-relaxed text-slate-500" role="status">{positionReset ? '位置已复位，开关和快捷入口均已保留。' : '无法找到悬浮球或位置不便操作时，可恢复默认位置。快捷入口会保留。'}</p>
     </div>
     {enabled && <div className="mt-5 border-t border-slate-100 pt-4">
-      <p className="mb-3 text-xs text-slate-500">自定义 App 槽位&ensp;仅保存在本机</p>
+      <p className="mb-3 text-xs text-slate-500">{packageHas('customApps') ? '自定义 App 槽位' : '快捷入口'}&ensp;仅保存在本机</p>
       {slots.map((shortcut, index) => {
         const label = describeNavigationShortcut(shortcut, characters);
         return <button type="button" key={index} aria-label={`配置悬浮球槽位 ${index + 1}`} onClick={() => setEditingSlot(index)}

@@ -8,10 +8,12 @@ import { useLocalBackHandler } from './useLocalBackHandler';
 
 type Prompt = { title: string; confirm: string; message: string; apply: () => void };
 
-export function useAppearanceEditor<T extends { customCss?: string }>(category: 'schedule' | 'journal', source: T) {
+import { usePickDraft } from '../utils/elementPickSession';
+
+export function useAppearanceEditor<T extends { customCss?: string }>(category: 'schedule' | 'journal', source: T, open: boolean, setOpen: (open: boolean) => void) {
     const { openApp, addToast } = useOS();
-    const [open, setOpen] = useState(false);
-    const [draft, setDraft] = useState(source);
+    const picked = usePickDraft(`${category}-appearance`, (): T => draft);
+    const [draft, setDraft] = useState(picked ?? source);
     const [prompt, setPrompt] = useState<Prompt>();
     const [saving, setSaving] = useState(false);
     const baseline = useRef(source);

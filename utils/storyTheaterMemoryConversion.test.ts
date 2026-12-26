@@ -31,7 +31,7 @@ describe('story box → character memory',()=>{
   await DB.saveStoryTheater(entry);
   const convertBox=(archiveId:string)=>convertStoryArchiveToMemory({entryId:entry.id,archiveId,charId:char.id,date:'2025-02-03',identityName:'小雨',userName:'用户',llm,embedding});
   const [first,second]=storySummaryBoxes(entry.archives);
-  await expect(convertBox('box')).rejects.toThrow('找不到');
+  await expect(convertBox('box')).rejects.toThrow('剧情事件盒或接收角色');
   const result=await convertBox(first.id);
   const text=vi.mocked(extractMemoriesFromBuffer).mock.calls[0][0].map(row=>row.content).join('');
   expect(text).toContain('【登基前夕】交还信物。');
@@ -56,7 +56,7 @@ describe('story box → character memory',()=>{
  it('atomically writes palace nodes, vectors, linked neural memories and receipt without moving chat watermarks',async()=>{
   const result=await call();
   const saved=await MemoryNodeDB.getById(node().id),actor=await DB.getCharacter(char.id);
-  expect(saved).toMatchObject({embedded:true,charId:char.id,origin:'system'});
+  expect(saved).toMatchObject({embedded:true,charId:char.id,origin:'system',addedAt:expect.any(Number)});
   expect(saved!.content).toContain('剧情《雨夜车站》的经历');expect(getLocalDateKey(new Date(saved!.createdAt))).toBe('2025-02-03');
   expect(await MemoryVectorDB.getByMemoryId(node().id)).toBeDefined();
   expect(actor!.memories).toHaveLength(2);expect(actor!.memories[1]).toMatchObject({palaceMemoryId:node().id,date:'2025-02-03',summary:saved!.content});
@@ -74,12 +74,20 @@ describe('story box → character memory',()=>{
  });
  it('keeps inputs retryable on empty extraction or embedding failure',async()=>{
   vi.mocked(extractMemoriesFromBuffer).mockResolvedValueOnce({memories:[],crossTimeLinks:[],eventBoxHints:[],unpinIds:[],corrections:[]});
-  await expect(call()).rejects.toThrow('没有提取');
+  await expect(call()).rejects.toThrow('未提取到');
   vi.mocked(getEmbeddings).mockRejectedValueOnce(new Error('embedding failed'));
   await expect(call()).rejects.toThrow('embedding failed');
   expect(await MemoryNodeDB.getById(node().id)).toBeUndefined();
   expect((await DB.getStoryTheaters()).find(e=>e.id===entry.id)!.archives[0].memoryConversions).toBeUndefined();
   await expect(call()).resolves.toMatchObject({alreadyConverted:false});
+ });
+ it('向量化期间停止：请求带着停止信号，记忆和回执都不写入',async()=>{
+  const controller=new AbortController();
+  vi.mocked(getEmbeddings).mockImplementationOnce(async()=>{controller.abort();return [new Float32Array([1,0])];});
+  await expect(convertStoryArchiveToMemory({entryId:entry.id,archiveId:entry.archives[0].id,charId:char.id,date:'2025-02-03',identityName:'小雨',userName:'用户',llm,embedding,signal:controller.signal})).rejects.toMatchObject({name:'AbortError'});
+  expect(vi.mocked(getEmbeddings).mock.calls.at(-1)![1].signal).toBe(controller.signal);
+  expect(await MemoryNodeDB.getById(node().id)).toBeUndefined();
+  expect((await DB.getStoryTheaters()).find(e=>e.id===entry.id)!.archives[0].memoryConversions).toBeUndefined();
  });
  it('rejects stale sources while retaining concurrent changes to the character and other boxes',async()=>{
   vi.mocked(getEmbeddings).mockImplementationOnce(async()=>{

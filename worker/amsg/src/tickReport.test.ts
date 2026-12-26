@@ -398,14 +398,15 @@ describe.skipIf(!sqlite)('定时任务细账（真 SQLite）', () => {
      */
     it('在失败重试的任务判成 failing，不是 stalled；报错原文不出这个端点', async () => {
       const d1 = await createSchemaDb();
+      const nextSendAt = new Date(Date.now() - 40 * 60_000).toISOString();
       await insertTask(d1, {
-        nextSendAt: new Date(Date.now() - 40 * 60_000).toISOString(),
+        nextSendAt,
         retryCount: 2,
         retryAfter: new Date(Date.now() + 4 * 60_000).toISOString(),
         updatedAt: new Date(Date.now() - 60_000).toISOString(),
         lastError: {
           at: new Date(Date.now() - 60_000).toISOString(),
-          occurrence: new Date(Date.now() - 40 * 60_000).toISOString(),
+          occurrence: nextSendAt,
           reason: 'SECRET_REASON_SENTINEL',
         },
       });

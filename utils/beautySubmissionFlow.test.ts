@@ -31,7 +31,7 @@ it('opens the author inbox, refreshes reviewed letters and clears them on logout
   mocks.request.mockResolvedValueOnce(empty);
   await ui.click('作者收件箱');
   expect(mocks.request).toHaveBeenCalledWith('/repo-inbox?offset=0', {token: 'test-token'});
-  expect(ui.host.textContent).toContain('还没有收到 Repo');
+  expect(ui.host.textContent).toContain('暂无 Repo');
   const letter = {id: 'first', workName: '云朵', signature: '读者', message: '喜欢这套配色', writtenAt: 12};
   mocks.request.mockResolvedValueOnce({...empty, repos: [letter], total: 1});
   await ui.click('刷新收件箱');
@@ -45,21 +45,40 @@ it('opens the author inbox, refreshes reviewed letters and clears them on logout
 });
 it('confirms a preview before identity or metadata, and allows choosing again',async()=>{
  mocks.session=null;const ui=await mount(async()=>pack());
- try{expect(ui.host.textContent).toContain('先看看');expect(ui.host.querySelector('input[type=password]')).toBeNull();await ui.click('就是这份');expect(ui.host.textContent).toContain('已确认');expect(ui.host.querySelector('input[type=password]')).not.toBeNull();expect(mocks.request).not.toHaveBeenCalled();await ui.click('重新选择');expect(ui.host.textContent).toContain('就是这份');expect(ui.host.querySelector('input[type=password]')).toBeNull();}finally{await ui.close();}
+ try{expect(ui.host.textContent).toContain('先看看');expect(ui.host.querySelector('input[type=password]')).toBeNull();await ui.click('确认并继续');expect(ui.host.textContent).toContain('已确认');expect(ui.host.querySelector('input[type=password]')).not.toBeNull();expect(mocks.request).not.toHaveBeenCalled();await ui.click('重新选择');expect(ui.host.textContent).toContain('确认并继续');expect(ui.host.querySelector('input[type=password]')).toBeNull();}finally{await ui.close();}
 });
 it('does not allow confirmation when preview loading fails',async()=>{
  const ui=await mount(async()=>{throw Error('素材已丢失');});
- try{expect(ui.host.textContent).toContain('素材已丢失');const next=Array.from(ui.host.querySelectorAll('button')).find(b=>b.textContent?.startsWith('就是这份'));expect(next?.disabled).toBe(true);expect(mocks.request).not.toHaveBeenCalled();}finally{await ui.close();}
+ try{expect(ui.host.textContent).toContain('素材已丢失');const next=Array.from(ui.host.querySelectorAll('button')).find(b=>b.textContent?.startsWith('确认并继续'));expect(next?.disabled).toBe(true);expect(mocks.request).not.toHaveBeenCalled();}finally{await ui.close();}
 });
 it('submits the confirmed snapshot and preserves it for retry after a failed upload',async()=>{
  const value=pack();const read=vi.fn(async()=>value);const ui=await mount(read);
  try{
-  await ui.click('就是这份');value.name='changed-after-confirmation';
+  await ui.click('确认并继续');value.name='changed-after-confirmation';
   mocks.request.mockRejectedValueOnce(Error('暂时无法上传'));
-  await ui.click('送交审核');expect(ui.host.textContent).toContain('暂时无法上传');expect(ui.host.textContent).toContain('已确认');
+  await ui.click('送交审核');await settle(()=>expect(ui.host.textContent).toContain('暂时无法上传'));expect(ui.host.textContent).toContain('已确认');
   mocks.request.mockResolvedValueOnce({}).mockResolvedValueOnce({submissions:[],offset:0,total:0,pageSize:12,nextOffset:null});
-  await ui.click('送交审核');await settle(()=>expect(ui.host.textContent).toContain('作品已送达'));
-  expect(mocks.request.mock.calls[1][1].body.package.name).toBe('奶油气泡');expect(read).toHaveBeenCalledTimes(1);expect(ui.host.textContent).toContain('作品已送达');
+  await ui.click('送交审核');await settle(()=>expect(ui.host.textContent).toContain('作品已提交'));
+  expect(mocks.request.mock.calls[1][1].body.package.name).toBe('奶油气泡');expect(read).toHaveBeenCalledTimes(1);expect(ui.host.textContent).toContain('作品已提交');
+ }finally{await ui.close();}
+});
+
+it('投稿的照片不带拍摄信息；早先带着拍摄信息投稿的作品可以重新提交',async()=>{
+ const image=(bytes:string)=>`data:image/jpeg;base64,${btoa(bytes)}`;
+ const clean=image('\xff\xd8\xff\xd9');
+ const value={...pack(),parts:{background:{image:image('\xff\xd8\xff\xe1\0\x05GPS\xff\xd9'),style:'plain'}}};
+ const {beautyFingerprint}=await import('./beautySourceBinding');
+ const item={id:'old',kind:'chat-decoration',status:'approved',metadata:{name:'奶油气泡',credit:'测试作者',platforms:['糯米机美化群'],contact:'',allowRemix:true,allowRedistribute:true,bugFeedback:'welcome',message:'',exportVersion:'test'},latestRevision:'r1',pendingRevision:null};
+ const listing={submissions:[item],offset:0,total:1,pageSize:12,nextOffset:null};
+ mocks.assets.set('beauty_binding_test-author_old',JSON.stringify({sourceId:'photo',kind:'chat-decoration',fingerprint:await beautyFingerprint(value,'chat-decoration'),revision:'r1'}));
+ const ui=await mount(async()=>structuredClone(value),'photo');
+ try{
+  mocks.request.mockResolvedValueOnce({}).mockResolvedValue(listing);
+  await ui.click('确认并继续');await ui.click('送交审核');
+  await settle(()=>expect(ui.host.textContent).toContain('作品已提交'));
+  expect(mocks.request.mock.calls[0][1].body.package.parts.background.image).toBe(clean);
+  await ui.click('一键更新');
+  await settle(()=>expect(document.body.textContent).toContain('检测到你的原始装扮已更新'));
  }finally{await ui.close();}
 });
 
@@ -69,7 +88,7 @@ it('binds the submitted snapshot and sends a changed original only after confirm
  const listing={submissions:[item],offset:0,total:1,pageSize:12,nextOffset:null};
  try{
   mocks.request.mockResolvedValueOnce({id:'work',revision:'r1'}).mockResolvedValueOnce(listing);
-  await ui.click('就是这份');
+  await ui.click('确认并继续');
   await act(async()=>{const label=Array.from(ui.host.querySelectorAll('label')).find(x=>x.textContent?.includes('包含聊天提示音'));expect(label).toBeTruthy();label!.querySelector<HTMLElement>('[role=checkbox]')!.click();});
   await ui.click('送交审核');await settle(()=>expect(mocks.assets.get('beauty_binding_test-author_work')).toBeTruthy());
   expect(mocks.request.mock.calls[0][1].body.package.parts.sound).toBeUndefined();
@@ -78,7 +97,7 @@ it('binds the submitted snapshot and sends a changed original only after confirm
   value.parts.sound.src='https://example.com/new-private.mp3';
   await ui.click('一键更新');await vi.waitFor(async()=>{await act(async()=>{});expect(ui.host.textContent).toContain('没有变化');});expect(mocks.request).toHaveBeenCalledTimes(2);
   value.parts.css='.sully-chat-header{color:blue}';await ui.click('一键更新');await vi.waitFor(async()=>{await act(async()=>{});expect(document.querySelector('dialog')).not.toBeNull();});
-  expect(document.querySelector('dialog')?.textContent).toContain('原始装扮已经更新');expect(mocks.request).toHaveBeenCalledTimes(2);
+  expect(document.querySelector('dialog')?.textContent).toContain('原始装扮已更新');expect(mocks.request).toHaveBeenCalledTimes(2);
   value.parts.css='.sully-chat-header{color:green}';
   mocks.request.mockResolvedValueOnce({id:'work',revision:'r2'}).mockResolvedValueOnce({...listing,submissions:[{...item,latestRevision:'r2',pendingRevision:'r2',status:'pending'}]});
   await act(async()=>{Array.from(document.querySelectorAll('dialog button')).find(b=>b.textContent==='提交审核')!.dispatchEvent(new MouseEvent('click',{bubbles:true}));});
@@ -97,7 +116,7 @@ it('shows every structured section checked by default and submits only the autho
  const value={...pack(),parts:{...pack().parts,layout:{chatAvatarShape:'square'},background:{image:'https://example.com/bg.png',style:'plain'},psyche:{styleId:'echo'},sound:{src:'bell'},bubbles:{name:'粉'}}};
  const original=structuredClone(value);const ui=await mount(async()=>value);
  try{
-  await ui.click('就是这份');
+  await ui.click('确认并继续');
   const checks=Array.from(ui.host.querySelectorAll('.beauty-share-contents [role=checkbox]'));
   expect(checks).toHaveLength(6);expect(checks.every(box=>box.getAttribute('aria-checked')==='true')).toBe(true);
   for(const text of ['包含聊天布局','包含聊天背景','包含心象'])await act(async()=>{Array.from(ui.host.querySelectorAll('label')).find(label=>label.textContent?.includes(text))!.querySelector<HTMLElement>('[role=checkbox]')!.click();});
@@ -149,5 +168,21 @@ it('allows the same local original to be resubmitted after withdrawal',async()=>
   await settle(()=>expect(ui.host.querySelector('article .beauty-status')?.textContent).toBe('人工审核中'));
   expect(mocks.request).toHaveBeenCalledWith('/submissions/work',expect.objectContaining({body:expect.objectContaining({expectedRevision:'r2'})}));
   expect(ui.host.querySelector('article .beauty-status')?.textContent).toBe('人工审核中');
+ }finally{await ui.close();}
+});
+it('查找投稿：确认候选词的回车不搜，单独按回车才按框里的词搜一次',async()=>{
+ const ui=await mount(async()=>pack());
+ mocks.request.mockResolvedValue({submissions:[],offset:0,total:0,pageSize:12,nextOffset:null});
+ try{
+  await ui.click('我的提交');mocks.request.mockClear();
+  const input=ui.host.querySelector<HTMLInputElement>('[aria-label="查找作品"]')!;
+  await act(async()=>{Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value')!.set!.call(input,'月光');input.dispatchEvent(new Event('input',{bubbles:true}));});
+  const enter=(init:KeyboardEventInit)=>act(async()=>{input.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true,...init}));});
+  await enter({isComposing:true});await enter({keyCode:229});
+  expect(mocks.request).not.toHaveBeenCalled();
+  await enter({});
+  expect(mocks.request).toHaveBeenCalledTimes(1);
+  expect(mocks.request.mock.calls[0][0]).toContain('q='+encodeURIComponent('月光'));
+  expect(ui.host.textContent).toContain('未找到匹配的作品');
  }finally{await ui.close();}
 });

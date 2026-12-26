@@ -11,7 +11,7 @@ export function planKey(schedule: DailySchedule | null | undefined): string {
 }
 
 export class ScheduleChangedError extends Error {
-    constructor() { super('日程有新变化，未覆盖最新安排'); }
+    constructor() { super('等待期间日程已被修改，未覆盖最新安排'); }
 }
 
 export function assertCurrentSchedule(current: DailySchedule | undefined, expected: string) {

@@ -74,7 +74,7 @@ import { TASK_TRACE_KINDS } from './taskTraceReport';
 import { canMigrateLocalKey } from './independentUserRemap';
 import { VOYAGE_PHOTO_RETRY_KEY } from './voyage/journalPhotos';
 import { VOYAGE_PAIRING_KEY } from './voyage/letter';
-import { CLOUD_GEN_DONE_KEY, CLOUD_GEN_JOBS_KEY } from './cloudGen/types';
+import { CLOUD_GEN_JOBS_KEY } from './cloudGen/types';
 import { RESTORE_DAMAGED_ASSETS_KEY } from './backupImportPolicy';
 import { AMSG_RESCUE_ALERT_LS_KEY } from './amsgRescueAlert';
 import { AMSG_TASK_REFRESH_MARKS_KEY } from './amsgTaskRefreshMarks';
@@ -367,15 +367,18 @@ it('keeps the trace out of every space-local and shared setting in the archive, 
     expect(canMigrateLocalKey(VOYAGE_PAIRING_KEY)).toBe(false);
 });
 
-it('keeps the cloud generation registry and done ledger out of the archive and out of migration', async () => {
+it('keeps the cloud generation registry and marks left by earlier versions out of the archive and out of migration', async () => {
     saveUserSpaces([{ id: 'default', name: '小明' }, { id: 'u_second', name: '小明二号' }]);
-    writeSpaceLocal('u_second', { chat_bg: 'blue', [CLOUD_GEN_JOBS_KEY]: '[]' });
+    const plateKeys = ['mp_plateJobInFlight_char-1', 'mp_plateJobDone_char-1'];
+    writeSpaceLocal('u_second', { chat_bg: 'blue', [CLOUD_GEN_JOBS_KEY]: '[]', ...Object.fromEntries(plateKeys.map(key => [key, '["j1"]'])) });
+    for (const key of plateKeys) localStorage.setItem(key, '["j1"]');
     localStorage.setItem(CLOUD_GEN_JOBS_KEY, '[{"jobId":"j1"}]');
-    localStorage.setItem(CLOUD_GEN_DONE_KEY, '["j1"]');
+    const retiredLedger = 'amsg2_cloud_gen_done_v1'; // 旧版留下的，老用户那里还有
+    localStorage.setItem(retiredLedger, '["j1"]');
     const manifest = await manifestOf(await JSZip.loadAsync(await (await exportUserSpaces('full', 'all')).arrayBuffer()));
     // 同一份本地设置里的普通键照常进包，说明下面的断言不是空转。
     expect(Object.keys(manifest.spaces.find((space: any) => space.id === 'u_second').local)).toContain('chat_bg');
-    for (const key of [CLOUD_GEN_JOBS_KEY, CLOUD_GEN_DONE_KEY]) {
+    for (const key of [CLOUD_GEN_JOBS_KEY, retiredLedger, ...plateKeys]) {
         expect(Object.keys(manifest.settings)).not.toContain(key);
         for (const space of manifest.spaces) expect(Object.keys(space.local)).not.toContain(key);
         expect(canMigrateLocalKey(key)).toBe(false);
@@ -437,14 +440,14 @@ it.each([
             // 无视「从上一页之后接着读」的范围，每页都从头读起：翻页永远走不到头。
             return (openCursor as any).apply(this, this.transaction.db === db && this.name === 'messages' ? [] : args);
         });
-        return '导出备份时读取「小明 · messages」的顺序出错：第 2 页没有接在上一页之后（已读 ' + 2 * messagePage + ' 条）。请刷新页面后重试';
+        return '导出备份时读取「小明 · messages」的顺序出错：第 2 页未接续上一页（已读 ' + 2 * messagePage + ' 条）。请刷新页面后重试';
     }],
     ['far more rows come back than the table had', (db: IDBDatabase) => {
         const count = IDBObjectStore.prototype.count;
         vi.spyOn(IDBObjectStore.prototype, 'count').mockImplementation(function (this: IDBObjectStore, ...args: any[]) {
             return (count as any).apply(this, this.transaction.db === db && this.name === 'messages' ? [IDBKeyRange.only(-1)] : args);
         });
-        return '导出备份时读取「小明 · messages」没能结束：已读 ' + messagePage + ' 条，表里只有 0 条。请刷新页面后重试';
+        return '导出备份时读取「小明 · messages」未能结束：已读 ' + messagePage + ' 条，表中仅有 0 条。请刷新页面后重试';
     }],
 ] as const)('stops with a clear error when %s, cleaning up the temp file and the trace', async (_name, breakIt) => {
     temp.supported = true;

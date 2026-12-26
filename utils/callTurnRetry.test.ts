@@ -12,6 +12,7 @@ function section(start: string, end: string) {
 
 // 与 callInterview.test.ts 一样直接跑组件里的录音回调，替换设备、存储与网络边界。
 const code = ts.transpile([
+  section('const failReply =', 'const streamedCallAudio ='),
   section('const discardTake =', 'useEffect(() => () => {'),
   section('const toggleStt =', '// 下载某条通话语音'),
   section('const handleTurn =', 'const sendingBusy ='),
@@ -36,7 +37,7 @@ async function failedTurn(mode: 'follow' | 'dedicated') {
   const captureModeRef = { current: 'snapshot' as string | undefined };
   const state = {
     activeScene: { audioAnalysis }, audioAnalysis, apiConfig: {}, sttCfg: { provider: 'cloud', ...api },
-    sttSupported: true, audioOnly: false, processingSpeech: false, capture: new CallCapture(),
+    isAudioRecordingSupported: () => true, sttSupported: true, audioOnly: false, processingSpeech: false, capture: new CallCapture(),
     startCloudStt: vi.fn().mockResolvedValue({ stop: vi.fn() }), paceLabel: () => '正常',
     analyzeAnswerAudio: vi.fn().mockResolvedValue({ clarity: 4, confidence: 3, pace: 'normal', note: '清楚' }),
     isListeningRef: { current: false }, utterRef: { current: null }, editVersion: { current: 0 },
@@ -52,6 +53,7 @@ async function failedTurn(mode: 'follow' | 'dedicated') {
     turnStartingRef: { current: false }, pendingTurnRef: { current: undefined }, suspendedTurns: new WeakMap(), getPendingReplyText,
     pendingAvatarTouchesRef: { current: [] }, idleNudgeCountRef: { current: 0 }, callEpoch: { current: 0 },
     draftInput: '', setDraftInput: vi.fn(), setShowInputPanel: vi.fn(), setTraceId: vi.fn(),
+    logShownInPlace: vi.fn(), describeGenerationError: () => ({ title: '中断' }), setReplyFailure: vi.fn(),
     addToast: vi.fn(), setErrorMessage: vi.fn(), setCallState: vi.fn(), trackEvent: vi.fn(),
     resolveMiniMaxApiKey: vi.fn(), resolveVoiceId: vi.fn(), isAudioPlaying: false, primeCallAudioFromGesture: vi.fn(),
     staleCall: () => false, formatTime: () => '10:00', markCallTurnDirty: vi.fn(), pruneCallSnapshots: vi.fn().mockResolvedValue(undefined),
@@ -77,10 +79,10 @@ it.each(['follow', 'dedicated'] as const)('重试 %s 复用首帧和原音或标
   const suspended = f.suspendAndResume();
   expect(JSON.stringify(suspended)).not.toMatch(/audioBlob|statusNote|data:image|清楚/);
   f.captureModeRef.current = 'snapshot';
-  await f.handleTurn();
+  await f.handleTurn({ retry: true });
   const [first, retry] = f.requestAssistantReply.mock.calls;
   expect(first[0]).toEqual(mode === 'follow' ? '回答' : expect.stringMatching(/^回答\n\n.*清楚/));
-  expect(first[1]).toBe(11);
+  expect(first[1]).toEqual([11]);
   expect(first[4]).toBe(firstFrame);
   expect(first[5]).toBe(mode === 'follow' ? recording : undefined);
   expect(retry).toEqual(first);
@@ -99,7 +101,7 @@ it.each(['停止共享', '删除图片'])('%s 后重试不再发图，也不取�
   const f = await failedTurn('follow');
   if (reason === '停止共享') f.captureModeRef.current = undefined;
   else f.resolveRefToDataUrl.mockResolvedValue('');
-  await f.handleTurn();
+  await f.handleTurn({ retry: true });
   expect(f.requestAssistantReply.mock.calls[1][4]).toBe('');
   expect(f.captureUserCameraSnapshotContext).toHaveBeenCalledOnce();
 });

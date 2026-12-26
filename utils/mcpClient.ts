@@ -31,6 +31,7 @@ import {
     type McpFireServer,
 } from './mcpFireCore';
 import { isWorkerReachableUrl } from './amsgToolPack';
+import { IS_PACKAGED_APP } from './iosPackage';
 
 export { MCP_REQUEST_TIMEOUT_MS, normalizeMcpToolArguments };
 export type { McpToolResult };
@@ -382,8 +383,8 @@ export const callMcpTool = async (
         // 按需加载确认框，免得这份浏览器侧工具模块静态带上 React 组件
         const { confirmOutsideReact } = await import('../components/os/confirmOutsideReact');
         const approved = await confirmOutsideReact({
-            title: '允许这次工具调用？',
-            message: `通过「${server.name || '未命名服务器'}」调用 ${tool?.title || toolName}。\n\n${argsPreview || '这次调用没有参数。'}`,
+            title: '允许本次工具调用？',
+            message: `通过「${server.name || '未命名服务器'}」调用 ${tool?.title || toolName}。\n\n${argsPreview || '本次调用没有参数。'}`,
             confirmText: '允许',
             variant: 'warning',
         });

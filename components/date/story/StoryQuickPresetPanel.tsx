@@ -49,35 +49,35 @@ const StoryQuickPresetPanel: React.FC<Props> = ({ document, hasOverride, onApply
         if (scroll.current) scroll.current.scrollTop = 0;
     };
 
-    return <div className='absolute inset-0 z-40 bg-slate-950/35 flex items-end sm:items-center justify-center' onClick={close}>
-        <section onClick={event => event.stopPropagation()} className='w-full max-w-xl max-h-[82%] rounded-t-[28px] sm:rounded-[28px] bg-stone-100 shadow-2xl flex flex-col overflow-hidden'>
-            <header className='shrink-0 px-5 pt-5 pb-4 border-b border-slate-200'>
-                <div className='flex items-center gap-3'><span className='w-9 h-9 rounded-full bg-slate-900 text-white grid place-items-center'><SlidersHorizontal size={17} /></span><div className='min-w-0 flex-1'><div className='text-[9px] tracking-[.2em] uppercase font-bold text-violet-500'>快捷预设</div><h2 className='text-sm font-bold truncate'>{document.name}</h2></div><button aria-label="关闭预设" disabled={!!saving} onClick={close} className='w-9 h-9 rounded-full grid place-items-center'><X size={18} /></button></div>
-                <div className='mt-3 flex items-center justify-between text-[9px] text-slate-400'><span>仅覆盖本剧情，不修改预设库</span><span>当前预设约 {tokenEstimate.toLocaleString()} tokens</span></div>
+    return <div className='absolute inset-y-0 left-[calc(-1*var(--safe-left,0px))] right-[calc(-1*var(--safe-right,0px))] z-40 bg-slate-950/35 flex items-end sm:items-center justify-center short:pt-[var(--chrome-top)]' onClick={close}>
+        <section onClick={event => event.stopPropagation()} className='w-full max-w-xl max-h-[82%] short:max-h-full rounded-t-[28px] sm:rounded-[28px] bg-stone-100 shadow-2xl flex flex-col overflow-hidden'>
+            <header className='shrink-0 px-5 pt-5 pb-4 short:pt-2 short:pb-2 border-b border-slate-200'>
+                <div className='flex items-center gap-3'><span className='w-9 h-9 rounded-full bg-slate-900 text-white grid place-items-center'><SlidersHorizontal size={17} /></span><div className='min-w-0 flex-1'><div className='text-[9px] tracking-[.2em] uppercase font-bold text-violet-500'>快捷预设</div><h2 className='text-sm font-bold truncate'>{document.name}</h2></div><button aria-label="关闭预设" disabled={!!saving} onClick={close} className='w-9 relative before:absolute before:-inset-0.5 h-9 rounded-full grid place-items-center'><X size={18} /></button></div>
+                <div className='mt-3 short:mt-1 flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5 text-xs text-slate-400'><span>仅覆盖本剧情，不修改预设库</span><span>当前预设约 {tokenEstimate.toLocaleString()} tokens</span></div>
             </header>
 
-            <main ref={scroll} className='flex-1 overflow-y-auto px-5 py-6'>
+            <main ref={scroll} className='flex-1 overflow-y-auto px-5 py-6 short:py-3'>
                 {current ? <>
-                    <h3 className='mt-1 text-3xl font-serif font-semibold'>{current.label}</h3>
-                    <p className='mt-2 text-[11px] leading-5 text-slate-500'>{current.hint}</p>
-                    <div className='mt-6 border-y border-slate-200 divide-y divide-slate-200'>{current.options.map(option => {
+                    <h3 className='mt-1 text-3xl short:text-xl font-serif font-semibold'>{current.label}</h3>
+                    <p className='mt-2 text-xs leading-5 text-slate-500'>{current.hint}</p>
+                    <div className='mt-6 short:mt-3 border-y border-slate-200 divide-y divide-slate-200'>{current.options.map(option => {
                         const activeId = current.ids.find(id => draft.prompts.find(prompt => prompt.id === id)?.enabled);
                         const selected = option.id ? activeId === option.id : !activeId;
                         return <button key={option.id || 'default'} disabled={!!saving} aria-pressed={selected} onClick={() => choose(option.id)} className='w-full py-3.5 flex items-center gap-3 text-left'><span className={`w-5 h-5 rounded-full border grid place-items-center ${selected ? 'bg-violet-600 border-violet-600 text-white' : 'border-slate-300 text-transparent'}`}><Check size={12} weight='bold' /></span><span className='text-xs font-semibold'>{option.label}</span></button>;
                     })}</div>
-                </> : <div className='py-12 text-center text-xs text-slate-400'>这个预设没有可用于默认版的选项</div>}
+                </> : <div className='py-12 text-center text-xs text-slate-400'>该预设没有可用于默认版的选项</div>}
             </main>
 
-            <footer className='story-safe-sheet shrink-0 px-5 pt-3 border-t border-slate-200'>
+            <footer className='story-safe-sheet shrink-0 px-5 pt-3 short:flex short:items-center short:gap-4 short:pt-2 border-t border-slate-200'>
                 {failure && <p role="alert" className="text-xs text-rose-700">{failure}</p>}
-                {pages.length > 1 && <div className='flex items-center justify-between gap-2'>
+                {pages.length > 1 && <div className='flex items-center justify-between gap-2 short:flex-1'>
                     <button aria-label="上一页" disabled={!!saving || page === 0} onClick={() => turnPage(page - 1)} className='w-10 h-10 shrink-0 rounded-full border border-slate-200 bg-white grid place-items-center disabled:opacity-25 hover:bg-slate-50 focus-visible:ring-2 focus-visible:ring-violet-500'><CaretLeft size={17} /></button>
                     <select aria-label="切换预设选项" value={page} disabled={!!saving} onChange={e => turnPage(Number(e.target.value))} className="min-w-0 max-w-full h-10 rounded-xl bg-white border border-slate-200 px-2 text-xs text-slate-700 focus-visible:ring-2 focus-visible:ring-violet-500 disabled:opacity-50">
                         {pages.map((item, index) => <option key={index} value={index}>{index + 1} / {pages.length} {item.label}</option>)}
                     </select>
                     <button aria-label="下一页" disabled={!!saving || page >= pages.length - 1} onClick={() => turnPage(page + 1)} className='w-10 h-10 shrink-0 rounded-full border border-slate-200 bg-white grid place-items-center disabled:opacity-25 hover:bg-slate-50 focus-visible:ring-2 focus-visible:ring-violet-500'><CaretRight size={17} /></button>
                 </div>}
-                <div className='mt-3 flex gap-2'>{hasOverride && <button disabled={!!saving} onClick={() => void save('reset')} className='px-4 py-3 rounded-xl border border-slate-200 text-[10px] font-bold text-slate-500'>{saving === 'reset' ? '载入中' : '重新载入预设'}</button>}<button disabled={!!saving || !current} onClick={() => void save('apply')} className='flex-1 py-3 rounded-xl bg-slate-900 text-white text-xs font-bold disabled:opacity-40'>{saving === 'apply' ? '应用中' : '应用到本剧情'}</button></div>
+                <div className='mt-3 flex gap-2 short:mt-0 short:flex-1'>{hasOverride && <button disabled={!!saving} onClick={() => void save('reset')} className='px-4 py-3 rounded-xl border border-slate-200 text-xs font-bold text-slate-500'>{saving === 'reset' ? '载入中' : '重新载入预设'}</button>}<button disabled={!!saving || !current} onClick={() => void save('apply')} className='flex-1 py-3 rounded-xl bg-slate-900 text-white text-xs font-bold disabled:opacity-40'>{saving === 'apply' ? '应用中' : '应用到本剧情'}</button></div>
             </footer>
         </section>
     </div>;

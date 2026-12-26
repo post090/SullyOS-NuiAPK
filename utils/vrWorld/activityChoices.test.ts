@@ -58,7 +58,7 @@ describe('自由活动排除',()=>{
     });
     it('活动落库不覆盖运行期间刚改的排除项',()=>{
         const latest=char({excludedAutoRooms:['sar'],excludedAutoSARActivities:['cabinet']});
-        expect(withLatestVRParticipation(latest,{vrState:char().vrState}).vrState).toMatchObject({excludedAutoRooms:['sar'],excludedAutoSARActivities:['cabinet']});
+        expect(withLatestVRParticipation(latest,{vrState:char().vrState!}).vrState).toMatchObject({excludedAutoRooms:['sar'],excludedAutoSARActivities:['cabinet']});
     });
     it('手动子活动通过调度器完整传递，旧邮局参数位置保持不变',()=>{
         vi.stubGlobal('document',{visibilityState:'hidden',addEventListener(){},removeEventListener(){}});

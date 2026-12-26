@@ -241,7 +241,7 @@ export async function mountHomeEditor(host,{assetBase,initialState,onChange,onBa
  // 恢复全局灯色：画质面板选过的色优先，否则回出厂暖光。
  function applyGlobalLampColor(){if(lampGlowColor)lampGlow.setColor(lampGlowColor);else lampGlow.resetColor();}
  let renderer;
- try{renderer=new THREE.WebGLRenderer({antialias:true,alpha:firstPerson,powerPreference:'high-performance'});}catch(e){host.querySelector('.h3-loading').textContent='这台设备暂时无法打开 3D 小屋，请返回选择页。';throw e}
+ try{renderer=new THREE.WebGLRenderer({antialias:true,alpha:firstPerson,powerPreference:'high-performance'});}catch(e){host.querySelector('.h3-loading').textContent='此设备暂时无法打开 3D 小屋，请返回选择页。';throw e}
  renderer.setPixelRatio(roomPixelRatio(quality,devicePixelRatio,touch||phone));renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.15;
  renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFShadowMap;renderer.shadowMap.autoUpdate=false;stage.append(renderer.domElement);
  let photoSession=null,photoPendingRoom=null,photoRenderer=null;const photoListeners=new Set();
@@ -503,7 +503,7 @@ export async function mountHomeEditor(host,{assetBase,initialState,onChange,onBa
   if(firstPerson){next.dispose();return;}
   restoreFurnitureCharacter();
   if(id===primaryResidentId)throw Error('居民 ID 重复');
-  if(visitor&&!!next.rig!==!!visitor.rig){next.dispose();throw Error('所有居民需要使用同一种素体');}
+  if(visitor&&!!next.rig!==!!visitor.rig){next.dispose();throw Error('所有居民需使用同一种体型');}
   removeSocialResident(id);const group=new THREE.Group();group.rotation.order='YXZ';group.add(next.root);scene.add(group);socialEntries.push({id,label,visitor:next,group,width:visitorFootprintWidth(next)});placeSocialVisitors();dirty=true;wake();
  }
  let socialPlacementMap=null;
@@ -540,7 +540,7 @@ export async function mountHomeEditor(host,{assetBase,initialState,onChange,onBa
   if(!canPlaySocial(action,a,b))throw Error('这两位未设置浪漫关系，不能执行亲密动作');
   const seatedHug=action==='home-hug'&&(getResidentPosture(a)==='seated'||getResidentPosture(b)==='seated');
   const seatedTarget=SEATED_TARGET_ACTIONS.has(action)||seatedHug,pinnedId=seatedHug&&getResidentPosture(a)==='seated'?a:b;
-  if(!socialPostureAllowed(action,getResidentPosture(a),getResidentPosture(b),socialActions[action]?.participants))throw Error('当前姿势不支持这个动作');
+  if(!socialPostureAllowed(action,getResidentPosture(a),getResidentPosture(b),socialActions[action]?.participants))throw Error('当前姿势不支持该动作');
   if(action==='vrma-ad2a5118837bfa67'){
    if(getResidentPosture(a)!=='seated')throw Error('这个动作需要先坐下');
    stopSocial();const token=reactionGeneration,seat=visitorSeat,person=visitor;
@@ -552,7 +552,7 @@ export async function mountHomeEditor(host,{assetBase,initialState,onChange,onBa
   if(!seatedTarget)restoreFurnitureCharacter();
   if(source==='user'){manualRevision++;manualUntil=Date.now()+90000;}
   if(!visitor||edit||overview||socialActions[action]?.participants===2&&!resident.visible)throw Error('先到角色所在的房间，再一起互动');
-  if(!socialActions[action])throw Error('这个动作没有被选中');
+  if(!socialActions[action])throw Error('不支持该动作');
   stopWalking();putPlushBack();if(!seatedTarget)visitorSeat=null;visitorActivity=null;visitorPlant=null;visitorMotion='idle';visitorUntil=0;gamingEffects.clear();kitchenEffects.updateMeal(null,0);visitorLocation={x:resident.position.x+current().x*ROOM_STEP.x,z:resident.position.z+current().z*ROOM_STEP.z,level:current().level};
   const entries=[...(resident.visible?[{id:activeResidentId(),visitor:{...visitor,root:resident}}]:[]),...socialEntries.filter(e=>e.group.visible).map(e=>({id:e.id,visitor:{...e.visitor,root:e.group}}))];
   // Social trajectories start at the same valid walking positions as the resident.
@@ -949,7 +949,7 @@ export async function mountHomeEditor(host,{assetBase,initialState,onChange,onBa
   if(source==='local'&&(socialReplyBusy||Date.now()<manualUntil||state.autonomy===false||getHomeScene().busy))return 'unavailable';
   const option=homeActionOptions().find(a=>a.id===id);if(!option)return 'unavailable';
   if(source==='model')modelReplyTo=replyTo;
-  if(option.data.action==='home-model-social'){if(source!=='model')return 'unavailable';conversation=null;void playSocial(option.data.id,primaryResidentId,socialActions[option.data.id].participants===2?'user':undefined,source,replyTo).then(ok=>{if(!ok)notify('当前空间无法完成这次互动',true);}).catch(e=>notify(e.message||'这个动作暂时无法执行',true));return 'pending';}
+  if(option.data.action==='home-model-social'){if(source!=='model')return 'unavailable';conversation=null;void playSocial(option.data.id,primaryResidentId,socialActions[option.data.id].participants===2?'user':undefined,source,replyTo).then(ok=>{if(!ok)notify('当前空间无法完成此互动',true);}).catch(e=>notify(e.message||'该动作暂时无法执行',true));return 'pending';}
   autonomousRevision=source==='local'?manualRevision:null;
   const count=journal.length;runAction({...option.data,recordSource:source});
   return journal.length>count?'started':walking||seatChange?'pending':'unavailable';
@@ -1206,7 +1206,7 @@ export async function mountHomeEditor(host,{assetBase,initialState,onChange,onBa
   const autonomous=options.source==='local',actorId=autonomous?primaryResidentId:'user';
   if(autonomous){if(furnitureUser||activeResidentId()!==primaryResidentId||state.autonomy===false||photoSession)throw Error('角色当前不能接近宠物');}
   else {manualControl='user';if(!useFurnitureUser()||activeResidentId()!=='user')throw Error('先邀请你的小人到房间里');}
-  if(!visitor?.rig)throw Error('请使用家园骨骼形象来摸摸和抱起宠物');
+  if(!visitor?.rig)throw Error('抚摸和抱起宠物需要使用修长体型');
   const person=visitor,group=resident,room=current(),ox=room.x*ROOM_STEP.x,oz=room.z*ROOM_STEP.z,map=navMap(),start=[group.position.x+ox,group.position.z+oz],choices=[];
   const angle=Math.atan2(group.position.x-pet.x,group.position.z-pet.z);
   for(const offset of [0,.5,-.5,1,-1,Math.PI]){
@@ -1453,7 +1453,7 @@ export async function mountHomeEditor(host,{assetBase,initialState,onChange,onBa
   }
   return root;
  }
- let size={w:1,h:1};
+ let size={w:1,h:1},insetLeft=0,insetRight=0;
  const current=()=>state.rooms.find(r=>r.id===state.activeRoomId);
  function activateRoom(room){
   closeInteraction();
@@ -1727,7 +1727,10 @@ export async function mountHomeEditor(host,{assetBase,initialState,onChange,onBa
  function resize(fit=false,wide=roomWide){
   if(destroyed||!state)return;
   if(fit)roomWide=wide;
-  dirty=true;wake();size={w:stage.clientWidth||1,h:stage.clientHeight||1};const ratio=size.w/size.h;if(photoSession){photoRenderer?.invalidate();for(const notify of photoListeners)notify();return;}
+  dirty=true;wake();size={w:stage.clientWidth||1,h:stage.clientHeight||1};
+  // 画面铺到屏幕边，跟着人和家具走的互动圈、气泡仍要避开横屏左右刘海；实际像素从 .h3-ui 的内边距读。
+  const safe=getComputedStyle(ui);insetLeft=parseFloat(safe.paddingLeft)||0;insetRight=parseFloat(safe.paddingRight)||0;
+  const ratio=size.w/size.h;if(photoSession){photoRenderer?.invalidate();for(const notify of photoListeners)notify();return;}
   // setSize resets the drawing buffer, even if only a piece of furniture changed.
   const canvas=renderer.domElement,dpr=renderer.getPixelRatio();
   if(canvas.width!==Math.floor(size.w*dpr)||canvas.height!==Math.floor(size.h*dpr))renderer.setSize(size.w,size.h);
@@ -1780,9 +1783,9 @@ export async function mountHomeEditor(host,{assetBase,initialState,onChange,onBa
    const categories=catalogMode==='room'?ROOM_CATEGORIES:USE_CATEGORIES;
    const tabs=panel==='furniture'?`<div class="h3-catalog-modes" aria-label="家具分类方式"><button data-action="catalog-mode" data-value="room" aria-pressed="${catalogMode==='room'}">按房间</button><button data-action="catalog-mode" data-value="use" aria-pressed="${catalogMode==='use'}">按用途</button></div><div class="h3-categories h3-catalog-categories" data-mode="${catalogMode}" aria-label="家具分类">${Object.entries({all:'全部',...categories}).map(([key,label])=>`<button data-action="category" data-value="${key}" aria-pressed="${category===key}">${label}</button>`).join('')}</div>`:'';
    const mobileSelect=panel==='furniture'&&catalogMode==='use'?`<label class="h3-catalog-select">用途<select data-catalog-category aria-label="按用途筛选">${Object.entries({all:'全部',...USE_CATEGORIES}).map(([key,label])=>`<option value="${key}" ${category===key?'selected':''}>${label}</option>`).join('')}</select></label>`:'';
-   sheet=`<header><h2>${panel==='storage'?'收纳箱':'家具架'}</h2><button data-action="close">×</button></header><input class="h3-furniture-search" type="search" aria-label="搜索家具" placeholder="搜索家具或动作…" value="${esc(furnitureQuery)}">${tabs}<p class="h3-catalog-legend">${list.length} 件 · 右上角「动作」表示支持互动</p><div class="h3-assets">${list.map(a=>{const actions=furnitureActions(a),label=actions.join('、'),pack=furniturePack(a.id);return `<button class="h3-asset" data-pack-locked="${!!pack&&!installedFurniturePacks.has(pack)}" data-action="${a.storedId?'restore':'add-item'}" data-id="${a.storedId||a.id}" title="${esc(actions.length?a.name+' · '+label:a.name)}">${actions.length?`<small class="h3-action-badge" aria-label="可互动：${esc(label)}">动作</small>`:''}${thumbs.has(a.id)?`<img alt="" loading="lazy" data-pack-src="${thumbs.get(a.id)}">`:'<span>◇</span>'}${esc(a.name)}</button>`}).join('')}</div>${!list.length?'<p>这个分类暂时还没有家具。</p>':''}`;
+   sheet=`<header><h2>${panel==='storage'?'收纳箱':'家具架'}</h2><button data-action="close">×</button></header><input class="h3-furniture-search" type="search" aria-label="搜索家具" placeholder="搜索家具或动作…" value="${esc(furnitureQuery)}">${tabs}<p class="h3-catalog-legend">${list.length} 件 · 右上角「动作」表示支持互动</p><div class="h3-assets">${list.map(a=>{const actions=furnitureActions(a),label=actions.join('、'),pack=furniturePack(a.id);return `<button class="h3-asset" data-pack-locked="${!!pack&&!installedFurniturePacks.has(pack)}" data-action="${a.storedId?'restore':'add-item'}" data-id="${a.storedId||a.id}" title="${esc(actions.length?a.name+' · '+label:a.name)}">${actions.length?`<small class="h3-action-badge" aria-label="可互动：${esc(label)}">动作</small>`:''}${thumbs.has(a.id)?`<img alt="" loading="lazy" data-pack-src="${thumbs.get(a.id)}">`:'<span>◇</span>'}${esc(a.name)}</button>`}).join('')}</div>${!list.length?`<p>${furnitureQuery?'未找到匹配的家具。':panel==='storage'?'收纳箱暂无家具。':'该分类暂无家具。'}</p>`:''}`;
   }else if(panel==='selected'||panel==='palette')sheet='';
-  else if(panel==='rooms')sheet=`<header><h2>房间与楼层</h2><button data-action="close">×</button></header><div class="h3-actions" aria-label="房间显示范围"><button data-action="room-scope" data-value="floor" ${viewMode==='flat'?'disabled':''} aria-pressed="${effectiveRoomScope()==='floor'}">显示同层</button><button data-action="room-scope" data-value="room" aria-pressed="${effectiveRoomScope()==='room'}">只看当前房间</button></div><p>${viewMode==='flat'?'锁定视角时逐间呈现；':''}选择下方房间切换；总览仍可查看全部小屋。</p><div class="h3-roomlist">${state.rooms.map(n=>`<button data-action="room" data-id="${n.id}" aria-pressed="${n.id===r.id}"><span>${esc(n.name)}</span><small>${n.level+1}F · ${connectedRooms(state,n.id,catalog).length>1?'已合并 · ':''}${n.x}, ${n.z}</small></button>`).join('')}</div>`;
+  else if(panel==='rooms')sheet=`<header><h2>房间与楼层</h2><button data-action="close">×</button></header><div class="h3-actions" aria-label="房间显示范围"><button data-action="room-scope" data-value="floor" ${viewMode==='flat'?'disabled':''} aria-pressed="${effectiveRoomScope()==='floor'}">显示同层</button><button data-action="room-scope" data-value="room" aria-pressed="${effectiveRoomScope()==='room'}">仅显示当前房间</button></div><p>${viewMode==='flat'?'锁定视角时逐间呈现；':''}选择下方房间切换；总览仍可查看全部小屋。</p><div class="h3-roomlist">${state.rooms.map(n=>`<button data-action="room" data-id="${n.id}" aria-pressed="${n.id===r.id}"><span>${esc(n.name)}</span><small>${n.level+1}F · ${connectedRooms(state,n.id,catalog).length>1?'已合并 · ':''}${n.x}, ${n.z}</small></button>`).join('')}</div>`;
   else if(panel==='expand')sheet=`<header><h2>从${esc(r.name)}扩建</h2><button data-action="close">×</button></header><div class="h3-expand">${[['back','后方'],['up','楼上'],['front','前方'],['left','左边'],['down','楼下'],['right','右边']].map(([dir,label])=>`<button data-action="expand" data-direction="${dir}" ${dir==='down'&&r.level===0?'disabled':''}>＋ ${label}</button>`).join('')}</div><p>已有房间的位置会直接进入。新房间先留空，慢慢布置。</p>`;
   else if(panel==='room-style')sheet=`<header><h2>${esc(r.name)} · 装扮</h2><button data-action="close">×</button></header><input class="h3-rename" aria-label="房间名字" maxlength="40" value="${esc(r.name)}"><div class="h3-actions"><button data-action="rename">保存名字</button><button data-action="room-share">分享当前房间</button><button data-action="export">导出整屋备份</button><button data-action="import">恢复整屋备份</button></div><p>整屋备份包含房屋、日常记录与宠物。双方形象、自绘素材、秘密与日程请在设置中使用整合导出备份。</p><p>墙面颜色</p><div class="h3-swatches">${['#FFF2E3',...PALETTE.slice(0,5)].map(c=>`<button aria-label="墙色 ${c}" style="background:${c}" data-action="wall" data-value="${c}"></button>`).join('')}</div>`;
   if(panel==='rooms')sheet+='<div class="h3-actions"><button data-action="panel" data-panel="room-style">修改当前房间名称与装扮</button><button data-action="room-share">分享当前房间</button></div>';
@@ -1894,7 +1897,7 @@ export async function mountHomeEditor(host,{assetBase,initialState,onChange,onBa
    if(task.reason){notify(task.reason,true);return;}
    edit=false;overview=false;selected=null;panel=null;task.recordSource=d.recordSource||'user';kitchenTask=task;kitchenLeg(task,task.source,'approach');message='这就去'+({coffee:'做咖啡',wash:'取盘子洗碗',cook:'煮饭'}[task.kind]);updateSelection();renderUI();return;
   }
-  if(['chibi-game','chibi-mirror','chibi-bath'].includes(d.action)&&visitor){const next=activities().find(a=>a.itemId===d.id&&a.kind===d.kind&&(a.stationId||'')===(d.station||''));if(!next||next.reason||next.seat&&guestLife.reserved(next.seat,activeResidentId())){notify(next?.reason||'家具或搭配条件已经变了',true);return;}next.recordSource=d.recordSource||'user';if(visitor?.rig&&isBathAction(next.kind)){approachBathroom(next);return;}if(visitor?.rig&&next.seat&&['computer','stream','race','eat'].includes(next.kind)){approachDeskActivity(next);return;}stopWalking();visitorLocation=null;visitorPlant=null;visitorActivity=next;visitorSeat=next.seat;visitorMotion=next.kind;if(next.kind==='mirror-outfit'){
+  if(['chibi-game','chibi-mirror','chibi-bath'].includes(d.action)&&visitor){const next=activities().find(a=>a.itemId===d.id&&a.kind===d.kind&&(a.stationId||'')===(d.station||''));if(!next||next.reason||next.seat&&guestLife.reserved(next.seat,activeResidentId())){notify(next?.reason||'家具或搭配条件已变化',true);return;}next.recordSource=d.recordSource||'user';if(visitor?.rig&&isBathAction(next.kind)){approachBathroom(next);return;}if(visitor?.rig&&next.seat&&['computer','stream','race','eat'].includes(next.kind)){approachDeskActivity(next);return;}stopWalking();visitorLocation=null;visitorPlant=null;visitorActivity=next;visitorSeat=next.seat;visitorMotion=next.kind;if(next.kind==='mirror-outfit'){
    const map=navMap(),ox=current().x*ROOM_STEP.x,oz=current().z*ROOM_STEP.z;
    next.journey=createMirrorJourney(next,resident.position.toArray(),(a,b)=>findWalkPath(map,[a[0]+ox,a[2]+oz],[b[0]+ox,b[2]+oz])?.map(p=>[p[0]-ox,.18,p[1]-oz]),{speed:visitor?.rig?visitor.walkSpeed??1.05:1.7});
   }if(viewMode==='free'&&next.kind==='rhythm'&&camera.zoom>1.8){const offset=camera.position.clone().sub(controls.target);controls.target.fromArray(next.position).add(new THREE.Vector3(0,1.6,0));camera.position.copy(controls.target).add(offset);camera.zoom=1.8;camera.updateProjectionMatrix();controls.update();}visitorStart=elapsed;visitorUntil=elapsed+(next.journey?.duration||furnitureActivitySeconds(next.kind,next.duration||12));edit=false;overview=false;selected=null;panel=null;placeVisitor();animateVisitor(reducedMotion?1:0);recordHomeActivity(next.label,next.recordSource);message=next.label+((isMirrorAction(next.kind)||isBathAction(next.kind))?'中':'中 · 在小人面板可随时休息');dirty=true;wake();renderUI();return;}
@@ -1960,7 +1963,7 @@ export async function mountHomeEditor(host,{assetBase,initialState,onChange,onBa
   if(d.action==='chibi-motion'&&visitor){
    if(isChristmasMotion(d.value)){void playSocial(d.value,activeResidentId(),undefined,d.recordSource||'user').catch(error=>notify(error.message,true));return;}
    if(visitorSeat?.bed&&d.value==='sleep'){visitorSeat.bedFrom=visitorSeat.bedMode;visitorSeat.bedFromTime=elapsed-(visitorSeat.modeStart??elapsed);visitorSeat.bedMode=undefined;visitorSeat.modeStart=elapsed;}
-   if(['yoga','wave-alternate-1','wave-alternate-2'].includes(d.value)&&!visitor.rig){notify('这组动作适用于二号素体',true);return;}
+   if(['yoga','wave-alternate-1','wave-alternate-2'].includes(d.value)&&!visitor.rig){notify('该组动作仅适用于修长体型',true);return;}
    if(['yoga','wave-alternate-1','wave-alternate-2'].includes(d.value)&&visitorSeat){notify('先起身，再做这个动作',true);return;}
    if(d.value==='yoga'){
     if(visitorSeat){notify('先起身，再找空地铺垫子',true);return;}
@@ -2000,7 +2003,7 @@ export async function mountHomeEditor(host,{assetBase,initialState,onChange,onBa
   if(['room-palette','room-style-preset','house-theme'].includes(d.action)&&hasFixedRoomPalette(current())){notify('主题小屋保留主题原色，不支持一键染色');return;}
   if(d.action==='home-palette'){commit(()=>{for(const room of state.rooms)applyRoomPalette(room,d.value,catalog);state.homePalette=d.value;message=state.rooms.some(hasFixedRoomPalette)?'配色已更新，主题小屋保留原色':'全屋配色已更新';});return;}
   if(d.action==='room-palette'){commit(()=>{applyRoomPalette(current(),d.value,catalog);message='已应用'+ROOM_PALETTES[d.value].name;});return;}
-  if(d.action==='reset-room-layout'){const targetRoomId=current().id,source=defaultRoomLayout(state,current(),catalog);if(!source){notify('这间房没有初始模板',true);return;}void (async()=>{const ok=await confirmWithDialog({title:'恢复当前房间初始布局？',message:'恢复当前房间的初始家具与配色？房间名字和收纳箱会保留，可以撤销。',confirmText:'确认恢复',signal:abort.signal});if(!ok||destroyed)return;const room=state.rooms.find(r=>r.id===targetRoomId);if(!room)return;const freshSource=defaultRoomLayout(state,room,catalog);if(!freshSource){notify('这间房没有初始模板',true);return;}commit(()=>{freshSource.name=room.name;const template=room.defaultTemplate;state=applyRoomLayout(state,room.id,freshSource,catalog);if(template)room.defaultTemplate=template;selected=null;panel=null;rotationPreview=null;message='已恢复当前房间初始布局，可撤销';},{templateUpgrade:true});})();return;}
+  if(d.action==='reset-room-layout'){const targetRoomId=current().id,source=defaultRoomLayout(state,current(),catalog);if(!source){notify('此房间没有初始模板',true);return;}void (async()=>{const ok=await confirmWithDialog({title:'恢复当前房间初始布局？',message:'恢复当前房间的初始家具与配色？房间名字和收纳箱会保留，可以撤销。',confirmText:'确认恢复',signal:abort.signal});if(!ok||destroyed)return;const room=state.rooms.find(r=>r.id===targetRoomId);if(!room)return;const freshSource=defaultRoomLayout(state,room,catalog);if(!freshSource){notify('此房间没有初始模板',true);return;}commit(()=>{freshSource.name=room.name;const template=room.defaultTemplate;state=applyRoomLayout(state,room.id,freshSource,catalog);if(template)room.defaultTemplate=template;selected=null;panel=null;rotationPreview=null;message='已恢复当前房间初始布局，可撤销';},{templateUpgrade:true});})();return;}
   if(d.action==='room-style-preset'){commit(()=>applyShowroomStyle(current(),d.value));return;}
   if(d.action==='room-finish'){const options=d.part==='floorStyle'?FLOOR_STYLES:d.part==='wallStyle'?WALL_STYLES:null;if(options&&Object.prototype.hasOwnProperty.call(options,d.value))commit(()=>{current()[d.part]=d.value});return}
   if(d.action==='style-room'){activateRoom(state.rooms.find(r=>r.id===d.id));selected=null;persist();rebuild();renderUI();return}
@@ -2035,7 +2038,7 @@ export async function mountHomeEditor(host,{assetBase,initialState,onChange,onBa
     if(current().items.length>=100)throw Error('每间房最多保存 100 件家具');
     const added=findPlace(asset(d.id),placementFor(asset(d.id)),catalog);current().items.push(added);selected=added.id;if(asset(added.assetId).building)checkWallLayout();
    }else{
-    const owner=state.rooms.find(r=>r.items.some(i=>i.id===d.id&&i.stored));if(!owner)throw Error('收纳箱里没有这件家具');
+    const owner=state.rooms.find(r=>r.items.some(i=>i.id===d.id&&i.stored));if(!owner)throw Error('收纳箱中没有该家具');
     if(owner!==current()&&current().items.length>=100)throw Error('每间房最多保存 100 件家具');
     const stored=owner.items.find(i=>i.id===d.id),next=findPlace(asset(stored.assetId),placementFor(asset(stored.assetId)),catalog,stored.id,stored.length);
     const group=furnitureGroup(owner,stored.id);
@@ -2091,11 +2094,11 @@ export async function mountHomeEditor(host,{assetBase,initialState,onChange,onBa
   const bounds=new THREE.Box3().setFromObject(obj),point=bounds.getCenter(new THREE.Vector3()).project(camera);
   if(point.z< -1||point.z>1){closeInteraction();return;}
   if(interaction.petId){
-   const layout=socialWheelLayout((point.x+1)*size.w/2,(1-point.y)*size.h/2,size.w,size.h,interaction.shown.length);
+   const layout=socialWheelLayout((point.x+1)*size.w/2,(1-point.y)*size.h/2,size.w,size.h,interaction.shown.length,insetLeft,insetRight);
    Object.assign(actionOrbit.style,{left:'0px',top:'0px',width:size.w+'px',height:size.h+'px'});
    actionOrbit.querySelectorAll('.social-petal').forEach((button,i)=>{button.style.left=layout.points[i].x+'px';button.style.top=layout.points[i].y+'px';});
    const navigation=actionOrbit.querySelector('.social-wheel-navigation');
-   navigation.style.left=Math.max(76,Math.min(size.w-76,layout.center.x))+'px';
+   navigation.style.left=Math.max(76+insetLeft,Math.min(size.w-insetRight-76,layout.center.x))+'px';
    navigation.style.top=Math.min(size.h-60,Math.max(...layout.points.map(p=>p.y))+58)+'px';
    return;
   }
@@ -2103,7 +2106,7 @@ export async function mountHomeEditor(host,{assetBase,initialState,onChange,onBa
   for(const x of [bounds.min.x,bounds.max.x])for(const y of [bounds.min.y,bounds.max.y])for(const z of [bounds.min.z,bounds.max.z]){
    const projected=new THREE.Vector3(x,y,z).project(camera),sx=(projected.x+1)*size.w/2;minX=Math.min(minX,sx);maxX=Math.max(maxX,sx);
   }
-  const layout=interactionArcLayout({x:(point.x+1)*size.w/2,y:(1-point.y)*size.h/2,width:size.w,height:size.h,count:interaction.shown.length,modelWidth:interaction.petId?Math.max(320,maxX-minX):maxX-minX});
+  const layout=interactionArcLayout({x:(point.x+1)*size.w/2,y:(1-point.y)*size.h/2,width:size.w,height:size.h,count:interaction.shown.length,modelWidth:interaction.petId?Math.max(320,maxX-minX):maxX-minX,insetLeft,insetRight});
   const scale=Math.min(1,layout.width/440);
   actionOrbit.style.setProperty('--choice-size',Math.max(44,94*scale)+'px');
   actionOrbit.style.setProperty('--choice-font',Math.max(10,12*scale)+'px');

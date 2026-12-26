@@ -1,7 +1,6 @@
 import { resolveDialogueApi } from '../utils/characterApi';
 import { canSendModelToWorker } from '../utils/amsgModelTarget';
 import { isRunnableLlmApi, resolveAuxiliaryApi } from '../utils/apiSlots';
-import { deleteReplacedReplies, holdReplacedReplies, releaseReplacedReplies, replacementVersions } from '../utils/chatReplyReplacement';
 import { createReplyRun, withReplyCancellation } from '../utils/chatReplyCancellation';
 import { notifyPetChatReply } from '../utils/desktopPet/chatActivity';
 
@@ -23,7 +22,7 @@ import { ChatParser } from '../utils/chatParser';
 // 思考链 / HTML / MCD / memoryPalace 注入已下沉到 chatRequestPayload；这里不再直接调用
 import { loadMusicPlaybackSnapshot, loadMusicHooks } from '../context/MusicContext';
 import { processNewMessagesWithAutoArchive } from '../utils/memoryPalace/autoArchive';
-import { incrementDigestRound, runCognitiveDigestion, detectPersonalityStyle } from '../utils/memoryPalace';
+import { countDigestChanges, incrementDigestRound, runCognitiveDigestion, detectPersonalityStyle, MEMORY_DIGEST_FINISHED_EVENT } from '../utils/memoryPalace';
 // evolveFlowNarrative 保留为低频深刷新备用，日常意识流由副 API 的情绪评估同轮产出（innerState 字段）
 // import { evolveFlowNarrative } from '../utils/scheduleGenerator';
 import { isScheduleFeatureOn } from '../utils/scheduleGenerator';
@@ -41,6 +40,7 @@ import { buildToolResultMessage, normalizeToolCallsForCompat, toolTurnContinuati
 import { toolCallFingerprint } from '../utils/agenticToolFeedback';
 import { getThinkingChainSettings } from '../utils/thinkingChainPrompt';
 import { buildChatRequestPayload } from '../utils/chatRequestPayload';
+import { deleteReplacedReplies, holdReplacedReplies, releaseReplacedReplies, replacementVersions } from '../utils/chatReplyReplacement';
 import { acquireChatReply, isChatReplyActive, subscribeChatReplies } from '../utils/chatReplyLock';
 import { EMPTY_CHAT_STREAMING, patchChatStreaming, setSessionEntry, type ChatStreamingPreview, type SessionKeyedState } from '../utils/sessionKeyedState';
 import { beginChatSendProgress } from '../utils/chatSendProgress';
@@ -62,6 +62,7 @@ import { getLastRealUserMessageAt } from '../utils/amsg2ExpireGuard';
 import { getLastAwayAnchorAt } from '../utils/awayMessageCore';
 import { syncCloudAwayTask } from '../utils/awayMessage';
 import { disarmDateLeaveReminder } from '../utils/dateLeaveReminder';
+import { hasLifeReminderForChar } from '../utils/lifeReminderMarks';
 import { getPendingTasks, hasActiveAiTask, isAmsg2EnabledForChar } from '../utils/amsg2Tasks';
 import { buildAmsg2NoticesText, buildAmsg2TaskContextText, collectAmsg2TaskContext, insertAmsg2TaskContextBlock } from '../utils/amsg2TaskContext';
 import { resolveCharTimeZone } from '../utils/timezone';
@@ -85,7 +86,9 @@ import { buildToolLoopWrapUpPrompt, TOOL_LOOP_FINAL_ROUND_PROMPT } from '../util
 import { resolveDialogueLlmParams } from '../utils/dialogueLlmParams';
 import { buildEmotionEvalPrompt } from '../utils/activeMsgClient';
 import { AMSG_FIRE_SCHEDULE_TOOL, buildFireScheduleHowTo, extractFireScheduleTextCalls, type FireScheduleTextCall, type FireScheduleTimeOpts } from '../utils/amsgFireSchedule';
-import { buildClaudeProxyCompatibilityBody, shouldRetryClaudeProxyCompatibility } from '../utils/claudeProxyCompat';
+import { buildClaudeProxyCompatibilityBody, claudeProxyCompatibilityRetries, isClaudeProxyCompatibilityCandidate } from '../utils/claudeProxyCompat';
+import { LLM_RETRY_LIMIT } from '../utils/llmRetry';
+import type { RequestFailure } from '../utils/requestFailure';
 import { routeMiniAppToolCall } from '../utils/miniAppToolRoute';
 import { applyEmotionEvalRaw } from '../utils/emotionApply';
 import { readEmotionEvalReply } from '../utils/emotionEvalCore';
@@ -104,6 +107,8 @@ import { parseSARUserSurfaces, selectSARUserSurfaceTargets } from '../utils/vrWo
 import { shouldRequestAmbient, buildAmbientEvalSection } from '../utils/roomAmbient';
 import { buildScheduleRevisionSection, reviseScheduleForEvent, revisionModeOf, isRevisionEnabled, revisionApiOf } from '../utils/scheduleRevision';
 import { isEmotionEvalSkipped, isPromptBuildSkipped } from '../utils/devDebug';
+import { ensureProviderConsent, hasProviderConsent } from '../utils/providerConsent';
+import { providerConsentDeclinedNotice } from '../utils/providerConsentGate';
 import {prepareHomeSecretTask,failHomeSecretTask} from '../utils/homeSecrets';
 import {prepareFriendFeedEmotionTask, releaseFriendFeedEmotionTask, acknowledgeFriendFeedNotices,stageFriendFeedCloudTask} from '../utils/friendFeedEmotion';
 import {prepareFriendFeedMainTask,friendFeedUserDisclosure} from '../utils/friendFeedMain';
@@ -316,6 +321,10 @@ if (typeof window !== 'undefined') {
     });
 }
 
+/**
+ * 服务商是不是明确拒绝了流式参数。只有这种才值得换非流式重发一次。
+ * 断网、切后台、超时、限流、鉴权失败和 5xx 都不算：上游可能已经在生成，重发会重复扣费。
+ */
 export const isStreamingRejected = (error: any): boolean => {
     if (error?.__sullyUpstreamStreamError || error?.name === 'AbortError' || error?.name === 'TimeoutError') return false;
     const message = String(error?.message || '');
@@ -387,6 +396,7 @@ export async function evaluateEmotionBackground(
             data = await safeFetchJson(`${baseUrl}/chat/completions`, {
                 method: 'POST', signal,
                 headers,
+                __sullyQuietRetry: true,
                 body: JSON.stringify({
                     ...evalBody,
                     // 跟随全局流式开关（响应由 safeFetchJson 透明拼装，下游 JSON 解析不变）。
@@ -404,6 +414,7 @@ export async function evaluateEmotionBackground(
             data = await safeFetchJson(`${baseUrl}/chat/completions`, {
                 method: 'POST', signal,
                 headers,
+                __sullyQuietRetry: true,
                 body: JSON.stringify({ ...evalBody, stream: false })
             }, 1, 0, evalMeta);
         }
@@ -426,6 +437,8 @@ export async function evaluateEmotionBackground(
     } catch (e: any) {
         if (signal?.aborted) return null;
         console.warn('🎭 [Emotion] Evaluation failed:', e.message);
+        // iOS 包：评估那家服务商没同意，这一轮不做评估，和云端那条路一样不提示失败
+        if (!hasProviderConsent(api.baseUrl)) return null;
         announceChatGen(CHAT_GEN_EVENTS.emotionFailed, {
             charId: charData.id, charName: charData.name,
             // 评估的上限写死在请求里，用户调不了：达到上限时用短版（与云端评估同一句）
@@ -560,6 +573,15 @@ export const useChatAI = ({
     }, []);
 
     const [lastDigestResult, setLastDigestResult] = useState<DigestResult | null>(null);
+    // 云端代跑的消化在后台写回，没有调用方在等，结果窗由这里弹
+    useEffect(() => {
+        const onFinished = (event: Event) => {
+            const { charId, result } = (event as CustomEvent<{ charId: string; result: DigestResult }>).detail;
+            if (charId === char?.id && countDigestChanges(result) > 0) setLastDigestResult(result);
+        };
+        window.addEventListener(MEMORY_DIGEST_FINISHED_EVENT, onFinished);
+        return () => window.removeEventListener(MEMORY_DIGEST_FINISHED_EVENT, onFinished);
+    }, [char?.id]);
     const [lastTokenUsage, setLastTokenUsage] = useState<number | null>(null);
     const [tokenBreakdown, setTokenBreakdown] = useState<{ prompt: number; completion: number; total: number; msgCount: number; pass: string } | null>(null);
     const [lastSystemPrompt, setLastSystemPrompt] = useState<string>('');
@@ -852,6 +874,7 @@ export const useChatAI = ({
                     );
                 })))
                 : null;
+            // 断点落在正要换掉的旧回复里时先不清：这一轮没生成成功的话，旧回复和断点都还在。
             if (contextRange?.userBreakpointExpired && updateCharacter && !replaces.includes(char.contextUserStartMessageId!)) {
                 warnOnSaveFailure(updateCharacter(char.id, { contextUserStartMessageId: undefined }), '[useChatAI] 清除过期上下文起点失败');
             }
@@ -1000,11 +1023,12 @@ export const useChatAI = ({
                     // sendInstantChatTurn 没发出去同一口径：明确落系统消息 + 弹错，这一轮不发起
                     // 本地生成，用户稍后重发即可。**绝不静默退回本地生成**。收尾交给 finally
                     // （熄 isTyping / 停 KeepAlive），和那条失败路径同一段。
-                    const reason = '即时对话暂时出了点问题：本地配置这一刻读不出来（可能是存储正忙）。这条没有发出去，稍等几秒重新发一次就好。';
+                    const detail = '暂时无法读取本地配置（存储可能正忙）。此消息未发送，请稍后重试。';
+                    const reason = `即时对话发送失败：${detail}`;
                     console.warn('[AmsgInstantChat] 全局配置读不出来，开没开都不知道：这一轮明确报错等重发，不悄悄退回本地生成');
-                    await replyStep(async () => replyRun.saveMessage({ charId: char.id, role: 'system', type: 'text', content: `[${reason}]` }));
+                    await replyStep(async () => replyRun.saveMessage({ charId: char.id, role: 'system', type: 'text', content: `[${reason}]`, metadata: { replyFailure: true } }));
                     setMessages(await replyStep(readRefreshTail));
-                    if (showError) showError('即时对话发送失败', reason);
+                    if (showError) showError('即时对话发送失败', detail);
                     else addToast(reason, 'error');
                     return;
                 }
@@ -1041,7 +1065,7 @@ export const useChatAI = ({
                 requestHistory=input.history;
             }
             const payload = await replyStep(async () => stageT('payload', buildChatRequestPayload({
-                scene: worldbookScene,
+                scene: worldbookScene, signal: replyRun.signal,
                 char: charForGen, userProfile, groups, emojis, categories,
                 homePhoneContext:phoneContext,
                 jobTask: requestTask,
@@ -1148,11 +1172,16 @@ export const useChatAI = ({
             // Cloud callbacks cannot prove ownership of every local reply bubble yet.
             // Do not generate unowned secrets; ordinary cloud emotion evaluation continues.
             let cloudFriendFeedTask: Awaited<ReturnType<typeof prepareFriendFeedEmotionTask>>;
-            if (emotionEvalEnabled && instantChatRoute && emotionApi) {
+            // 情绪评估那家没同意，这一轮就不评估：不点灯，也不在调用记录里留一笔没发生过的请求。
+            // 先问聊天那家：它没同意整轮都发不出去，不必再问情绪的。本地直发由全局 fetch 出口拦，不在这里问。
+            const cloudEmotionAllowed = emotionEvalEnabled && instantChatRoute && !!emotionApi
+                && await replyStep(async () => ensureProviderConsent(effectiveApi.baseUrl))
+                && await replyStep(async () => ensureProviderConsent(emotionApi.baseUrl));
+            if (cloudEmotionAllowed) {
                 try { cloudFriendFeedTask = await prepareFriendFeedEmotionTask(charForGen.id); }
                 catch (error) { console.warn('[Friend feed] Could not prepare cloud browsing task', error); }
             }
-            const cloudEmotionEval = (emotionEvalEnabled && instantChatRoute && emotionApi)
+            const cloudEmotionEval = (emotionEvalEnabled && instantChatRoute && emotionApi && cloudEmotionAllowed)
                 ? {
                     // includeContext=false: 不嵌 system prompt + 对话历史 (worker 复用本次请求的 messages 作前文),
                     // 把 emotionEval 块压到最小, 不把上下文在请求体里重复一份.
@@ -1223,7 +1252,7 @@ export const useChatAI = ({
                         // 静默熄灯, 用户只看到「情绪永远不更新」—— 给一条可操作的提示。
                         announceChatGen(CHAT_GEN_EVENTS.emotionFailed, {
                             charId: charIdAtArm, charName: charNameAtArm,
-                            reason: '云端情绪评估超时无回音——worker 可能是旧版（不支持情绪评估），请去「设置 → 主动消息 2.0」点一下「更新 Worker」后重试',
+                            reason: '云端情绪评估超时未响应，Worker 可能是旧版本（不支持情绪评估），请前往「设置 → 主动消息 2.0」点击「更新 Worker」后重试',
                         });
                     }, delayMs));
                 };
@@ -1498,14 +1527,23 @@ export const useChatAI = ({
                             .catch(() => addToast('表情卡仍在待收，下次回复时重试', 'info'));
                     }
                 } else {
-                    sendProgress.failed();
                     // 没发出去就是没发出去：明确落一条系统消息 + 弹错，用户可以直接重发。
                     // **绝不静默退回本地生成** —— 静默分流那种查无可查的坑踩过一次就够了。
                     const reason = instantChatResult.error || '未知错误';
-                    await replyStep(async () => replyRun.saveMessage({ charId: char.id, role: 'system', type: 'text', content: `[${reason}]` }));
+                    // 用户在确认卡上选了不同意：不是发送故障。只提示一句，不弹报错；也不留系统消息，
+                    // 系统消息会进后续请求的上下文，把这家的域名带给之后换用的服务商。
+                    const declinedNotice = providerConsentDeclinedNotice(reason);
+                    if (declinedNotice) {
+                        // 内容确定没发出去，消息下不留「发送未确认」。
+                        sendProgress.cancelled();
+                        addToast(declinedNotice, 'info');
+                    } else {
+                        sendProgress.failed();
+                        await replyStep(async () => replyRun.saveMessage({ charId: char.id, role: 'system', type: 'text', content: `[${reason}]`, metadata: { replyFailure: true } }));
+                        if (showError) showError('即时对话发送失败', reason);
+                        else addToast(reason, 'error');
+                    }
                     setMessages(await replyStep(readRefreshTail));
-                    if (showError) showError('即时对话发送失败', reason);
-                    else addToast(reason, 'error');
                     // 没发出去 → 云端不会跑评估，那个正常的熄灭信号永不到达。当场自己熄，
                     // 否则「情绪更新中」要一直亮到 11 分钟后安全网到点。
                     if (cloudEmotionEval) extinguishCloudEmotionBadge();
@@ -1625,7 +1663,7 @@ export const useChatAI = ({
             // 别在用户正聊时又弹主动消息。即时对话路径在上方已 return，天然不重复开 lease。
             // 只对已排程 AI 任务的角色开租约：其余角色没有 worker 消费，开了纯浪费还刷 warn。
             const amsg2Cfg = char.activeMsg2Config;
-            if (amsg2ScheduleEnabled && amsg2Cfg?.enabled && hasActiveAiTask(amsg2Cfg)) {
+            if (amsg2ScheduleEnabled && amsg2Cfg?.enabled && (hasActiveAiTask(amsg2Cfg) || hasLifeReminderForChar(char.id))) {
                 startAmsgChatPresence(char.id, getLastRealUserMessageAt(contextMsgs));
             }
 
@@ -1636,8 +1674,10 @@ export const useChatAI = ({
                 data = await replyRequest(async () => safeFetchJson(`${baseUrl}/chat/completions`, {
                     signal: replyRun.signal,
                     method: 'POST', headers,
-                    body: JSON.stringify({ ...baseReqBody, messages: withAmsg2TaskContext(baseReqBody.messages) })
-                }, 2, 120_000, { appName: '消息', charId: char.id, charName: char.name, purpose: '聊天回复', recalledMemories: charForGen.memoryPalaceRecalled?.slice() }, streamHooks));
+                    body: JSON.stringify({ ...baseReqBody, messages: withAmsg2TaskContext(baseReqBody.messages) }),
+                    // 502 可能是下面那种请求形状不兼容，先换兼容请求体，不原样再发
+                    __sullyAutoRetries: status => status === 502 && isClaudeProxyCompatibilityCandidate(baseReqBody) ? 0 : LLM_RETRY_LIMIT,
+                }, 2, 0, { appName: '消息', charId: char.id, charName: char.name, purpose: '聊天回复', recalledMemories: charForGen.memoryPalaceRecalled?.slice() }, streamHooks));
             } catch (e) {
                 replyRun.check();
                 let requestError: unknown = e;
@@ -1647,16 +1687,18 @@ export const useChatAI = ({
                 };
                 // 部分第三方 OpenAI→Claude 中转会把请求形状不兼容包装成 502
                 // bad_response_status_code：thinking 三种方言、tools、尾部 system 单独都能收，
-                // 组合在一起却在上游适配层失败。只对这一条高度特征化的 502 降级一次：
-                // tools 和正文完整保留，system 合到开头，thinking 参数让步。普通网络 502、
-                // 非 Claude、没工具的请求一律不重发，避免无依据地重复计费。
-                if (shouldRetryClaudeProxyCompatibility(requestError, attemptedBody)) {
+                // 组合在一起却在上游适配层失败。只对这一条高度特征化、很快退回又没出过内容的 502 降级一次：
+                // tools 和正文完整保留，system 合到开头，thinking 参数让步。这一发顶掉一次自动重试，
+                // 首发总共不超过 3 次。非 Claude、没工具的 502 按公共规则处理。
+                const compatRetries = claudeProxyCompatibilityRetries(requestError, attemptedBody);
+                if (compatRetries !== null) {
                     console.warn('🧩 [Claude compat] 中转拒绝 thinking + tools 组合，使用兼容请求体重试一次');
                     try {
                         data = await replyRequest(async () => safeFetchJson(`${baseUrl}/chat/completions`, {
                             signal: replyRun.signal,
                             method: 'POST', headers,
                             body: JSON.stringify(buildClaudeProxyCompatibilityBody(attemptedBody)),
+                            __sullyAutoRetries: compatRetries,
                         }, 0, 0, { appName: '消息', charId: char.id, charName: char.name, purpose: 'Claude 中转兼容重试' }, streamHooks));
                         requestError = null;
                     } catch (compatError) {
@@ -1682,10 +1724,13 @@ export const useChatAI = ({
                 // 否则又会在正文里许一遍。块每次请求现算，不写死进 baseReqBody.messages：
                 // 排程开着时这里已切到正文模式，后续由 3.6c 每跳现算；没开排程时现算本就是原样返回。
                 const fallbackBody = buildRejectedToolsFallbackBody(baseReqBody);
+                // 前面发过的（含兼容那次）都算进首发的 3 次里
+                const sent = [...new Set([e, requestError])].reduce<number>((sum, failed) => sum + ((failed as RequestFailure).sends ?? 1), 0);
                 data = await replyRequest(async () => safeFetchJson(`${baseUrl}/chat/completions`, {
                     signal: replyRun.signal,
                     method: 'POST', headers,
-                    body: JSON.stringify({ ...fallbackBody, messages: withAmsg2TaskContext(fallbackBody.messages) })
+                    body: JSON.stringify({ ...fallbackBody, messages: withAmsg2TaskContext(fallbackBody.messages) }),
+                    __sullyAutoRetries: Math.max(0, LLM_RETRY_LIMIT - sent),
                 }, 0, 0, { appName: '消息', charId: char.id, charName: char.name, purpose: mcpToolResolve ? 'MCP tools 兼容重试' : '排程工具兼容重试' }));
                 // 后续正文工具循环必须继续带着兼容协议；只把它放在这次重试请求里，下一跳
                 // 又退回原 messages，会让模型忘掉工具签名和「每步只输出一行」的约定。
@@ -2631,7 +2676,9 @@ export const useChatAI = ({
                 sarModuleSurface: assistantSurfaceMeta,
                 // 最后那次输出话说到一半被输出上限截断时，在这一轮最后一条正文气泡上标出来。
                 markOutputLimitTruncation: true,
+                leadInShown: amsg2LeadIns.length > 0 || displayedMcpLeadIns.size > 0,
             }));
+            // 这一轮只做了动作、没有留下新回复时，旧回复照留。
             if (replaces.length && replyRun.hasAssistantMessage) {
                 replyRun.seal();
                 if (!await deleteReplacedReplies(char.id, replaces, versions, replyRun.lastAssistantId!)) {
@@ -2683,8 +2730,15 @@ export const useChatAI = ({
         } catch (e: any) {
             if (!replyRun.signal.aborted) sendProgress.failed();
             if (replyRun.signal.aborted) return;
-            await replyRun.discardReplacement().catch(error => console.error('[Chat] 重新生成失败后，半截回复没有撤掉', error));
             const errMsg = formatUnknownError(e, '未知处理异常');
+            await replyRun.discardReplacement().catch(error => console.error('[Chat] 重新生成失败后，半截回复没有撤掉', error));
+            // 用户在确认卡上选了不同意：与云端生成那条路一样，只提示一句，不留系统消息、不弹报错。
+            const declinedNotice = providerConsentDeclinedNotice(errMsg);
+            if (declinedNotice) {
+                addToast(declinedNotice, 'info');
+                setMessages(await readRefreshTail());
+                return;
+            }
             if (showError && (isOutputLimitError(e) || e?.__sullyUpstreamStreamError || !replyApiFailed)) {
                 showError('聊天回复失败', errMsg, effectiveApi);
             } else if (replyApiFailed) {
@@ -2715,6 +2769,7 @@ export const useChatAI = ({
             } catch (error) {
                 console.error('[chat-stop] 回复收尾失败', error);
             } finally {
+                // 没换成的旧回复回到界面和上下文里。云端受理的那一轮由待收记录接着管。
                 if (replaces.length) releaseReplacedReplies(char.id);
                 releaseReply();
             }
@@ -2748,7 +2803,9 @@ export const useChatAI = ({
                 await releaseFriendFeedEmotionTask(char.id, friendFeedMainTask.id)
                     .catch(error => console.warn('[Friend feed] Main task release failed', error));
             }
+            // 重新生成的例外：上传的那份不带旧回复，停止或失败后要按本机实际内容补传（欠着回复期间会先挂起）。
             if (!instantChatAccepted || replaces.length) {
+                // 等回复期间人设或记忆可能改过，角色资料取最新的那份。
                 const latestChar = charRef.current?.id === char.id ? charRef.current : char;
                 markAmsgStateDirty({
                     char: { ...latestChar, activeMsg2Config: amsg2Session.getConfig() },
@@ -2808,13 +2865,7 @@ export const useChatAI = ({
                             if (result) {
                                 // 自我领悟不再追加到 char.selfInsights（只进不出的旧常驻层）——
                                 // 归宿已改为 self_room 门牌（digestion 内部提交），这里只负责弹窗昭告
-                                const total = result.resolved.length + result.deepened.length + result.faded.length +
-                                    result.fulfilled.length + result.disappointed.length + result.internalized.length +
-                                    result.synthesizedUser.length + result.selfInsights.length + result.selfConfused.length +
-                                    (result.worries?.length || 0) + (result.aspirations?.length || 0) + (result.distilled?.length || 0);
-                                if (total > 0) {
-                                    setLastDigestResult(result);
-                                }
+                                if (countDigestChanges(result) > 0) setLastDigestResult(result);
                             }
                         }
                     })

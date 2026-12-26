@@ -11,7 +11,7 @@ import type { VRScript } from '../types';
 vi.mock('../context/OSContext', () => ({ useOS: () => ({ characters: [], groups: [], userProfile: { name: '我' } }) }));
 vi.mock('../components/Like520Event', () => ({ CreatorIframe: () => null }));
 const resolveApi = vi.hoisted(() => vi.fn());
-vi.mock('./vrWorld/theater', () => ({ charActorCount: () => 0, resolveTheaterApi: resolveApi }));
+vi.mock('./vrWorld/theater', async original => ({ ...await original<typeof import('./vrWorld/theater')>(), charActorCount: () => 0, resolveTheaterApi: resolveApi }));
 vi.mock('./vrWorld/npcRoll', () => ({}));
 vi.mock('./vrWorld/chibi', () => ({}));
 
@@ -139,15 +139,19 @@ it('同一文件导入中止可重选，成功后选角沿用深色，逐层返�
     expect(handleLocalBack()).toBe(false);
 });
 
-it('代写在等待配置时拦截返回，结束后只关闭代写弹窗', async () => {
+it('代写中可以离开，重新进入不重复请求，结束后保留代写草稿', async () => {
     await mount();
     let finish!: () => void;
     resolveApi.mockImplementationOnce(() => new Promise<null>(resolve => { finish = () => resolve(null); }));
     await click('AI 代写');
     await click('写');
+    expect(button('写作中…').disabled).toBe(true);
     await back();
+    expect(document.documentElement.hasAttribute(MODAL_OPEN_ATTR)).toBe(false);
+    await click('AI 代写');
     expect(button('写作中…').disabled).toBe(true);
     await act(async () => finish());
+    expect(button('写').disabled).toBe(false);
     await back();
     expect(document.documentElement.hasAttribute(MODAL_OPEN_ATTR)).toBe(false);
     expect(handleLocalBack()).toBe(false);

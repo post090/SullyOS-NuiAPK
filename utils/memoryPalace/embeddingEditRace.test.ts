@@ -12,7 +12,7 @@ const remoteConfig = { enabled: true, initialized: true, supabaseUrl: 'https://r
 function memory(id: string): MemoryNode {
     return {
         id, charId: 'edit-race', content: '原文', room: 'living_room', tags: ['旧标签'],
-        importance: 3, mood: '', embedded: true, createdAt: 1, lastAccessedAt: 1, accessCount: 0,
+        importance: 3, mood: '', embedded: true, createdAt: 1, addedAt: 2, lastAccessedAt: 1, accessCount: 0,
     };
 }
 

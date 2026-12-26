@@ -27,7 +27,7 @@ export default function JobPositionRecords({
     const related=notes.filter(n=>n.positionIds ? n.positionIds.includes(job.id) : n.positionId===job.id);
     const interviews=sessions.filter(s=>s.positionId===job.id || s.practiceTarget?.positionId===job.id);
     const resume=resumes.find(r=>r.id===job.submittedResumeId);
-    return <Modal isOpen onClose={onClose} title="岗位记录">
+    return <Modal chatDialog="job-position-records" isOpen onClose={onClose} title="岗位记录">
         <div className="space-y-4">
             <div className="flex items-start gap-2">
                 <div className="min-w-0 flex-1">
